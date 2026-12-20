@@ -1,11 +1,17 @@
+analysis.densify layer every name?
+analysis.grid layer? extent? size shape? name?
 analysis.interpolate layer field crs? cellSize? power? neighbors? name? ran?
 analysis.lineOfSight layer from to band? observerHeight? targetHeight? name?
 analysis.neighborhood lon lat radius layers? select?
 analysis.plantingPoints layer spacing? rowSpacing? density? countField? densityField? angle? stagger? jitter? seed? model? growth? growthRange? variety? planted? like? likeModel? name?
+analysis.randomPoints layer? extent? count? perFeature? seed? name?
 analysis.route layer from to costField? snapDistance? name?
 analysis.simulate layer count? seed? field? rate? name?
+analysis.singleparts layer name?
+analysis.smooth layer iterations? name?
 analysis.suitability criteria name? ran?
 analysis.viewshed layer lon lat band? height? radius? heights? name? ran?
+analysis.voronoi layer name?
 animation.add seconds?
 animation.export path fps? width? height?
 animation.remove index? all?

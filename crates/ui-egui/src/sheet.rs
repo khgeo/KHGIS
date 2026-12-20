@@ -960,6 +960,10 @@ pub struct Fmt {
     pub dp: Option<u8>,
     pub thousands: bool,
     pub percent: bool,
+    /// A currency's sign: before the number (`$`), or after it for the riel (`៛`).
+    pub currency: Option<String>,
+    /// The number is a day number, shown as a date.
+    pub date: bool,
 }
 
 impl Fmt {
@@ -991,6 +995,12 @@ impl Fmt {
         if self.percent {
             m.insert("pct".into(), true.into());
         }
+        if let Some(c) = &self.currency {
+            m.insert("cur".into(), c.clone().into());
+        }
+        if self.date {
+            m.insert("date".into(), true.into());
+        }
         serde_json::Value::Object(m)
     }
 
@@ -1009,6 +1019,8 @@ impl Fmt {
             dp: v.get("dp").and_then(serde_json::Value::as_u64).map(|d| d.min(10) as u8),
             thousands: flag("th"),
             percent: flag("pct"),
+            currency: v.get("cur").and_then(serde_json::Value::as_str).map(|c| c.chars().take(8).collect()),
+            date: flag("date"),
         }
     }
 }
@@ -1018,6 +1030,9 @@ pub fn shown(v: &V, f: Option<&Fmt>) -> String {
     let (V::Num(n), Some(f)) = (v, f) else { return v.show() };
     if !n.is_finite() {
         return v.show();
+    }
+    if f.date {
+        return date_text(*n);
     }
     let n = if f.percent { n * 100.0 } else { *n };
     let mut s = match f.dp {
@@ -1042,7 +1057,14 @@ pub fn shown(v: &V, f: Option<&Fmt>) -> String {
     if f.percent {
         s.push('%');
     }
-    s
+    match f.currency.as_deref() {
+        Some("៛") => format!("{s} ៛"),
+        Some(c) => match s.strip_prefix('-') {
+            Some(rest) => format!("-{c}{rest}"),
+            None => format!("{c}{s}"),
+        },
+        None => s,
+    }
 }
 
 /// The layer or standalone table a sheet was loaded from: it can be loaded again, and its
@@ -1070,6 +1092,95 @@ pub struct Sheet {
     pub filter_row: Option<u32>,
     /// Filtered columns and the values they show (as the cells show them); other rows hidden.
     pub filters: BTreeMap<u32, BTreeSet<String>>,
+    /// Rows kept in view at the top as the rest scroll (Freeze Panes).
+    pub freeze: u32,
+    /// Conditional formats: colour scales, data bars and highlights over ranges.
+    pub rules: Vec<Rule>,
+    /// Merged cells: each area shows its top-left cell across it.
+    pub merges: Vec<(Pos, Pos)>,
+    /// Drop-down lists: the cells of an area take one of these values.
+    pub lists: Vec<(Pos, Pos, Vec<String>)>,
+}
+
+/// A conditional format of a range: how its cells look follows their values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rule {
+    pub lo: Pos,
+    pub hi: Pos,
+    pub kind: RuleKind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RuleKind {
+    /// From red at the lowest number through yellow to green at the highest.
+    Scale,
+    /// A bar in each cell as long as its number is large.
+    Bars,
+    /// A fill where the value is greater than, less than or equal to this.
+    Greater(f64, [u8; 3]),
+    Less(f64, [u8; 3]),
+    Equal(String, [u8; 3]),
+}
+
+impl Rule {
+    pub fn covers(&self, p: Pos) -> bool {
+        p.0 >= self.lo.0 && p.0 <= self.hi.0 && p.1 >= self.lo.1 && p.1 <= self.hi.1
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        let hex = |c: [u8; 3]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+        let (kind, value, color) = match &self.kind {
+            RuleKind::Scale => ("scale", serde_json::Value::Null, None),
+            RuleKind::Bars => ("bars", serde_json::Value::Null, None),
+            RuleKind::Greater(v, c) => ("greater", serde_json::json!(v), Some(hex(*c))),
+            RuleKind::Less(v, c) => ("less", serde_json::json!(v), Some(hex(*c))),
+            RuleKind::Equal(v, c) => ("equal", serde_json::json!(v), Some(hex(*c))),
+        };
+        serde_json::json!({"range": format!("{}:{}", cell_name(self.lo), cell_name(self.hi)), "kind": kind, "value": value, "color": color})
+    }
+
+    fn from_json(v: &serde_json::Value) -> Option<Rule> {
+        let (lo, hi) = range_of(v.get("range")?.as_str()?)?;
+        let color = || {
+            let s = v.get("color")?.as_str()?.strip_prefix('#')?;
+            let n = u32::from_str_radix(s, 16).ok().filter(|_| s.len() == 6)?;
+            Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+        };
+        let num = || v.get("value").and_then(serde_json::Value::as_f64);
+        let kind = match v.get("kind")?.as_str()? {
+            "scale" => RuleKind::Scale,
+            "bars" => RuleKind::Bars,
+            "greater" => RuleKind::Greater(num()?, color()?),
+            "less" => RuleKind::Less(num()?, color()?),
+            "equal" => RuleKind::Equal(v.get("value")?.as_str()?.to_string(), color()?),
+            _ => return None,
+        };
+        Some(Rule { lo, hi, kind })
+    }
+}
+
+/// `A1:C9` as its corners (a single cell for `B2`).
+pub fn range_of(s: &str) -> Option<(Pos, Pos)> {
+    let (a, b) = s.split_once(':').unwrap_or((s, s));
+    let (a, b) = (parse_ref(a.trim())?.0, parse_ref(b.trim())?.0);
+    Some(((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))))
+}
+
+/// A date's text, `2026-12-20`, from a spreadsheet's day number (days since 30 December 1899, as
+/// Excel and LibreOffice count them).
+pub fn date_text(serial: f64) -> String {
+    // Howard Hinnant's civil-from-days, from days since 1970-01-01 (day 25,569).
+    let z = serial.clamp(-3.0e6, 3.0e6).floor() as i64 - 25_569 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Where index `i` goes when `n` rows or columns are inserted at `at` (`n` < 0: removed from
@@ -1394,6 +1505,14 @@ impl Book {
             };
             let fmt = std::mem::take(&mut sh.fmt);
             sh.fmt = fmt.into_iter().filter_map(|(p, f)| place(p).map(|p| (p, f))).collect();
+            // Areas move with their corners; one whose corner was removed goes.
+            let area = |lo: Pos, hi: Pos| Some((place(lo)?, place(hi)?));
+            let rules = std::mem::take(&mut sh.rules);
+            sh.rules = rules.into_iter().filter_map(|r| area(r.lo, r.hi).map(|(lo, hi)| Rule { lo, hi, ..r })).collect();
+            let merges = std::mem::take(&mut sh.merges);
+            sh.merges = merges.into_iter().filter_map(|(lo, hi)| area(lo, hi)).collect();
+            let lists = std::mem::take(&mut sh.lists);
+            sh.lists = lists.into_iter().filter_map(|(lo, hi, v)| area(lo, hi).map(|(lo, hi)| (lo, hi, v))).collect();
             if !columns {
                 let ids = std::mem::take(&mut sh.ids);
                 sh.ids = ids.into_iter().filter_map(|(r, id)| moved_index(r, at, n).map(|r| (r, id))).collect();
@@ -1578,6 +1697,21 @@ impl Book {
                 if let Some(p) = &s.pivot {
                     v["pivot"] = p.to_json();
                 }
+                if s.freeze > 0 {
+                    v["freeze"] = serde_json::json!(s.freeze);
+                }
+                let area = |lo: Pos, hi: Pos| format!("{}:{}", cell_name(lo), cell_name(hi));
+                if !s.rules.is_empty() {
+                    v["rules"] = serde_json::Value::Array(s.rules.iter().map(Rule::to_json).collect());
+                }
+                if !s.merges.is_empty() {
+                    v["merges"] = serde_json::json!(s.merges.iter().map(|(lo, hi)| area(*lo, *hi)).collect::<Vec<_>>());
+                }
+                if !s.lists.is_empty() {
+                    v["lists"] = serde_json::json!(
+                        s.lists.iter().map(|(lo, hi, l)| serde_json::json!({"range": area(*lo, *hi), "values": l})).collect::<Vec<_>>()
+                    );
+                }
                 if let Some(h) = s.filter_row {
                     let cols: serde_json::Map<String, serde_json::Value> =
                         s.filters.iter().map(|(c, set)| (col_name(*c), serde_json::json!(set))).collect();
@@ -1617,6 +1751,18 @@ impl Book {
                 }
             }
             sh.pivot = s.get("pivot").and_then(crate::pivot::Pivot::from_json);
+            sh.freeze = s.get("freeze").and_then(serde_json::Value::as_u64).map_or(0, |n| n.min(1000) as u32);
+            let list = |k: &str| s.get(k).and_then(|x| x.as_array()).cloned().unwrap_or_default();
+            sh.rules = list("rules").iter().filter_map(Rule::from_json).collect();
+            sh.merges = list("merges").iter().filter_map(|m| range_of(m.as_str()?)).collect();
+            sh.lists = list("lists")
+                .iter()
+                .filter_map(|l| {
+                    let (lo, hi) = range_of(l.get("range")?.as_str()?)?;
+                    let values = l.get("values")?.as_array()?.iter().filter_map(|x| x.as_str().map(str::to_string)).take(500).collect();
+                    Some((lo, hi, values))
+                })
+                .collect();
             if let Some(f) = s.get("filter") {
                 sh.filter_row = f.get("row").and_then(serde_json::Value::as_u64).and_then(|r| u32::try_from(r).ok());
                 for (k, vals) in f.get("columns").and_then(|c| c.as_object()).into_iter().flatten() {
@@ -1845,6 +1991,29 @@ mod tests {
         assert!(b.sheets[0].fmt.get(&(0, 1)).is_some_and(|f| f.bold));
         let back = Book::from_json(&b.to_json()).unwrap_or_default();
         assert_eq!(back.sheets, b.sheets);
+    }
+
+    #[test]
+    fn dates_currencies_and_sheet_settings_keep() {
+        assert_eq!(date_text(46376.0), "2026-12-20");
+        assert_eq!(date_text(61.0), "1900-03-01");
+        let riel = Fmt { currency: Some("៛".into()), thousands: true, ..Fmt::default() };
+        assert_eq!(shown(&V::Num(40000.0), Some(&riel)), "40,000 ៛");
+        let usd = Fmt { currency: Some("$".into()), dp: Some(2), ..Fmt::default() };
+        assert_eq!(shown(&V::Num(-3.5), Some(&usd)), "-$3.50");
+        let mut b = book(&[("A1", "1"), ("A2", "5")]);
+        b.edit_sheet(|sh| {
+            sh.freeze = 1;
+            sh.rules.push(Rule { lo: (0, 0), hi: (0, 9), kind: RuleKind::Greater(2.0, [255, 0, 0]) });
+            sh.rules.push(Rule { lo: (0, 0), hi: (0, 9), kind: RuleKind::Scale });
+            sh.merges.push(((1, 0), (3, 0)));
+            sh.lists.push(((4, 1), (4, 9), vec!["Yes".into(), "No".into()]));
+            sh.fmt.insert((0, 1), usd.clone());
+        });
+        let back = Book::from_json(&b.to_json()).unwrap_or_default();
+        assert_eq!(back.sheets, b.sheets);
+        b.insert(false, 0, 1);
+        assert_eq!(b.sheets[0].merges, vec![((1, 1), (3, 1))]);
     }
 
     #[test]

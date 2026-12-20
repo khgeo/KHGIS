@@ -93,6 +93,7 @@ pub mod tiles;
 pub mod time;
 pub mod topo;
 pub mod topomargin;
+pub mod vectorgen;
 pub mod view;
 pub mod webdata;
 pub mod whole;
@@ -143,6 +144,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(effects::commands());
     v.extend(imagery::commands());
     v.extend(rslab::commands());
+    v.extend(vectorgen::commands());
     v.extend(deeplearning::commands());
     v.extend(view::commands());
     v.extend(relief3d::commands());

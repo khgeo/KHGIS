@@ -5037,3 +5037,67 @@ Values	តម្លៃ
 and {n} more	និង {n} ទៀត
 {n} rows	{n} ជួរដេក
 {sheet} has no column {name}.	{sheet} គ្មានជួរឈរ {name} ទេ។
+ px	 ភីកសែល
+A bar in each cell, as long as its number	របារក្នុងក្រឡានីមួយៗ វែងតាមលេខរបស់វា
+A vertex every	ចំណុចកំពូលរៀងរាល់
+Cells at or above it are line work; off: every cell that isn't 0	ក្រឡាស្មើ ឬលើសវាជាខ្សែ; បិទ៖ ក្រឡាទាំងអស់ដែលមិនមែន 0
+Clear All Rules	សម្អាតច្បាប់ទាំងអស់
+Clear Rules of the Selection	សម្អាតច្បាប់នៃការជ្រើសរើស
+Colour Scale	មាត្រដ្ឋានពណ៌
+Conditional formatting: colours that follow the values	ទម្រង់តាមលក្ខខណ្ឌ៖ ពណ៌ដែលតាមតម្លៃ
+Conditional ▾	តាមលក្ខខណ្ឌ ▾
+Create Grid Over the Layer	បង្កើតក្រឡាចត្រង្គលើស្រទាប់
+Dark lines on a light scan	ខ្សែងងឹតលើរូបស្កេនភ្លឺ
+Data Bars	របារទិន្នន័យ
+Date (2026-12-20)	កាលបរិច្ឆេទ (2026-12-20)
+Densify	បន្ថែមចំណុចកំពូល
+Dollars ($1,234.50)	ដុល្លារ ($1,234.50)
+Drop-down List	បញ្ជីទម្លាក់ចុះ
+Find Next	រកបន្ទាប់
+Find and Replace (Ctrl+F)	រក និងជំនួស (Ctrl+F)
+Freeze Rows Above the Cursor	បង្កកជួរដេកខាងលើទស្សន៍ទ្រនិច
+Freeze Top Row	បង្កកជួរដេកខាងលើ
+Freeze ▾	បង្កក ▾
+From the Column's Values	ពីតម្លៃនៃជួរឈរ
+Frozen ▾	បានបង្កក ▾
+General	ទូទៅ
+Geometry Tools	ឧបករណ៍ធរណីមាត្រ
+Highlight Equal To	បន្លិចស្មើនឹង
+Highlight Greater Than	បន្លិចធំជាង
+Highlight Less Than	បន្លិចតូចជាង
+How the selected numbers are written	របៀបសរសេរលេខដែលបានជ្រើស
+In each polygon	ក្នុងពហុកោណនីមួយៗ
+Keep the top rows in view as the sheet scrolls	រក្សាជួរដេកខាងលើឱ្យនៅមើលឃើញពេលរំកិលសន្លឹក
+Layer: {name}	ស្រទាប់៖ {name}
+Make a Drop-down List	បង្កើតបញ្ជីទម្លាក់ចុះ
+Merge the selected cells into one, the top-left value centred; again to unmerge	បញ្ចូលក្រឡាដែលបានជ្រើសជាមួយ តម្លៃខាងលើឆ្វេងនៅកណ្ដាល; ចុចម្ដងទៀតដើម្បីបំបែក
+Multipart To Singlepart	ពហុផ្នែកទៅផ្នែកតែមួយ
+Number (1,234.50)	លេខ (1,234.50)
+Number ▾	លេខ ▾
+One cell in	មួយក្រឡាក្នុងចំណោម
+Percent (12.5%)	ភាគរយ (12.5%)
+Random Points in the Polygons	ចំណុចចៃដន្យក្នុងពហុកោណ
+Raster to Lines (Centerline)	រ៉ាស្ទ័រទៅជាខ្សែ (ខ្សែកណ្ដាល)
+Raster to Points	រ៉ាស្ទ័រទៅជាចំណុច
+Raster to Polygons	រ៉ាស្ទ័រទៅជាពហុកោណ
+Raster to Vector	រ៉ាស្ទ័រទៅជាវ៉ិចទ័រ
+Raster: {name}	រ៉ាស្ទ័រ៖ {name}
+Red for the lowest numbers, green for the highest	ក្រហមសម្រាប់លេខទាបបំផុត បៃតងសម្រាប់លេខខ្ពស់បំផុត
+Remove Drop-down List	ដកបញ្ជីទម្លាក់ចុះចេញ
+Replace All	ជំនួសទាំងអស់
+Replaced in {n} cells	បានជំនួសក្នុង {n} ក្រឡា
+Riels (1,234 ៛)	រៀល (1,234 ៛)
+Rulers along the page's edges, in centimetres	បន្ទាត់វាស់តាមគែមទំព័រ ជាសង់ទីម៉ែត្រ
+Select a raster in the Layers panel first.	ជ្រើសរ៉ាស្ទ័រក្នុងផ្ទាំងស្រទាប់ជាមុនសិន។
+Select a vector layer in the Layers panel first.	ជ្រើសស្រទាប់វ៉ិចទ័រក្នុងផ្ទាំងស្រទាប់ជាមុនសិន។
+Shortest	ខ្លីបំផុត
+Smallest region	តំបន់តូចបំផុត
+Smooth Lines and Polygons	ធ្វើឱ្យខ្សែ និងពហុកោណរលោង
+Smoothing	ការធ្វើឱ្យរលោង
+The values the active column already holds	តម្លៃដែលជួរឈរសកម្មមានរួចហើយ
+Thiessen (Voronoi) Polygons	ពហុកោណ Thiessen (Voronoi)
+Threshold	កម្រិតកំណត់
+Unfreeze	ឈប់បង្កក
+Values, separated by commas	តម្លៃ បំបែកដោយក្បៀស
+Yes, No, Not sure	បាទ/ចាស, ទេ, មិនប្រាកដ
+{text} isn't in this sheet	គ្មាន {text} ក្នុងសន្លឹកនេះទេ

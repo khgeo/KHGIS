@@ -43,6 +43,7 @@ enum Act {
     Paste(String),
     All,
     Collapse,
+    Find,
 }
 
 /// The Spreadsheet's workbook and where the user is in it.
@@ -84,7 +85,27 @@ pub struct State {
     refresh_pivot: bool,
     /// Slicers' values, by source sheet and field, at a generation.
     slicer_values: std::collections::HashMap<(String, String), (u64, Vec<(String, usize)>)>,
+    /// The number range of each conditional format, for a sheet at a generation.
+    rule_spans: ((usize, u64), Vec<Option<(f64, f64)>>),
+    /// The Find and Replace bar, when open.
+    find: Option<Find>,
+    /// What a Highlight rule compares with, and a drop-down list's values, as typed.
+    rule_value: String,
+    list_text: String,
 }
+
+/// Find and Replace: what is looked for, what replaces it, and whether case matters.
+#[derive(Default)]
+struct Find {
+    text: String,
+    with: String,
+    case: bool,
+    /// Its box takes the keyboard when it opens.
+    fresh: bool,
+}
+
+/// A filter list's column that is a drop-down list's values instead.
+const LIST_POP: u32 = u32::MAX;
 
 /// Where a right-click landed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -210,6 +231,9 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
         if i.consume_key(cmd, Key::A) {
             acts.push(Act::All);
         }
+        if i.consume_key(cmd, Key::F) || i.consume_key(cmd, Key::H) {
+            acts.push(Act::Find);
+        }
         let command = i.modifiers.command;
         i.events.retain(|e| match e {
             egui::Event::Copy => {
@@ -286,6 +310,7 @@ fn act(app: &mut RustGisApp, ctx: &egui::Context) {
                 st.end = (c.saturating_sub(1), r.saturating_sub(1));
             }
             Act::Collapse => st.end = st.cur,
+            Act::Find => st.find = Some(Find { fresh: true, ..st.find.take().unwrap_or_default() }),
         }
     }
 }
@@ -356,6 +381,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             toolbar(app, ui);
+            find_bar(app, ui);
             tools_strip(app, ui);
             slicers(app, ui, &t);
             formula_bar(app, ui, &t);
@@ -711,6 +737,29 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button("Σ").on_hover_text(tl!("Sum: under the selected columns, or of the numbers above")).clicked() {
             auto_sum(st);
         }
+        let frozen = st.book.sheet().freeze;
+        let cursor_row = st.cur.1;
+        ui.menu_button(if frozen > 0 { tl!("Frozen ▾") } else { tl!("Freeze ▾") }, |ui| {
+            let mut set = None;
+            if ui.button(tl!("Freeze Top Row")).clicked() {
+                set = Some(1);
+            }
+            if ui.button(tl!("Freeze Rows Above the Cursor")).clicked() {
+                set = Some(cursor_row.clamp(1, 50));
+            }
+            if frozen > 0 && ui.button(tl!("Unfreeze")).clicked() {
+                set = Some(0);
+            }
+            if let Some(n) = set {
+                st.book.edit_sheet(|sh| sh.freeze = n);
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text(tl!("Keep the top rows in view as the sheet scrolls"));
+        if ui.button(tl!("Find")).on_hover_text(tl!("Find and Replace (Ctrl+F)")).clicked() {
+            st.find = Some(Find { fresh: true, ..st.find.take().unwrap_or_default() });
+        }
         let filtering = st.book.sheet().filter_row.is_some();
         if ui
             .selectable_label(filtering, tl!("Filter"))
@@ -829,7 +878,119 @@ fn format_bar(st: &mut State, ui: &mut Ui) {
         if ui.button(tl!("Clear Format")).clicked() {
             st.book.format(lo, hi, |f| *f = sheet::Fmt::default());
         }
+        number_menu(st, ui);
+        rules_menu(st, ui);
+        let whole = st.book.sheet().merges.iter().any(|m| *m == (lo, hi));
+        if ui
+            .selectable_label(whole, tl!("Merge"))
+            .on_hover_text(tl!("Merge the selected cells into one, the top-left value centred; again to unmerge"))
+            .clicked()
+        {
+            st.book.edit_sheet(|sh| {
+                let overlaps = |(a, b): &(Pos, Pos)| a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1;
+                sh.merges.retain(|m| !overlaps(m));
+                if !whole && lo != hi {
+                    sh.merges.push((lo, hi));
+                }
+            });
+        }
     }
+}
+
+/// Format ▾: how the selected numbers are written: as they are, with two decimals and
+/// thousands, in dollars or riels, as a percent, or as a date.
+fn number_menu(st: &mut State, ui: &mut Ui) {
+    let (lo, hi) = st.range();
+    ui.menu_button(tl!("Number ▾"), |ui| {
+        let mut pick = |label: &str, f: &dyn Fn(&mut sheet::Fmt)| {
+            if ui.button(tl!(label)).clicked() {
+                st.book.format(lo, hi, f);
+                ui.close();
+            }
+        };
+        let plain = |f: &mut sheet::Fmt| {
+            (f.dp, f.thousands, f.percent, f.currency, f.date) = (None, false, false, None, false);
+        };
+        pick("General", &plain);
+        pick("Number (1,234.50)", &|f| {
+            plain(f);
+            (f.dp, f.thousands) = (Some(2), true);
+        });
+        pick("Dollars ($1,234.50)", &|f| {
+            plain(f);
+            (f.dp, f.thousands, f.currency) = (Some(2), true, Some("$".into()));
+        });
+        pick("Riels (1,234 ៛)", &|f| {
+            plain(f);
+            (f.dp, f.thousands, f.currency) = (Some(0), true, Some("៛".into()));
+        });
+        pick("Percent (12.5%)", &|f| {
+            plain(f);
+            (f.dp, f.percent) = (Some(1), true);
+        });
+        pick("Date (2026-12-20)", &|f| {
+            plain(f);
+            f.date = true;
+        });
+    })
+    .response
+    .on_hover_text(tl!("How the selected numbers are written"));
+}
+
+/// Conditional ▾: colour scales, data bars and highlights for the selected cells, and clearing
+/// them.
+fn rules_menu(st: &mut State, ui: &mut Ui) {
+    let (lo, hi) = st.range();
+    ui.menu_button(tl!("Conditional ▾"), |ui| {
+        let add = |st: &mut State, kind: sheet::RuleKind| {
+            st.book.edit_sheet(|sh| sh.rules.push(sheet::Rule { lo, hi, kind }));
+        };
+        if ui.button(tl!("Colour Scale")).on_hover_text(tl!("Red for the lowest numbers, green for the highest")).clicked() {
+            add(st, sheet::RuleKind::Scale);
+            ui.close();
+        }
+        if ui.button(tl!("Data Bars")).on_hover_text(tl!("A bar in each cell, as long as its number")).clicked() {
+            add(st, sheet::RuleKind::Bars);
+            ui.close();
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(tl!("Value"));
+            ui.add(egui::TextEdit::singleline(&mut st.rule_value).desired_width(80.0));
+        });
+        let typed = st.rule_value.trim().to_string();
+        let number = typed.replace(',', "").parse::<f64>().ok();
+        const RED: [u8; 3] = [255, 199, 206];
+        const GREEN: [u8; 3] = [198, 239, 206];
+        const YELLOW: [u8; 3] = [255, 235, 156];
+        if ui.add_enabled(number.is_some(), egui::Button::new(tl!("Highlight Greater Than"))).clicked() {
+            if let Some(n) = number {
+                add(st, sheet::RuleKind::Greater(n, GREEN));
+            }
+            ui.close();
+        }
+        if ui.add_enabled(number.is_some(), egui::Button::new(tl!("Highlight Less Than"))).clicked() {
+            if let Some(n) = number {
+                add(st, sheet::RuleKind::Less(n, RED));
+            }
+            ui.close();
+        }
+        if ui.add_enabled(!typed.is_empty(), egui::Button::new(tl!("Highlight Equal To"))).clicked() {
+            add(st, sheet::RuleKind::Equal(typed.clone(), YELLOW));
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(tl!("Clear Rules of the Selection")).clicked() {
+            st.book.edit_sheet(|sh| sh.rules.retain(|r| r.hi.0 < lo.0 || r.lo.0 > hi.0 || r.hi.1 < lo.1 || r.lo.1 > hi.1));
+            ui.close();
+        }
+        if ui.button(tl!("Clear All Rules")).clicked() {
+            st.book.edit_sheet(|sh| sh.rules.clear());
+            ui.close();
+        }
+    })
+    .response
+    .on_hover_text(tl!("Conditional formatting: colours that follow the values"));
 }
 
 /// Σ: a SUM under each selected column; with one cell selected, of the numbers above it.
@@ -1243,44 +1404,29 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let c0 = col_at((vp.min.x - ROW_HEAD_W).max(0.0));
         let c1 = (col_at(vp.max.x) + 1).min(ncols);
         let font = FontId::proportional(12.5);
+        let sheet_now = st.book.sheet();
+        let merges = sheet_now.merges.clone();
+        let rules = sheet_now.rules.clone();
+        let freeze = sheet_now.freeze;
+        let lists = sheet_now.lists.clone();
+        let merged = |p: Pos| merges.iter().any(|(a, b)| p.0 >= a.0 && p.0 <= b.0 && p.1 >= a.1 && p.1 <= b.1);
+        // The numbers' range of each colour scale and bar rule, worked out again on a change.
+        let here_gen = (st.book.active, st.book.generation);
+        if st.rule_spans.0 != here_gen || st.rule_spans.1.len() != rules.len() {
+            let spans = rules.iter().map(|r| rule_span(&mut st.book, r)).collect();
+            st.rule_spans = (here_gen, spans);
+        }
+        let spans = st.rule_spans.1.clone();
         for d in r0..r1 {
             let r = rows.row(d);
             for c in c0..c1 {
-                let f = st.book.sheet().fmt.get(&(c, r)).cloned();
-                let cr = cell_rect((c, r));
-                if let Some(bg) = f.as_ref().and_then(|f| f.bg) {
-                    painter.rect_filled(cr, 0.0, rgb(bg));
-                }
-                let v = st.book.value((c, r));
-                if v == V::Empty {
+                if merged((c, r)) {
                     continue;
                 }
-                let (align, x, mut color) = match v {
-                    V::Num(_) => (Align2::RIGHT_CENTER, cr.max.x - 5.0, t.text),
-                    V::Err(_) => (Align2::CENTER_CENTER, cr.center().x, t.red),
-                    V::Bool(_) => (Align2::CENTER_CENTER, cr.center().x, t.text),
-                    _ => (Align2::LEFT_CENTER, cr.min.x + 5.0, t.text),
-                };
-                if let Some(fg) = f.as_ref().and_then(|f| f.fg) {
-                    color = rgb(fg);
-                }
-                let text = sheet::shown(&v, f.as_ref());
-                let p = painter.with_clip_rect(cr.shrink(1.0).intersect(clip));
-                match f.as_ref().filter(|f| f.bold || f.italic) {
-                    Some(f) => {
-                        let font_id = if f.bold { crate::theme::semibold(12.5) } else { font.clone() };
-                        let job = egui::text::LayoutJob::single_section(
-                            text,
-                            egui::TextFormat { font_id, color, italics: f.italic, ..Default::default() },
-                        );
-                        let g = p.layout_job(job);
-                        let at = align.anchor_size(pos2(x, cr.center().y), g.size()).min;
-                        p.galley(at, g, color);
-                    }
-                    None => {
-                        p.text(pos2(x, cr.center().y), align, text, font.clone(), color);
-                    }
-                }
+                let f = st.book.sheet().fmt.get(&(c, r)).cloned();
+                let cr = cell_rect((c, r));
+                let v = st.book.value((c, r));
+                paint_cell(&painter, clip, cr, &v, f.as_ref(), t, &font, false, &rules, &spans, (c, r));
             }
         }
         // Grid lines.
@@ -1294,6 +1440,18 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         for c in c0..=c1 {
             let x = o.x + ROW_HEAD_W + xs.get(c as usize).copied().unwrap_or(0.0);
             painter.vline(x, top.max(clip.min.y)..=bottom, line);
+        }
+        // Merged cells: their area cleared of lines, the top-left cell's value across it.
+        for (a, b) in &merges {
+            let area = cell_rect(*a).union(cell_rect(*b));
+            if !area.intersects(clip) || rows.hidden(a.1) {
+                continue;
+            }
+            let f = st.book.sheet().fmt.get(a).cloned();
+            painter.with_clip_rect(clip).rect_filled(area.shrink(0.5), 0.0, f.as_ref().and_then(|f| f.bg).map_or(t.pane, rgb));
+            let v = st.book.value(*a);
+            paint_cell(&painter, clip, area, &v, f.as_ref(), t, &font, true, &rules, &spans, *a);
+            painter.with_clip_rect(clip).rect_stroke(area, 0.0, line, egui::StrokeKind::Inside);
         }
         // The filter's buttons in its header row's cells.
         if let Some(h) = filter_row.filter(|h| (r0..r1).contains(&rows.disp(*h)) && !rows.hidden(*h)) {
@@ -1338,6 +1496,35 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         // Headers, kept in view as the cells scroll.
         let head_y = o.y + vp.min.y;
         let head_x = o.x + vp.min.x;
+        // Frozen rows, kept under the column letters as the rest scroll.
+        let frozen_h = if freeze > 0 && vp.min.y > 0.5 { freeze as f32 * ROW_H } else { 0.0 };
+        if frozen_h > 0.0 {
+            let band = Rect::from_min_size(pos2(head_x, head_y + HEAD_H), vec2(vp.width(), frozen_h));
+            painter.rect_filled(band, 0.0, t.pane);
+            for r in 0..freeze {
+                let dy = head_y + HEAD_H + r as f32 * ROW_H - cell_rect((0, r)).min.y;
+                for c in c0..c1 {
+                    let cr = cell_rect((c, r)).translate(vec2(0.0, dy));
+                    let f = st.book.sheet().fmt.get(&(c, r)).cloned();
+                    let v = st.book.value((c, r));
+                    paint_cell(&painter, band, cr, &v, f.as_ref(), t, &font, false, &rules, &spans, (c, r));
+                    painter.with_clip_rect(band).rect_stroke(cr, 0.0, line, egui::StrokeKind::Inside);
+                }
+            }
+            painter.hline(head_x..=head_x + vp.width(), band.max.y, Stroke::new(2.0, t.border_strong));
+        }
+        // The active cell's drop-down button, when it is in a list's area.
+        let mut list_button: Option<(Rect, Vec<String>)> = None;
+        if st.edit.is_none()
+            && let Some((_, _, values)) =
+                lists.iter().find(|(a, b, _)| st.cur.0 >= a.0 && st.cur.0 <= b.0 && st.cur.1 >= a.1 && st.cur.1 <= b.1)
+        {
+            let cr = cell_rect(st.cur);
+            let b = Rect::from_min_size(pos2(cr.max.x + 1.0, cr.min.y + 2.0), vec2(16.0, cr.height() - 4.0));
+            painter.rect(b, 2.0, t.pane_header, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+            painter.text(b.center(), Align2::CENTER_CENTER, "▾", FontId::proportional(11.0), t.text);
+            list_button = Some((b, values.clone()));
+        }
         let head = Rect::from_min_size(pos2(head_x, head_y), vec2(vp.width(), HEAD_H));
         painter.rect_filled(head, 0.0, t.pane_header);
         let small = FontId::proportional(11.5);
@@ -1367,6 +1554,12 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let ink = if rows.vis.is_some() && filter_row.is_some_and(|h| r > h) { t.accent } else { t.text_dim };
             painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), ink);
         }
+        for r in 0..if frozen_h > 0.0 { freeze } else { 0 } {
+            let hr = Rect::from_min_size(pos2(head_x, head_y + HEAD_H + r as f32 * ROW_H), vec2(ROW_HEAD_W, ROW_H));
+            painter.rect_filled(hr, 0.0, t.pane_header);
+            painter.hline(hr.x_range(), hr.max.y, line);
+            painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), t.text_dim);
+        }
         painter.rect_filled(Rect::from_min_size(pos2(head_x, head_y), vec2(ROW_HEAD_W, HEAD_H)), 0.0, t.pane_header);
         painter.hline(head_x..=head_x + vp.width(), head_y + HEAD_H, Stroke::new(1.0, t.border_strong));
         painter.vline(head_x + ROW_HEAD_W, head_y..=head_y + vp.height(), Stroke::new(1.0, t.border_strong));
@@ -1377,7 +1570,12 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let in_head = y - vp.min.y < HEAD_H;
             let in_side = x - vp.min.x < ROW_HEAD_W;
             let c = col_at((x - ROW_HEAD_W).max(0.0));
-            let r = rows.row(clamp(((y - HEAD_H) / ROW_H).floor() as i64, nd));
+            let in_band = y - vp.min.y - HEAD_H;
+            let r = if frozen_h > 0.0 && in_band >= 0.0 && in_band < frozen_h {
+                (in_band / ROW_H).floor() as u32
+            } else {
+                rows.row(clamp(((y - HEAD_H) / ROW_H).floor() as i64, nd))
+            };
             match (in_head, in_side) {
                 (true, true) => Hit::Corner,
                 (true, false) => {
@@ -1413,7 +1611,15 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
             let filter_hit = filter_buttons.iter().find(|(b, _)| b.contains(pos)).map(|(_, c)| *c);
+            let list_hit = list_button.as_ref().filter(|(b, _)| b.contains(pos)).map(|(_, v)| v.clone());
             if pressed
+                && resp.hovered()
+                && let Some(values) = list_hit
+            {
+                // A drop-down list's values, as a filter's list without its boxes.
+                let values = values.into_iter().map(|v| (v, 0)).collect();
+                st.filter_pop = Some(FilterPop { col: LIST_POP, at: pos + vec2(-12.0, 12.0), search: String::new(), values, fresh: true });
+            } else if pressed
                 && resp.hovered()
                 && let Some(c) = filter_hit
             {
@@ -1585,6 +1791,137 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     }
 }
 
+/// A cell drawn in `cr`: its fill, its conditional formats, and its value as its format writes
+/// it (`center`: centred, as a merged area's).
+#[expect(clippy::too_many_arguments, reason = "what one cell is drawn with")]
+fn paint_cell(
+    painter: &egui::Painter,
+    clip: Rect,
+    cr: Rect,
+    v: &V,
+    f: Option<&sheet::Fmt>,
+    t: &Tokens,
+    font: &FontId,
+    center: bool,
+    rules: &[sheet::Rule],
+    spans: &[Option<(f64, f64)>],
+    at: Pos,
+) {
+    let pc = painter.with_clip_rect(cr.intersect(clip));
+    if let Some(bg) = f.and_then(|f| f.bg) {
+        pc.rect_filled(cr, 0.0, rgb(bg));
+    }
+    let num = match v {
+        V::Num(n) => Some(*n),
+        _ => None,
+    };
+    let mut bar = None;
+    for (k, rule) in rules.iter().enumerate() {
+        if !rule.covers(at) {
+            continue;
+        }
+        let span = spans.get(k).copied().flatten();
+        match &rule.kind {
+            sheet::RuleKind::Scale => {
+                if let (Some(n), Some((lo, hi))) = (num, span) {
+                    pc.rect_filled(cr, 0.0, scale_color(n, lo, hi));
+                }
+            }
+            sheet::RuleKind::Bars => {
+                if let (Some(n), Some((lo, hi))) = (num, span) {
+                    let lo = lo.min(0.0);
+                    bar = Some(if hi > lo { ((n - lo) / (hi - lo)).clamp(0.0, 1.0) as f32 } else { 1.0 });
+                }
+            }
+            sheet::RuleKind::Greater(x, c) => {
+                if num.is_some_and(|n| n > *x) {
+                    pc.rect_filled(cr, 0.0, rgb(*c));
+                }
+            }
+            sheet::RuleKind::Less(x, c) => {
+                if num.is_some_and(|n| n < *x) {
+                    pc.rect_filled(cr, 0.0, rgb(*c));
+                }
+            }
+            sheet::RuleKind::Equal(x, c) => {
+                if *v != V::Empty && sheet::shown(v, f).trim().eq_ignore_ascii_case(x.trim()) {
+                    pc.rect_filled(cr, 0.0, rgb(*c));
+                }
+            }
+        }
+    }
+    if let Some(frac) = bar {
+        let w = ((cr.width() - 4.0) * frac).max(1.0);
+        pc.rect_filled(
+            Rect::from_min_size(cr.min + vec2(2.0, 4.0), vec2(w, cr.height() - 8.0)),
+            2.0,
+            egui::Color32::from_rgba_unmultiplied(99, 142, 198, 150),
+        );
+    }
+    if *v == V::Empty {
+        return;
+    }
+    let (align, x, mut color) = match v {
+        _ if center => (Align2::CENTER_CENTER, cr.center().x, t.text),
+        V::Num(_) => (Align2::RIGHT_CENTER, cr.max.x - 5.0, t.text),
+        V::Err(_) => (Align2::CENTER_CENTER, cr.center().x, t.red),
+        V::Bool(_) => (Align2::CENTER_CENTER, cr.center().x, t.text),
+        _ => (Align2::LEFT_CENTER, cr.min.x + 5.0, t.text),
+    };
+    if let V::Err(_) = v {
+        color = t.red;
+    }
+    if let Some(fg) = f.and_then(|f| f.fg) {
+        color = rgb(fg);
+    }
+    let text = sheet::shown(v, f);
+    let p = painter.with_clip_rect(cr.shrink(1.0).intersect(clip));
+    match f.filter(|f| f.bold || f.italic) {
+        Some(f) => {
+            let font_id = if f.bold { crate::theme::semibold(12.5) } else { font.clone() };
+            let job =
+                egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id, color, italics: f.italic, ..Default::default() });
+            let g = p.layout_job(job);
+            let at = align.anchor_size(pos2(x, cr.center().y), g.size()).min;
+            p.galley(at, g, color);
+        }
+        None => {
+            p.text(pos2(x, cr.center().y), align, text, font.clone(), color);
+        }
+    }
+}
+
+/// A colour scale's colour: red at the lowest, yellow half way, green at the highest.
+fn scale_color(n: f64, lo: f64, hi: f64) -> egui::Color32 {
+    let k = if hi > lo { ((n - lo) / (hi - lo)).clamp(0.0, 1.0) as f32 } else { 0.5 };
+    let mix = |a: [f32; 3], b: [f32; 3], u: f32| {
+        egui::Color32::from_rgb((a[0] + (b[0] - a[0]) * u) as u8, (a[1] + (b[1] - a[1]) * u) as u8, (a[2] + (b[2] - a[2]) * u) as u8)
+    };
+    let (red, yellow, green) = ([248.0, 105.0, 107.0], [255.0, 235.0, 132.0], [99.0, 190.0, 123.0]);
+    if k < 0.5 { mix(red, yellow, k * 2.0) } else { mix(yellow, green, (k - 0.5) * 2.0) }
+}
+
+/// The lowest and highest number in a colour scale's or bars' range (none for other rules, or a
+/// range of more than 200,000 filled cells).
+fn rule_span(book: &mut Book, rule: &sheet::Rule) -> Option<(f64, f64)> {
+    if !matches!(rule.kind, sheet::RuleKind::Scale | sheet::RuleKind::Bars) {
+        return None;
+    }
+    let cells: Vec<Pos> = book.sheet().cells.keys().filter(|p| rule.covers(**p)).copied().collect();
+    if cells.len() > 200_000 {
+        return None;
+    }
+    let mut span: Option<(f64, f64)> = None;
+    for p in cells {
+        if let V::Num(n) = book.value(p)
+            && n.is_finite()
+        {
+            span = Some(span.map_or((n, n), |(lo, hi)| (lo.min(n), hi.max(n))));
+        }
+    }
+    span
+}
+
 /// The right-click menu of the cells, a column's letter or a row's number: the clipboard,
 /// inserting and deleting, clearing, sorting, filtering, a PivotTable and a chart.
 fn cell_menu(st: &mut State, ui: &mut Ui) {
@@ -1657,6 +1994,32 @@ fn cell_menu(st: &mut State, ui: &mut Ui) {
         }
         if !st.book.sheet().filters.is_empty() {
             pick(st, ui, "Clear All Filters", Menu::ClearFilters);
+        }
+    });
+    ui.menu_button(tl!("Drop-down List"), |ui| {
+        ui.label(tl!("Values, separated by commas"));
+        ui.add(egui::TextEdit::singleline(&mut st.list_text).hint_text(tl!("Yes, No, Not sure")).desired_width(200.0));
+        let values: Vec<String> = st.list_text.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).take(500).collect();
+        if ui.add_enabled(!values.is_empty(), egui::Button::new(tl!("Make a Drop-down List"))).clicked() {
+            st.book.edit_sheet(|sh| {
+                sh.lists.retain(|(a, b, _)| a.0 > hi.0 || b.0 < lo.0 || a.1 > hi.1 || b.1 < lo.1);
+                sh.lists.push((lo, hi, values));
+            });
+            ui.close();
+        }
+        if ui.button(tl!("From the Column's Values")).on_hover_text(tl!("The values the active column already holds")).clicked() {
+            let c = st.cur.0;
+            let s = st.book.active;
+            let values: Vec<String> =
+                st.book.column_values(s, c).into_iter().map(|v| v.0).filter(|v| !v.trim().is_empty()).take(500).collect();
+            if !values.is_empty() {
+                st.book.edit_sheet(|sh| sh.lists.push((lo, hi, values)));
+            }
+            ui.close();
+        }
+        if ui.button(tl!("Remove Drop-down List")).clicked() {
+            st.book.edit_sheet(|sh| sh.lists.retain(|(a, b, _)| a.0 > hi.0 || b.0 < lo.0 || a.1 > hi.1 || b.1 < lo.1));
+            ui.close();
         }
     });
     ui.separator();
@@ -1810,6 +2173,9 @@ fn do_menu(app: &mut RustGisApp, m: Menu) {
 /// Clear, and sorting. Changes show at once.
 fn filter_list(app: &mut RustGisApp, ctx: &egui::Context) {
     let Some(mut pop) = app.ui.sheet.filter_pop.take() else { return };
+    if pop.col == LIST_POP {
+        return list_pick(app, ctx, pop);
+    }
     let st = &mut app.ui.sheet;
     let c = pop.col;
     let now: Option<std::collections::BTreeSet<String>> = st.book.sheet().filters.get(&c).cloned();
@@ -1895,6 +2261,137 @@ fn filter_list(app: &mut RustGisApp, ctx: &egui::Context) {
     pop.fresh = false;
     if !close {
         st.filter_pop = Some(pop);
+    }
+}
+
+/// A drop-down list's values under its button: a click puts one in the active cell.
+fn list_pick(app: &mut RustGisApp, ctx: &egui::Context, mut pop: FilterPop) {
+    let st = &mut app.ui.sheet;
+    let mut picked = None;
+    let area = egui::Area::new(egui::Id::unique("sheet_list_pick")).order(egui::Order::Foreground).fixed_pos(pop.at).show(ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_min_width(140.0);
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                for (v, _) in &pop.values {
+                    if ui.selectable_label(false, v.as_str()).clicked() {
+                        picked = Some(v.clone());
+                    }
+                }
+            });
+        });
+    });
+    if let Some(v) = picked {
+        st.book.set(vec![(st.cur, v)]);
+        st.want_focus = true;
+        return;
+    }
+    let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
+    if (outside && !pop.fresh) || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        return;
+    }
+    pop.fresh = false;
+    st.filter_pop = Some(pop);
+}
+
+/// The Find and Replace bar: the next match from the active cell on (row by row, then the sheet
+/// from its top), one replaced, or all of them as one change to undo.
+fn find_bar(app: &mut RustGisApp, ui: &mut Ui) {
+    let st = &mut app.ui.sheet;
+    let Some(mut f) = st.find.take() else { return };
+    let mut close = false;
+    let mut act: Option<u8> = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        ui.label(tl!("Find"));
+        let r = ui.add(egui::TextEdit::singleline(&mut f.text).desired_width(140.0));
+        if f.fresh {
+            r.request_focus();
+            f.fresh = false;
+        }
+        if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+            act = Some(0);
+            r.request_focus();
+        }
+        ui.label(tl!("Replace with"));
+        ui.add(egui::TextEdit::singleline(&mut f.with).desired_width(120.0));
+        if ui.button(tl!("Find Next")).clicked() {
+            act = Some(0);
+        }
+        if ui.button(tl!("Replace")).clicked() {
+            act = Some(1);
+        }
+        if ui.button(tl!("Replace All")).clicked() {
+            act = Some(2);
+        }
+        ui.checkbox(&mut f.case, tl!("Match case"));
+        if ui.small_button("✕").on_hover_text(tl!("Close")).clicked() {
+            close = true;
+        }
+    });
+    if let Some(a) = act.filter(|_| !f.text.is_empty()) {
+        let norm = |s: &str| if f.case { s.to_string() } else { s.to_lowercase() };
+        let needle = norm(&f.text);
+        let mut cells: Vec<(Pos, String)> = st.book.sheet().cells.iter().map(|(p, v)| (*p, v.clone())).collect();
+        cells.sort_by_key(|(p, _)| (p.1, p.0));
+        let shows = |st: &mut State, p: Pos, raw: &str| {
+            let fmt = st.book.sheet().fmt.get(&p).cloned();
+            let shown = sheet::shown(&st.book.value(p), fmt.as_ref());
+            norm(&shown).contains(&needle) || norm(raw).contains(&needle)
+        };
+        let replace = |raw: &str| -> String {
+            if f.case {
+                raw.replace(&f.text, &f.with)
+            } else {
+                // Without regard to case: each match, in its own case, replaced.
+                let lower = raw.to_lowercase();
+                let mut out = String::new();
+                let mut i = 0;
+                while let Some(k) = lower.get(i..).and_then(|rest| rest.find(&needle)) {
+                    let at = i + k;
+                    out.push_str(raw.get(i..at).unwrap_or_default());
+                    out.push_str(&f.with);
+                    i = at + needle.len();
+                }
+                out.push_str(raw.get(i..).unwrap_or_default());
+                out
+            }
+        };
+        match a {
+            2 => {
+                let changed: Vec<(Pos, String)> =
+                    cells.iter().filter(|(_, raw)| norm(raw).contains(&needle)).map(|(p, raw)| (*p, replace(raw))).collect();
+                let n = changed.len();
+                st.book.set(changed);
+                app.session.notify(crate::i18n::fmt("Replaced in {n} cells", &[("n", &n.to_string())]), false);
+            }
+            _ => {
+                if a == 1 {
+                    let raw = st.book.raw(st.cur).to_string();
+                    if norm(&raw).contains(&needle) {
+                        st.book.set(vec![(st.cur, replace(&raw))]);
+                    }
+                }
+                let cur = (st.cur.1, st.cur.0);
+                let order = cells.iter().filter(|(p, _)| (p.1, p.0) > cur).chain(cells.iter().filter(|(p, _)| (p.1, p.0) <= cur));
+                let mut found = None;
+                for (p, raw) in order {
+                    if shows(st, *p, raw) {
+                        found = Some(*p);
+                        break;
+                    }
+                }
+                match found {
+                    Some(p) => {
+                        st.select(p);
+                        st.scroll_to = true;
+                    }
+                    None => app.session.notify(crate::i18n::fmt("{text} isn't in this sheet", &[("text", &f.text)]), false),
+                }
+            }
+        }
+    }
+    if !close {
+        app.ui.sheet.find = Some(f);
     }
 }
 

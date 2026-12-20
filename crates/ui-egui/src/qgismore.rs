@@ -418,6 +418,90 @@ pub(crate) fn raster(app: &mut RustGisApp, ui: &mut Ui) {
     ui.separator();
 }
 
+/// The Geometry Tools menu's settings, kept while the app runs.
+#[derive(Clone)]
+struct GeometryOpts {
+    size: f64,
+    hexagon: bool,
+    count: u32,
+    per_feature: bool,
+    every: f64,
+    iterations: u32,
+}
+
+impl Default for GeometryOpts {
+    fn default() -> Self {
+        GeometryOpts { size: 1000.0, hexagon: false, count: 100, per_feature: false, every: 100.0, iterations: 2 }
+    }
+}
+
+/// Vector › Geometry Tools: a grid over the layer chosen in the Layers panel, Thiessen polygons
+/// of its points, random points in its polygons, its multipart features split, its lines
+/// densified or smoothed.
+pub(crate) fn geometry_tools(app: &mut RustGisApp, ui: &mut Ui) {
+    submenu_row(ui, "polygon_layer", tl!("Geometry Tools"), |ui| {
+        ui.set_min_width(290.0);
+        let layer = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| !l.is_raster()).map(|l| l.name.clone());
+        let Some(layer) = layer else {
+            ui.label(egui::RichText::new(tl!("Select a vector layer in the Layers panel first.")).weak());
+            return;
+        };
+        let id = egui::Id::unique("qgis_geometry_tools_options");
+        let mut o: GeometryOpts = ui.ctx().data_mut(|d| d.get_temp(id)).unwrap_or_default();
+        ui.label(egui::RichText::new(crate::i18n::fmt("Layer: {name}", &[("name", &layer)])).strong());
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(tl!("Cell size"));
+            ui.add(egui::DragValue::new(&mut o.size).range(1.0..=1_000_000.0).speed(10.0).suffix(" m"));
+            ui.checkbox(&mut o.hexagon, tl!("Hexagons"));
+        });
+        let shape = if o.hexagon { "hexagon" } else { "square" };
+        menu_item(
+            ui,
+            app,
+            "polygon_layer",
+            "Create Grid Over the Layer",
+            "analysis.grid",
+            json!({"layer": layer, "size": o.size, "shape": shape}),
+        );
+        menu_item(ui, app, "polygon_layer", "Thiessen (Voronoi) Polygons", "analysis.voronoi", json!({"layer": layer}));
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(tl!("Points"));
+            ui.add(egui::DragValue::new(&mut o.count).range(1..=100_000));
+            ui.checkbox(&mut o.per_feature, tl!("In each polygon"));
+        });
+        menu_item(
+            ui,
+            app,
+            "point_layer",
+            "Random Points in the Polygons",
+            "analysis.randomPoints",
+            json!({"layer": layer, "count": o.count, "perFeature": o.per_feature}),
+        );
+        ui.separator();
+        menu_item(ui, app, "polygon_layer", "Multipart To Singlepart", "analysis.singleparts", json!({"layer": layer}));
+        ui.horizontal(|ui| {
+            ui.label(tl!("A vertex every"));
+            ui.add(egui::DragValue::new(&mut o.every).range(0.1..=1_000_000.0).speed(5.0).suffix(" m"));
+        });
+        menu_item(ui, app, "line_layer", "Densify", "analysis.densify", json!({"layer": layer, "every": o.every}));
+        ui.horizontal(|ui| {
+            ui.label(tl!("Smoothing"));
+            ui.add(egui::DragValue::new(&mut o.iterations).range(1..=5));
+        });
+        menu_item(
+            ui,
+            app,
+            "line_layer",
+            "Smooth Lines and Polygons",
+            "analysis.smooth",
+            json!({"layer": layer, "iterations": o.iterations}),
+        );
+        ui.ctx().data_mut(|d| d.insert_temp(id, o));
+    });
+}
+
 /// The Raster to Vector menu's settings, kept while the app runs.
 #[derive(Clone)]
 struct VectorizeOpts {

@@ -769,6 +769,7 @@ fn tools_menu(app: &mut RustGisApp, ui: &mut Ui, raster: bool) {
         crate::qgismore::raster(app, ui);
     } else {
         menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks…", "ui.pane.sitePlanner", Value::Null);
+        crate::qgismore::geometry_tools(app, ui);
         ui.separator();
     }
     tree(app, ui, &own);
