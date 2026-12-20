@@ -399,7 +399,7 @@ pub fn insert(book: &mut Book, source: usize) -> Result<usize, String> {
     if head.iter().all(String::is_empty) {
         return Err(tl!("The sheet needs a header row of column names first.").to_string());
     }
-    let rows = book.sheets.get(source).map_or(0, |s| s.extent().1).min(200);
+    let rows = book.sheets.get(source).map_or(0, |s| s.extent().1).min(1000);
     let numeric = |book: &mut Book, c: u32| {
         let mut any = false;
         for r in 1..rows {
@@ -411,7 +411,9 @@ pub fn insert(book: &mut Book, source: usize) -> Result<usize, String> {
         }
         any
     };
-    let mut text = None;
+    // Rows: the text column that groups the rows best, the one with the fewest values of more
+    // than one (a province's name, not a commune's code).
+    let mut text: Option<(usize, String)> = None;
     let mut number = None;
     for (c, name) in head.iter().enumerate() {
         if name.is_empty() {
@@ -422,10 +424,22 @@ pub fn insert(book: &mut Book, source: usize) -> Result<usize, String> {
             if number.is_none() && !id_like {
                 number = Some(name.clone());
             }
-        } else if text.is_none() {
-            text = Some(name.clone());
+        } else {
+            let mut seen = std::collections::HashSet::new();
+            for r in 1..rows {
+                seen.insert(book.value_in(source, (c as u32, r)).show());
+            }
+            let n = seen.len();
+            if n >= 2 && text.as_ref().is_none_or(|(m, _)| n < *m) {
+                text = Some((n, name.clone()));
+            }
         }
     }
+    // A column with one value only, when no other: still a start.
+    if text.is_none() {
+        text = head.iter().enumerate().find(|(c, h)| !h.is_empty() && !numeric(book, *c as u32)).map(|(_, h)| (1, h.clone()));
+    }
+    let text = text.map(|(_, name)| name);
     let mut p = Pivot { source: src, ..Pivot::default() };
     p.rows.extend(text);
     if let Some(n) = number {

@@ -28,6 +28,9 @@ struct Edit {
     in_cell: bool,
     /// Just started: the box takes the focus, its cursor at the end.
     fresh: bool,
+    /// Started by typing over the cell (Excel's Enter mode): the arrows end it and move, as
+    /// Enter does. Started with F2 or a double-click, Left and Right move in the text.
+    typed: bool,
 }
 
 /// A key or clipboard action on the grid, taken before the app's own shortcuts.
@@ -44,7 +47,16 @@ enum Act {
     All,
     Collapse,
     Find,
+    /// To the edge of the data in a direction (Shift: selecting).
+    Edge(i32, i32, bool),
+    /// To A1, or (true) to the last filled cell.
+    Corner(bool),
+    /// To column A of the row.
+    LineStart,
 }
+
+/// The rows Page Up and Page Down move.
+const PAGE: i32 = 20;
 
 /// The Spreadsheet's workbook and where the user is in it.
 #[derive(Default)]
@@ -200,6 +212,28 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
     let mut acts = Vec::new();
     ctx.input_mut(|i| {
         let cmd = Modifiers::COMMAND;
+        // Ctrl+arrow: to the edge of the data, as Excel (Shift too: selecting to it).
+        for (key, dc, dr) in [(Key::ArrowUp, 0, -1), (Key::ArrowDown, 0, 1), (Key::ArrowLeft, -1, 0), (Key::ArrowRight, 1, 0)] {
+            if i.consume_key(cmd | Modifiers::SHIFT, key) {
+                acts.push(Act::Edge(dc, dr, true));
+            } else if i.consume_key(cmd, key) {
+                acts.push(Act::Edge(dc, dr, false));
+            }
+        }
+        for (key, dr) in [(Key::PageUp, -1), (Key::PageDown, 1)] {
+            if i.consume_key(Modifiers::SHIFT, key) {
+                acts.push(Act::Move(0, dr * PAGE, true));
+            } else if i.consume_key(Modifiers::NONE, key) {
+                acts.push(Act::Move(0, dr * PAGE, false));
+            }
+        }
+        if i.consume_key(cmd, Key::Home) {
+            acts.push(Act::Corner(false));
+        } else if i.consume_key(cmd, Key::End) {
+            acts.push(Act::Corner(true));
+        } else if i.consume_key(Modifiers::NONE, Key::Home) {
+            acts.push(Act::LineStart);
+        }
         for (key, dc, dr) in [(Key::ArrowUp, 0, -1), (Key::ArrowDown, 0, 1), (Key::ArrowLeft, -1, 0), (Key::ArrowRight, 1, 0)] {
             if i.consume_key(Modifiers::SHIFT, key) {
                 acts.push(Act::Move(dc, dr, true));
@@ -284,9 +318,9 @@ fn act(app: &mut RustGisApp, ctx: &egui::Context) {
             Act::Clear => clear(st),
             Act::EditCell => {
                 let text = st.book.raw(st.cur).to_string();
-                st.edit = Some(Edit { text, in_cell: true, fresh: true });
+                st.edit = Some(Edit { text, in_cell: true, fresh: true, typed: false });
             }
-            Act::Type(s) => st.edit = Some(Edit { text: s, in_cell: true, fresh: true }),
+            Act::Type(s) => st.edit = Some(Edit { text: s, in_cell: true, fresh: true, typed: true }),
             Act::Undo => {
                 st.book.undo();
             }
@@ -310,7 +344,59 @@ fn act(app: &mut RustGisApp, ctx: &egui::Context) {
                 st.end = (c.saturating_sub(1), r.saturating_sub(1));
             }
             Act::Collapse => st.end = st.cur,
+            Act::Edge(dc, dr, extend) => {
+                let from = if extend { st.end } else { st.cur };
+                let p = data_edge(st, from, dc, dr);
+                if extend {
+                    st.end = p;
+                } else {
+                    st.select(p);
+                }
+                st.scroll_to = true;
+            }
+            Act::Corner(last) => {
+                let (c, r) = st.book.sheet().extent();
+                st.select(if last { (c.saturating_sub(1), r.saturating_sub(1)) } else { (0, 0) });
+                st.scroll_to = true;
+            }
+            Act::LineStart => {
+                st.select((0, st.cur.1));
+                st.scroll_to = true;
+            }
             Act::Find => st.find = Some(Find { fresh: true, ..st.find.take().unwrap_or_default() }),
+        }
+    }
+}
+
+/// Where Ctrl+arrow goes from `from`: along a run of filled cells to its last one; from an
+/// empty cell, or the end of a run, to the next filled cell, else the sheet's edge.
+fn data_edge(st: &State, from: Pos, dc: i32, dr: i32) -> Pos {
+    let (ext_c, ext_r) = st.book.sheet().extent();
+    let filled = |p: Pos| !st.book.raw(p).is_empty();
+    let step = |p: Pos| -> Option<Pos> {
+        let c = i64::from(p.0) + i64::from(dc);
+        let r = i64::from(p.1) + i64::from(dr);
+        (c >= 0 && r >= 0 && c < i64::from(MAX_COLS) && r < i64::from(MAX_ROWS)).then(|| (c as u32, r as u32))
+    };
+    let Some(next) = step(from) else { return from };
+    let mut p = from;
+    if filled(from) && filled(next) {
+        // Along the run.
+        while let Some(q) = step(p).filter(|q| filled(*q)) {
+            p = q;
+        }
+        return p;
+    }
+    // To the next filled cell, within the data; past it, the far side of the data.
+    p = next;
+    loop {
+        if filled(p) {
+            return p;
+        }
+        let past = (dc > 0 && p.0 + 1 >= ext_c) || (dr > 0 && p.1 + 1 >= ext_r);
+        match step(p) {
+            Some(q) if !past => p = q,
+            _ => return p,
         }
     }
 }
@@ -792,7 +878,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
                         };
                         text.push_str(f);
                         text.push('(');
-                        st.edit = Some(Edit { text, in_cell: true, fresh: true });
+                        st.edit = Some(Edit { text, in_cell: true, fresh: true, typed: false });
                         ui.close();
                     }
                 }
@@ -1297,7 +1383,7 @@ fn formula_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         };
         let resp = ui.add(egui::TextEdit::singleline(text).id(id).desired_width(ui.available_width()).font(FontId::monospace(12.5)));
         if st.edit.is_none() && (resp.changed() || resp.gained_focus()) {
-            st.edit = Some(Edit { text: temp, in_cell: false, fresh: false });
+            st.edit = Some(Edit { text: temp, in_cell: false, fresh: false, typed: false });
         } else if editing_here && resp.lost_focus() {
             finish(st, ui);
         }
@@ -1684,7 +1770,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             {
                 st.select(p);
                 let text = st.book.raw(p).to_string();
-                st.edit = Some(Edit { text, in_cell: true, fresh: true });
+                st.edit = Some(Edit { text, in_cell: true, fresh: true, typed: false });
             }
         }
         // A right-click: on a cell outside the selection, a row's or a column's number, selects
@@ -1742,6 +1828,35 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 painter.rect(r, 0.0, t.input, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(4.0, 2.0))));
                 let id = egui::Id::unique("sheet_cell_edit");
+                // The arrows while typing, as Excel: Up and Down always end the edit and move;
+                // Left and Right too when the typing replaced the cell. Taken before the box
+                // moves its cursor with them.
+                let arrow = if !e.fresh && ui.memory(|m| m.has_focus(id)) {
+                    ui.input_mut(|i| {
+                        let mut d = None;
+                        for (key, dc, dr, always) in [
+                            (Key::ArrowUp, 0, -1, true),
+                            (Key::ArrowDown, 0, 1, true),
+                            (Key::ArrowLeft, -1, 0, false),
+                            (Key::ArrowRight, 1, 0, false),
+                        ] {
+                            if (always || e.typed) && d.is_none() && i.consume_key(Modifiers::NONE, key) {
+                                d = Some((dc, dr));
+                            }
+                        }
+                        d
+                    })
+                } else {
+                    None
+                };
+                if let Some((dc, dr)) = arrow {
+                    st.book.set(vec![(st.cur, e.text)]);
+                    st.select((clamp(i64::from(st.cur.0) + dc, MAX_COLS), clamp(i64::from(st.cur.1) + dr, MAX_ROWS)));
+                    st.want_focus = true;
+                    st.scroll_to = true;
+                    ui.memory_mut(|m| m.surrender_focus(id));
+                    return;
+                }
                 let mut out = egui::TextEdit::singleline(&mut e.text)
                     .id(id)
                     .frame(egui::Frame::NONE)
@@ -2453,13 +2568,18 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 
 /// A sheet tab's menu: rename, duplicate, move, a PivotTable of it, delete.
 fn sheet_menu(st: &mut State, ui: &mut Ui, i: usize, n: &str, count: usize) {
-    ui.set_min_width(200.0);
+    // Narrow, as a menu: its widths follow the name box, which keeps to a set width.
+    ui.set_max_width(220.0);
     let mut name = st.renaming.take().filter(|r| r.0 == i).unwrap_or_else(|| (i, n.to_string()));
     let mut done = false;
-    ui.label(egui::RichText::new(tl!("Rename")).small());
-    let edit = ui.add(egui::TextEdit::singleline(&mut name.1).desired_width(f32::INFINITY));
+    let (edit, rename) = ui
+        .horizontal(|ui| {
+            let edit = ui.add(egui::TextEdit::singleline(&mut name.1).desired_width(140.0));
+            (edit, ui.button(tl!("Rename")).clicked())
+        })
+        .inner;
     let enter = edit.lost_focus() && ui.input(|x| x.key_pressed(Key::Enter));
-    if enter || ui.button(tl!("Rename")).clicked() {
+    if enter || rename {
         let new = name.1.trim().to_string();
         let taken = st.book.sheets.iter().enumerate().any(|(k, s)| k != i && s.name.eq_ignore_ascii_case(&new));
         if !new.is_empty() && !taken && new != n {
