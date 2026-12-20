@@ -366,8 +366,7 @@ fn random_points(s: &mut Session, p: &Value) -> CmdResult {
     let mut rng = Rng(uint(p, "seed").unwrap_or(0x9E37_79B9_7F4A_7C15) | 1);
     // The areas to fill: the layer's polygons (with their attributes), or the extent.
     let mut areas: Vec<(Vec<Vec<[f64; 2]>>, Value)> = Vec::new();
-    let default;
-    if ps(p, "layer").is_some() && p.get("extent").is_none() {
+    let default = if ps(p, "layer").is_some() && p.get("extent").is_none() {
         let (name, fs) = features(s, p)?;
         for f in &fs {
             let props = f.get("properties").cloned().unwrap_or(Value::Null);
@@ -378,12 +377,12 @@ fn random_points(s: &mut Session, p: &Value) -> CmdResult {
         if areas.is_empty() {
             return Err(format!("{name} has no polygons to put points in"));
         }
-        default = format!("{name} Random Points");
+        format!("{name} Random Points")
     } else {
         let e = extent_param(s, p)?;
         areas.push((vec![vec![[e[0], e[1]], [e[2], e[1]], [e[2], e[3]], [e[0], e[3]], [e[0], e[1]]]], Value::Null));
-        default = "Random Points".to_string();
-    }
+        "Random Points".to_string()
+    };
     let total = if per { count.saturating_mul(areas.len()) } else { count };
     if total > MOST {
         return Err(format!("{total} points; this makes {MOST} at most"));
