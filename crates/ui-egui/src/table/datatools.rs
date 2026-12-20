@@ -87,6 +87,11 @@ pub struct State {
     pub value_name: String,
     /// The last run's answer: (ok, message).
     pub said: Option<(bool, String)>,
+    /// The layer the tools act on, when not the attribute table's (a Spreadsheet sheet's
+    /// linked layer).
+    pub layer: Option<u32>,
+    /// How many changes the tools have made: a sheet showing the data loads it again after one.
+    pub runs: u64,
 }
 
 impl Default for State {
@@ -95,6 +100,8 @@ impl Default for State {
             open: false,
             tab: Tab::Clean,
             view: None,
+            layer: None,
+            runs: 0,
             field: String::new(),
             op: 0,
             find: String::new(),
@@ -233,7 +240,7 @@ pub fn open(st: &mut State, field: Option<&str>, tab: Option<Tab>) {
 /// The target parameters for the table shown.
 fn target(key: ViewKey, app: &RustGisApp) -> Json {
     match key {
-        ViewKey::Layer(_) => app.session.table_layer.map_or(json!({}), |id| json!({"layer": id})),
+        ViewKey::Layer(_) => app.table.tools.layer.or(app.session.table_layer).map_or(json!({}), |id| json!({"layer": id})),
         ViewKey::Table(id) => json!({"table": id}),
     }
 }
@@ -349,6 +356,7 @@ fn run(app: &mut RustGisApp, key: ViewKey, id: &str, mut p: Json) {
                 app.session.table_standalone = u32::try_from(table).ok();
             }
             app.map.invalidate();
+            app.table.tools.runs += 1;
             (true, summary(id, &r))
         }
         Err(e) => (false, e),
@@ -372,36 +380,54 @@ fn summary(id: &str, r: &Json) -> String {
     }
 }
 
-/// The window, while open, for the table shown.
-pub fn window(app: &mut RustGisApp, ctx: &egui::Context, key: ViewKey, ds_fields: &[(String, FieldType)]) {
+/// Opens the tools, or folds them away when open (the table's Tools button).
+pub fn toggle(st: &mut State) {
+    if st.open {
+        st.open = false;
+    } else {
+        open(st, None, None);
+    }
+}
+
+/// The tools, while open, as a strip under the header of the table they act on (not a window
+/// over the others): its tabs, the one chosen, what the last change did, and ✕ to fold it away.
+pub fn strip(app: &mut RustGisApp, ui: &mut Ui, key: ViewKey) {
     if !app.table.tools.open {
         return;
     }
+    let ds_fields: Vec<(String, FieldType)> =
+        dataset(app, key).map(|d| d.fields.iter().map(|f| (f.name.clone(), f.ty)).collect()).unwrap_or_default();
     if app.table.tools.view != Some(key) {
         let open = app.table.tools.open;
+        let layer = app.table.tools.layer;
         let field = std::mem::take(&mut app.table.tools.field);
         let tab = app.table.tools.tab;
-        app.table.tools = State { open, tab, view: Some(key), ..State::default() };
+        let runs = app.table.tools.runs;
+        app.table.tools = State { open, tab, layer, runs, view: Some(key), ..State::default() };
         if ds_fields.iter().any(|(f, _)| *f == field) {
             app.table.tools.field = field;
         }
     }
     let fields: Vec<String> = ds_fields.iter().map(|(f, _)| f.clone()).collect();
     let numbers: Vec<String> = ds_fields.iter().filter(|(_, t)| t.is_numeric()).map(|(f, _)| f.clone()).collect();
-    let mut open = true;
-    egui::Window::new(tl!("Data Tools"))
-        .id(egui::Id::unique("table_data_tools"))
-        .open(&mut open)
-        .default_width(520.0)
-        .resizable(true)
-        .show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (tab, label) in TABS {
-                    ui.selectable_value(&mut app.table.tools.tab, tab, tl!(label));
+    let t = crate::theme::Tokens::get(ui.ctx());
+    egui::Frame::NONE.fill(t.pane).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
+            ui.label(RichText::new(tl!("Data Tools")).strong().size(12.0));
+            ui.separator();
+            for (tab, label) in TABS {
+                ui.selectable_value(&mut app.table.tools.tab, tab, RichText::new(tl!(label)).size(12.0));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button("✕").on_hover_text(tl!("Fold the tools away")).clicked() {
+                    app.table.tools.open = false;
                 }
             });
-            ui.separator();
-            egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| match app.table.tools.tab {
+        });
+        egui::ScrollArea::vertical().id_salt(("data_tools_strip", app.table.tools.layer)).max_height(150.0).show(ui, |ui| {
+            match app.table.tools.tab {
                 Tab::Clean => clean_tab(app, ui, key, &fields),
                 Tab::Split => split_tab(app, ui, key, &fields),
                 Tab::Extract => extract_tab(app, ui, key, &fields),
@@ -410,29 +436,26 @@ pub fn window(app: &mut RustGisApp, ctx: &egui::Context, key: ViewKey, ds_fields
                 Tab::Duplicates => duplicates_tab(app, ui, key, &fields),
                 Tab::Group => group_tab(app, ui, key, &fields),
                 Tab::Unpivot => unpivot_tab(app, ui, key, &fields),
-            });
-            if let Some((ok, said)) = &app.table.tools.said {
-                ui.separator();
-                let colour = if *ok { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
-                ui.label(RichText::new(said).color(colour));
             }
-            ui.label(
-                RichText::new(tl!(
-                    "Each change is one step: Undo (Ctrl+Z) takes it back. With rows selected, column changes reach only them."
-                ))
-                .small()
-                .weak(),
-            );
         });
-    if !open {
-        app.table.tools.open = false;
-    }
+        let said = app.table.tools.said.clone();
+        ui.horizontal(|ui| {
+            if let Some((ok, said)) = said {
+                let colour = if ok { ui.visuals().text_color() } else { ui.visuals().error_fg_color };
+                ui.label(RichText::new(said).size(11.5).color(colour));
+                ui.add_space(8.0);
+            }
+            ui.label(RichText::new(tl!("Undo (Ctrl+Z) takes each change back. With rows selected, only they change.")).small().weak());
+        });
+    });
 }
 
 /// The data of the table shown.
 fn dataset(app: &RustGisApp, key: ViewKey) -> Option<&Dataset> {
     match key {
-        ViewKey::Layer(_) => app.session.table_layer.and_then(|id| app.session.map().layer(id)).map(|l| &l.dataset),
+        ViewKey::Layer(_) => {
+            app.table.tools.layer.or(app.session.table_layer).and_then(|id| app.session.map().layer(id)).map(|l| &l.dataset)
+        }
         ViewKey::Table(id) => app.session.project.table(id).map(|t| &t.dataset),
     }
 }

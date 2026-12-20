@@ -423,7 +423,6 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
     let layer = ui.layer_id();
     let body = |ui: &mut Ui| {
         prune_views(app);
-        let tool_fields: Vec<(String, rustgis_engine::data::FieldType)>;
         // Data source: a layer or a standalone table. The header reads it through a short
         // borrow, never a clone, so the toolbar's commands run with no extra reference
         // pinning the rows (an edit would otherwise copy them).
@@ -455,7 +454,6 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                 }
                 _ => None,
             };
-            tool_fields = ds.fields.iter().map(|f| (f.name.clone(), f.ty)).collect();
             (title, key, table_instance, selected_n, ds.features.len(), shown, hidden_n, quick)
         };
         // By what is shown: a stale layer id with a table shown aims nothing at the layer.
@@ -548,7 +546,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                 ))
                 .clicked()
             {
-                datatools::open(&mut app.table.tools, None, None);
+                datatools::toggle(&mut app.table.tools);
             }
             if ui
                 .add(egui::Button::new(egui::RichText::new(tl!("Spreadsheet")).size(11.5)))
@@ -575,6 +573,9 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
             app.table.editing = None;
         }
         ui.allocate_rect(hr, Sense::hover());
+        // The Data Tools, folded under the header while open.
+        app.table.tools.layer = None;
+        datatools::strip(app, ui, key);
         // The grid borrows the data source (the toolbar's commands may have changed it) until
         // the frame's commands are resolved to what they need, below.
         let source = match key {
@@ -1047,7 +1048,6 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                 app.session.notify(e, true);
             }
         }
-        datatools::window(app, ui.ctx(), key, &tool_fields);
         // Last, so a cell being typed in is kept before the menu's rows act.
         if let Some(at) = menu_row {
             rowmenu::show(app, key, at);

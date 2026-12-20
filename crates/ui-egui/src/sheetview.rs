@@ -69,6 +69,8 @@ pub struct State {
     /// The cells last copied: their text on the clipboard, what they held and where, so pasting
     /// them here keeps their formulas, moved as spreadsheets move them.
     clip: Option<(String, Vec<Vec<String>>, Pos)>,
+    /// The Data Tools of a sheet linked to a layer, acting on the layer itself.
+    pub tools: crate::table::datatools::State,
 }
 
 impl State {
@@ -262,6 +264,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             toolbar(app, ui);
+            tools_strip(app, ui);
             formula_bar(app, ui, &t);
         });
         let bottom = 28.0;
@@ -291,6 +294,16 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             let tip = crate::i18n::fmt("Write the changed cells back to {name} (Undo takes them back)", &[("name", &link.name)]);
             if ui.button(tl!("Write to Layer")).on_hover_text(tip).clicked() {
                 write_back(app);
+            }
+            let open = app.ui.sheet.tools.open;
+            if ui
+                .selectable_label(open, tl!("Tools"))
+                .on_hover_text(tl!(
+                    "Data Tools on the linked layer itself: clean, split, extract, add columns, group; the sheet loads again after each"
+                ))
+                .clicked()
+            {
+                crate::table::datatools::toggle(&mut app.ui.sheet.tools);
             }
         }
         ui.separator();
@@ -584,6 +597,34 @@ fn reload(app: &mut RustGisApp) {
     });
     let count = rows.len().saturating_sub(1).to_string();
     app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &count), ("name", &link.name)]), false);
+}
+
+/// The Data Tools of the sheet's linked layer or table, under the toolbar while open: they act
+/// on the layer itself (each change one Undo step), and the sheet loads it again after each.
+fn tools_strip(app: &mut RustGisApp, ui: &mut Ui) {
+    if !app.ui.sheet.tools.open {
+        return;
+    }
+    let Some(link) = app.ui.sheet.book.sheet().link.clone() else {
+        app.ui.sheet.tools.open = false;
+        return;
+    };
+    use crate::table::ViewKey;
+    let found = if link.table {
+        app.session.project.tables.iter().find(|t| t.name == link.name || t.dataset.name == link.name).map(|t| (ViewKey::Table(t.id), None))
+    } else {
+        app.session.map().layers.iter().find(|l| l.name == link.name).map(|l| (ViewKey::Layer(l.instance_id()), Some(l.id)))
+    };
+    let Some((key, layer)) = found else { return };
+    let runs = app.ui.sheet.tools.runs;
+    // The tools keep their state in the table's place while drawn: swapped in and out.
+    std::mem::swap(&mut app.table.tools, &mut app.ui.sheet.tools);
+    app.table.tools.layer = layer;
+    crate::table::datatools::strip(app, ui, key);
+    std::mem::swap(&mut app.table.tools, &mut app.ui.sheet.tools);
+    if app.ui.sheet.tools.runs != runs {
+        reload(app);
+    }
 }
 
 /// The most cells one write to a layer changes (a script's lines).

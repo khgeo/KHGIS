@@ -4975,3 +4975,6 @@ Click a cell	ចុចក្រឡាមួយ
 Zoom Out (Ctrl+wheel)	បង្រួម (Ctrl+កង់កណ្ដុរ)
 Fit the page to the width	ឱ្យទំព័រសមនឹងទទឹង
 Zoom In (Ctrl+wheel)	ពង្រីក (Ctrl+កង់កណ្ដុរ)
+Fold the tools away	បត់ឧបករណ៍ចូល
+Undo (Ctrl+Z) takes each change back. With rows selected, only they change.	មិនធ្វើវិញ (Ctrl+Z) ដកការប្ដូរនីមួយៗវិញ។ បើមានជួរដេកជ្រើស មានតែវាប៉ុណ្ណោះដែលប្ដូរ។
+Data Tools on the linked layer itself: clean, split, extract, add columns, group; the sheet loads again after each	ឧបករណ៍ទិន្នន័យលើស្រទាប់ដែលភ្ជាប់ផ្ទាល់៖ សម្អាត បំបែក ស្រង់ បន្ថែមជួរឈរ ដាក់ជាក្រុម សន្លឹកផ្ទុកឡើងវិញក្រោយការប្ដូរនីមួយៗ
