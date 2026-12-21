@@ -5187,3 +5187,16 @@ Sharpen Image	ធ្វើឲ្យរូបភាពច្បាស់
 A new layer: the image's detail brought out; it adds no real detail	ស្រទាប់ថ្មី៖ លម្អិតរូបភាពលេចចេញ ប៉ុន្តែមិនបន្ថែមលម្អិតពិតទេ
 Dehaze	ដកអ័ព្ទ
 A new layer: each band's darkest values, its haze, subtracted	ស្រទាប់ថ្មី៖ តម្លៃងងឹតបំផុតនៃប៊ែននីមួយៗ (អ័ព្ទ) ត្រូវបានដកចេញ
+Content-Aware	ដឹងខ្លឹមសារ
+Fills the pixels with patches of what is round them, so the fill keeps their texture (fields, forest, terrain)	បំពេញភីកសែលដោយបំណែកនៃអ្វីដែលនៅជុំវិញ ដូច្នេះការបំពេញរក្សាវាយនភាពរបស់វា (វាលស្រែ ព្រៃ ដីភ្នំ)
+Set to	កំណត់ជា
+Raise by	បង្កើនដោយ
+Lower by	បន្ថយដោយ
+The band's values run from its lowest to its highest, shown when empty	តម្លៃប៊ែនចាប់ពីទាបបំផុតដល់ខ្ពស់បំផុត បង្ហាញនៅពេលទទេ
+Soft edge	គែមទន់
+Smooth fill	បំពេញរលោង
+A smooth fill from the area's edge, in place of patches of what is round it	ការបំពេញរលោងពីគែមតំបន់ ជំនួសឲ្យបំណែកនៃអ្វីដែលនៅជុំវិញ
+Read at a reduced resolution here ({w} × {h} pixels)	បានអាននៅគុណភាពបង្ហាញទាបនៅទីនេះ ({w} × {h} ភីកសែល)
+Copying the view…	កំពុងចម្លងទិដ្ឋភាព…
+Copy the View at Full Resolution	ចម្លងទិដ្ឋភាពនៅគុណភាពបង្ហាញពេញ
+Copies the part of the file in view at its full resolution, then paints the copy	ចម្លងផ្នែកនៃឯកសារក្នុងទិដ្ឋភាពនៅគុណភាពបង្ហាញពេញ រួចលាបលើច្បាប់ចម្លង

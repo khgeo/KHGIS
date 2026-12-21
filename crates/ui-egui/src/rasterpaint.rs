@@ -25,16 +25,18 @@ pub enum Brush {
     Dodge,
     Burn,
     Sponge,
+    Content,
     Pick,
 }
 
 impl Brush {
-    const ALL: [Brush; 11] = [
+    const ALL: [Brush; 12] = [
         Brush::Paint,
         Brush::Erase,
         Brush::Blur,
         Brush::Sharpen,
         Brush::Heal,
+        Brush::Content,
         Brush::Clone,
         Brush::Patch,
         Brush::Dodge,
@@ -55,6 +57,7 @@ impl Brush {
             Brush::Dodge => "Dodge",
             Brush::Burn => "Burn",
             Brush::Sponge => "Sponge",
+            Brush::Content => "Content-Aware",
             Brush::Pick => "Pick",
         }
     }
@@ -70,6 +73,9 @@ impl Brush {
             Brush::Patch => "Draw round an area: it is filled from round it, or copied from the layer chosen in From",
             Brush::Dodge => "Lightens the pixels, for the look",
             Brush::Burn => "Darkens the pixels, for the look",
+            Brush::Content => {
+                "Fills the pixels with patches of what is round them, so the fill keeps their texture (fields, forest, terrain)"
+            }
             Brush::Sponge => "Takes colour out of the red, green and blue bands shown (or puts more in)",
             Brush::Pick => "Click the raster to take its value for Paint",
         }
@@ -86,6 +92,7 @@ impl Brush {
             Brush::Dodge => "dodge",
             Brush::Burn => "burn",
             Brush::Sponge => "sponge",
+            Brush::Content => "content",
         }
     }
 }
@@ -127,6 +134,14 @@ pub struct State {
     pub smooth_angle: f64,
     pub sharpen_radius: u32,
     pub sharpen_amount: f64,
+    /// Paint sets its value (0), raises the pixels by it (1) or lowers them (2).
+    pub paint_mode: u8,
+    /// Soft-edged brushes for Paint, Heal, Content-Aware and Clone.
+    pub soft: bool,
+    /// Patch fills smoothly rather than content-aware.
+    pub patch_smooth: bool,
+    /// The full-resolution copy of the view being made, by its name.
+    pending: Option<String>,
     stroke: Vec<Coord>,
     last: Option<Pos2>,
 }
@@ -156,6 +171,10 @@ impl Default for State {
             smooth_angle: 15.0,
             sharpen_radius: 2,
             sharpen_amount: 1.0,
+            paint_mode: 0,
+            soft: false,
+            patch_smooth: false,
+            pending: None,
             stroke: Vec::new(),
             last: None,
         }
@@ -180,6 +199,7 @@ pub fn toggle(app: &mut RustGisApp) {
         s.band = 0;
     }
     s.layer = layer;
+    s.pending = None;
     s.on = true;
     s.folded = false;
 }
@@ -188,6 +208,19 @@ pub fn toggle(app: &mut RustGisApp) {
 fn ready(app: &mut RustGisApp) -> bool {
     if !app.ui.raster_paint.on {
         return false;
+    }
+    // The full-resolution copy of the view, once made, is what is painted.
+    if let Some(name) = app.ui.raster_paint.pending.clone()
+        && app.session.map().layer_by_name(&name).is_some_and(|l| l.is_raster())
+    {
+        let from = app.ui.raster_paint.layer.clone();
+        // It keeps the look of the layer it was copied from.
+        if let Ok(style) = app.run("layer.copyStyle", json!({"layer": from})).map(|v| v["style"].clone()) {
+            let _ = app.run("layer.pasteStyle", json!({"layer": name, "style": style}));
+        }
+        let s = &mut app.ui.raster_paint;
+        s.layer = name.clone();
+        (s.copied, s.pending) = (Some((from, name)), None);
     }
     let s = &app.ui.raster_paint;
     if app.session.map().layer_by_name(&s.layer).is_some_and(|l| l.is_raster()) {
@@ -286,7 +319,7 @@ fn stroke_done(app: &mut RustGisApp, rect: Rect, centre: Option<Pos2>) {
         return;
     }
     let mut p = if patching {
-        json!({"layer": s.layer, "polygon": stroke.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>()})
+        json!({"layer": s.layer, "polygon": stroke.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>(), "method": if s.patch_smooth { "heal" } else { "content" }})
     } else {
         json!({
             "layer": s.layer,
@@ -312,14 +345,24 @@ fn stroke_done(app: &mut RustGisApp, rect: Rect, centre: Option<Pos2>) {
                 app.session.notify(tl!("Type the value to paint, or take one with Pick"), true);
                 return;
             };
-            p["value"] = json!(v);
+            p["value"] = json!(match s.paint_mode {
+                1 => v.abs(),
+                2 => -v.abs(),
+                _ => v,
+            });
+            if s.paint_mode > 0 {
+                p["add"] = json!(true);
+            }
         }
         Brush::Blur | Brush::Sharpen | Brush::Dodge | Brush::Burn => p["strength"] = json!(s.strength),
         Brush::Sponge => {
             p["strength"] = json!(s.strength);
             p["value"] = json!(if s.more_colour { 1 } else { -1 });
         }
-        Brush::Erase | Brush::Pick | Brush::Heal | Brush::Clone | Brush::Patch => {}
+        Brush::Erase | Brush::Pick | Brush::Heal | Brush::Clone | Brush::Patch | Brush::Content => {}
+    }
+    if s.soft && matches!(s.brush, Brush::Paint | Brush::Heal | Brush::Clone | Brush::Content) {
+        p["hardness"] = json!(0.4);
     }
     // The first stroke with "Paint a copy" makes the copy; the rest paint it.
     let copy_name = if s.copy && s.copied.is_none() {
@@ -436,6 +479,22 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     bar_ui(app, ui, rect);
 }
 
+/// Copies the part of the layer in view at the file's full resolution, to paint.
+fn copy_view(app: &mut RustGisApp) {
+    let layer = app.ui.raster_paint.layer.clone();
+    let base = crate::i18n::fmt("{name} edited", &[("name", &layer)]);
+    let mut name = base.clone();
+    let mut i = 1;
+    while app.session.map().layer_by_name(&name).is_some() {
+        i += 1;
+        name = format!("{base} ({i})");
+    }
+    match app.run("raster.process", json!({"layer": layer, "operation": "clip", "name": name})) {
+        Ok(_) => app.ui.raster_paint.pending = Some(name),
+        Err(e) => app.session.notify(e, true),
+    }
+}
+
 /// Runs Fill Voids and Spikes on the layer painted, as the bar sets it.
 fn fill_voids(app: &mut RustGisApp) {
     let s = &app.ui.raster_paint;
@@ -468,6 +527,20 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
         .unwrap_or_default();
     let others: Vec<String> =
         app.session.map().layers.iter().filter(|l| l.is_raster() && l.name != app.ui.raster_paint.layer).map(|l| l.name.clone()).collect();
+    let (range, overview) = app
+        .session
+        .map()
+        .layer_by_name(&app.ui.raster_paint.layer)
+        .and_then(|l| l.raster.as_ref())
+        .and_then(|r| r.data.as_ref())
+        .map(|r| {
+            let b = r.bands.get(app.ui.raster_paint.band.saturating_sub(1));
+            let range =
+                b.map_or(String::new(), |b| format!("{}–{}", crate::dashboard::nice(b.stats.min), crate::dashboard::nice(b.stats.max)));
+            (range, r.overview.map(|_| (r.width, r.height)))
+        })
+        .unwrap_or_default();
+    let mut full_copy = false;
     let mut fill = false;
     let mut retouch: Option<&'static str> = None;
     egui::Area::new(egui::Id::unique("raster_paint_bar"))
@@ -496,6 +569,25 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                 if s.folded {
                     return;
                 }
+                // A layer read at a reduced resolution: its copy would be too.
+                if let Some((w, h)) = overview.filter(|_| s.copied.is_none()) {
+                    ui.label(
+                        egui::RichText::new(crate::i18n::fmt(
+                            "Read at a reduced resolution here ({w} × {h} pixels)",
+                            &[("w", &w.to_string()), ("h", &h.to_string())],
+                        ))
+                        .small()
+                        .color(egui::Color32::from_rgb(0xC8, 0x7A, 0x00)),
+                    );
+                    let label = if s.pending.is_some() { tl!("Copying the view…") } else { tl!("Copy the View at Full Resolution") };
+                    if ui
+                        .add_enabled(s.pending.is_none(), egui::Button::new(egui::RichText::new(label).small()))
+                        .on_hover_text(tl!("Copies the part of the file in view at its full resolution, then paints the copy"))
+                        .clicked()
+                    {
+                        full_copy = true;
+                    }
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.set_max_width(300.0);
                     for b in Brush::ALL {
@@ -512,8 +604,22 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                 });
                 ui.horizontal(|ui| {
                     if s.brush == Brush::Paint {
-                        ui.label(egui::RichText::new(tl!("Value")).small());
-                        ui.add(egui::TextEdit::singleline(&mut s.value).desired_width(56.0).hint_text(tl!("e.g. 3")));
+                        let modes = [tl!("Set to"), tl!("Raise by"), tl!("Lower by")];
+                        let shown = modes.get(usize::from(s.paint_mode)).cloned().unwrap_or_default();
+                        egui::ComboBox::from_id_salt("raster_paint_mode").selected_text(shown).width(70.0).show_ui(ui, |ui| {
+                            for (i, m) in modes.iter().enumerate() {
+                                ui.selectable_value(&mut s.paint_mode, i as u8, m.clone());
+                            }
+                        });
+                        ui.add(egui::TextEdit::singleline(&mut s.value).desired_width(56.0).hint_text(range.clone()))
+                            .on_hover_text(tl!("The band's values run from its lowest to its highest, shown when empty"));
+                    }
+                    if matches!(s.brush, Brush::Paint | Brush::Heal | Brush::Clone | Brush::Content) {
+                        ui.checkbox(&mut s.soft, egui::RichText::new(tl!("Soft edge")).small());
+                    }
+                    if s.brush == Brush::Patch && s.from.is_empty() {
+                        ui.checkbox(&mut s.patch_smooth, egui::RichText::new(tl!("Smooth fill")).small())
+                            .on_hover_text(tl!("A smooth fill from the area's edge, in place of patches of what is round it"));
                     }
                     if bands.len() > 1 {
                         let shown =
@@ -622,6 +728,9 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
         });
     if fill {
         fill_voids(app);
+    }
+    if full_copy {
+        copy_view(app);
     }
     if let Some(method) = retouch {
         let s = &app.ui.raster_paint;

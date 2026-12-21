@@ -579,9 +579,9 @@ raster.measure layer? kind points base?
 raster.measurements clear?
 raster.modelLibrary action? place?
 raster.mosaic inputs name? path? ran?
-raster.paint layer stroke tool? radius? radiusPixels? value? source? anchor? from? band? strength? hardness? into?
+raster.paint layer stroke tool? radius? radiusPixels? value? add? source? anchor? from? band? strength? hardness? into?
 raster.pansharpen layer pan? panBand? bands? method? ratio? weight? name? ran?
-raster.patch layer polygon from? source? band? into?
+raster.patch layer polygon method? from? source? band? into?
 raster.pca layer bands? components? name? ran?
 raster.process layer operation bands? layers? bandNames? maskBand? maskValues? maskBits? combine? nodata? scale? offset? decibels? grid? extent? polygon? selectedOnly? factor? name? ran?
 raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path?

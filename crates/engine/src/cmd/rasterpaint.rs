@@ -21,12 +21,12 @@ pub fn commands() -> Vec<C> {
             .inputs(paint_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen"|"heal" (filled from round the brush)|"clone" (copied from source or from)|"dodge" (lighter)|"burn" (darker)|"sponge" (less colour in the red, green and blue bands shown; value 1: more), "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set; sponge: 1 for more colour), "source"?: [lon, lat] (clone: where the copy is taken from, for the stroke's first point or anchor), "anchor"?: [lon, lat] (clone: the point source stands for; default the stroke's first point), "from"?: raster layer (clone: copied from the same place in this layer, another date say), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, heal and clone, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
+            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen"|"heal" (filled from round the brush)|"clone" (copied from source or from)|"content" (content-aware: filled with patches of what is round it)|"dodge" (lighter)|"burn" (darker)|"sponge" (less colour in the red, green and blue bands shown; value 1: more), "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set; sponge: 1 for more colour), "add"?: true (paint: value added to the pixels, a negative one lowering them, in place of set), "source"?: [lon, lat] (clone: where the copy is taken from, for the stroke's first point or anchor), "anchor"?: [lon, lat] (clone: the point source stands for; default the stroke's first point), "from"?: raster layer (clone: copied from the same place in this layer, another date say), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, heal and clone, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
         C::new("raster.patch", "Raster Patch", "Imagery › Imagery Tools", patch)
             .inputs(paint_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster layer, "polygon": [[lon, lat], ...] (the area to patch), "from"?: raster layer (the same place in this layer, another date say), "source"?: [lon, lat] (the area is taken from here, the polygon's first point standing for it), "band"?: n from 1, "into"?: a layer name (as raster.paint's)} → the area filled from round it (without from or source), or copied → the layer patched, the pixels changed, and whether into was made"#),
+            .params(r#"{"layer": raster layer, "polygon": [[lon, lat], ...] (the area to patch), "method"?: "content" (default: content-aware, patches of what is round it)|"heal" (a smooth fill from its edge), "from"?: raster layer (the same place in this layer, another date say), "source"?: [lon, lat] (the area is taken from here, the polygon's first point standing for it), "band"?: n from 1, "into"?: a layer name (as raster.paint's)} → the area filled from round it (without from or source), or copied: the layer patched, the pixels changed, and whether into was made"#),
         C::new("raster.retouch", "Retouch (Smooth DEM, Sharpen, Dehaze)", "Imagery › Imagery Tools", |s, p| {
             super::workflows::made_or_ran(s, p, "raster.retouch")
         })
@@ -63,6 +63,7 @@ enum Tool {
     Dodge,
     Burn,
     Sponge,
+    Content,
 }
 
 /// Where Clone and Patch copy from: the same raster, so many columns and rows away, or another
@@ -94,6 +95,8 @@ struct Edit {
     source: Option<Source>,
     /// The bands shown as red, green and blue (Sponge's).
     rgb: [usize; 3],
+    /// Paint adds its value rather than setting it.
+    add: bool,
 }
 
 fn points(p: &Value, key: &str) -> Result<Vec<Coord>, String> {
@@ -197,7 +200,8 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
         "dodge" => Tool::Dodge,
         "burn" => Tool::Burn,
         "sponge" => Tool::Sponge,
-        o => return Err(format!("unknown tool '{o}': paint, erase, blur, sharpen, heal, clone, dodge, burn or sponge")),
+        "content" => Tool::Content,
+        o => return Err(format!("unknown tool '{o}': paint, erase, blur, sharpen, heal, clone, content, dodge, burn or sponge")),
     };
     let stroke = points(p, "stroke")?;
     if stroke.is_empty() {
@@ -207,7 +211,7 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
     let strength = f(p, "strength").unwrap_or(if soft { 0.5 } else { 1.0 }).clamp(0.0, 1.0);
     let hardness = f(p, "hardness").unwrap_or(match tool {
         Tool::Blur | Tool::Sharpen | Tool::Dodge | Tool::Burn | Tool::Sponge => 0.3,
-        Tool::Heal | Tool::Clone => 0.6,
+        Tool::Heal | Tool::Clone | Tool::Content => 0.6,
         _ => 1.0,
     });
     let hardness = hardness.clamp(0.0, 1.0);
@@ -245,7 +249,8 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
     if tool == Tool::Sponge && rgb.iter().any(|b| *b >= r.band_count()) {
         return Err(format!("{} has no red, green and blue bands for the sponge", r.name));
     }
-    let edit = Edit { tool, value: value.unwrap_or(0.0) as f32, strength: strength as f32, only, source, rgb };
+    let add = p.get("add").and_then(Value::as_bool).unwrap_or(false);
+    let edit = Edit { tool, value: value.unwrap_or(0.0) as f32, strength: strength as f32, only, source, rgb, add };
     apply(s, &layer, target, create, &r, &win, &edit)
 }
 
@@ -302,7 +307,12 @@ fn patch(s: &mut Session, p: &Value) -> CmdResult {
     let (target, create, r) = target(s, p, &layer)?;
     let only = band_of(p, &r)?;
     let source = source_of(s, p, &r, ring.first().copied())?;
-    let tool = if source.is_some() { Tool::Clone } else { Tool::Heal };
+    let tool = match (&source, ps(p, "method")) {
+        (Some(_), _) => Tool::Clone,
+        (None, None | Some("content")) => Tool::Content,
+        (None, Some("heal")) => Tool::Heal,
+        (None, Some(o)) => return Err(format!("unknown method '{o}': content or heal")),
+    };
     let px: Vec<(f64, f64)> = ring.iter().filter_map(|c| pixel(&r, *c)).collect();
     if px.len() < 3 {
         return Err("the polygon is outside what the raster's coordinate system covers".into());
@@ -335,7 +345,7 @@ fn patch(s: &mut Session, p: &Value) -> CmdResult {
         return Err("no pixel centres fall in the polygon".into());
     }
     let win = Window { cols, rows, weight };
-    apply(s, &layer, target, create, &r, &win, &Edit { tool, value: 0.0, strength: 1.0, only, source, rgb: [0, 1, 2] })
+    apply(s, &layer, target, create, &r, &win, &Edit { tool, value: 0.0, strength: 1.0, only, source, rgb: [0, 1, 2], add: false })
 }
 
 /// Whether (`x`, `y`) is inside the ring (even-odd).
@@ -362,6 +372,8 @@ fn apply(s: &mut Session, layer: &str, target: String, create: bool, r: &Raster,
     let mut bands = super::imagery::copied(r)?;
     let mut changed = 0usize;
     let erase_to = nodata.unwrap_or(NODATA);
+    // Content-aware fill works on every band at once.
+    let content = if e.tool == Tool::Content { Some(content_filled(r, win, &is_data)?) } else { None };
     for (bi, band) in bands.iter_mut().enumerate() {
         if e.only.is_some_and(|o| o != bi) || (e.tool == Tool::Sponge && !e.rgb.contains(&bi)) {
             continue;
@@ -374,6 +386,7 @@ fn apply(s: &mut Session, layer: &str, target: String, create: bool, r: &Raster,
                 Some(blur(band, r.width as usize, &win.cols, &win.rows, reach, &is_data))
             }
             Tool::Heal => Some(healed(band, r.width as usize, win, &is_data)?),
+            Tool::Content => content.as_ref().and_then(|c| c.get(bi)).cloned(),
             _ => None,
         };
         for row in win.rows.clone() {
@@ -390,9 +403,15 @@ fn apply(s: &mut Session, layer: &str, target: String, create: bool, r: &Raster,
                 let new = match e.tool {
                     Tool::Erase if share >= 0.5 => erase_to,
                     Tool::Erase => continue,
+                    Tool::Paint if e.add => {
+                        if !is_data(v) {
+                            continue;
+                        }
+                        v + k * e.value
+                    }
                     Tool::Paint => toward(e.value),
                     Tool::Blur | Tool::Sharpen if !is_data(v) => continue,
-                    Tool::Blur | Tool::Sharpen | Tool::Heal => {
+                    Tool::Blur | Tool::Sharpen | Tool::Heal | Tool::Content => {
                         let Some(b) = helper.as_ref().and_then(|b| b.get(wi)).copied().filter(|b| b.is_finite()) else { continue };
                         match e.tool {
                             Tool::Blur => v + k * (b - v),
@@ -489,6 +508,70 @@ fn cloned(r: &Raster, source: Option<&Source>, bi: usize, col: i64, row: i64) ->
             src.is_valid(v).then_some(v)
         }
     }
+}
+
+/// The largest hole content-aware fill takes at once.
+const MOST_CONTENT: usize = 100_000;
+
+/// The window's pixels filled content-aware, every band at once (a margin past the window as
+/// what it copies from): each band's, one per window pixel.
+fn content_filled(r: &Raster, win: &Window, is_data: &dyn Fn(f32) -> bool) -> Result<Vec<Vec<f32>>, String> {
+    let width = r.width as usize;
+    let (ww, wh) = (win.width() as i64, win.rows.end - win.rows.start);
+    let margin = ww.max(wh).clamp(16, 150);
+    let (xa, xb) = ((win.cols.start - margin).max(0), (win.cols.end + margin).min(i64::from(r.width)));
+    let (ya, yb) = ((win.rows.start - margin).max(0), (win.rows.end + margin).min(i64::from(r.height)));
+    let (mw, mh) = ((xb - xa) as usize, (yb - ya) as usize);
+    if mw as u64 * mh as u64 > MOST_HEAL {
+        return Err("the area is too large to fill at once; fill it in smaller pieces".into());
+    }
+    let mut unknown = vec![false; mw * mh];
+    for y in 0..mh {
+        for x in 0..mw {
+            let (col, row) = (xa + x as i64, ya + y as i64);
+            if win.cols.contains(&col) && win.rows.contains(&row) {
+                let wi = (row - win.rows.start) as usize * win.width() + (col - win.cols.start) as usize;
+                unknown[y * mw + x] = win.weight.get(wi).is_some_and(|w| *w > 0.0);
+            }
+        }
+    }
+    if unknown.iter().filter(|u| **u).count() > MOST_CONTENT {
+        return Err(format!(
+            "the area is too large to fill content-aware at once (more than {MOST_CONTENT} pixels); fill it in smaller pieces"
+        ));
+    }
+    let mut bands: Vec<Vec<f32>> = r
+        .bands
+        .iter()
+        .map(|b| {
+            let mut v = Vec::with_capacity(mw * mh);
+            for y in 0..mh {
+                for x in 0..mw {
+                    v.push(b.data.get((ya as usize + y) * width + xa as usize + x).copied().unwrap_or(f32::NAN));
+                }
+            }
+            v
+        })
+        .collect();
+    // A single band of measures (a DEM) is copied by its shape; classes and pictures by value.
+    let relative = r.bands.len() == 1 && r.bands.first().is_some_and(|b| b.classes.is_empty() && b.stats.categories.is_none());
+    let settings = rustgis_analysis::contentfill::Settings { radius: 4, relative };
+    let filled = rustgis_analysis::contentfill::fill(&mut bands, mw, mh, &unknown, is_data, settings).map_err(String::from)?;
+    if filled == 0 {
+        return Err("there is nothing round the area whole enough to fill it from; try Heal".into());
+    }
+    Ok(bands
+        .iter()
+        .map(|b| {
+            let mut out = Vec::with_capacity(win.weight.len());
+            for row in win.rows.clone() {
+                for col in win.cols.clone() {
+                    out.push(b.get((row - ya) as usize * mw + (col - xa) as usize).copied().unwrap_or(f32::NAN));
+                }
+            }
+            out
+        })
+        .collect())
 }
 
 /// The window's pixels filled from round them (a margin past the window as context): one per
@@ -929,7 +1012,7 @@ mod tests {
         // Patch: a square healed, then one copied from another layer at the same place.
         let mut s = session(v.clone(), "Float32");
         let square = json!([[0.008, 0.008], [0.013, 0.008], [0.013, 0.012], [0.008, 0.012]]);
-        s.run("raster.patch", &json!({"layer": "dem", "polygon": square})).unwrap();
+        s.run("raster.patch", &json!({"layer": "dem", "polygon": square, "method": "heal"})).unwrap();
         assert!((value(&s, "dem", 10, 10) - 100.0).abs() < 20.0);
         let gt = GeoTransform { origin_x: 0.0, origin_y: 0.02, pixel_width: 0.001, pixel_height: -0.001 };
         let other = Raster::new("later", 20, 20, vec![vec![7.0; 400]], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
@@ -1002,5 +1085,20 @@ mod tests {
         let l = s.map().layer_by_name("rgb").unwrap();
         let red = l.raster.as_ref().unwrap().data.as_ref().unwrap().bands[0].data[10 * 20 + 10];
         assert!(red < 200.0 && red > 116.0, "less colour: {red}");
+    }
+
+    #[test]
+    fn content_aware_patch_and_raise() {
+        let v: Vec<f32> = (0..400).map(|i| (i % 20) as f32 * 10.3 + if (i / 20) % 2 == 0 { 0.0 } else { 4.1 }).collect();
+        let mut s = session(v, "Float32");
+        let square = json!([[0.0101, 0.0091], [0.0109, 0.0091], [0.0109, 0.0099], [0.0101, 0.0099]]);
+        let r = s.run("raster.patch", &json!({"layer": "dem", "polygon": square, "method": "content"})).unwrap();
+        assert!(r["pixels"].as_u64().unwrap() > 0, "{r}");
+        assert!((value(&s, "dem", 10, 10) - 100.0).abs() < 25.0, "{}", value(&s, "dem", 10, 10));
+        assert!(s.run("raster.patch", &json!({"layer": "dem", "polygon": square, "method": "magic"})).is_err());
+        // Raise by 5 under the brush.
+        let before = value(&s, "dem", 3, 3);
+        s.run("raster.paint", &json!({"layer": "dem", "stroke": [[0.0035, 0.0165]], "radiusPixels": 1, "value": 5, "add": true})).unwrap();
+        assert_eq!(value(&s, "dem", 3, 3), before + 5.0);
     }
 }
