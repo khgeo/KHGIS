@@ -110,6 +110,18 @@ pub struct Block {
     pub map: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub legend: bool,
+    /// The legend's columns (0: as many as fill the map's height, or its width when below), its
+    /// place under the map rather than beside it, and its text size in points (0: 9).
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub legend_columns: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub legend_below: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub legend_text: f32,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 /// How a text block's letters look, over its style: a font (an installed family by name, or
@@ -200,6 +212,9 @@ impl Block {
             look: Look::default(),
             map: String::new(),
             legend: false,
+            legend_columns: 0,
+            legend_below: false,
+            legend_text: 0.0,
         }
     }
 }
@@ -567,13 +582,19 @@ pub(crate) fn keep_spaces(s: &str) -> String {
 /// The active map's view as a picture for a Map block.
 fn capture(app: &mut RustGisApp, i: usize) {
     // The block's map, drawn as the map shown for a moment; its legend beside it when asked.
-    let (name, legend) = app.ui.document.blocks.get(i).map(|b| (b.map.clone(), b.legend)).unwrap_or_default();
+    let (name, legend, look) = app
+        .ui
+        .document
+        .blocks
+        .get(i)
+        .map(|b| (b.map.clone(), b.legend, (b.legend_columns, b.legend_below, b.legend_text)))
+        .unwrap_or_default();
     let shown = app.session.project.active_map;
     let target = if name.is_empty() { shown } else { app.session.project.maps.iter().position(|m| m.name == name).unwrap_or(shown) };
     app.session.project.active_map = target;
     let png = rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 120.0);
     let png = match png {
-        Ok(png) if legend => match with_legend(app, target, &png) {
+        Ok(png) if legend => match with_legend(app, target, &png, look) {
             Ok(both) => Ok(both),
             Err(e) => {
                 app.session.notify(crate::i18n::fmt("The map's legend isn't drawn: {e}", &[("e", &e)]), false);
@@ -596,23 +617,43 @@ fn capture(app: &mut RustGisApp, i: usize) {
 }
 
 /// The map picture `png` with the legend of map `m` beside it, on white, as one picture.
-fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8]) -> Result<Vec<u8>, String> {
+fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8], (columns, below, text): (u8, bool, f32)) -> Result<Vec<u8>, String> {
     use rustgis_engine::map::layout::{ElementKind, Layout};
+    const DPI: f64 = 120.0;
+    let map_img = image::load_from_memory(png).map_err(|e| e.to_string())?.to_rgba8();
+    let mm = |px: u32| f64::from(px) / DPI * 25.4;
+    let (map_w, map_h) = (mm(map_img.width()), mm(map_img.height()));
     let map = app.session.project.maps.get(m).ok_or("no map")?;
     let (name, c) = (map.name.clone(), map.camera.center);
     let frame = serde_json::json!({"MapFrame": {"map": name, "center": {"x": c.x, "y": c.y}, "scale": 1_000_000}});
     let frame = serde_json::from_value::<ElementKind>(frame).map_err(|e| e.to_string())?;
-    let mut l = Layout::new("Legend", 110.0, 260.0);
-    let frame = l.add("Frame", (0.0, 0.0, 110.0, 260.0), frame);
+    // Its box: beside the map as tall as the map, or under it as wide; with columns set, as long
+    // as they need. Auto: columns added until the rows fit the map's height (or a column every
+    // 45 mm of its width, below it).
+    let (bw, bh) = match (below, columns) {
+        (false, 0) => (400.0, map_h.max(40.0)),
+        (false, _) => (400.0, 1000.0),
+        (true, _) => (map_w.max(60.0), 1000.0),
+    };
+    let cols = match (below, columns) {
+        (true, 0) => ((map_w / 45.0).floor() as usize).clamp(1, 8),
+        (_, 0) => 1,
+        (_, n) => usize::from(n).min(12),
+    };
+    let fit = if !below && columns == 0 { "adjustColumns" } else { "manual" };
+    let size = if text > 0.0 { f64::from(text) } else { 9.0 };
+    let mut l = Layout::new("Legend", bw + 4.0, bh + 4.0);
+    let frame = l.add("Frame", (0.0, 0.0, bw + 4.0, bh + 4.0), frame);
     // Only the legend is painted; the hidden frame gives it its map.
     if let Some(e) = l.elements.first_mut() {
         e.visible = false;
     }
-    let legend = serde_json::json!({"Legend": {"frame": frame, "title": tl!("Legend"), "all_classes": true}});
+    let legend = serde_json::json!({"Legend": {"frame": frame, "title": tl!("Legend"), "all_classes": true,
+        "columns": cols, "fit": fit, "text_size": size}});
     let legend = serde_json::from_value::<ElementKind>(legend).map_err(|e| e.to_string())?;
-    l.add("Legend", (2.0, 2.0, 106.0, 256.0), legend);
+    l.add("Legend", (2.0, 2.0, bw, bh), legend);
     let info = rustgis_engine::render::layout::PageInfo { page: 1, pages: 1, page_name: String::new() };
-    let pm = rustgis_engine::render::layout::render(&l, &mut app.session.project.maps, 120.0, &info)?;
+    let pm = rustgis_engine::render::layout::render(&l, &mut app.session.project.maps, DPI, &info)?;
     let legend = image::RgbaImage::from_raw(pm.width(), pm.height(), pm.data().to_vec()).ok_or("legend image")?;
     // Cut to what is drawn: the white round it left out.
     let (mut x1, mut y1) = (0u32, 0u32);
@@ -625,12 +666,20 @@ fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8]) -> Result<Vec<u8>, St
         return Err("the legend is empty".into());
     }
     let legend = image::imageops::crop_imm(&legend, 0, 0, (x1 + 8).min(legend.width()), (y1 + 8).min(legend.height())).to_image();
-    let map = image::load_from_memory(png).map_err(|e| e.to_string())?.to_rgba8();
+    let map = map_img;
     let gap = 16;
-    let (w, h) = (map.width() + gap + legend.width(), map.height().max(legend.height()));
+    let (w, h) = if below {
+        (map.width().max(legend.width()), map.height() + gap + legend.height())
+    } else {
+        (map.width() + gap + legend.width(), map.height().max(legend.height()))
+    };
     let mut out = image::RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
     image::imageops::overlay(&mut out, &map, 0, 0);
-    image::imageops::overlay(&mut out, &legend, i64::from(map.width() + gap), 0);
+    if below {
+        image::imageops::overlay(&mut out, &legend, 0, i64::from(map.height() + gap));
+    } else {
+        image::imageops::overlay(&mut out, &legend, i64::from(map.width() + gap), 0);
+    }
     let mut bytes = Vec::new();
     image::DynamicImage::ImageRgba8(out)
         .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
@@ -1778,6 +1827,7 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
         }
         Kind::Map => {
             let maps: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
+            let before = (b.map.clone(), b.legend, b.legend_columns, b.legend_below, b.legend_text);
             ui.horizontal(|ui| {
                 if maps.len() > 1 {
                     let shown = if b.map.is_empty() { tl!("The map shown").to_string() } else { b.map.clone() };
@@ -1789,12 +1839,49 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                     });
                 }
                 ui.checkbox(&mut b.legend, tl!("Legend")).on_hover_text(tl!("The map's legend beside the picture"));
+                if b.legend {
+                    let cols = if b.legend_columns == 0 { tl!("Auto").to_string() } else { b.legend_columns.to_string() };
+                    ui.label(tl!("Columns"));
+                    egui::ComboBox::from_id_salt(("doc_legend_cols", i)).selected_text(cols).width(54.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut b.legend_columns, 0, tl!("Auto"))
+                            .on_hover_text(tl!("As many as fill the map's height (or its width, below it)"));
+                        for n in 1..=8u8 {
+                            ui.selectable_value(&mut b.legend_columns, n, n.to_string());
+                        }
+                    });
+                    ui.selectable_value(&mut b.legend_below, false, tl!("Beside"));
+                    ui.selectable_value(&mut b.legend_below, true, tl!("Below"));
+                    let pt = if b.legend_text > 0.0 { format!("{} pt", b.legend_text) } else { "9 pt".to_string() };
+                    egui::ComboBox::from_id_salt(("doc_legend_pt", i))
+                        .selected_text(pt)
+                        .width(54.0)
+                        .show_ui(ui, |ui| {
+                            for p in [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 14.0] {
+                                ui.selectable_value(&mut b.legend_text, if p == 9.0 { 0.0 } else { p }, format!("{p} pt"));
+                            }
+                        })
+                        .response
+                        .on_hover_text(tl!("The legend's text size"));
+                }
             });
+            // A picture already taken is taken again with its new map or legend settings.
+            if !b.image.is_empty() && before != (b.map.clone(), b.legend, b.legend_columns, b.legend_below, b.legend_text) {
+                if let Some(nb) = app.ui.document.blocks.get_mut(i) {
+                    (nb.map, nb.legend) = (b.map.clone(), b.legend);
+                    (nb.legend_columns, nb.legend_below, nb.legend_text) = (b.legend_columns, b.legend_below, b.legend_text);
+                }
+                capture(app, i);
+                if let Some(nb) = app.ui.document.blocks.get(i) {
+                    b.image = nb.image.clone();
+                    b.size = nb.size;
+                }
+            }
             ui.horizontal(|ui| {
                 if ui.button(tl!("Capture the Map")).on_hover_text(tl!("The map as it is in view now")).clicked() {
                     // Captured with these settings.
                     if let Some(nb) = app.ui.document.blocks.get_mut(i) {
                         (nb.map, nb.legend) = (b.map.clone(), b.legend);
+                        (nb.legend_columns, nb.legend_below, nb.legend_text) = (b.legend_columns, b.legend_below, b.legend_text);
                     }
                     capture(app, i);
                     if let Some(nb) = app.ui.document.blocks.get(i) {
@@ -2605,6 +2692,11 @@ mod tests {
         let with = app.ui.document.blocks[0].size;
         assert!(with.0 > plain.0, "the legend beside the map: {plain:?} then {with:?}");
         assert_eq!(with.1.max(plain.1), with.1);
+        app.ui.document.blocks[0].legend_below = true;
+        app.ui.document.blocks[0].legend_columns = 3;
+        capture(&mut app, 0);
+        let under = app.ui.document.blocks[0].size;
+        assert!(under.1 > plain.1, "the legend under the map: {plain:?} then {under:?}");
         // A chart of a PivotTable.
         let rows: Vec<Vec<String>> =
             [["Province", "Pop"], ["A", "1"], ["B", "3"]].iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect();

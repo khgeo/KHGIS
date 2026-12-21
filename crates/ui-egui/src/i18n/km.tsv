@@ -5118,3 +5118,7 @@ The map's legend beside the picture	សញ្ញាសម្គាល់ផែ�
 The map's legend isn't drawn: {e}	សញ្ញាសម្គាល់ផែនទីមិនត្រូវបានគូរទេ៖ {e}
 {source} (Spreadsheet)	{source} (សៀវភៅបញ្ជី)
 A PivotTable: its chart follows its slicers	PivotTable៖ គំនូសតាងរបស់វាធ្វើតាម Slicer
+As many as fill the map's height (or its width, below it)	ច្រើនតាមកម្ពស់ផែនទី (ឬទទឹងរបស់វា ពេលនៅខាងក្រោម)
+Beside	ក្បែរ
+Below	ខាងក្រោម
+The legend's text size	ទំហំអក្សរនៃសញ្ញាសម្គាល់
