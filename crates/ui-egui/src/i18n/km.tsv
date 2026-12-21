@@ -5113,3 +5113,8 @@ Simple arrow	ព្រួញធម្មតា
 Default font	ពុម្ពអក្សរលំនាំដើម
 Size (points)	ទំហំ (ពិន្ទុ)
 The style's colour	ពណ៌នៃរចនាប័ទ្ម
+The map shown	ផែនទីដែលកំពុងបង្ហាញ
+The map's legend beside the picture	សញ្ញាសម្គាល់ផែនទីនៅក្បែររូបភាព
+The map's legend isn't drawn: {e}	សញ្ញាសម្គាល់ផែនទីមិនត្រូវបានគូរទេ៖ {e}
+{source} (Spreadsheet)	{source} (សៀវភៅបញ្ជី)
+A PivotTable: its chart follows its slicers	PivotTable៖ គំនូសតាងរបស់វាធ្វើតាម Slicer

@@ -241,7 +241,7 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
         }
         return a;
     }
-    let Some(l) = app.session.map().layers.iter().find(|l| l.name == card.layer) else {
+    let Some(l) = layer_named(app, &card.layer) else {
         a.error = Some(crate::i18n::fmt("{name} is no longer in the map.", &[("name", &card.layer)]));
         return a;
     };
@@ -521,7 +521,7 @@ pub(crate) fn card_number(app: &mut RustGisApp, card: &Card) -> Result<f64, Stri
 /// A card's answer: worked out again each second while shown, or when what it reads changes.
 fn cached(app: &mut RustGisApp, i: usize, card: &Card, now: f64) -> Answer {
     let selected_only = app.ui.dash.selected_only;
-    let layer = app.session.map().layers.iter().find(|l| l.name == card.layer);
+    let layer = layer_named(app, &card.layer);
     let key = format!(
         "{card:?}|{selected_only}|{}|{}|{}|{}",
         app.ui.sheet.book.generation,
@@ -946,7 +946,7 @@ fn map(p: &egui::Painter, a: &Answer, body: Rect) {
 
 /// The settings of card `i`: what it shows, from which layer and fields, its size.
 fn settings(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
-    let layers: Vec<String> = app.session.map().layers.iter().map(|l| l.name.clone()).collect();
+    let layers = all_layer_names(app);
     let pivots: Vec<String> = app.ui.sheet.book.sheets.iter().filter(|s| s.pivot.is_some()).map(|s| s.name.clone()).collect();
     let Some(mut card) = app.ui.dash.cards.get(i).cloned() else { return };
     let fields: Vec<(String, bool)> = app
@@ -1146,6 +1146,30 @@ fn auto(app: &mut RustGisApp) {
     }
     d.cards.extend(cards);
     d.cache.clear();
+}
+
+/// The layer named `name`: in the map shown, else in another map of the project (a Dashboard or
+/// Document keeps reading a layer when the map shown is another).
+pub(crate) fn layer_named<'a>(app: &'a RustGisApp, name: &str) -> Option<&'a rustgis_engine::map::Layer> {
+    app.session
+        .map()
+        .layers
+        .iter()
+        .find(|l| l.name == name)
+        .or_else(|| app.session.project.maps.iter().flat_map(|m| m.layers.iter()).find(|l| l.name == name))
+}
+
+/// The names of the layers of every map, the map shown's first, each once.
+pub(crate) fn all_layer_names(app: &RustGisApp) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    app.session
+        .map()
+        .layers
+        .iter()
+        .chain(app.session.project.maps.iter().flat_map(|m| m.layers.iter()))
+        .filter(|l| seen.insert(l.name.clone()))
+        .map(|l| l.name.clone())
+        .collect()
 }
 
 /// The text field that groups the features best: the one with the fewest different values of

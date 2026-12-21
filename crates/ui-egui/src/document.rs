@@ -104,6 +104,12 @@ pub struct Block {
     /// A text block's own font, size, weight, colour and alignment (none: its style's).
     #[serde(default, skip_serializing_if = "Look::is_plain")]
     pub look: Look,
+    /// A Map Picture's map, by name (none: the map shown), and whether its legend is drawn
+    /// beside it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub map: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub legend: bool,
 }
 
 /// How a text block's letters look, over its style: a font (an installed family by name, or
@@ -192,6 +198,8 @@ impl Block {
             layout: String::new(),
             filter: String::new(),
             look: Look::default(),
+            map: String::new(),
+            legend: false,
         }
     }
 }
@@ -374,17 +382,14 @@ const UNDO_MAX: usize = 60;
 const MAX_ROWS: usize = 500;
 
 fn layer_names(app: &RustGisApp) -> Vec<String> {
-    app.session.map().layers.iter().filter(|l| !l.dataset.fields.is_empty()).map(|l| l.name.clone()).collect()
+    dashboard::all_layer_names(app)
+        .into_iter()
+        .filter(|n| dashboard::layer_named(app, n).is_some_and(|l| !l.dataset.fields.is_empty()))
+        .collect()
 }
 
 fn field_names(app: &RustGisApp, layer: &str) -> Vec<String> {
-    app.session
-        .map()
-        .layers
-        .iter()
-        .find(|l| l.name == layer)
-        .map(|l| l.dataset.fields.iter().map(|f| f.name.clone()).collect())
-        .unwrap_or_default()
+    dashboard::layer_named(app, layer).map(|l| l.dataset.fields.iter().map(|f| f.name.clone()).collect()).unwrap_or_default()
 }
 
 /// A table's header and rows, from its layer or Spreadsheet range.
@@ -397,13 +402,8 @@ fn table_rows(app: &mut RustGisApp, b: &Block) -> Result<(Vec<String>, Vec<Vec<S
         let head = rows.remove(0);
         return Ok((head, rows));
     }
-    let l = app
-        .session
-        .map()
-        .layers
-        .iter()
-        .find(|l| l.name == b.layer)
-        .ok_or_else(|| crate::i18n::fmt("{name} is no longer in the map.", &[("name", &b.layer)]))?;
+    let l =
+        dashboard::layer_named(app, &b.layer).ok_or_else(|| crate::i18n::fmt("{name} is no longer in the map.", &[("name", &b.layer)]))?;
     let ds = &l.dataset;
     let wanted: Vec<&str> = b.field.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
     let cols: Vec<usize> = if wanted.is_empty() {
@@ -441,7 +441,13 @@ fn stats_lines(app: &mut RustGisApp, b: &Block) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// A Chart block's source in the Spreadsheet: `sheet:` and a PivotTable's sheet, or a range.
+const SHEET_SOURCE: &str = "sheet:";
+
 fn chart_card(b: &Block) -> Card {
+    if let Some(src) = b.layer.strip_prefix(SHEET_SOURCE) {
+        return Card { sheet: src.to_string(), top: b.rows.clamp(2, 50), ..Card::new(dashboard::Kind::Bar, "") };
+    }
     Card {
         field: b.field.clone(),
         group: b.group.clone(),
@@ -560,7 +566,24 @@ pub(crate) fn keep_spaces(s: &str) -> String {
 
 /// The active map's view as a picture for a Map block.
 fn capture(app: &mut RustGisApp, i: usize) {
-    match rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 120.0) {
+    // The block's map, drawn as the map shown for a moment; its legend beside it when asked.
+    let (name, legend) = app.ui.document.blocks.get(i).map(|b| (b.map.clone(), b.legend)).unwrap_or_default();
+    let shown = app.session.project.active_map;
+    let target = if name.is_empty() { shown } else { app.session.project.maps.iter().position(|m| m.name == name).unwrap_or(shown) };
+    app.session.project.active_map = target;
+    let png = rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 120.0);
+    let png = match png {
+        Ok(png) if legend => match with_legend(app, target, &png) {
+            Ok(both) => Ok(both),
+            Err(e) => {
+                app.session.notify(crate::i18n::fmt("The map's legend isn't drawn: {e}", &[("e", &e)]), false);
+                Ok(png)
+            }
+        },
+        other => other,
+    };
+    app.session.project.active_map = shown;
+    match png {
         Ok(png) => {
             let size = image::load_from_memory(&png).map(|im| (im.width(), im.height())).unwrap_or((800, 600));
             if let Some(b) = app.ui.document.blocks.get_mut(i) {
@@ -570,6 +593,49 @@ fn capture(app: &mut RustGisApp, i: usize) {
         }
         Err(e) => app.session.notify(e, true),
     }
+}
+
+/// The map picture `png` with the legend of map `m` beside it, on white, as one picture.
+fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8]) -> Result<Vec<u8>, String> {
+    use rustgis_engine::map::layout::{ElementKind, Layout};
+    let map = app.session.project.maps.get(m).ok_or("no map")?;
+    let (name, c) = (map.name.clone(), map.camera.center);
+    let frame = serde_json::json!({"MapFrame": {"map": name, "center": {"x": c.x, "y": c.y}, "scale": 1_000_000}});
+    let frame = serde_json::from_value::<ElementKind>(frame).map_err(|e| e.to_string())?;
+    let mut l = Layout::new("Legend", 110.0, 260.0);
+    let frame = l.add("Frame", (0.0, 0.0, 110.0, 260.0), frame);
+    // Only the legend is painted; the hidden frame gives it its map.
+    if let Some(e) = l.elements.first_mut() {
+        e.visible = false;
+    }
+    let legend = serde_json::json!({"Legend": {"frame": frame, "title": tl!("Legend"), "all_classes": true}});
+    let legend = serde_json::from_value::<ElementKind>(legend).map_err(|e| e.to_string())?;
+    l.add("Legend", (2.0, 2.0, 106.0, 256.0), legend);
+    let info = rustgis_engine::render::layout::PageInfo { page: 1, pages: 1, page_name: String::new() };
+    let pm = rustgis_engine::render::layout::render(&l, &mut app.session.project.maps, 120.0, &info)?;
+    let legend = image::RgbaImage::from_raw(pm.width(), pm.height(), pm.data().to_vec()).ok_or("legend image")?;
+    // Cut to what is drawn: the white round it left out.
+    let (mut x1, mut y1) = (0u32, 0u32);
+    for (x, y, p) in legend.enumerate_pixels() {
+        if p[3] > 0 && (p[0] < 245 || p[1] < 245 || p[2] < 245) {
+            (x1, y1) = (x1.max(x), y1.max(y));
+        }
+    }
+    if x1 == 0 || y1 == 0 {
+        return Err("the legend is empty".into());
+    }
+    let legend = image::imageops::crop_imm(&legend, 0, 0, (x1 + 8).min(legend.width()), (y1 + 8).min(legend.height())).to_image();
+    let map = image::load_from_memory(png).map_err(|e| e.to_string())?.to_rgba8();
+    let gap = 16;
+    let (w, h) = (map.width() + gap + legend.width(), map.height().max(legend.height()));
+    let mut out = image::RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
+    image::imageops::overlay(&mut out, &map, 0, 0);
+    image::imageops::overlay(&mut out, &legend, i64::from(map.width() + gap), 0);
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgba8(out)
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
 }
 
 /// The Document, filling `ui`: its blocks to edit, and beside them the pages as they print.
@@ -1645,8 +1711,45 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
         Kind::Chart => {
             let layers = layer_names(app);
             let fields = field_names(app, &b.layer);
+            let pivots: Vec<String> = app.ui.sheet.book.sheets.iter().filter(|s| s.pivot.is_some()).map(|s| s.name.clone()).collect();
+            let from_sheet = b.layer.starts_with(SHEET_SOURCE);
             ui.horizontal_wrapped(|ui| {
-                layer_combo(ui, &id("layer"), &mut b.layer, &layers, false);
+                let shown = match b.layer.strip_prefix(SHEET_SOURCE) {
+                    Some(src) => crate::i18n::fmt("{source} (Spreadsheet)", &[("source", src)]),
+                    None => b.layer.clone(),
+                };
+                egui::ComboBox::from_id_salt(id("layer")).selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                    for l in &layers {
+                        ui.selectable_value(&mut b.layer, l.clone(), l.as_str());
+                    }
+                    if !pivots.is_empty() {
+                        ui.separator();
+                    }
+                    for p in &pivots {
+                        let v = format!("{SHEET_SOURCE}{p}");
+                        ui.selectable_value(&mut b.layer, v, crate::i18n::fmt("{source} (Spreadsheet)", &[("source", p)]))
+                            .on_hover_text(tl!("A PivotTable: its chart follows its slicers"));
+                    }
+                    if ui
+                        .selectable_label(from_sheet && !pivots.iter().any(|p| b.layer.ends_with(p.as_str())), tl!("Spreadsheet range"))
+                        .clicked()
+                    {
+                        b.layer = format!("{SHEET_SOURCE}Sheet1!A1:B10");
+                    }
+                });
+                if from_sheet {
+                    let mut src = b.layer.strip_prefix(SHEET_SOURCE).unwrap_or_default().to_string();
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut src).desired_width(140.0))
+                        .on_hover_text(tl!("A PivotTable's sheet, or a range of names and numbers"))
+                        .changed()
+                    {
+                        b.layer = format!("{SHEET_SOURCE}{src}");
+                    }
+                    ui.label(tl!("Bars"));
+                    ui.add(egui::DragValue::new(&mut b.rows).range(2..=50));
+                    return;
+                }
                 ui.label(tl!("By"));
                 field_combo(ui, &id("group"), &mut b.group, &fields, Some(tl!("(classes of the field)")));
                 egui::ComboBox::from_id_salt(id("stat")).selected_text(tl!(b.stat.label())).width(90.0).show_ui(ui, |ui| {
@@ -1674,8 +1777,25 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
             }
         }
         Kind::Map => {
+            let maps: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
+            ui.horizontal(|ui| {
+                if maps.len() > 1 {
+                    let shown = if b.map.is_empty() { tl!("The map shown").to_string() } else { b.map.clone() };
+                    egui::ComboBox::from_id_salt(("doc_map_of", i)).selected_text(shown).width(120.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut b.map, String::new(), tl!("The map shown"));
+                        for m in &maps {
+                            ui.selectable_value(&mut b.map, m.clone(), m.as_str());
+                        }
+                    });
+                }
+                ui.checkbox(&mut b.legend, tl!("Legend")).on_hover_text(tl!("The map's legend beside the picture"));
+            });
             ui.horizontal(|ui| {
                 if ui.button(tl!("Capture the Map")).on_hover_text(tl!("The map as it is in view now")).clicked() {
+                    // Captured with these settings.
+                    if let Some(nb) = app.ui.document.blocks.get_mut(i) {
+                        (nb.map, nb.legend) = (b.map.clone(), b.legend);
+                    }
                     capture(app, i);
                     if let Some(nb) = app.ui.document.blocks.get(i) {
                         b.image = nb.image.clone();
