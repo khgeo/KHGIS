@@ -66,7 +66,7 @@ fn stroke_of(o: &Value, base: &PathStroke) -> Result<PathStroke, String> {
     Ok(PathStroke {
         color: color(o, "color", base.color)?,
         width: shape_width(o, base.width)?.clamp(0.0, 50.0),
-        dash: element_dash(o)?.unwrap_or_else(|| base.dash.clone()),
+        dash: element_dash(o)?.unwrap_or(base.dash),
         cap,
         join,
         head: line_head(o, base.head)?,

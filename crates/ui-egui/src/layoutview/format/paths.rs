@@ -110,7 +110,7 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
         ui.end_row();
         ui.label("");
         ui.horizontal(|ui| {
-            if let Some(d) = dash_picked(ui, ("path_dash", id * 16 + i as u32), st.dash.clone(), st.width, ui.id()) {
+            if let Some(d) = dash_picked(ui, ("path_dash", id * 16 + i as u32), st.dash, st.width, ui.scope_id()) {
                 set(app, with("dash", json!(d)));
             }
         });
@@ -150,10 +150,22 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
             }
             if let Some([every, length]) = st.ticks {
                 let (mut ev, mut ln) = (every, length);
-                let a =
-                    ui.add(egui::DragValue::new(&mut ev).range(0.5..=100.0).speed(0.1).max_decimals(1).prefix(tl!("every ")).suffix(" mm"));
-                let b =
-                    ui.add(egui::DragValue::new(&mut ln).range(0.1..=50.0).speed(0.1).max_decimals(1).prefix(tl!("long ")).suffix(" mm"));
+                let a = ui.add(
+                    egui::DragValue::new(&mut ev)
+                        .range(0.5..=100.0)
+                        .speed(0.1)
+                        .max_decimals(1)
+                        .prefix(format!("{} ", tl!("every")))
+                        .suffix(" mm"),
+                );
+                let b = ui.add(
+                    egui::DragValue::new(&mut ln)
+                        .range(0.1..=50.0)
+                        .speed(0.1)
+                        .max_decimals(1)
+                        .prefix(format!("{} ", tl!("long")))
+                        .suffix(" mm"),
+                );
                 if ((a.drag_stopped() || a.lost_focus()) && (ev - every).abs() > 1e-6)
                     || ((b.drag_stopped() || b.lost_focus()) && (ln - length).abs() > 1e-6)
                 {
