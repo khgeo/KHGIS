@@ -167,7 +167,7 @@ pub(crate) fn bands_param(p: &Value, r: &Raster) -> Result<Vec<usize>, String> {
 }
 
 /// Embeds a raster as GeoTIFF bytes holding every band, so the project keeps them all.
-fn layer_of(r: Raster) -> Result<rustgis_map::RasterLayer, String> {
+pub(crate) fn layer_of(r: Raster) -> Result<rustgis_map::RasterLayer, String> {
     let bytes = rustgis_data::raster::geotiff::write_all(&r).map_err(|e| e.to_string())?;
     let fname = format!("{}.tif", r.name);
     Ok(rustgis_map::RasterLayer::from_written(r, fname, bytes))
@@ -240,7 +240,7 @@ fn replace_layer(s: &mut Session, layer: &str, mut new: rustgis_map::RasterLayer
 /// A copy of `r`'s bands, whole, their memory reserved first: a raster the machine can't hold
 /// twice is an error, not a crash (#1291). A band of the wrong length is copied as it is, for
 /// `Raster::new` to refuse.
-fn copied(r: &Raster) -> Result<Vec<Vec<f32>>, String> {
+pub(crate) fn copied(r: &Raster) -> Result<Vec<Vec<f32>>, String> {
     let (w, h) = (r.width as usize, r.height as usize);
     r.bands
         .iter()

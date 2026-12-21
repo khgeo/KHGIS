@@ -5127,3 +5127,29 @@ The layout's page as designed, with its legend, scale and grid	ទំព័រ�
 Capture the Layout	ថតប្លង់
 The layout's page as it is now	ទំព័រប្លង់ដូចពេលនេះ
 No layout is named {name}	គ្មានប្លង់ឈ្មោះ {name} ទេ
+Paint	លាប
+Blur	ធ្វើឲ្យព្រិល
+Pick	យកតម្លៃ
+Sets the pixels to the value (a class, an elevation)	កំណត់ភីកសែលទៅតម្លៃ (ថ្នាក់ ឬកម្ពស់)
+Makes the pixels no-data	ធ្វើឲ្យភីកសែលគ្មានទិន្នន័យ
+Smooths the pixels, as a DEM's noise	ធ្វើឲ្យភីកសែលរលោង ដូចជាសំឡេងរំខានរបស់ DEM
+Brings the pixels' detail out; it adds no real detail	ធ្វើឲ្យលម្អិតភីកសែលលេចចេញ ប៉ុន្តែមិនបន្ថែមលម្អិតពិតទេ
+Click the raster to take its value for Paint	ចុចលើរ៉ាស្ទ័រ ដើម្បីយកតម្លៃរបស់វាសម្រាប់លាប
+Add a raster layer to paint on first.	សូមបន្ថែមស្រទាប់រ៉ាស្ទ័រជាមុនសិន ដើម្បីលាប។
+The brush can't be measured on the ground here	មិនអាចវាស់ទំហំជក់លើដីនៅទីនេះបានទេ
+Type the value to paint, or take one with Pick	វាយតម្លៃដែលត្រូវលាប ឬយកតម្លៃមួយដោយយកតម្លៃ
+{name} edited	{name} កែរួច
+That pixel is no-data	ភីកសែលនោះគ្មានទិន្នន័យ
+No pixel of the raster there	គ្មានភីកសែលរ៉ាស្ទ័រនៅទីនោះទេ
+Show the brushes	បង្ហាញជក់
+Fold the brushes	បត់ជក់
+Raster Paint	លាបរ៉ាស្ទ័រ
+Raster Paint…	លាបរ៉ាស្ទ័រ…
+Stop Raster Paint	ឈប់លាបរ៉ាស្ទ័រ
+Stop painting (Esc)	ឈប់លាប (Esc)
+e.g. 3	ឧ. 3
+All bands	ប៊ែនទាំងអស់
+Paint a copy	លាបលើច្បាប់ចម្លង
+The first stroke copies the layer and paints the copy; the original stays as it was	ការលាបដំបូងចម្លងស្រទាប់ ហើយលាបលើច្បាប់ចម្លង; ច្បាប់ដើមនៅដដែល
+The brush's size on screen	ទំហំជក់លើអេក្រង់
+Brushes on the map for the chosen raster: paint a value, erase, blur, sharpen	ជក់លើផែនទីសម្រាប់រ៉ាស្ទ័រដែលបានជ្រើស៖ លាបតម្លៃ លុប ធ្វើឲ្យព្រិល ធ្វើឲ្យច្បាស់

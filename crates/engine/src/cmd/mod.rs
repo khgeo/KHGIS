@@ -62,6 +62,7 @@ pub mod project;
 pub mod publish;
 pub mod qgis;
 pub mod raster;
+pub mod rasterpaint;
 pub mod reads;
 pub mod relief3d;
 pub mod repair;
@@ -144,6 +145,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(effects::commands());
     v.extend(imagery::commands());
     v.extend(rslab::commands());
+    v.extend(rasterpaint::commands());
     v.extend(vectorgen::commands());
     v.extend(deeplearning::commands());
     v.extend(view::commands());

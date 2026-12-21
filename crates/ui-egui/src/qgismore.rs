@@ -395,6 +395,15 @@ fn meta(app: &RustGisApp) -> Option<LayerMeta> {
 
 /// Raster menu: the ribbon's raster tools the Processing algorithms leave out.
 pub(crate) fn raster(app: &mut RustGisApp, ui: &mut Ui) {
+    let painting = app.ui.raster_paint.on;
+    if ui
+        .button(if painting { tl!("Stop Raster Paint") } else { tl!("Raster Paint…") })
+        .on_hover_text(tl!("Brushes on the map for the chosen raster: paint a value, erase, blur, sharpen"))
+        .clicked()
+    {
+        crate::rasterpaint::toggle(app);
+        ui.close();
+    }
     submenu_row(ui, "polygon_layer", tl!("Raster to Vector"), |ui| vectorize_menu(app, ui));
     submenu_row(ui, "relief", tl!("Raster Analysis"), |ui| {
         menu_item(ui, app, "relief", "Raster Functions", "ui.pane.workflows", json!({"section": "rasterFunctions"}));

@@ -1805,6 +1805,7 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     overlays(app, ui, &painter, rect, &t);
+    crate::rasterpaint::overlay(app, ui, &painter, rect);
     // Ripples from a pulsing time layer's features as the slider reaches them.
     crate::pulse::paint(app, ui, &painter, rect);
     crate::pulse::paint_glow(app, ui, &painter, rect);
@@ -3239,6 +3240,13 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     cancel_changed_selection(app, rect);
     if selection_tool(tool) && !middle && !app.map.drag.is_some_and(|(_, k)| matches!(k, DragKind::Pan | DragKind::Turn)) {
         selection_interact(app, ui, resp, rect);
+        return;
+    }
+    // Raster Paint's brushes take the pointer; the middle button still pans.
+    if !middle
+        && !app.map.drag.is_some_and(|(_, k)| matches!(k, DragKind::Pan | DragKind::Turn))
+        && crate::rasterpaint::interact(app, ui, resp, rect)
+    {
         return;
     }
     // Drag start.

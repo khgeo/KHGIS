@@ -127,6 +127,7 @@ mod qgismore;
 mod qgisstyle;
 mod qgisui;
 mod radial;
+pub mod rasterpaint;
 #[cfg(not(target_arch = "wasm32"))]
 mod readjob;
 mod rsapps;
@@ -1221,6 +1222,8 @@ pub struct UiState {
     pub dash: dashboard::State,
     /// The Document's blocks ([`document`]).
     pub document: document::State,
+    /// Raster Paint's brushes on the map ([`rasterpaint`]).
+    pub raster_paint: rasterpaint::State,
     /// The Diagnostics pane's filter (it also picks what **Copy diagnostics** copies).
     pub diagnostic_filter: rustgis_engine::data::diagnostics::Filter,
     diagnostic_snapshot: Option<(u64, Vec<rustgis_engine::data::diagnostics::Record>)>,
@@ -1597,6 +1600,7 @@ impl Default for UiState {
             sheet: sheetview::State::default(),
             dash: dashboard::State::default(),
             document: document::State::default(),
+            raster_paint: rasterpaint::State::default(),
             tab: "Home".into(),
             backstage: false,
             backstage_page: "open",

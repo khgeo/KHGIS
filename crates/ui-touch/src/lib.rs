@@ -1132,6 +1132,15 @@ fn layer_tools(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, layer: u32, edit: 
                 });
             }
         }
+        if !vector {
+            // Brushes on the map: paint a value, erase, blur, sharpen (a copy by default).
+            let painting = app.ui.raster_paint.on;
+            if ui.add(egui::Button::new(if painting { tl!("Stop Raster Paint") } else { tl!("Raster Paint") }).selected(painting)).clicked()
+            {
+                app.session.active_layer = Some(layer);
+                rustgis_ui_egui::rasterpaint::toggle(app);
+            }
+        }
         // Its group: one there is, out of it, or a new one.
         ui.label(RichText::new(tl!("Group")).color(t.text_dim));
         ui.horizontal_wrapped(|ui| {
