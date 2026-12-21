@@ -1528,7 +1528,7 @@ fn layer_stack_hiding_symbol(l: &rustgis_map::Layer, g: GeometryType) -> Option<
 /// `layer.fillLayers`: a polygon layer's stacked fills (or a class's own, with `value`, `index`
 /// or `other`), bottom first; `[]` goes back to the symbol's single fill.
 fn fill_layers(s: &mut Session, p: &Value) -> CmdResult {
-    use rustgis_map::fills::{FillLayer, FillPattern, GradientPoint, GradientShape, MAX_FILLS, Spread, Stop, Stops};
+    use rustgis_map::fills::{FillLayer, FillPattern, MAX_FILLS};
     let class = class_ref(p)?;
     let list = p.get("fills").and_then(Value::as_array).ok_or("fills is a list of fills ([] for the symbol's single fill)")?;
     if list.len() > MAX_FILLS {
@@ -1544,7 +1544,56 @@ fn fill_layers(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(c) = &class {
         l.renderer.class_fills(c)?;
     }
-    let (mut fills, mut new) = (Vec::with_capacity(list.len()), Vec::new());
+    let mut new = Vec::new();
+    let mut fills = parse_fills(list, &mut new)?;
+    // Every fill checked: their new images are kept.
+    let slots = fills.iter_mut().filter_map(|f: &mut FillLayer| match &mut f.pattern {
+        FillPattern::Dots { marker: Marker::Picture(p), .. } => Some(p),
+        _ => None,
+    });
+    keep_pictures(slots, new)?;
+    let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
+    // A fill in the symbol's colour, or the symbol's own fill ([]), asked for after No Fill: the
+    // symbols' fills are shown again, or they would draw nothing (#1301). A class's fills show
+    // that class's alone.
+    let in_symbol_colour = fills.is_empty() || fills.iter().any(|f| f.color.is_none());
+    let hidden = l.no_fill;
+    let count = fills.len();
+    let mut dropped = None;
+    match class {
+        Some(c) => {
+            // Without fills of its own the class takes the layer's, which No Fill's override
+            // hides: a solid fill in the symbol's colour instead.
+            let fills =
+                if fills.is_empty() && hidden == Some(NoFill::Override) { vec![rustgis_map::fills::FillLayer::default()] } else { fills };
+            l.renderer.set_class_fills(&c, fills)?;
+            if in_symbol_colour && hidden == Some(NoFill::Symbols) {
+                class_symbol(&mut l.renderer, &c).into_iter().for_each(show_fill);
+            }
+        }
+        None => {
+            if in_symbol_colour && hidden == Some(NoFill::Symbols) {
+                l.renderer.map_symbols(show_fill);
+                dropped = dropped_by_no_fill(l);
+                take_no_fill(l);
+            }
+            // Fills set here replace No Fill's own, even transparent ones.
+            if hidden == Some(NoFill::Override) {
+                dropped = dropped_by_no_fill(l);
+                take_no_fill(l);
+            }
+            l.fill_layers = fills;
+        }
+    }
+    notify_dropped(s, dropped);
+    Ok(json!({"fills": count}))
+}
+
+/// The fills a `fills` list gives (`layer.fillLayers`' and a drawn path's), each brought into
+/// range; the images new to the project go in `new`.
+pub(crate) fn parse_fills<'a>(list: &'a [Value], new: &mut Vec<&'a str>) -> Result<Vec<rustgis_map::fills::FillLayer>, String> {
+    use rustgis_map::fills::{FillLayer, FillPattern, GradientPoint, GradientShape, Spread, Stop, Stops};
+    let mut fills = Vec::with_capacity(list.len());
     for (i, v) in list.iter().enumerate() {
         let n = i + 1;
         let o = v.as_object().ok_or_else(|| format!("fill {n} is not an object"))?;
@@ -1618,7 +1667,7 @@ fn fill_layers(s: &mut Session, p: &Value) -> CmdResult {
                         return Err(format!("fill {n}: give a marker or a char, not both"));
                     }
                     Some(c) => Marker::Char(Glyph::new(c, o.get("font").and_then(Value::as_str).unwrap_or_default())),
-                    None => match picture(v, &mut new).map_err(|e| format!("fill {n}: {e}"))? {
+                    None => match picture(v, new).map_err(|e| format!("fill {n}: {e}"))? {
                         Some(img) => Marker::Picture(img),
                         None => marker,
                     },
@@ -1738,47 +1787,7 @@ fn fill_layers(s: &mut Session, p: &Value) -> CmdResult {
         };
         fills.push(FillLayer { color: hex("color")?, pattern }.clamped());
     }
-    // Every fill checked: their new images are kept.
-    let slots = fills.iter_mut().filter_map(|f: &mut FillLayer| match &mut f.pattern {
-        FillPattern::Dots { marker: Marker::Picture(p), .. } => Some(p),
-        _ => None,
-    });
-    keep_pictures(slots, new)?;
-    let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
-    // A fill in the symbol's colour, or the symbol's own fill ([]), asked for after No Fill: the
-    // symbols' fills are shown again, or they would draw nothing (#1301). A class's fills show
-    // that class's alone.
-    let in_symbol_colour = fills.is_empty() || fills.iter().any(|f| f.color.is_none());
-    let hidden = l.no_fill;
-    let count = fills.len();
-    let mut dropped = None;
-    match class {
-        Some(c) => {
-            // Without fills of its own the class takes the layer's, which No Fill's override
-            // hides: a solid fill in the symbol's colour instead.
-            let fills =
-                if fills.is_empty() && hidden == Some(NoFill::Override) { vec![rustgis_map::fills::FillLayer::default()] } else { fills };
-            l.renderer.set_class_fills(&c, fills)?;
-            if in_symbol_colour && hidden == Some(NoFill::Symbols) {
-                class_symbol(&mut l.renderer, &c).into_iter().for_each(show_fill);
-            }
-        }
-        None => {
-            if in_symbol_colour && hidden == Some(NoFill::Symbols) {
-                l.renderer.map_symbols(show_fill);
-                dropped = dropped_by_no_fill(l);
-                take_no_fill(l);
-            }
-            // Fills set here replace No Fill's own, even transparent ones.
-            if hidden == Some(NoFill::Override) {
-                dropped = dropped_by_no_fill(l);
-                take_no_fill(l);
-            }
-            l.fill_layers = fills;
-        }
-    }
-    notify_dropped(s, dropped);
-    Ok(json!({"fills": count}))
+    Ok(fills)
 }
 
 /// A character marker's `char` (its first character), if given.

@@ -29,6 +29,8 @@ pub(crate) struct DrawState {
     grab: Option<(u32, usize, Part)>,
     /// The node chosen, by element.
     pub(crate) node: Option<(u32, usize)>,
+    /// The eyedropper's path and what it sets: "fill", or "stroke" and the stroke's place.
+    pub(crate) pick: Option<(u32, &'static str, usize)>,
 }
 
 impl DrawState {
@@ -42,7 +44,7 @@ impl DrawState {
 
 /// Whether `tool` is one of the drawing tools.
 pub(super) fn is_drawing(tool: &str) -> bool {
-    matches!(tool, "pen" | "pencil" | "polygonShape" | "star")
+    matches!(tool, "pen" | "pencil" | "polygonShape" | "star" | "rectangleShape" | "eyedrop")
 }
 
 fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -110,6 +112,13 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
                 }
             }
         }
+        "eyedrop" => {
+            if resp.clicked()
+                && let Some(p) = at
+            {
+                eyedrop(app, li, p);
+            }
+        }
         "pencil" => {
             if resp.drag_started_by(PointerButton::Primary) {
                 app.layout.sketch.clear();
@@ -164,11 +173,79 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
                 if w < 1.0 || h < 1.0 {
                     return;
                 }
-                let shape = if tool == "star" { "star" } else { "polygon" };
+                let shape = match tool {
+                    "star" => "star",
+                    "rectangleShape" => "rectangle",
+                    _ => "polygon",
+                };
                 add(app, json!({"layout": li, "shape": shape, "x": x, "y": y, "w": w, "h": h}));
             }
         }
     }
+}
+
+/// The colour an element shows most: a path's or shape's fill (its first stroke's or outline's
+/// when it has none), a line's or text's colour, else its background's.
+fn colour_of(e: &rustgis_engine::map::layout::Element) -> Option<rustgis_engine::map::Rgba> {
+    let shown = |c: rustgis_engine::map::Rgba| (c.0[3] > 0).then_some(c);
+    match &e.kind {
+        ElementKind::Path(p) => {
+            shown(p.fill).or_else(|| p.fills.iter().find_map(|f| f.color)).or_else(|| p.strokes.first().map(|s| s.color))
+        }
+        ElementKind::Rectangle { fill, outline, .. } | ElementKind::Ellipse { fill, outline, .. } => shown(*fill).or(Some(*outline)),
+        ElementKind::Line { color, .. } | ElementKind::Text { color, .. } => Some(*color),
+        _ => None,
+    }
+    .or_else(|| e.background.map(|b| b.fill))
+}
+
+/// The eyedropper's click at `p` (mm): the colour of the uppermost item there, other than the
+/// path it is for, put in that path's fill or stroke.
+fn eyedrop(app: &mut RustGisApp, li: usize, p: (f64, f64)) {
+    let Some((id, what, i)) = app.layout.draw.pick else {
+        app.layout.tool = None;
+        return;
+    };
+    let Some(layout) = app.session.project.layouts.get(li) else { return };
+    let found = layout.elements.iter().rev().filter(|e| e.id != id).find_map(|e| {
+        let (x, y) = e.unturned(p.0, p.1);
+        (x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h).then(|| colour_of(e)).flatten()
+    });
+    let strokes: Vec<Value> = match layout.element(id).map(|e| &e.kind) {
+        Some(ElementKind::Path(path)) => path.strokes.iter().map(|s| json!({"color": s.color.hex(), "width": s.width})).collect(),
+        _ => Vec::new(),
+    };
+    let Some(c) = found else {
+        app.session.notify(tl!("No colour to take there: click a shape, a line or a text"), true);
+        return;
+    };
+    let q = if what == "fill" {
+        json!({"layout": li, "element": id, "fill": c.hex()})
+    } else {
+        // Only the colour of the one stroke changes; the rest of each stroke stays as it is.
+        let mut all = strokes;
+        match all.get_mut(i) {
+            Some(o) => o["color"] = json!(c.hex()),
+            None => return,
+        }
+        let all: Vec<Value> = all
+            .into_iter()
+            .map(|mut o| {
+                if let Some(m) = o.as_object_mut() {
+                    m.remove("width");
+                }
+                o
+            })
+            .collect();
+        json!({"layout": li, "element": id, "strokes": all})
+    };
+    // A stroke's other settings are kept: setPath fills them from the stroke it had.
+    if let Err(e) = app.run_by_user("layout.setPath", q) {
+        app.session.notify(e, true);
+    }
+    app.layout.draw.pick = None;
+    app.layout.tool = None;
+    app.layout.selected = Some(id);
 }
 
 fn add(app: &mut RustGisApp, p: Value) {
@@ -351,7 +428,7 @@ fn segment_at(path: &DrawnPath, bx: (f64, f64, f64, f64), m: (f64, f64), reach: 
     for i in 0..count {
         // The one piece as a path of its own, cut into points.
         let (Some(a), Some(b)) = (path.nodes.get(i), path.nodes.get((i + 1) % n)) else { continue };
-        let piece = DrawnPath { nodes: vec![*a, *b], closed: false, fill: path.fill, strokes: Vec::new() };
+        let piece = DrawnPath { nodes: vec![*a, *b], closed: false, fill: path.fill, strokes: Vec::new(), fills: Vec::new() };
         let pts = piece.flattened(bx);
         for w in pts.windows(2) {
             let d = point_segment(m, w[0], w[1]);
@@ -377,7 +454,7 @@ pub(super) fn overlay(app: &RustGisApp, painter: &egui::Painter, layout: &Layout
     let on = |p: (f64, f64)| to_screen(page, s, p);
     let curve = |nodes: &[PathNode], closed: bool| -> Vec<Pos2> {
         let Some(((x, y, w, h), fit)) = DrawnPath::from_page(nodes) else { return Vec::new() };
-        DrawnPath { nodes: fit, closed, fill: rustgis_engine::map::Rgba::TRANSPARENT, strokes: Vec::new() }
+        DrawnPath { nodes: fit, closed, fill: rustgis_engine::map::Rgba::TRANSPARENT, strokes: Vec::new(), fills: Vec::new() }
             .flattened((x, y, w, h))
             .into_iter()
             .map(on)
@@ -398,7 +475,7 @@ pub(super) fn overlay(app: &RustGisApp, painter: &egui::Painter, layout: &Layout
             painter.rect_filled(Rect::from_center_size(on((n.x, n.y)), vec2(6.0, 6.0)), CornerRadius::ZERO, accent);
         }
     }
-    if matches!(app.layout.tool, Some("polygonShape" | "star"))
+    if matches!(app.layout.tool, Some("polygonShape" | "star" | "rectangleShape"))
         && let (Some(a), Some(b)) = (app.layout.sketch.first(), app.layout.sketch.get(1))
     {
         painter.rect_stroke(Rect::from_two_pos(on(*a), on(*b)), CornerRadius::ZERO, Stroke::new(1.2, accent), egui::StrokeKind::Middle);

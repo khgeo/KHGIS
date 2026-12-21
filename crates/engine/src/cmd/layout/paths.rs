@@ -74,7 +74,7 @@ fn stroke_of(o: &Value, base: &PathStroke) -> Result<PathStroke, String> {
     })
 }
 
-/// The strokes `p` gives: a list in `strokes`, or one from its own color, width, dash, cap, join,
+/// The strokes `p` gives: a list in `strokes` (each over the one in its place before), or one from its own color, width, dash, cap, join,
 /// head and ticks over `base`'s first. None given: `None`.
 fn strokes_of(p: &Value, base: &[PathStroke]) -> Result<Option<Vec<PathStroke>>, String> {
     let fallback = base.first().cloned().unwrap_or_else(|| PathStroke::solid(Rgba::rgb(0x22, 0x22, 0x22), 1.0));
@@ -83,7 +83,13 @@ fn strokes_of(p: &Value, base: &[PathStroke]) -> Result<Option<Vec<PathStroke>>,
         if list.len() > rustgis_map::layout::MAX_PATH_STROKES {
             return Err(format!("a path has at most {} strokes", rustgis_map::layout::MAX_PATH_STROKES));
         }
-        return list.iter().map(|o| stroke_of(o, &fallback)).collect::<Result<Vec<_>, _>>().map(Some);
+        // Each stroke not given in full keeps what the stroke in its place had.
+        return list
+            .iter()
+            .enumerate()
+            .map(|(k, o)| stroke_of(o, base.get(k).unwrap_or(&fallback)))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some);
     }
     let own = ["color", "width", "dash", "cap", "join", "head", "ticks"];
     if own.iter().any(|k| p.get(k).is_some()) {
@@ -96,6 +102,22 @@ fn strokes_of(p: &Value, base: &[PathStroke]) -> Result<Option<Vec<PathStroke>>,
         return Ok(Some(all));
     }
     Ok(None)
+}
+
+/// The fills over a path's own that `fills` gives (as `layer.fillLayers` takes them; images
+/// aside), if given.
+fn fills_of(p: &Value) -> Result<Option<Vec<rustgis_map::fills::FillLayer>>, String> {
+    let Some(list) = p.get("fills").filter(|v| !v.is_null()) else { return Ok(None) };
+    let list = list.as_array().ok_or("fills is a list of fills, as layer.fillLayers takes them")?;
+    if list.len() > rustgis_map::fills::MAX_FILLS {
+        return Err(format!("at most {} fills", rustgis_map::fills::MAX_FILLS));
+    }
+    let mut new = Vec::new();
+    let fills = crate::cmd::layer::parse_fills(list, &mut new)?;
+    if !new.is_empty() {
+        return Err("a drawn path's markers are shapes or characters, not images".into());
+    }
+    Ok(Some(fills))
 }
 
 fn fill_of(p: &Value, base: Rgba) -> Result<Rgba, String> {
@@ -111,6 +133,12 @@ pub(in crate::cmd::layout) fn add_path(s: &mut Session, p: &Value) -> CmdResult 
     let (pw, ph) = (l.width, l.height);
     let closed_given = p.get("closed").and_then(Value::as_bool);
     let (rect, nodes, closed) = match ps(p, "shape") {
+        Some("rectangle") => {
+            let d = (pw.min(ph) * 0.2).max(10.0);
+            let rect = place(p, l, ((pw - d) / 2.0, (ph - d * 0.6) / 2.0, d, d * 0.6))?;
+            let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| PathNode::corner(x, y)).to_vec();
+            (rect, corners, true)
+        }
         Some(shape @ ("polygon" | "star")) => {
             let sides = super::super::uint(p, "sides").unwrap_or(if shape == "star" { 5 } else { 6 });
             if !(3..=64).contains(&sides) {
@@ -121,7 +149,7 @@ pub(in crate::cmd::layout) fn add_path(s: &mut Session, p: &Value) -> CmdResult 
             let rect = place(p, l, ((pw - d) / 2.0, (ph - d) / 2.0, d, d))?;
             (rect, DrawnPath::regular(sides as usize, inner), true)
         }
-        Some(o) => return Err(format!("unknown shape '{o}': polygon or star, or nodes for a path")),
+        Some(o) => return Err(format!("unknown shape '{o}': rectangle, polygon or star, or nodes for a path")),
         None => {
             let nodes = page_nodes(p)?.ok_or("nodes is required (or a shape)")?;
             if nodes.len() < 2 {
@@ -134,10 +162,12 @@ pub(in crate::cmd::layout) fn add_path(s: &mut Session, p: &Value) -> CmdResult 
     let closed = closed_given.unwrap_or(closed);
     let strokes = strokes_of(p, &[])?.unwrap_or_else(|| vec![PathStroke::solid(Rgba::rgb(0x22, 0x22, 0x22), 1.0)]);
     let fill = fill_of(p, if closed { Rgba::new(0xE8, 0xF0, 0xF8, 0xFF) } else { Rgba::TRANSPARENT })?;
-    let path = DrawnPath { nodes, closed, fill, strokes };
+    let fills = fills_of(p)?.unwrap_or_default();
+    let path = DrawnPath { nodes, closed, fill, strokes, fills };
     let name = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).map_or_else(
         || match ps(p, "shape") {
             Some("star") => "Star".to_string(),
+            Some("rectangle") => "Swatch".to_string(),
             Some(_) => "Polygon".to_string(),
             None => "Path".to_string(),
         },
@@ -173,6 +203,9 @@ pub(in crate::cmd::layout) fn set_path(s: &mut Session, p: &Value) -> CmdResult 
     }
     if let Some(strokes) = strokes_of(p, &path.strokes)? {
         path.strokes = strokes;
+    }
+    if let Some(fills) = fills_of(p)? {
+        path.fills = fills;
     }
     let l = s.project.layouts.get_mut(i).ok_or("open a layout first")?;
     if let Some(e) = l.element_mut(id) {
@@ -221,6 +254,19 @@ mod tests {
         let r = s.run("layout.addPath", &json!({"layout": 0, "shape": "star", "sides": 5, "x": 10, "y": 10, "w": 20, "h": 20})).unwrap();
         let ElementKind::Path(p) = &s.project.layouts[0].element(r["element"].as_u64().unwrap() as u32).unwrap().kind else { panic!() };
         assert!(p.closed && p.nodes.len() == 10);
+        // A rice-paddy swatch: a rectangle with a character on a grid over white.
+        let r = s
+            .run(
+                "layout.addPath",
+                &json!({"layout": 0, "shape": "rectangle", "x": 100, "y": 10, "w": 20, "h": 10, "fill": "#FFFFFF",
+                    "fills": [{"color": "#2E7D32", "pattern": "dots", "char": "ψ", "size": 5, "spacing": [6, 5]}, {"color": "#3C7FC4", "pattern": "hatch", "angle": 0, "spacing": 4}]}),
+            )
+            .unwrap();
+        let ElementKind::Path(p) = &s.project.layouts[0].element(r["element"].as_u64().unwrap() as u32).unwrap().kind else { panic!() };
+        assert_eq!((p.nodes.len(), p.fills.len()), (4, 2));
+        assert!(
+            s.run("layout.addPath", &json!({"layout": 0, "shape": "rectangle", "fills": [{"pattern": "dots", "image": "aGk="}]})).is_err()
+        );
         // The page draws it.
         let page = crate::render::layout::render(&s.project.layouts[0], &mut s.project.maps, 96.0, &Default::default()).unwrap();
         // Something dark drawn where the first path ran (0, 0 to 10, 10 mm): its middle.

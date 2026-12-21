@@ -5224,3 +5224,26 @@ Add a Stroke Over It	បន្ថែមខ្សែពីលើ
 Strokes are drawn first under last: a road's fill over its casing	ខ្សែត្រូវបានគូរពីក្រោមទៅលើ៖ ពណ៌ផ្លូវពីលើគែមរបស់វា
 every	រៀងរាល់
 long	វែង
+Click an item to take its colour, Esc to stop	ចុចលើធាតុមួយដើម្បីយកពណ៌របស់វា Esc ដើម្បីឈប់
+Swatch (drag its box; a pattern from its Format pane)	គំរូពណ៌ (អូសប្រអប់របស់វា; លំនាំពីផ្ទាំងទម្រង់)
+No colour to take there: click a shape, a line or a text	គ្មានពណ៌ដើម្បីយកនៅទីនោះ៖ ចុចលើរាង បន្ទាត់ ឬអត្ថបទ
+Take the colour of another item on the page: click it	យកពណ៌នៃធាតុផ្សេងលើទំព័រ៖ ចុចលើវា
+Pattern	លំនាំ
+Choose a pattern…	ជ្រើសលំនាំ…
+No Pattern	គ្មានលំនាំ
+Rice field	វាលស្រែ
+Rice field, flooded	វាលស្រែលិចទឹក
+Field crops	ដំណាំចម្ការ
+Orchard	ចម្ការឈើហូបផ្លែ
+Plantation	ចម្ការដំណាំ
+Scattered trees	ដើមឈើរាយប៉ាយ
+Dense forest	ព្រៃក្រាស់
+Open forest	ព្រៃរបោះ
+Marsh	វាលភក់
+Flooded forest	ព្រៃលិចទឹក
+Built-up area	តំបន់ទីប្រជុំជន
+Sand	ខ្សាច់
+Hatched	បន្ទាត់ទ្រេត
+Cross-hatched	បន្ទាត់ទ្រេតឆ្លង
+Gradient, light to dark	ពណ៌ជម្រាល ពីស្រាលទៅដិត
+Glow from the edge	ពន្លឺពីគែម

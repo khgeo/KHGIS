@@ -844,6 +844,47 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
     if path.fill.0[3] > 0 && path.nodes.len() > 2 {
         pm.fill_path(&shape, &paint(path.fill, 1.0), FillRule::Winding, Transform::identity(), None);
     }
+    // Its fills over that, bottom first, as a map's polygons stack them.
+    if path.nodes.len() > 2 {
+        use rustgis_map::fills::FillPattern;
+        for f in path.fills.iter().filter(|f| f.draws(path.fill)) {
+            let color = f.color.unwrap_or(path.fill);
+            match f.pattern {
+                FillPattern::Solid => pm.fill_path(&shape, &paint(color, 1.0), FillRule::EvenOdd, Transform::identity(), None),
+                FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } => {
+                    let b = shape.bounds();
+                    let budget = std::cell::Cell::new(0.0);
+                    let rings = vec![flat_ring(path, bx)];
+                    let whole_depth = |_: bool| crate::gradient_fill::whole_depth(&rings);
+                    let part = crate::gradient_fill::Part {
+                        path: &shape,
+                        whole: Some(b),
+                        centroid: tiny_skia::Point::from_xy(b.x() + b.width() / 2.0, b.y() + b.height() / 2.0).into(),
+                        clip: None,
+                        whole_depth: &whole_depth,
+                        budget: &budget,
+                    };
+                    crate::gradient_fill::draw(pm, &part, || Some(shape.clone()), &f.pattern, color, ppp as f32);
+                }
+                pattern => {
+                    let Some((tile, t)) =
+                        crate::pattern_fill::pattern_tile(pattern, color, ppp as f32, (f64::from(r.x()), f64::from(r.y())))
+                    else {
+                        continue;
+                    };
+                    let shader = tiny_skia::Pattern::new(
+                        tile.as_ref().as_ref(),
+                        tiny_skia::SpreadMode::Repeat,
+                        tiny_skia::FilterQuality::Bilinear,
+                        1.0,
+                        t,
+                    );
+                    let fill = tiny_skia::Paint { shader, anti_alias: true, ..tiny_skia::Paint::default() };
+                    pm.fill_path(&shape, &fill, FillRule::EvenOdd, Transform::identity(), None);
+                }
+            }
+        }
+    }
     let flat = path.flattened(bx);
     let mm = PT_PER_MM * ppp;
     for st in &path.strokes {
@@ -920,6 +961,11 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
             }
         }
     }
+}
+
+/// A drawn path's outline as points in `bx` (pixels), for a shapeburst's depth.
+fn flat_ring(path: &rustgis_map::layout::DrawnPath, bx: (f64, f64, f64, f64)) -> Vec<(f64, f64)> {
+    path.flattened(bx)
 }
 
 /// `stroke` dashed along `path` by an element's pattern (points, at `ppp` pixels a point), as a

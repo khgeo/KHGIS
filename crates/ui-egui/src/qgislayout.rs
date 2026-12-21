@@ -73,6 +73,7 @@ const DRAW_TOOLS: &[(&str, &str, &str)] = &[
     ("g_freehand", "Pencil (draw freehand; it comes back smooth)", "pencil"),
     ("g_polygon", "Polygon (drag its box)", "polygonShape"),
     ("g_star", "Star (drag its box)", "star"),
+    ("g_rect", "Swatch (drag its box; a pattern from its Format pane)", "rectangleShape"),
 ];
 
 /// The menu bar while a layout is open.

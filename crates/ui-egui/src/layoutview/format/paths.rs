@@ -39,6 +39,46 @@ fn looks() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// Ready-made fills for a legend's areas, after a topographic map's: a label, the fill under
+/// them, and the fills over it (as `layout.setPath` takes them).
+pub(crate) fn swatches() -> Vec<(&'static str, &'static str, Value)> {
+    let dots = |color: &str, ch: Option<&str>, size: f64, spacing: [f64; 2], shift: f64| {
+        let mut f = json!({"color": color, "pattern": "dots", "size": size, "spacing": spacing, "displacement": [shift, 0.0]});
+        if let Some(c) = ch {
+            f["char"] = json!(c);
+        }
+        f
+    };
+    vec![
+        ("Rice field", "#FFFFFF", json!([dots("#2E7D32", Some("ψ"), 6.0, [9.0, 8.0], 4.5)])),
+        (
+            "Rice field, flooded",
+            "#E4F1FB",
+            json!([{"color": "#7FB3E0", "pattern": "hatch", "angle": 0, "spacing": 5, "width": 0.6}, dots("#2E7D32", Some("ψ"), 6.0, [9.0, 8.0], 4.5)]),
+        ),
+        ("Field crops", "#FFF8EC", json!([dots("#C98A4B", Some("ˇ"), 7.0, [8.0, 7.0], 4.0)])),
+        ("Orchard", "#FFFFFF", json!([dots("#2E8B3A", None, 3.2, [7.0, 7.0], 0.0)])),
+        ("Plantation", "#E9F5E1", json!([dots("#1F6F2B", None, 2.4, [5.0, 5.0], 2.5)])),
+        ("Scattered trees", "#FFFFFF", json!([dots("#2E7D32", Some("♣"), 6.0, [11.0, 10.0], 5.5)])),
+        ("Dense forest", "#7DB46C", json!([])),
+        ("Open forest", "#C9E3B5", json!([dots("#4E8F3A", None, 2.0, [7.0, 6.0], 3.5)])),
+        ("Grassland", "#F6FAEE", json!([dots("#7BAA4F", Some("ᵥ"), 6.0, [8.0, 7.0], 4.0)])),
+        ("Marsh", "#FFFFFF", json!([dots("#3C7FC4", Some("―"), 6.0, [8.0, 5.0], 4.0)])),
+        ("Flooded forest", "#8CC6A3", json!([dots("#2A6FB0", Some("―"), 6.0, [8.0, 5.0], 4.0)])),
+        ("Water", "#A9CBEA", json!([])),
+        ("Built-up area", "#E9A07E", json!([])),
+        ("Sand", "#F5E6CF", json!([dots("#B08A5A", None, 0.9, [3.0, 3.0], 1.5)])),
+        ("Hatched", "#FFFFFF", json!([{"color": "#555555", "pattern": "hatch", "angle": 45, "spacing": 5, "width": 0.7}])),
+        (
+            "Cross-hatched",
+            "#FFFFFF",
+            json!([{"color": "#555555", "pattern": "hatch", "angle": 45, "spacing": 5, "width": 0.6}, {"color": "#555555", "pattern": "hatch", "angle": -45, "spacing": 5, "width": 0.6}]),
+        ),
+        ("Gradient, light to dark", "#E8F1FA", json!([{"color": "#E8F1FA", "pattern": "gradient", "color2": "#2C6DA8"}])),
+        ("Glow from the edge", "#FFFFFF", json!([{"color": "#2C6DA8", "pattern": "shapeburst", "color2": "#FFFFFF"}])),
+    ]
+}
+
 /// A drawn path's rows in the grid.
 pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Element) {
     let ElementKind::Path(path) = &e.kind else { return };
@@ -77,6 +117,24 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
         if path.fill.0[3] > 0 && ui.small_button(tl!("None")).clicked() {
             set(app, json!({"fill": null}));
         }
+        if ui.small_button(tl!("Pick")).on_hover_text(tl!("Take the colour of another item on the page: click it")).clicked() {
+            app.layout.draw.pick = Some((id, "fill", 0));
+            app.layout.tool = Some("eyedrop");
+        }
+    });
+    ui.end_row();
+    ui.label(tl!("Pattern"));
+    ui.horizontal(|ui| {
+        egui::ComboBox::from_id_salt(("path_swatch", id)).selected_text(tl!("Choose a pattern…")).width(130.0).show_ui(ui, |ui| {
+            for (label, base, fills) in swatches() {
+                if ui.selectable_label(false, tl!(label)).clicked() {
+                    set(app, json!({"fill": base, "fills": fills, "closed": true}));
+                }
+            }
+        });
+        if !path.fills.is_empty() && ui.small_button(tl!("No Pattern")).clicked() {
+            set(app, json!({"fills": []}));
+        }
     });
     ui.end_row();
     for (i, st) in path.strokes.iter().enumerate() {
@@ -100,6 +158,10 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
                 ui.add(egui::DragValue::new(&mut w).update_while_editing(false).range(0.0..=50.0).speed(0.1).max_decimals(1).suffix(" pt"));
             if (r.drag_stopped() || r.lost_focus()) && (w - st.width).abs() > 1e-6 {
                 set(app, with("width", json!(w)));
+            }
+            if ui.small_button(tl!("Pick")).on_hover_text(tl!("Take the colour of another item on the page: click it")).clicked() {
+                app.layout.draw.pick = Some((id, "stroke", i));
+                app.layout.tool = Some("eyedrop");
             }
             if path.strokes.len() > 1 && ui.small_button("✕").on_hover_text(tl!("Remove this stroke")).clicked() {
                 let mut all = strokes.clone();

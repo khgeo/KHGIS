@@ -74,6 +74,10 @@ pub struct DrawnPath {
     pub fill: Rgba,
     #[serde(default)]
     pub strokes: Vec<PathStroke>,
+    /// Fills over `fill`, bottom first, as a map's polygons stack them: hatching, markers on a
+    /// grid (rice paddies, orchards), a gradient, a tiling.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fills: Vec<crate::fills::FillLayer>,
 }
 
 fn no_fill() -> Rgba {
@@ -241,6 +245,9 @@ impl DrawnPath {
             n.handle_out = ok(n.handle_out);
         }
         self.strokes.truncate(MAX_PATH_STROKES);
+        let fills = self.fills.len();
+        self.fills.truncate(crate::fills::MAX_FILLS);
+        self.fills = std::mem::take(&mut self.fills).into_iter().map(crate::fills::FillLayer::clamped).collect();
         for s in &mut self.strokes {
             s.width = if s.width.is_finite() { s.width.clamp(0.0, 50.0) } else { 1.0 };
             s.ticks = s
@@ -248,7 +255,7 @@ impl DrawnPath {
                 .filter(|t| t[0].is_finite() && t[1].is_finite() && t[0] > 0.0)
                 .map(|t| [t[0].clamp(0.5, 100.0), t[1].clamp(0.1, 50.0)]);
         }
-        before != (self.nodes.len(), self.strokes.len())
+        before != (self.nodes.len(), self.strokes.len()) || fills != self.fills.len()
     }
 }
 
@@ -294,8 +301,13 @@ mod tests {
         ];
         let ((x, y, w, h), fit) = DrawnPath::from_page(&nodes).unwrap();
         assert_eq!((x, y, w, h), (10.0, 10.0, 20.0, 30.0));
-        let path =
-            DrawnPath { nodes: fit, closed: false, fill: Rgba::TRANSPARENT, strokes: vec![PathStroke::solid(Rgba::rgb(0, 0, 0), 1.0)] };
+        let path = DrawnPath {
+            nodes: fit,
+            closed: false,
+            fill: Rgba::TRANSPARENT,
+            strokes: vec![PathStroke::solid(Rgba::rgb(0, 0, 0), 1.0)],
+            fills: Vec::new(),
+        };
         let back = path.on_page((x, y, w, h));
         assert!((back[1].x - 30.0).abs() < 1e-9 && back[1].handle_in.is_some());
         let (start, segs) = path.segments((x, y, w, h)).unwrap();

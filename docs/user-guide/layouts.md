@@ -1069,9 +1069,16 @@ another, first under last: a road's orange over its black casing, a railway's li
 cross-ticks. **Look** gives ready-made strokes for a legend: a cased road, a double-line road, a
 railway, a dashed track, a boundary, a river, an arrow.
 
+A closed path also takes **Pattern**, fills over its own as a map's polygons stack them: a
+rice field, a flooded one, field crops, an orchard, a plantation, scattered trees, dense and open
+forest, grassland, marsh, flooded forest, water, a built-up area, sand, hatching, a gradient or a
+glow from the edge. **Swatch** on the toolbar draws a rectangle for one, as a legend's boxes are.
+**Pick** beside a fill or stroke takes its colour from another item on the page: click it.
+
 ```text
 layout.addPath={"nodes":[[20,30],{"x":60,"y":30,"in":[50,10]},[80,50]],"strokes":[{"color":"#000","width":4},{"color":"#E8743B","width":2.5}]}
 layout.addPath={"shape":"star","sides":5,"x":10,"y":10,"w":20,"h":20}
+layout.addPath={"shape":"rectangle","x":10,"y":40,"w":20,"h":10,"fill":"#FFFFFF","fills":[{"color":"#2E7D32","pattern":"dots","char":"ψ","size":6,"spacing":[9,8]}]}
 ```
 
 ## Map series

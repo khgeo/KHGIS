@@ -184,7 +184,7 @@ fn reduce(v: f64, m: f64) -> f32 {
 
 /// `pattern`'s tile in `color` at `ppp` pixels a point, and the transform that repeats it with
 /// its lattice through `origin` (device pixels); `None` for a pattern of no size.
-fn pattern_tile(pattern: FillPattern, color: Rgba, ppp: f32, origin: (f64, f64)) -> Option<(Arc<Pixmap>, Transform)> {
+pub(crate) fn pattern_tile(pattern: FillPattern, color: Rgba, ppp: f32, origin: (f64, f64)) -> Option<(Arc<Pixmap>, Transform)> {
     match pattern {
         FillPattern::Solid | FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } => None,
         FillPattern::Hatch { angle, spacing, width, offset } => {

@@ -815,7 +815,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 .to_string()
         }
         Some("pencil") => tl!("Drag to draw; end where you began to close it, Esc to stop").to_string(),
-        Some("polygonShape" | "star") => tl!("Drag its box (Shift: square), Esc to stop").to_string(),
+        Some("polygonShape" | "star" | "rectangleShape") => tl!("Drag its box (Shift: square), Esc to stop").to_string(),
+        Some("eyedrop") => tl!("Click an item to take its colour, Esc to stop").to_string(),
         None if app.layout.selected.is_some_and(|id| layout.element(id).is_some_and(|e| matches!(e.kind, ElementKind::Path(_)))) => {
             tl!("Drag a node or handle; Alt-click a node: corner or curve; double-click the path to add a node, Delete to remove one")
                 .to_string()

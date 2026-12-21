@@ -6644,6 +6644,7 @@ impl RustGisApp {
                     Some("pencil") => Some("pencil"),
                     Some("polygonShape") => Some("polygonShape"),
                     Some("star") => Some("star"),
+                    Some("rectangleShape") => Some("rectangleShape"),
                     _ => None,
                 };
                 self.layout.draw.clear();
