@@ -67,6 +67,14 @@ const ITEMS: &[(&str, &str, &str)] = &[
     ("colorbar", "Add Color Bar", "colorbar"),
 ];
 
+/// The drawing tools: icon, tip and tool.
+const DRAW_TOOLS: &[(&str, &str, &str)] = &[
+    ("g_pen", "Pen (click for corners, drag for curves)", "pen"),
+    ("g_freehand", "Pencil (draw freehand; it comes back smooth)", "pencil"),
+    ("g_polygon", "Polygon (drag its box)", "polygonShape"),
+    ("g_star", "Star (drag its box)", "star"),
+];
+
 /// The menu bar while a layout is open.
 pub fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
@@ -231,6 +239,14 @@ fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
         for (shape, label) in [("polygon", "Polygon (draw)"), ("lasso", "Lasso (draw)")] {
             if menu_row(ui, "", tl!(label), "", true).clicked() {
                 let _ = app.run_by_user("ui.layoutTool", json!({"shape": shape}));
+                ui.close();
+            }
+        }
+    });
+    submenu_row(ui, "g_pen", tl!("Draw"), |ui| {
+        for (icon, tip, tool) in DRAW_TOOLS {
+            if menu_row(ui, icon, tl!(*tip), "", true).clicked() {
+                let _ = app.run_by_user("ui.layoutTool", json!({"shape": tool}));
                 ui.close();
             }
         }
@@ -475,6 +491,15 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                 for (icon, tip, kind) in ITEMS {
                     if tbtn(ui, icon, tip, true, false) {
                         add(app, json!({"kind": kind}));
+                    }
+                }
+                vsep(ui, &t);
+                // Drawing, as an illustration program does.
+                for (icon, tip, tool) in DRAW_TOOLS {
+                    let on = app.layout.tool == Some(*tool);
+                    if tbtn(ui, icon, tip, true, on) {
+                        let shape = if on { Value::Null } else { json!(tool) };
+                        let _ = app.run_by_user("ui.layoutTool", json!({"shape": shape}));
                     }
                 }
             });

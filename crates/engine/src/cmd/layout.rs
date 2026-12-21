@@ -52,6 +52,8 @@ pub(in crate::cmd) use picture::say_pictures_not_drawn;
 use picture::*;
 mod page;
 use page::*;
+mod paths;
+use paths::*;
 mod profile;
 use profile::*;
 pub(crate) mod publication;
@@ -73,6 +75,12 @@ const MAX_LAYOUT: u64 = 64 << 20;
 
 pub fn commands() -> Vec<C> {
     vec![
+        C::new("layout.addPath", "Draw Path", "Publish › Map Surrounds", add_path).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layout"?, "nodes"?: [[x, y] or {"x", "y", "in"?: [x, y], "out"?: [x, y]}, ...] (mm on the page; in and out are the curve's handles either side of the node, none a corner), "shape"?: "polygon"|"star" (in place of nodes: a regular polygon or star filling x, y, w, h), "sides"?: 3..64, "inner"?: 0.05..1 (a star's inner points, of its outer), "closed"?: bool, "fill"?: color|null, "strokes"?: [{"color"?, "width"?: points, "dash"?: [points, ...], "cap"?: "round"|"flat"|"square", "join"?: "round"|"miter"|"bevel", "head"?: "none"|"end"|"start"|"both", "ticks"?: [spacing, length] mm (cross-ticks, as a railway's)}, ...] (drawn first under last, at most 8), "color"?, "width"?, "dash"?, "cap"?, "join"?, "head"?, "ticks"? (the one stroke, in place of strokes), "x"?, "y"?, "w"?, "h"?: mm (a shape's box), "name"?} → the element; it stretches with its box"#,
+        ),
+        C::new("layout.setPath", "Change Path", "Publish › Map Surrounds", set_path).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layout"?, "element": id (a drawn path), "nodes"?: as layout.addPath's (its box follows them), "closed"?: bool, "fill"?: color|null, "strokes"?: as layout.addPath's, "color"?, "width"?, "dash"?, "cap"?, "join"?, "head"?, "ticks"? (its first stroke's)} → the element"#,
+        ),
         C::new("layout.new", "New Layout", "Home › Project", new_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"name"?: string, "page"?: "letter"|"legal"|"tabloid"|"a5"|"a4"|"a3"|"a2"|"a1"|"a0", "orientation"?: "landscape"|"portrait", "width"?: mm, "height"?: mm (both given without a page: the page as given, upright or across; else landscape unless orientation says), "template"?: "map" (frame, title, legend, north arrow, scale bar; the default)|"blank"}"#,
         ),

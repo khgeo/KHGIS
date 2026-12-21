@@ -119,6 +119,10 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
     let pointer_mm = resp.interact_pointer_pos().map(|p| to_mm(page, s, p));
     // Drawing a polygon or lasso frame.
     if let Some(tool) = app.layout.tool {
+        if draw::is_drawing(tool) {
+            draw::tool(app, ui, resp, li, page, s, tool);
+            return;
+        }
         if tool == "polygon" {
             if resp.double_clicked() {
                 finish_frame(app, li, "polygon");
@@ -155,6 +159,10 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
         && let Some(o) = ui.input(|i| i.pointer.press_origin())
     {
         app.layout.pressed = Some(o);
+    }
+    // A drawn path's nodes, when it is selected, before it moves as a whole.
+    if !app.layout.navigate && draw::nodes(app, ui, resp, layout, li, page, s) {
+        return;
     }
     // Rulers and guides show they can be dragged.
     if let Some(p) = resp.hover_pos() {

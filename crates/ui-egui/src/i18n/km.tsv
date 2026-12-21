@@ -5201,3 +5201,26 @@ Copying the view…	កំពុងចម្លងទិដ្ឋភាព…
 Copy the View at Full Resolution	ចម្លងទិដ្ឋភាពនៅគុណភាពបង្ហាញពេញ
 Copies the part of the file in view at its full resolution, then paints the copy	ចម្លងផ្នែកនៃឯកសារក្នុងទិដ្ឋភាពនៅគុណភាពបង្ហាញពេញ រួចលាបលើច្បាប់ចម្លង
 Parcel Sheet (a Page per Parcel)	ប្លង់ក្បាលដី (មួយទំព័រក្នុងមួយក្បាលដី)
+Pen (click for corners, drag for curves)	ប៊ិច (ចុចសម្រាប់ជ្រុង អូសសម្រាប់ខ្សែកោង)
+Pencil (draw freehand; it comes back smooth)	ខ្មៅដៃ (គូសដោយដៃ វានឹងរលោងវិញ)
+Polygon (drag its box)	ពហុកោណ (អូសប្រអប់របស់វា)
+Star (drag its box)	ផ្កាយ (អូសប្រអប់របស់វា)
+Click for corners, drag for curves; click the first node to close, double-click or Enter to finish, Esc to stop	ចុចសម្រាប់ជ្រុង អូសសម្រាប់ខ្សែកោង; ចុចថ្នាំងទីមួយដើម្បីបិទ ចុចពីរដង ឬ Enter ដើម្បីបញ្ចប់ Esc ដើម្បីឈប់
+Drag to draw; end where you began to close it, Esc to stop	អូសដើម្បីគូរ; បញ្ចប់នៅកន្លែងចាប់ផ្ដើមដើម្បីបិទ Esc ដើម្បីឈប់
+Drag its box (Shift: square), Esc to stop	អូសប្រអប់របស់វា (Shift៖ ការ៉េ) Esc ដើម្បីឈប់
+Drag a node or handle; Alt-click a node: corner or curve; double-click the path to add a node, Delete to remove one	អូសថ្នាំង ឬដៃកាន់; Alt+ចុចថ្នាំង៖ ជ្រុង ឬខ្សែកោង; ចុចពីរដងលើផ្លូវដើម្បីបន្ថែមថ្នាំង Delete ដើម្បីលុប
+Plain line	បន្ទាត់ធម្មតា
+Road, cased	ផ្លូវ មានគែម
+Road, double line	ផ្លូវ បន្ទាត់ពីរ
+Railway	ផ្លូវរថភ្លើង
+Track, dashed	ផ្លូវលំ ដាច់ៗ
+Boundary	ព្រំប្រទល់
+Closed	បិទ
+The last node joins the first	ថ្នាំងចុងក្រោយភ្ជាប់នឹងថ្នាំងទីមួយ
+Remove this stroke	លុបខ្សែនេះ
+Cross-ticks	សញ្ញាឆ្លងកាត់
+Short lines across it, as a railway's	បន្ទាត់ខ្លីៗកាត់ទទឹង ដូចផ្លូវរថភ្លើង
+every 	រៀងរាល់ 
+long 	វែង 
+Add a Stroke Over It	បន្ថែមខ្សែពីលើ
+Strokes are drawn first under last: a road's fill over its casing	ខ្សែត្រូវបានគូរពីក្រោមទៅលើ៖ ពណ៌ផ្លូវពីលើគែមរបស់វា

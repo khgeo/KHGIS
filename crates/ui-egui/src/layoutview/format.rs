@@ -6,6 +6,7 @@ mod exploded;
 mod frame;
 mod legend;
 mod north;
+mod paths;
 mod picture;
 mod scalebar;
 mod shapes;
@@ -23,6 +24,7 @@ use exploded::*;
 use frame::*;
 use legend::*;
 use north::*;
+use paths::*;
 use picture::*;
 use rustgis_engine::map::layout::{
     Element, ElementKind, FrameShape, INK, LAYOUT_TEXT_SIZE, Layout, MAX_BACKGROUND_PADDING, MAX_BACKGROUND_RADIUS, MAX_BACKGROUND_WIDTH,
@@ -405,6 +407,7 @@ pub(super) fn properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                     ElementKind::Rectangle { .. } | ElementKind::Ellipse { .. } => shape_rows(app, ui, li, &e, &update),
                     ElementKind::Line { .. } => line_rows(app, ui, li, &e, &update),
                     ElementKind::Exploded(_) => exploded_rows(app, ui, li, &e),
+                    ElementKind::Path(_) => path_rows(app, ui, li, &e),
                     _ => {}
                 }
                 // A legend's, colorbar's, table's or chart's ink (#2257), on and off as a background

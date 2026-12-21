@@ -1799,6 +1799,23 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             head(340.0, 1.0);
             head(160.0, 1.0);
         }
+        "g_pen" => {
+            // A pen's nib, its slit and the curve it drew.
+            p.fill(&[(12.0, 3.0), (18.0, 12.0), (14.5, 20.0), (9.5, 20.0), (6.0, 12.0)], ink);
+            p.line(&[(12.0, 7.0), (12.0, 15.0)], 1.2, Color32::WHITE);
+            p.circle(12.0, 15.5, 1.4, Some(Color32::WHITE), None);
+            p.line(&[(3.0, 22.0), (8.0, 20.5), (16.0, 22.5), (21.0, 21.0)], 1.3, accent);
+        }
+        "g_star" => {
+            let pts: Vec<(f32, f32)> = (0..10)
+                .map(|i| {
+                    let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / 10.0;
+                    let r = if i % 2 == 0 { 9.5 } else { 4.2 };
+                    (12.0 + r * a.cos(), 12.5 + r * a.sin())
+                })
+                .collect();
+            p.polygon_shape(&pts, 70);
+        }
         "g_rect" => {
             p.rect(3.0, 6.0, 18.0, 12.0, Some(p.tint(70)), Some((1.4, ink)), 0.5);
         }

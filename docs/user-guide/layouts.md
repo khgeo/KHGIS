@@ -1049,6 +1049,31 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   dpi, and the notice says so; a page that would need less than 36 dpi is too large to copy, so
   export it instead.
 
+## Drawing
+
+The layout's toolbar draws as an illustration program does, for a legend drawn by hand or a
+picture on the page (**Add Item ▸ Draw**):
+
+- **Pen**: click for corners, drag for curves (the drag pulls the node's handles); click the first
+  node to close the shape, double-click or Enter to finish an open line, Esc to stop.
+- **Pencil**: drag freehand; the line comes back smooth, closed when it ends where it began.
+- **Polygon** and **Star**: drag their box, Shift for a square one.
+
+With the Select tool, a drawn path shows its nodes: drag a node or a handle (Alt moves one handle
+alone, a corner between two curves), Alt-click a node to turn it between a corner and a curve,
+double-click the path to add a node, Delete to remove the one chosen. Moving or resizing the path
+moves or stretches the drawing.
+
+In the Format pane, a path is closed or open and filled or not, and draws its strokes one over
+another, first under last: a road's orange over its black casing, a railway's line with
+cross-ticks. **Look** gives ready-made strokes for a legend: a cased road, a double-line road, a
+railway, a dashed track, a boundary, a river, an arrow.
+
+```text
+layout.addPath={"nodes":[[20,30],{"x":60,"y":30,"in":[50,10]},[80,50]],"strokes":[{"color":"#000","width":4},{"color":"#E8743B","width":2.5}]}
+layout.addPath={"shape":"star","sides":5,"x":10,"y":10,"w":20,"h":20}
+```
+
 ## Map series
 
 Select the main map frame, then **Publish › Map Frames › Map Series** and choose its index layer

@@ -1,0 +1,316 @@
+//! A drawn path on a layout: the Pen, Pencil, Polygon and Star tools' element. Its nodes are kept
+//! as fractions of the element's box (0 to 1 across and down), so moving or resizing the element
+//! moves or stretches the drawing with it. Between two nodes the path is straight, or a cubic
+//! Bézier curve when either has a handle on that side. It may be closed and filled, and it draws
+//! its strokes one over another, first under last: a road's black casing under its orange
+//! fill, a railway's line under its cross-ticks.
+
+use super::*;
+use crate::symbology::{Dash, LineCap, LineJoin};
+
+/// The most nodes a path keeps, and the most strokes.
+pub const MAX_PATH_NODES: usize = 20_000;
+pub const MAX_PATH_STROKES: usize = 8;
+
+/// One point of a path, in its box (0 to 1), with the handles that curve the segments either
+/// side of it (in the box too; none makes that side straight).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PathNode {
+    pub x: f64,
+    pub y: f64,
+    /// The handle towards the node before.
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub handle_in: Option<[f64; 2]>,
+    /// The handle towards the node after.
+    #[serde(default, rename = "out", skip_serializing_if = "Option::is_none")]
+    pub handle_out: Option<[f64; 2]>,
+}
+
+impl PathNode {
+    pub fn corner(x: f64, y: f64) -> PathNode {
+        PathNode { x, y, handle_in: None, handle_out: None }
+    }
+
+    /// Whether either handle curves it.
+    pub fn is_smooth(&self) -> bool {
+        self.handle_in.is_some() || self.handle_out.is_some()
+    }
+}
+
+/// One stroke along a path.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PathStroke {
+    pub color: Rgba,
+    /// Points.
+    pub width: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::symbology::de_dash")]
+    pub dash: Option<Dash>,
+    #[serde(default)]
+    pub cap: LineCap,
+    #[serde(default)]
+    pub join: LineJoin,
+    /// Arrowheads at its ends (an open path's).
+    #[serde(default)]
+    pub head: LineHead,
+    /// Cross-ticks along it, as a railway's: their spacing and length, in millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticks: Option<[f64; 2]>,
+}
+
+impl PathStroke {
+    pub fn solid(color: Rgba, width: f64) -> PathStroke {
+        PathStroke { color, width, dash: None, cap: LineCap::Round, join: LineJoin::Round, head: LineHead::None, ticks: None }
+    }
+}
+
+/// A drawn path.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DrawnPath {
+    pub nodes: Vec<PathNode>,
+    #[serde(default)]
+    pub closed: bool,
+    /// Its fill (transparent: none).
+    #[serde(default = "no_fill")]
+    pub fill: Rgba,
+    #[serde(default)]
+    pub strokes: Vec<PathStroke>,
+}
+
+fn no_fill() -> Rgba {
+    Rgba::TRANSPARENT
+}
+
+/// A piece of a path in page or box units: a straight line or a cubic curve to a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PathSeg {
+    Line((f64, f64)),
+    Cubic((f64, f64), (f64, f64), (f64, f64)),
+}
+
+impl DrawnPath {
+    /// The pieces of the path with `box_` (x, y, w, h) its box: where it starts, and each piece
+    /// after (closed: back to the start).
+    pub fn segments(&self, (x, y, w, h): (f64, f64, f64, f64)) -> Option<((f64, f64), Vec<PathSeg>)> {
+        let at = |p: [f64; 2]| (x + p[0] * w, y + p[1] * h);
+        let first = self.nodes.first()?;
+        let n = self.nodes.len();
+        let count = if self.closed && n > 2 { n } else { n.saturating_sub(1) };
+        let mut segs = Vec::with_capacity(count);
+        for i in 0..count {
+            let (Some(a), Some(b)) = (self.nodes.get(i), self.nodes.get((i + 1) % n)) else { continue };
+            let to = at([b.x, b.y]);
+            segs.push(match (a.handle_out, b.handle_in) {
+                (None, None) => PathSeg::Line(to),
+                (c1, c2) => PathSeg::Cubic(at(c1.unwrap_or([a.x, a.y])), at(c2.unwrap_or([b.x, b.y])), to),
+            });
+        }
+        Some((at([first.x, first.y]), segs))
+    }
+
+    /// The path as points along it (curves cut into short straight pieces), in `box_`.
+    pub fn flattened(&self, box_: (f64, f64, f64, f64)) -> Vec<(f64, f64)> {
+        let Some((start, segs)) = self.segments(box_) else { return Vec::new() };
+        let mut out = vec![start];
+        let mut at = start;
+        for s in segs {
+            match s {
+                PathSeg::Line(p) => out.push(p),
+                PathSeg::Cubic(c1, c2, p) => {
+                    for k in 1..=16 {
+                        let t = f64::from(k) / 16.0;
+                        let u = 1.0 - t;
+                        let b = |a: f64, b: f64, c: f64, d: f64| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
+                        out.push((b(at.0, c1.0, c2.0, p.0), b(at.1, c1.1, c2.1, p.1)));
+                    }
+                }
+            }
+            at = match s {
+                PathSeg::Line(p) | PathSeg::Cubic(_, _, p) => p,
+            };
+        }
+        out
+    }
+
+    /// A path from points on the page (mm), and the box it fits: its nodes and their handles
+    /// put in that box. A box under a millimetre either way is given that millimetre.
+    pub fn from_page(nodes: &[PathNode]) -> Option<((f64, f64, f64, f64), Vec<PathNode>)> {
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        for n in nodes {
+            xs.push(n.x);
+            ys.push(n.y);
+            for h in [n.handle_in, n.handle_out].into_iter().flatten() {
+                xs.push(h[0]);
+                ys.push(h[1]);
+            }
+        }
+        if xs.iter().chain(&ys).any(|v| !v.is_finite()) || nodes.is_empty() {
+            return None;
+        }
+        let (x0, x1) = xs.iter().fold((f64::MAX, f64::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
+        let (y0, y1) = ys.iter().fold((f64::MAX, f64::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
+        let (w, h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
+        let to = |p: [f64; 2]| [(p[0] - x0) / w, (p[1] - y0) / h];
+        let fit = nodes
+            .iter()
+            .map(|n| {
+                let [x, y] = to([n.x, n.y]);
+                PathNode { x, y, handle_in: n.handle_in.map(to), handle_out: n.handle_out.map(to) }
+            })
+            .collect();
+        Some(((x0, y0, w, h), fit))
+    }
+
+    /// The nodes on the page (mm) with `box_` the path's box.
+    pub fn on_page(&self, (x, y, w, h): (f64, f64, f64, f64)) -> Vec<PathNode> {
+        let at = |p: [f64; 2]| [x + p[0] * w, y + p[1] * h];
+        self.nodes
+            .iter()
+            .map(|n| {
+                let [px, py] = at([n.x, n.y]);
+                PathNode { x: px, y: py, handle_in: n.handle_in.map(at), handle_out: n.handle_out.map(at) }
+            })
+            .collect()
+    }
+
+    /// A regular polygon (`inner` none) or a star (`inner` its inner points' distance from the
+    /// middle, as a share of the outer's) of `sides` points, filling its box, one point at the
+    /// top.
+    pub fn regular(sides: usize, inner: Option<f64>) -> Vec<PathNode> {
+        let sides = sides.clamp(3, 64);
+        let points = if inner.is_some() { sides * 2 } else { sides };
+        (0..points)
+            .map(|i| {
+                let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * i as f64 / points as f64;
+                let r = if i % 2 == 1 { inner.map_or(1.0, |k| k.clamp(0.05, 1.0)) } else { 1.0 };
+                PathNode::corner(0.5 + 0.5 * r * a.cos(), 0.5 + 0.5 * r * a.sin())
+            })
+            .collect()
+    }
+
+    /// A freehand line's points (mm) made a smooth path: points closer than `tolerance` to the
+    /// line between their neighbours dropped (Douglas and Peucker, "Algorithms for the reduction
+    /// of the number of points required to represent a digitized line or its caricature", The
+    /// Canadian Cartographer 10(2), 1973), then curved through what is left, each node's handles
+    /// along the line from the node before it to the one after (a Catmull-Rom spline as Bézier
+    /// curves).
+    pub fn smooth_freehand(points: &[(f64, f64)], tolerance: f64, closed: bool) -> Vec<PathNode> {
+        let kept = simplify(points, tolerance.max(0.0));
+        let n = kept.len();
+        if n < 3 {
+            return kept.iter().map(|p| PathNode::corner(p.0, p.1)).collect();
+        }
+        (0..n)
+            .map(|i| {
+                let p = kept[i];
+                let prev = if i > 0 {
+                    Some(kept[i - 1])
+                } else if closed {
+                    Some(kept[n - 1])
+                } else {
+                    None
+                };
+                let next = if i + 1 < n {
+                    Some(kept[i + 1])
+                } else if closed {
+                    Some(kept[0])
+                } else {
+                    None
+                };
+                match (prev, next) {
+                    (Some(a), Some(b)) => {
+                        let (tx, ty) = ((b.0 - a.0) / 6.0, (b.1 - a.1) / 6.0);
+                        PathNode { x: p.0, y: p.1, handle_in: Some([p.0 - tx, p.1 - ty]), handle_out: Some([p.0 + tx, p.1 + ty]) }
+                    }
+                    _ => PathNode::corner(p.0, p.1),
+                }
+            })
+            .collect()
+    }
+
+    /// Keeps it within what a layout holds: at most [`MAX_PATH_NODES`] nodes and
+    /// [`MAX_PATH_STROKES`] strokes, finite places (others dropped), widths and ticks in range.
+    /// Whether anything was cut.
+    pub fn clamp(&mut self) -> bool {
+        let before = (self.nodes.len(), self.strokes.len());
+        self.nodes.retain(|n| n.x.is_finite() && n.y.is_finite());
+        self.nodes.truncate(MAX_PATH_NODES);
+        for n in &mut self.nodes {
+            let ok = |h: Option<[f64; 2]>| h.filter(|h| h[0].is_finite() && h[1].is_finite());
+            n.handle_in = ok(n.handle_in);
+            n.handle_out = ok(n.handle_out);
+        }
+        self.strokes.truncate(MAX_PATH_STROKES);
+        for s in &mut self.strokes {
+            s.width = if s.width.is_finite() { s.width.clamp(0.0, 50.0) } else { 1.0 };
+            s.ticks = s
+                .ticks
+                .filter(|t| t[0].is_finite() && t[1].is_finite() && t[0] > 0.0)
+                .map(|t| [t[0].clamp(0.5, 100.0), t[1].clamp(0.1, 50.0)]);
+        }
+        before != (self.nodes.len(), self.strokes.len())
+    }
+}
+
+/// The points of a line kept by Douglas and Peucker's method within `tolerance`.
+fn simplify(points: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut stack = vec![(0usize, points.len() - 1)];
+    while let Some((a, b)) = stack.pop() {
+        let (pa, pb) = (points[a], points[b]);
+        let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+        let len = dx.hypot(dy);
+        let mut far = (0.0, a);
+        for (i, p) in points.iter().enumerate().take(b).skip(a + 1) {
+            let d = if len > 0.0 { ((p.0 - pa.0) * dy - (p.1 - pa.1) * dx).abs() / len } else { (p.0 - pa.0).hypot(p.1 - pa.1) };
+            if d > far.0 {
+                far = (d, i);
+            }
+        }
+        if far.0 > tolerance && far.1 > a {
+            keep[far.1] = true;
+            stack.push((a, far.1));
+            stack.push((far.1, b));
+        }
+    }
+    points.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_fits_its_box_and_curves_through_its_handles() {
+        let nodes = [
+            PathNode::corner(10.0, 20.0),
+            PathNode { x: 30.0, y: 20.0, handle_in: Some([25.0, 10.0]), handle_out: None },
+            PathNode::corner(30.0, 40.0),
+        ];
+        let ((x, y, w, h), fit) = DrawnPath::from_page(&nodes).unwrap();
+        assert_eq!((x, y, w, h), (10.0, 10.0, 20.0, 30.0));
+        let path =
+            DrawnPath { nodes: fit, closed: false, fill: Rgba::TRANSPARENT, strokes: vec![PathStroke::solid(Rgba::rgb(0, 0, 0), 1.0)] };
+        let back = path.on_page((x, y, w, h));
+        assert!((back[1].x - 30.0).abs() < 1e-9 && back[1].handle_in.is_some());
+        let (start, segs) = path.segments((x, y, w, h)).unwrap();
+        assert_eq!(start, (10.0, 20.0));
+        assert!(matches!(segs[0], PathSeg::Cubic(..)) && matches!(segs[1], PathSeg::Line(_)));
+        // Moved to a box twice the size, it stretches with it.
+        let flat = path.flattened((0.0, 0.0, 40.0, 60.0));
+        assert_eq!(flat.last().copied(), Some((40.0, 60.0)));
+        // A five-pointed star has ten nodes, the first at the top.
+        let star = DrawnPath::regular(5, Some(0.4));
+        assert_eq!(star.len(), 10);
+        assert!((star[0].x - 0.5).abs() < 1e-9 && star[0].y.abs() < 1e-9);
+        // A shaky freehand line comes back as a few smooth nodes.
+        let shaky: Vec<(f64, f64)> = (0..100).map(|i| (i as f64, if i % 2 == 0 { 0.0 } else { 0.05 })).collect();
+        let smooth = DrawnPath::smooth_freehand(&shaky, 0.5, false);
+        assert!(smooth.len() <= 3, "{}", smooth.len());
+    }
+}

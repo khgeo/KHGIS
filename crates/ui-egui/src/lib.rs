@@ -6640,8 +6640,13 @@ impl RustGisApp {
                 self.layout.tool = match p.get("shape").and_then(Value::as_str) {
                     Some("polygon") => Some("polygon"),
                     Some("lasso") => Some("lasso"),
+                    Some("pen") => Some("pen"),
+                    Some("pencil") => Some("pencil"),
+                    Some("polygonShape") => Some("polygonShape"),
+                    Some("star") => Some("star"),
                     _ => None,
                 };
+                self.layout.draw.clear();
             }
             "ui.exportMap" if self.services.download.is_some() => {
                 let name = format!("{}.png", self.session.map().name);

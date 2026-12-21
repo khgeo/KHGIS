@@ -405,6 +405,8 @@ pub enum ElementKind {
     Profile(Profile),
     /// An exploded layer diagram of a map frame's map: its layers stacked apart on slabs.
     Exploded(Exploded),
+    /// A drawn path: the Pen, Pencil, Polygon and Star tools' ([`DrawnPath`]).
+    Path(DrawnPath),
 }
 
 pub(super) fn rows() -> usize {
@@ -569,6 +571,7 @@ impl ElementKind {
             ElementKind::Line { .. } => "line",
             ElementKind::Profile(_) => "profile",
             ElementKind::Exploded(_) => "exploded",
+            ElementKind::Path(_) => "path",
         }
     }
     pub fn label(&self) -> &'static str {
@@ -587,6 +590,7 @@ impl ElementKind {
             ElementKind::Line { .. } => "Line",
             ElementKind::Profile(_) => "Profile",
             ElementKind::Exploded(_) => "Exploded Layers",
+            ElementKind::Path(_) => "Path",
         }
     }
     /// Whether an element of this kind takes a background (#2257): all but a map frame, which

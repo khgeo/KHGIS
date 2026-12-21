@@ -772,6 +772,7 @@ fn draw_page(
                     }
                 }
             }
+            ElementKind::Path(path) => draw_path(&mut pm, r, path, ppp),
             ElementKind::Line { color, width, dir, head, dash } => {
                 let [(x0, y0), (x1, y1)] = dir.ends((r.x().into(), r.y().into(), r.width().into(), r.height().into()));
                 let (a, b) = ((x0 as f32, y0 as f32), (x1 as f32, y1 as f32));
@@ -818,6 +819,107 @@ fn draw_page(
     }
     pm.layer(None);
     Some(pm)
+}
+
+/// A drawn path in its element's box `r` (pixels, at `ppp` pixels a point): its fill, then each
+/// stroke over the one before, with its arrowheads and cross-ticks.
+fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, ppp: f64) {
+    use rustgis_map::layout::PathSeg;
+    use rustgis_map::symbology::{LineCap, LineJoin};
+    let bx = (f64::from(r.x()), f64::from(r.y()), f64::from(r.width()), f64::from(r.height()));
+    let Some((start, segs)) = path.segments(bx) else { return };
+    let mut pb = PathBuilder::new();
+    pb.move_to(start.0 as f32, start.1 as f32);
+    for sg in &segs {
+        match *sg {
+            PathSeg::Line(p) => pb.line_to(p.0 as f32, p.1 as f32),
+            PathSeg::Cubic(a, b, p) => pb.cubic_to(a.0 as f32, a.1 as f32, b.0 as f32, b.1 as f32, p.0 as f32, p.1 as f32),
+        }
+    }
+    let closed = path.closed && path.nodes.len() > 2;
+    if closed {
+        pb.close();
+    }
+    let Some(shape) = pb.finish() else { return };
+    if path.fill.0[3] > 0 && path.nodes.len() > 2 {
+        pm.fill_path(&shape, &paint(path.fill, 1.0), FillRule::Winding, Transform::identity(), None);
+    }
+    let flat = path.flattened(bx);
+    let mm = PT_PER_MM * ppp;
+    for st in &path.strokes {
+        if st.width <= 0.0 {
+            continue;
+        }
+        let w = ((st.width as f32) * ppp as f32).max(0.3);
+        let line_cap = match st.cap {
+            LineCap::Round => tiny_skia::LineCap::Round,
+            LineCap::Butt => tiny_skia::LineCap::Butt,
+            LineCap::Square => tiny_skia::LineCap::Square,
+        };
+        let line_join = match st.join {
+            LineJoin::Round => tiny_skia::LineJoin::Round,
+            LineJoin::Miter => tiny_skia::LineJoin::Miter,
+            LineJoin::Bevel => tiny_skia::LineJoin::Bevel,
+        };
+        let stroke = dashed(Stroke { width: w, line_cap, line_join, ..Stroke::default() }, st.dash.as_ref(), ppp, &shape);
+        pm.stroke_path(&shape, &paint(st.color, 1.0), &stroke, Transform::identity(), None);
+        // Cross-ticks: every so far along it, square across it.
+        if let Some([every, length]) = st.ticks {
+            let (every, half) = (every * mm, length * mm / 2.0);
+            let mut pb = PathBuilder::new();
+            let mut next = every / 2.0;
+            let mut walked = 0.0;
+            for pair in flat.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                let len = (b.0 - a.0).hypot(b.1 - a.1);
+                if len <= 0.0 {
+                    continue;
+                }
+                let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+                while next <= walked + len {
+                    let t = next - walked;
+                    let (cx, cy) = (a.0 + ux * t, a.1 + uy * t);
+                    pb.move_to((cx - uy * half) as f32, (cy + ux * half) as f32);
+                    pb.line_to((cx + uy * half) as f32, (cy - ux * half) as f32);
+                    next += every;
+                }
+                walked += len;
+            }
+            if let Some(ticks) = pb.finish() {
+                pm.stroke_path(&ticks, &paint(st.color, 1.0), &Stroke { width: w, ..Stroke::default() }, Transform::identity(), None);
+            }
+        }
+        // Arrowheads on an open path's ends, along its first and last pieces.
+        if !closed && st.head != LineHead::None && flat.len() > 1 {
+            let head_len = (6.0 + 2.5 * st.width) * ppp;
+            let ends = [
+                (matches!(st.head, LineHead::Start | LineHead::Both), flat.first().copied(), flat.get(1).copied()),
+                (
+                    matches!(st.head, LineHead::End | LineHead::Both),
+                    flat.last().copied(),
+                    flat.len().checked_sub(2).and_then(|i| flat.get(i)).copied(),
+                ),
+            ];
+            for (on, tip, from) in ends {
+                let (true, Some(tip), Some(from)) = (on, tip, from) else { continue };
+                let len = (tip.0 - from.0).hypot(tip.1 - from.1);
+                if len <= 0.0 {
+                    continue;
+                }
+                let (ux, uy) = ((tip.0 - from.0) / len, (tip.1 - from.1) / len);
+                let half = (head_len * 0.45).max(f64::from(w));
+                let base = (tip.0 - ux * head_len, tip.1 - uy * head_len);
+                let mut pb = PathBuilder::new();
+                pb.move_to(tip.0 as f32, tip.1 as f32);
+                pb.line_to((base.0 - uy * half) as f32, (base.1 + ux * half) as f32);
+                pb.line_to((base.0 + uy * half) as f32, (base.1 - ux * half) as f32);
+                pb.close();
+                if let Some(p) = pb.finish() {
+                    pm.fill_path(&p, &paint(st.color, 1.0), FillRule::Winding, Transform::identity(), None);
+                }
+            }
+        }
+    }
 }
 
 /// `stroke` dashed along `path` by an element's pattern (points, at `ppp` pixels a point), as a

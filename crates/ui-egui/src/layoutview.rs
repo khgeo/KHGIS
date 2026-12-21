@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 mod actions;
 pub(crate) mod auto;
+mod draw;
 mod format;
 mod handles;
 mod interact;
@@ -232,6 +233,8 @@ pub struct LayoutView {
     /// layout, element and time (seconds), for [`LayoutView::nudge_key`].
     nudges: u64,
     nudged: Option<(usize, u32, f64)>,
+    /// The Pen's, Pencil's and shapes' drawing, and the node chosen on a drawn path.
+    pub(crate) draw: draw::DrawState,
     /// Zoom 100% asked for: the page at its printed size, set as the page is next drawn (which
     /// knows the size it fits).
     actual_size: bool,
@@ -432,6 +435,7 @@ impl LayoutView {
         self.tool = None;
         self.view_tool = None;
         self.sketch.clear();
+        self.draw.clear();
         if self.drag == Some(Drag::Lasso) {
             self.drag = None;
         }
@@ -786,8 +790,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         painter.circle_filled(c + u * half, 3.5, accent);
         painter.text(p + vec2(12.0, 12.0), Align2::LEFT_TOP, format!("{a:.0}°"), semibold(12.0), accent);
     }
+    // A path being drawn, or the selected one's nodes.
+    draw::overlay(app, &painter, &layout, page, s, pointer);
     // A frame being drawn.
-    if app.layout.tool.is_some() && !app.layout.sketch.is_empty() {
+    if app.layout.tool.is_some_and(|t| !draw::is_drawing(t)) && !app.layout.sketch.is_empty() {
         let mut pts: Vec<Pos2> = app.layout.sketch.iter().map(|p| to_screen(page, s, *p)).collect();
         if let (Some("polygon"), Some(p)) = (app.layout.tool, pointer) {
             pts.push(p);
@@ -804,6 +810,16 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     // Status: page size, zoom and hint.
     let hint = match app.layout.tool {
         Some("polygon") => tl!("Click the frame's corners, double-click to finish, Esc to stop").to_string(),
+        Some("pen") => {
+            tl!("Click for corners, drag for curves; click the first node to close, double-click or Enter to finish, Esc to stop")
+                .to_string()
+        }
+        Some("pencil") => tl!("Drag to draw; end where you began to close it, Esc to stop").to_string(),
+        Some("polygonShape" | "star") => tl!("Drag its box (Shift: square), Esc to stop").to_string(),
+        None if app.layout.selected.is_some_and(|id| layout.element(id).is_some_and(|e| matches!(e.kind, ElementKind::Path(_)))) => {
+            tl!("Drag a node or handle; Alt-click a node: corner or curve; double-click the path to add a node, Delete to remove one")
+                .to_string()
+        }
         Some(_) => tl!("Drag the frame's outline, Esc to stop").to_string(),
         None if app.layout.navigate => {
             tl!("Drag a map frame to pan its map, wheel to zoom it; other items stay put, Esc to stop").to_string()

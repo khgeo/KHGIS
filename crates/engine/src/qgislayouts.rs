@@ -370,6 +370,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                 ElementKind::Colorbar { .. } => left_out.push("colourbars"),
                 ElementKind::Profile(_) => left_out.push("profiles"),
                 ElementKind::Exploded(_) => left_out.push("exploded layer diagrams"),
+                ElementKind::Path(_) => left_out.push("drawn paths"),
             }
         }
         out.push_str("</Layout>\n");

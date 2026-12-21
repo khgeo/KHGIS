@@ -23,6 +23,7 @@ mod grid;
 mod legend;
 mod lines;
 mod north;
+mod paths;
 mod picture;
 mod profile;
 mod scale_bar;
@@ -39,6 +40,7 @@ pub use grid::*;
 pub use legend::*;
 pub use lines::*;
 pub use north::*;
+pub use paths::*;
 pub use picture::*;
 pub use profile::*;
 pub use scale_bar::*;
@@ -816,6 +818,7 @@ impl Layout {
                 ElementKind::Picture { source, .. } if source.as_deref().is_some_and(|s| !picture_source_kept(s)) => *source = None,
                 ElementKind::Profile(p) => cut |= p.clamp(),
                 ElementKind::Exploded(x) => cut |= x.clamp(),
+                ElementKind::Path(path) => cut |= path.clamp(),
                 _ => {}
             }
             // A map frame draws its map and its paper itself: a background on one (a hand-edited
