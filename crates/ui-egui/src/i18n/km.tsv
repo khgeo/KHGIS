@@ -5122,3 +5122,8 @@ As many as fill the map's height (or its width, below it)	ច្រើនតា�
 Beside	ក្បែរ
 Below	ខាងក្រោម
 The legend's text size	ទំហំអក្សរនៃសញ្ញាសម្គាល់
+Layout: {name}	ប្លង់៖ {name}
+The layout's page as designed, with its legend, scale and grid	ទំព័រប្លង់ដូចដែលបានរចនា រួមទាំងតារាងសម្គាល់ មាត្រដ្ឋាន និងក្រឡាចត្រង្គ
+Capture the Layout	ថតប្លង់
+The layout's page as it is now	ទំព័រប្លង់ដូចពេលនេះ
+No layout is named {name}	គ្មានប្លង់ឈ្មោះ {name} ទេ

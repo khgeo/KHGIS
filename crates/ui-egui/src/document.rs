@@ -589,6 +589,9 @@ pub(crate) fn keep_spaces(s: &str) -> String {
     out
 }
 
+/// A Map block's source that is a layout's page rather than a map: this, then the layout's name.
+const LAYOUT_SOURCE: &str = "layout:";
+
 /// The active map's view as a picture for a Map block.
 fn capture(app: &mut RustGisApp, i: usize) {
     // The block's map, drawn as the map shown for a moment; its legend beside it when asked.
@@ -599,6 +602,24 @@ fn capture(app: &mut RustGisApp, i: usize) {
         .get(i)
         .map(|b| (b.map.clone(), b.legend, (b.legend_columns, b.legend_below, b.legend_text)))
         .unwrap_or_default();
+    // A layout's page, already laid out with its own legend, scale and grid.
+    if let Some(layout) = name.strip_prefix(LAYOUT_SOURCE) {
+        let Some(li) = app.session.project.layouts.iter().position(|l| l.name == layout) else {
+            app.session.notify(crate::i18n::fmt("No layout is named {name}", &[("name", layout)]), true);
+            return;
+        };
+        match rustgis_engine::cmd::layout::layout_png(&mut app.session, li, 150.0, None) {
+            Ok(png) => {
+                let size = image::load_from_memory(&png).map(|im| (im.width(), im.height())).unwrap_or((800, 600));
+                if let Some(b) = app.ui.document.blocks.get_mut(i) {
+                    b.image = base64::engine::general_purpose::STANDARD.encode(&png);
+                    b.size = size;
+                }
+            }
+            Err(e) => app.session.notify(e, true),
+        }
+        return;
+    }
     let shown = app.session.project.active_map;
     let target = if name.is_empty() { shown } else { app.session.project.maps.iter().position(|m| m.name == name).unwrap_or(shown) };
     app.session.project.active_map = target;
@@ -1852,19 +1873,36 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
         }
         Kind::Map => {
             let maps: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
+            let layouts: Vec<String> = app.session.project.layouts.iter().map(|l| l.name.clone()).collect();
             let before = (b.map.clone(), b.legend, b.legend_columns, b.legend_below, b.legend_text);
             ui.horizontal(|ui| {
-                if maps.len() > 1 {
-                    let shown = if b.map.is_empty() { tl!("The map shown").to_string() } else { b.map.clone() };
-                    egui::ComboBox::from_id_salt(("doc_map_of", i)).selected_text(shown).width(120.0).show_ui(ui, |ui| {
+                if maps.len() > 1 || !layouts.is_empty() {
+                    let shown = match b.map.strip_prefix(LAYOUT_SOURCE) {
+                        _ if b.map.is_empty() => tl!("The map shown").to_string(),
+                        Some(l) => crate::i18n::fmt("Layout: {name}", &[("name", l)]),
+                        None => b.map.clone(),
+                    };
+                    egui::ComboBox::from_id_salt(("doc_map_of", i)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
                         ui.selectable_value(&mut b.map, String::new(), tl!("The map shown"));
                         for m in &maps {
                             ui.selectable_value(&mut b.map, m.clone(), m.as_str());
                         }
+                        if !layouts.is_empty() {
+                            ui.separator();
+                            ui.label(egui::RichText::new(tl!("Layouts")).small().weak());
+                            for l in &layouts {
+                                let label = crate::i18n::fmt("Layout: {name}", &[("name", l)]);
+                                ui.selectable_value(&mut b.map, format!("{LAYOUT_SOURCE}{l}"), label)
+                                    .on_hover_text(tl!("The layout's page as designed, with its legend, scale and grid"));
+                            }
+                        }
                     });
                 }
-                ui.checkbox(&mut b.legend, tl!("Legend")).on_hover_text(tl!("The map's legend beside the picture"));
-                if b.legend {
+                let from_layout = b.map.starts_with(LAYOUT_SOURCE);
+                if !from_layout {
+                    ui.checkbox(&mut b.legend, tl!("Legend")).on_hover_text(tl!("The map's legend beside the picture"));
+                }
+                if b.legend && !from_layout {
                     let cols = if b.legend_columns == 0 { tl!("Auto").to_string() } else { b.legend_columns.to_string() };
                     ui.label(tl!("Columns"));
                     egui::ComboBox::from_id_salt(("doc_legend_cols", i)).selected_text(cols).width(54.0).show_ui(ui, |ui| {
@@ -1890,7 +1928,9 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 }
             });
             // A picture already taken is taken again with its new map or legend settings.
-            if !b.image.is_empty() && before != (b.map.clone(), b.legend, b.legend_columns, b.legend_below, b.legend_text) {
+            if (!b.image.is_empty() || (b.map.starts_with(LAYOUT_SOURCE) && b.map != before.0))
+                && before != (b.map.clone(), b.legend, b.legend_columns, b.legend_below, b.legend_text)
+            {
                 if let Some(nb) = app.ui.document.blocks.get_mut(i) {
                     (nb.map, nb.legend) = (b.map.clone(), b.legend);
                     (nb.legend_columns, nb.legend_below, nb.legend_text) = (b.legend_columns, b.legend_below, b.legend_text);
@@ -1902,7 +1942,12 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 }
             }
             ui.horizontal(|ui| {
-                if ui.button(tl!("Capture the Map")).on_hover_text(tl!("The map as it is in view now")).clicked() {
+                let (take, about) = if b.map.starts_with(LAYOUT_SOURCE) {
+                    (tl!("Capture the Layout"), tl!("The layout's page as it is now"))
+                } else {
+                    (tl!("Capture the Map"), tl!("The map as it is in view now"))
+                };
+                if ui.button(take).on_hover_text(about).clicked() {
                     // Captured with these settings.
                     if let Some(nb) = app.ui.document.blocks.get_mut(i) {
                         (nb.map, nb.legend) = (b.map.clone(), b.legend);
@@ -2703,6 +2748,29 @@ mod tests {
         assert!(app.ui.document.atlas.on);
         assert_eq!(today().len(), 10);
         assert_eq!(fill("{a} and {b}", &[("a".into(), "1".into())]), "1 and {b}");
+    }
+
+    #[test]
+    fn a_map_picture_can_be_a_layouts_page() {
+        let mut app = RustGisApp::with_sample();
+        let mut l = rustgis_engine::map::layout::Layout::new("Poster", 120.0, 80.0);
+        let (name, c) = (app.session.map().name.clone(), app.session.map().camera.center);
+        let frame = serde_json::json!({"MapFrame": {"map": name, "center": {"x": c.x, "y": c.y}, "scale": 5_000_000}});
+        let frame = serde_json::from_value::<rustgis_engine::map::layout::ElementKind>(frame);
+        assert!(frame.is_ok(), "{frame:?}");
+        if let Ok(frame) = frame {
+            l.add("Frame", (5.0, 5.0, 110.0, 70.0), frame);
+        }
+        app.session.project.layouts.push(l);
+        app.ui.document.blocks = vec![Block { map: format!("{LAYOUT_SOURCE}Poster"), ..Block::new(Kind::Map) }];
+        capture(&mut app, 0);
+        let (w, h) = app.ui.document.blocks[0].size;
+        // 120 x 80 mm at 150 dpi.
+        assert!(w > 600 && h > 400 && w > h, "{w} x {h}");
+        app.ui.document.blocks[0].map = format!("{LAYOUT_SOURCE}Nothing");
+        app.ui.document.blocks[0].image.clear();
+        capture(&mut app, 0);
+        assert!(app.ui.document.blocks[0].image.is_empty());
     }
 
     #[test]
