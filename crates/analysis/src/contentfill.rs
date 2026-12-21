@@ -77,7 +77,7 @@ pub fn fill(
     };
     let mut sources = Vec::new();
     for y in r..hi - r {
-        if y.is_multiple_of(64) {
+        if y % 64 == 0 {
             control::check()?;
         }
         for x in r..wi - r {
