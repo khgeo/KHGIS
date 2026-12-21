@@ -90,6 +90,7 @@ pub(super) fn long_commands(boundaries: bool) {
         ("raster.pca", json!({"layer": "scene", "bands": [1, 2], "components": 2})),
         ("raster.texture", json!({"layer": dem, "window": 5})),
         ("raster.sieve", json!({"layer": dem, "minPixels": 4})),
+        ("raster.fillVoids", json!({"layer": dem, "spikes": 5})),
         ("raster.segment", json!({"layer": dem, "size": 4})),
         ("raster.unmix", json!({"layer": "scene", "bands": [1, 2], "training": "training", "classField": "class"})),
         ("raster.cva", json!({"before": dem, "after": "dem_later"})),

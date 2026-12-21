@@ -4,6 +4,9 @@
 //! scene). Each stroke is one command and so one undo step. With `into`, the first stroke copies
 //! the layer to a new one and paints there, leaving the original as it was.
 
+use std::ops::Range;
+use std::sync::Arc;
+
 use rustgis_analysis::rasterops::NODATA;
 use rustgis_data::raster::Raster;
 use rustgis_geom::Coord;
@@ -18,17 +21,29 @@ pub fn commands() -> Vec<C> {
             .inputs(paint_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen", "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge; default 1 for paint and erase, 0.3 for blur and sharpen), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
+            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen"|"heal" (filled from round the brush)|"clone" (copied from source or from), "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set), "source"?: [lon, lat] (clone: where the copy is taken from, for the stroke's first point or anchor), "anchor"?: [lon, lat] (clone: the point source stands for; default the stroke's first point), "from"?: raster layer (clone: copied from the same place in this layer, another date say), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, heal and clone, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
+        C::new("raster.patch", "Raster Patch", "Imagery › Imagery Tools", patch)
+            .inputs(paint_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster layer, "polygon": [[lon, lat], ...] (the area to patch), "from"?: raster layer (the same place in this layer, another date say), "source"?: [lon, lat] (the area is taken from here, the polygon's first point standing for it), "band"?: n from 1, "into"?: a layer name (as raster.paint's)} → the area filled from round it (without from or source), or copied → the layer patched, the pixels changed, and whether into was made"#),
+        C::new("raster.fillVoids", "Fill Voids and Spikes", "Imagery › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.fillVoids"))
+            .inputs(paint_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster (a DEM, say), "voids"?: true (default: fill the holes of no-data inside it from round them) or false, "maxVoid"?: pixels (larger holes are left; default 10000), "spikes"?: n (a cell further than this from the median of its neighbours takes that median: spikes and pits; default off), "band"?: n from 1 (default all), "name"?: output, "ran"?: (internal)} → a new layer, and how many cells were filled and taken out"#),
     ]
 }
 
 fn paint_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), ps(p, "layer"))
+    super::Inputs::named(input.map(), [ps(p, "layer"), ps(p, "from")].into_iter().flatten())
 }
 
 /// The most points a stroke keeps, and the largest window of pixels a stroke may touch.
 const MOST_POINTS: usize = 20_000;
 const MOST_PIXELS: u64 = 25_000_000;
+/// The largest window a heal fills at once (its margin included).
+const MOST_HEAL: u64 = 4_000_000;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tool {
@@ -36,6 +51,126 @@ enum Tool {
     Erase,
     Blur,
     Sharpen,
+    Heal,
+    Clone,
+}
+
+/// Where Clone and Patch copy from: the same raster, so many columns and rows away, or another
+/// raster at the same place.
+enum Source {
+    Offset(f64, f64),
+    Layer(Arc<Raster>),
+}
+
+/// The pixels an edit covers: columns and rows of the raster, and each one's share of the edit.
+struct Window {
+    cols: Range<i64>,
+    rows: Range<i64>,
+    weight: Vec<f32>,
+}
+
+impl Window {
+    fn width(&self) -> usize {
+        (self.cols.end - self.cols.start) as usize
+    }
+}
+
+/// What an edit is: its tool, value, strength, band, clone source.
+struct Edit {
+    tool: Tool,
+    value: f32,
+    strength: f32,
+    only: Option<usize>,
+    source: Option<Source>,
+}
+
+fn points(p: &Value, key: &str) -> Result<Vec<Coord>, String> {
+    let bad = || format!("each {key} point is [lon, lat]");
+    p.get(key)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{key} is required: [[lon, lat], ...]"))?
+        .iter()
+        .take(MOST_POINTS)
+        .map(|v| {
+            let a = v.as_array().ok_or_else(bad)?;
+            let x = a.first().and_then(Value::as_f64).ok_or_else(bad)?;
+            let y = a.get(1).and_then(Value::as_f64).ok_or_else(bad)?;
+            if !x.is_finite() || !y.is_finite() {
+                return Err(bad());
+            }
+            Ok(Coord::new(x, y))
+        })
+        .collect()
+}
+
+fn lonlat(p: &Value, key: &str) -> Result<Option<Coord>, String> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => {
+            let a = v.as_array().ok_or_else(|| format!("{key} is [lon, lat]"))?;
+            match (a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)) {
+                (Some(x), Some(y)) if x.is_finite() && y.is_finite() => Ok(Some(Coord::new(x, y))),
+                _ => Err(format!("{key} is [lon, lat]")),
+            }
+        }
+    }
+}
+
+/// Where an edit goes: into a copy (made now, from `layer`) or the layer itself; and the raster
+/// it starts from.
+fn target(s: &Session, p: &Value, layer: &str) -> Result<(String, bool, Arc<Raster>), String> {
+    let into = match ps(p, "into").map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => Some(super::within("into", "the copy's name", n, 200)?),
+        None => None,
+    };
+    let exists = |n: &str| s.map().layer_by_name(n).is_some_and(|l| l.raster.is_some());
+    let (target, create) = match into {
+        Some(n) if exists(&n) => (n, false),
+        Some(n) => (n, true),
+        None => (layer.to_string(), false),
+    };
+    let r = super::imagery::raster_named(s, if create { layer } else { &target })?;
+    r.require_coordinates()?;
+    if r.overview.is_some() && !create {
+        return Err(format!(
+            "{} is read at a reduced resolution ({} × {} of the file); paint a copy of it (into) to keep the edit",
+            r.name, r.width, r.height
+        ));
+    }
+    Ok((target, create, r))
+}
+
+fn band_of(p: &Value, r: &Raster) -> Result<Option<usize>, String> {
+    match p.get("band") {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => Ok(Some(
+            uint(p, "band")
+                .filter(|b| *b >= 1 && *b <= r.band_count() as u64)
+                .ok_or_else(|| format!("{} has bands 1 to {}", r.name, r.band_count()))? as usize
+                - 1,
+        )),
+    }
+}
+
+/// `c` on `r`'s grid, as column and row.
+fn pixel(r: &Raster, c: Coord) -> Option<(f64, f64)> {
+    r.transformer().from_lonlat(c).map(|w| r.transform.to_pixel(w))
+}
+
+/// Clone's and Patch's source: another layer, or an offset from `anchor` to `source`.
+fn source_of(s: &Session, p: &Value, r: &Raster, anchor: Option<Coord>) -> Result<Option<Source>, String> {
+    if let Some(from) = ps(p, "from") {
+        let src = super::imagery::raster_named(s, from)?;
+        src.require_coordinates()?;
+        return Ok(Some(Source::Layer(src)));
+    }
+    let Some(src) = lonlat(p, "source")? else { return Ok(None) };
+    let anchor = lonlat(p, "anchor")?.or(anchor).ok_or("source needs a point it stands for")?;
+    let (a, b) = (pixel(r, anchor), pixel(r, src));
+    match (a, b) {
+        (Some(a), Some(b)) => Ok(Some(Source::Offset((b.0 - a.0).round(), (b.1 - a.1).round()))),
+        _ => Err("the source is outside what the raster's coordinate system covers".into()),
+    }
 }
 
 fn paint(s: &mut Session, p: &Value) -> CmdResult {
@@ -45,68 +180,36 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
         "erase" => Tool::Erase,
         "blur" => Tool::Blur,
         "sharpen" => Tool::Sharpen,
-        o => return Err(format!("unknown tool '{o}': paint, erase, blur or sharpen")),
+        "heal" => Tool::Heal,
+        "clone" => Tool::Clone,
+        o => return Err(format!("unknown tool '{o}': paint, erase, blur, sharpen, heal or clone")),
     };
-    let stroke: Vec<Coord> = p
-        .get("stroke")
-        .and_then(Value::as_array)
-        .ok_or("stroke is required: [[lon, lat], ...]")?
-        .iter()
-        .take(MOST_POINTS)
-        .map(|v| {
-            let a = v.as_array().ok_or("each stroke point is [lon, lat]")?;
-            let x = a.first().and_then(Value::as_f64).ok_or("each stroke point is [lon, lat]")?;
-            let y = a.get(1).and_then(Value::as_f64).ok_or("each stroke point is [lon, lat]")?;
-            if !x.is_finite() || !y.is_finite() {
-                return Err("each stroke point is [lon, lat]".to_string());
-            }
-            Ok(Coord::new(x, y))
-        })
-        .collect::<Result<_, String>>()?;
+    let stroke = points(p, "stroke")?;
     if stroke.is_empty() {
         return Err("the stroke has no points".into());
     }
     let soft = matches!(tool, Tool::Blur | Tool::Sharpen);
     let strength = f(p, "strength").unwrap_or(if soft { 0.5 } else { 1.0 }).clamp(0.0, 1.0);
-    let hardness = f(p, "hardness").unwrap_or(if soft { 0.3 } else { 1.0 }).clamp(0.0, 1.0);
+    let hardness = f(p, "hardness").unwrap_or(match tool {
+        Tool::Blur | Tool::Sharpen => 0.3,
+        Tool::Heal | Tool::Clone => 0.6,
+        _ => 1.0,
+    });
+    let hardness = hardness.clamp(0.0, 1.0);
     let value = f(p, "value");
     if tool == Tool::Paint && value.is_none_or(|v| !v.is_finite()) {
         return Err("value is required to paint (the value the brush sets)".into());
     }
-
-    // Where it paints: into a copy (made on the first stroke), else the layer itself.
-    let into = ps(p, "into").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
-    let into = match into {
-        Some(n) => Some(super::within("into", "the copy's name", &n, 200)?),
-        None => None,
-    };
-    let exists = |s: &Session, n: &str| s.map().layer_by_name(n).is_some_and(|l| l.raster.is_some());
-    let (target, create) = match &into {
-        Some(n) if exists(s, n) => (n.clone(), false),
-        Some(n) => (n.clone(), true),
-        None => (layer.clone(), false),
-    };
-    let r = super::imagery::raster_named(s, if create { &layer } else { &target })?;
-    r.require_coordinates()?;
-    if r.overview.is_some() && !create {
-        return Err(format!(
-            "{} is read at a reduced resolution ({} × {} of the file); paint a copy of it (into) to keep the edit",
-            r.name, r.width, r.height
-        ));
-    }
-    let only = match p.get("band") {
-        None => None,
-        Some(_) => Some(
-            uint(p, "band")
-                .filter(|b| *b >= 1 && *b <= r.band_count() as u64)
-                .ok_or_else(|| format!("{} has bands 1 to {}", r.name, r.band_count()))? as usize
-                - 1,
-        ),
+    let (target, create, r) = target(s, p, &layer)?;
+    let only = band_of(p, &r)?;
+    let source = if tool == Tool::Clone {
+        Some(source_of(s, p, &r, stroke.first().copied())?.ok_or("clone needs a source (a point) or from (a layer)")?)
+    } else {
+        None
     };
 
     // The stroke on the raster's grid, and the brush's radius in its pixels.
-    let tr = r.transformer();
-    let pts: Vec<(f64, f64)> = stroke.iter().filter_map(|c| tr.from_lonlat(*c).map(|w| r.transform.to_pixel(w))).collect();
+    let pts: Vec<(f64, f64)> = stroke.iter().filter_map(|c| pixel(&r, *c)).collect();
     let first = *pts.first().ok_or("the stroke is outside what the raster's coordinate system covers")?;
     let radius = match (f(p, "radiusPixels"), f(p, "radius")) {
         (Some(px), _) => px,
@@ -117,11 +220,16 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
         return Err("the radius is more than 0".into());
     }
     let radius = radius.clamp(0.5, 100_000.0);
+    let win = brush_window(&r, &pts, radius, hardness)?;
+    let edit = Edit { tool, value: value.unwrap_or(0.0) as f32, strength: strength as f32, only, source };
+    apply(s, &layer, target, create, &r, &win, &edit)
+}
 
-    // The window the brush covers, and blur's reach past it.
-    let reach = if soft { (radius * 0.25).round().clamp(1.0, 12.0) as i64 } else { 0 };
+/// The pixels a brush along `pts` covers, each its share: 1 in the brush's core (`hardness` of
+/// its radius), fading to 0 at its edge.
+fn brush_window(r: &Raster, pts: &[(f64, f64)], radius: f64, hardness: f64) -> Result<Window, String> {
     let (mut c0, mut r0, mut c1, mut r1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for (x, y) in &pts {
+    for (x, y) in pts {
         (c0, r0, c1, r1) = (c0.min(x - radius), r0.min(y - radius), c1.max(x + radius), r1.max(y + radius));
     }
     let (w, h) = (i64::from(r.width), i64::from(r.height));
@@ -130,17 +238,14 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
     if cols.is_empty() || rows.is_empty() {
         return Err("the stroke is outside the raster".into());
     }
-    let window = (cols.end - cols.start) as u64 * (rows.end - rows.start) as u64;
-    if window > MOST_PIXELS {
+    if (cols.end - cols.start) as u64 * (rows.end - rows.start) as u64 > MOST_PIXELS {
         return Err("the brush covers too many pixels at once; make it smaller or zoom in".into());
     }
-
-    let path = densified(&pts, (radius / 3.0).max(0.5));
+    let path = densified(pts, (radius / 3.0).max(0.5));
     // Each dab visits the square round it: a long stroke with a wide brush is refused, not slow.
     if path.len() as f64 * (2.0 * radius + 1.0).powi(2) > 4.0e8 {
         return Err("the stroke is too long for a brush this wide; paint in shorter strokes".into());
     }
-    // Each pixel's share of the brush: 1 in its core, fading to 0 at its edge.
     let ww = (cols.end - cols.start) as usize;
     let mut weight = vec![0.0f32; ww * (rows.end - rows.start) as usize];
     let core = radius * hardness;
@@ -161,45 +266,125 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
             }
         }
     }
+    Ok(Window { cols, rows, weight })
+}
 
+fn patch(s: &mut Session, p: &Value) -> CmdResult {
+    let layer = ps(p, "layer").ok_or("layer is required")?.to_string();
+    let ring = points(p, "polygon")?;
+    if ring.len() < 3 {
+        return Err("the polygon needs at least three points".into());
+    }
+    let (target, create, r) = target(s, p, &layer)?;
+    let only = band_of(p, &r)?;
+    let source = source_of(s, p, &r, ring.first().copied())?;
+    let tool = if source.is_some() { Tool::Clone } else { Tool::Heal };
+    let px: Vec<(f64, f64)> = ring.iter().filter_map(|c| pixel(&r, *c)).collect();
+    if px.len() < 3 {
+        return Err("the polygon is outside what the raster's coordinate system covers".into());
+    }
+    let (mut c0, mut r0, mut c1, mut r1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for (x, y) in &px {
+        (c0, r0, c1, r1) = (c0.min(*x), r0.min(*y), c1.max(*x), r1.max(*y));
+    }
+    let (w, h) = (i64::from(r.width), i64::from(r.height));
+    let cols = (c0.floor() as i64).max(0)..(c1.ceil() as i64 + 1).min(w);
+    let rows = (r0.floor() as i64).max(0)..(r1.ceil() as i64 + 1).min(h);
+    if cols.is_empty() || rows.is_empty() {
+        return Err("the polygon is outside the raster".into());
+    }
+    if (cols.end - cols.start) as u64 * (rows.end - rows.start) as u64 > MOST_PIXELS {
+        return Err("the polygon covers too many pixels at once; patch a smaller area".into());
+    }
+    let ww = (cols.end - cols.start) as usize;
+    let mut weight = vec![0.0f32; ww * (rows.end - rows.start) as usize];
+    for row in rows.clone() {
+        for col in cols.clone() {
+            if inside(&px, col as f64 + 0.5, row as f64 + 0.5)
+                && let Some(wt) = weight.get_mut((row - rows.start) as usize * ww + (col - cols.start) as usize)
+            {
+                *wt = 1.0;
+            }
+        }
+    }
+    if !weight.iter().any(|w| *w > 0.0) {
+        return Err("no pixel centres fall in the polygon".into());
+    }
+    let win = Window { cols, rows, weight };
+    apply(s, &layer, target, create, &r, &win, &Edit { tool, value: 0.0, strength: 1.0, only, source })
+}
+
+/// Whether (`x`, `y`) is inside the ring (even-odd).
+fn inside(ring: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let mut odd = false;
+    let n = ring.len();
+    for i in 0..n {
+        let (Some(a), Some(b)) = (ring.get(i), ring.get((i + n - 1) % n)) else { continue };
+        if (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0 {
+            odd = !odd;
+        }
+    }
+    odd
+}
+
+/// Applies `e` to `r`'s pixels in `win`, and keeps them: in `target`, made now as a copy of
+/// `layer` when `create`.
+fn apply(s: &mut Session, layer: &str, target: String, create: bool, r: &Raster, win: &Window, e: &Edit) -> CmdResult {
     let nodata = r.nodata.map(|v| v as f32);
     let is_data = |v: f32| v.is_finite() && nodata.is_none_or(|n| v != n);
     let (lo, hi, whole) = type_range(&r.data_type);
-    let mut bands = super::imagery::copied(&r)?;
+    let w = i64::from(r.width);
+    let ww = win.width();
+    let mut bands = super::imagery::copied(r)?;
     let mut changed = 0usize;
     let erase_to = nodata.unwrap_or(NODATA);
     for (bi, band) in bands.iter_mut().enumerate() {
-        if only.is_some_and(|o| o != bi) {
+        if e.only.is_some_and(|o| o != bi) {
             continue;
         }
-        let blurred = if soft { Some(blur(band, r.width as usize, &cols, &rows, reach, &is_data)) } else { None };
-        for row in rows.clone() {
-            for col in cols.clone() {
-                let wi = (row - rows.start) as usize * ww + (col - cols.start) as usize;
-                let share = weight.get(wi).copied().unwrap_or(0.0);
+        let helper = match e.tool {
+            Tool::Blur | Tool::Sharpen => {
+                let reach = ((ww.max((win.rows.end - win.rows.start) as usize) as f64) * 0.12).round().clamp(1.0, 12.0) as i64;
+                Some(blur(band, r.width as usize, &win.cols, &win.rows, reach, &is_data))
+            }
+            Tool::Heal => Some(healed(band, r.width as usize, win, &is_data)?),
+            _ => None,
+        };
+        for row in win.rows.clone() {
+            for col in win.cols.clone() {
+                let wi = (row - win.rows.start) as usize * ww + (col - win.cols.start) as usize;
+                let share = win.weight.get(wi).copied().unwrap_or(0.0);
                 if share <= 0.0 {
                     continue;
                 }
-                let Some(v) = band.get_mut((row * w + col) as usize) else { continue };
-                let k = share * strength as f32;
-                let new = match tool {
+                let at = (row * w + col) as usize;
+                let Some(v) = band.get(at).copied() else { continue };
+                let k = share * e.strength;
+                let toward = |to: f32| if !is_data(v) || k >= 0.999 { to } else { v + k * (to - v) };
+                let new = match e.tool {
                     Tool::Erase if share >= 0.5 => erase_to,
                     Tool::Erase => continue,
-                    Tool::Paint => {
-                        let to = value.unwrap_or(0.0) as f32;
-                        if !is_data(*v) || k >= 0.999 { to } else { *v + k * (to - *v) }
-                    }
-                    Tool::Blur | Tool::Sharpen => {
-                        if !is_data(*v) {
-                            continue;
+                    Tool::Paint => toward(e.value),
+                    Tool::Blur | Tool::Sharpen if !is_data(v) => continue,
+                    Tool::Blur | Tool::Sharpen | Tool::Heal => {
+                        let Some(b) = helper.as_ref().and_then(|b| b.get(wi)).copied().filter(|b| b.is_finite()) else { continue };
+                        match e.tool {
+                            Tool::Blur => v + k * (b - v),
+                            Tool::Sharpen => v + k * 1.5 * (v - b),
+                            _ => toward(b),
                         }
-                        let b = blurred.as_ref().and_then(|b| b.get(wi)).copied().unwrap_or(*v);
-                        if tool == Tool::Blur { *v + k * (b - *v) } else { *v + k * 1.5 * (*v - b) }
+                    }
+                    Tool::Clone => {
+                        let Some(src) = cloned(r, e.source.as_ref(), bi, col, row) else { continue };
+                        toward(src)
                     }
                 };
-                let new = if tool == Tool::Erase { new } else { fit(new, lo, hi, whole) };
-                if new != *v && !(new.is_nan() && v.is_nan()) {
-                    *v = new;
+                let new = if e.tool == Tool::Erase { new } else { fit(new, lo, hi, whole) };
+                if let Some(o) = band.get_mut(at)
+                    && new != *o
+                    && !(new.is_nan() && o.is_nan())
+                {
+                    *o = new;
                     changed += 1;
                 }
             }
@@ -208,7 +393,7 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
     if changed == 0 && !create {
         return Ok(json!({"layer": target, "pixels": 0, "created": false}));
     }
-    let nodata_out = if tool == Tool::Erase && r.nodata.is_none() { Some(f64::from(NODATA)) } else { r.nodata };
+    let nodata_out = if e.tool == Tool::Erase && r.nodata.is_none() { Some(f64::from(NODATA)) } else { r.nodata };
     let name = if create { target.clone() } else { r.name.clone() };
     let mut out = Raster::new(name, r.width, r.height, bands, r.transform, r.crs, nodata_out, r.color.clone(), r.data_type.clone())
         .map_err(|e| e.to_string())?;
@@ -217,9 +402,9 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
         o.wavelength = i.wavelength;
         o.classes = i.classes.clone();
     });
-    out.keep_rounded_mark(&r);
+    out.keep_rounded_mark(r);
     if create {
-        let style = s.map().layer_by_name(&layer).and_then(|l| l.raster.as_ref()).map(|l| l.style.clone());
+        let style = s.map().layer_by_name(layer).and_then(|l| l.raster.as_ref()).map(|l| l.style.clone());
         let mut new = super::imagery::layer_of(out)?;
         if let Some(style) = style {
             new.style = style;
@@ -240,6 +425,135 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
     }
     super::imagery::replace(s, &target, out)?;
     Ok(json!({"layer": target, "pixels": changed, "created": false}))
+}
+
+/// The value Clone copies to (`col`, `row`) of band `bi`: from the same raster so far away, or
+/// from the same place in another (its nearest pixel; its last band for a band it hasn't).
+fn cloned(r: &Raster, source: Option<&Source>, bi: usize, col: i64, row: i64) -> Option<f32> {
+    match source? {
+        Source::Offset(dc, dr) => {
+            let (c, rr) = (col + *dc as i64, row + *dr as i64);
+            if c < 0 || rr < 0 || c >= i64::from(r.width) || rr >= i64::from(r.height) {
+                return None;
+            }
+            let v = *r.bands.get(bi)?.data.get((rr * i64::from(r.width) + c) as usize)?;
+            r.is_valid(v).then_some(v)
+        }
+        Source::Layer(src) => {
+            let ll = r.transformer().to_lonlat(r.transform.to_world(col as f64 + 0.5, row as f64 + 0.5))?;
+            let (c, rr) = pixel(src, ll)?;
+            if c < 0.0 || rr < 0.0 || c >= f64::from(src.width) || rr >= f64::from(src.height) {
+                return None;
+            }
+            let band = src.bands.get(bi).or_else(|| src.bands.last())?;
+            let v = *band.data.get(rr as usize * src.width as usize + c as usize)?;
+            src.is_valid(v).then_some(v)
+        }
+    }
+}
+
+/// The window's pixels filled from round them (a margin past the window as context): one per
+/// window pixel.
+fn healed(band: &[f32], width: usize, win: &Window, is_data: &dyn Fn(f32) -> bool) -> Result<Vec<f32>, String> {
+    let height = (band.len() / width.max(1)) as i64;
+    let (ww, wh) = (win.width() as i64, win.rows.end - win.rows.start);
+    let margin = (ww.max(wh) / 2).clamp(4, 64);
+    let (xa, xb) = ((win.cols.start - margin).max(0), (win.cols.end + margin).min(width as i64));
+    let (ya, yb) = ((win.rows.start - margin).max(0), (win.rows.end + margin).min(height));
+    let (mw, mh) = ((xb - xa) as usize, (yb - ya) as usize);
+    if mw as u64 * mh as u64 > MOST_HEAL {
+        return Err("the area is too large to heal at once; heal it in smaller pieces".into());
+    }
+    let mut vals = vec![0.0f32; mw * mh];
+    let mut unknown = vec![false; mw * mh];
+    for y in 0..mh {
+        for x in 0..mw {
+            let (col, row) = (xa + x as i64, ya + y as i64);
+            vals[y * mw + x] = band.get(row as usize * width + col as usize).copied().unwrap_or(f32::NAN);
+            if win.cols.contains(&col) && win.rows.contains(&row) {
+                let wi = (row - win.rows.start) as usize * win.width() + (col - win.cols.start) as usize;
+                unknown[y * mw + x] = win.weight.get(wi).is_some_and(|w| *w > 0.0);
+            }
+        }
+    }
+    let filled = rustgis_analysis::inpaint::fill(&mut vals, mw, mh, &unknown, is_data).map_err(String::from)?;
+    if filled == 0 {
+        return Err("there is nothing round the area to heal it from".into());
+    }
+    let mut out = Vec::with_capacity(win.weight.len());
+    for row in win.rows.clone() {
+        for col in win.cols.clone() {
+            out.push(vals.get((row - ya) as usize * mw + (col - xa) as usize).copied().unwrap_or(f32::NAN));
+        }
+    }
+    Ok(out)
+}
+
+/// Fill Voids and Spikes: what it reads of the session, and the work that makes the new layer.
+pub(crate) fn fill_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let r = super::imagery::raster(s, p)?;
+    r.require_coordinates()?;
+    let voids = match p.get("voids") {
+        None | Some(Value::Null) => true,
+        Some(v) => v.as_bool().ok_or("voids is true or false")?,
+    };
+    let most = match p.get("maxVoid") {
+        None | Some(Value::Null) => 10_000,
+        Some(_) => uint(p, "maxVoid").filter(|n| (1..=100_000_000).contains(n)).ok_or("maxVoid is 1 or more pixels")? as usize,
+    };
+    let spikes = match p.get("spikes") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(f(p, "spikes").filter(|t| t.is_finite() && *t > 0.0).ok_or("spikes is a difference more than 0")? as f32),
+    };
+    if !voids && spikes.is_none() {
+        return Err("nothing to do: give voids or spikes".into());
+    }
+    let only = band_of(p, &r)?;
+    let out = super::imagery::name(p, format!("{}_filled", r.name))?;
+    let layer = ps(p, "layer").unwrap_or_default();
+    let style = s.map().layer_by_name(layer).and_then(|l| l.raster.as_ref()).map(|l| l.style.clone());
+    Ok(Box::new(move || {
+        let nodata = r.nodata.map(|v| v as f32);
+        let is_data = |v: f32| v.is_finite() && nodata.is_none_or(|n| v != n);
+        let (w, h) = (r.width as usize, r.height as usize);
+        let mut bands = super::imagery::copied(&r)?;
+        let (mut filled, mut despiked, mut large, mut edge) = (0usize, 0usize, 0usize, 0usize);
+        for (bi, band) in bands.iter_mut().enumerate() {
+            if only.is_some_and(|o| o != bi) {
+                continue;
+            }
+            if let Some(t) = spikes {
+                despiked += rustgis_analysis::inpaint::despike(band, w, h, t, &is_data).map_err(String::from)?;
+            }
+            if voids {
+                let (holes, l, e) = rustgis_analysis::inpaint::voids(band, w, h, most, &is_data).map_err(String::from)?;
+                (large, edge) = (large.max(l), edge.max(e));
+                filled += rustgis_analysis::inpaint::fill(band, w, h, &holes, &is_data).map_err(String::from)?;
+            }
+        }
+        let mut res =
+            Raster::new(out.clone(), r.width, r.height, bands, r.transform, r.crs, r.nodata, r.color.clone(), r.data_type.clone())
+                .map_err(|e| e.to_string())?;
+        res.bands.iter_mut().zip(&r.bands).for_each(|(o, i)| {
+            o.name = i.name.clone();
+            o.wavelength = i.wavelength;
+            o.classes = i.classes.clone();
+        });
+        res.keep_rounded_mark(&r);
+        let mut layer = super::imagery::layer_of(res)?;
+        if let Some(style) = style {
+            layer.style = style;
+        }
+        let mut notes = Vec::new();
+        if large > 0 {
+            notes.push(format!("{out}: {large} holes larger than {most} pixels were left as no-data"));
+        }
+        if edge > 0 {
+            notes.push(format!("{out}: {edge} areas of no-data at the raster's edge were left (its border, not voids)"));
+        }
+        let extra = json!({"filled": filled, "spikes": despiked, "largeVoidsLeft": large, "edgeAreasLeft": edge});
+        Ok(super::workflows::made_layer(out, layer, Some(extra), Some(super::workflows::notices(notes))))
+    }))
 }
 
 /// The ground size of one of `r`'s pixels at `at` (column, row), in metres: the mean of its
@@ -441,5 +755,51 @@ mod tests {
         // Measured on the ground: 0.001 degrees is about 111 m here.
         let r = s.run("raster.paint", &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radius": 250, "value": 9})).unwrap();
         assert!(r["pixels"].as_u64().unwrap() >= 9, "{r}");
+    }
+
+    #[test]
+    fn heal_clone_patch_and_fill_voids() {
+        // A slope, east-west, with a pit in it.
+        let mut v: Vec<f32> = (0..400).map(|i| (i % 20) as f32 * 10.0).collect();
+        v[10 * 20 + 10] = -500.0;
+        let mut s = session(v.clone(), "Float32");
+        s.run("raster.paint", &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 2, "tool": "heal", "hardness": 1}))
+            .unwrap();
+        let healed = value(&s, "dem", 10, 10);
+        assert!((healed - 100.0).abs() < 20.0, "healed to the slope: {healed}");
+        // Clone: the pixel 5 columns west copied here.
+        let mut s = session(v.clone(), "Float32");
+        let r = s
+            .run(
+                "raster.paint",
+                &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 1, "tool": "clone", "source": [0.0055, 0.0095], "hardness": 1}),
+            )
+            .unwrap();
+        assert!(r["pixels"].as_u64().unwrap() > 0, "{r}");
+        assert_eq!(value(&s, "dem", 10, 10), 50.0);
+        assert!(s.run("raster.paint", &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 1, "tool": "clone"})).is_err());
+        // Patch: a square healed, then one copied from another layer at the same place.
+        let mut s = session(v.clone(), "Float32");
+        let square = json!([[0.008, 0.008], [0.013, 0.008], [0.013, 0.012], [0.008, 0.012]]);
+        s.run("raster.patch", &json!({"layer": "dem", "polygon": square})).unwrap();
+        assert!((value(&s, "dem", 10, 10) - 100.0).abs() < 20.0);
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 0.02, pixel_width: 0.001, pixel_height: -0.001 };
+        let other = Raster::new("later", 20, 20, vec![vec![7.0; 400]], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        s.map_mut().add_raster("later", rustgis_map::raster::RasterLayer::from_path(other, "later.tif"));
+        s.run("raster.patch", &json!({"layer": "dem", "polygon": square, "from": "later"})).unwrap();
+        assert_eq!(value(&s, "dem", 10, 10), 7.0);
+        assert_eq!(value(&s, "dem", 2, 2), 20.0, "outside the polygon");
+        // Fill Voids and Spikes: a hole inside filled, the pit taken out, into a new layer.
+        let mut w = v.clone();
+        w[5 * 20 + 5] = -9999.0;
+        w[5 * 20 + 6] = -9999.0;
+        let mut s = session(w, "Float32");
+        let r = s.run("raster.fillVoids", &json!({"layer": "dem", "spikes": 50})).unwrap();
+        assert_eq!(r["filled"], json!(2), "{r}");
+        assert_eq!(r["spikes"], json!(1), "{r}");
+        assert!((value(&s, "dem_filled", 5, 5) - 50.0).abs() < 15.0);
+        assert!((value(&s, "dem_filled", 10, 10) - 100.0).abs() < 1.0);
+        assert_eq!(value(&s, "dem", 5, 5), -9999.0, "the original stays");
+        assert!(s.run("raster.fillVoids", &json!({"layer": "dem", "voids": false})).is_err());
     }
 }

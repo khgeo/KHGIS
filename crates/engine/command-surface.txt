@@ -564,6 +564,7 @@ raster.detectRoads layer bands? sensitivity? width? minLength? name?
 raster.dra layer? on?
 raster.editPixels layer polygon value? band?
 raster.enhance layer? brightness? contrast? gamma? saturation? invert?
+raster.fillVoids layer voids? maxVoid? spikes? band? name? ran?
 raster.filter layer filter size? bands? name? ran?
 raster.function layer function units? band? expression? ranges? value? keep? nir? red? azimuth? altitude? zFactor? target? name? ran?
 raster.functionChain layer steps name? ran?
@@ -578,8 +579,9 @@ raster.measure layer? kind points base?
 raster.measurements clear?
 raster.modelLibrary action? place?
 raster.mosaic inputs name? path? ran?
-raster.paint layer stroke tool? radius? radiusPixels? value? band? strength? hardness? into?
+raster.paint layer stroke tool? radius? radiusPixels? value? source? anchor? from? band? strength? hardness? into?
 raster.pansharpen layer pan? panBand? bands? method? ratio? weight? name? ran?
+raster.patch layer polygon from? source? band? into?
 raster.pca layer bands? components? name? ran?
 raster.process layer operation bands? layers? bandNames? maskBand? maskValues? maskBits? combine? nodata? scale? offset? decibels? grid? extent? polygon? selectedOnly? factor? name? ran?
 raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path?

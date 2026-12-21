@@ -5153,3 +5153,21 @@ Paint a copy	លាបលើច្បាប់ចម្លង
 The first stroke copies the layer and paints the copy; the original stays as it was	ការលាបដំបូងចម្លងស្រទាប់ ហើយលាបលើច្បាប់ចម្លង; ច្បាប់ដើមនៅដដែល
 The brush's size on screen	ទំហំជក់លើអេក្រង់
 Brushes on the map for the chosen raster: paint a value, erase, blur, sharpen	ជក់លើផែនទីសម្រាប់រ៉ាស្ទ័រដែលបានជ្រើស៖ លាបតម្លៃ លុប ធ្វើឲ្យព្រិល ធ្វើឲ្យច្បាស់
+Heal	ព្យាបាល
+Clone	ចម្លង
+Patch	បិទប៉ះ
+Fills the pixels from round the brush: a pit, a spike, a void, a small cloud	បំពេញភីកសែលពីជុំវិញជក់៖ រណ្ដៅ កំពូល ចន្លោះទទេ ពពកតូច
+Copies pixels from the source: Alt+click (or Set Source) to set it, or copy from another layer	ចម្លងភីកសែលពីប្រភព៖ Alt+ចុច (ឬកំណត់ប្រភព) ដើម្បីកំណត់វា ឬចម្លងពីស្រទាប់ផ្សេង
+Draw round an area: it is filled from round it, or copied from the layer chosen in From	គូសជុំវិញតំបន់មួយ៖ វាត្រូវបានបំពេញពីជុំវិញ ឬចម្លងពីស្រទាប់ដែលបានជ្រើសក្នុង ពី
+Set Clone's source first: Alt+click, or Set Source then click	កំណត់ប្រភពចម្លងជាមុន៖ Alt+ចុច ឬកំណត់ប្រភព រួចចុច
+Draw round the area to patch	គូសជុំវិញតំបន់ដែលត្រូវបិទប៉ះ
+This layer	ស្រទាប់នេះ
+Clone from the source point; Patch fills from round the area	ចម្លងពីចំណុចប្រភព; បិទប៉ះបំពេញពីជុំវិញតំបន់
+The same place in this layer: another date, say	ទីតាំងដដែលក្នុងស្រទាប់នេះ ឧ. កាលបរិច្ឆេទផ្សេង
+Click the source…	ចុចលើប្រភព…
+Set Source	កំណត់ប្រភព
+Then click where to copy from (or Alt+click)	រួចចុចកន្លែងដែលត្រូវចម្លងពី (ឬ Alt+ចុច)
+Fill Voids and Spikes…	បំពេញចន្លោះទទេ និងកំពូល…
+Largest void	ចន្លោះទទេធំបំផុត
+Spikes and pits over	កំពូល និងរណ្ដៅលើសពី
+A new layer: the holes inside the raster filled from round them, spikes and pits taken out	ស្រទាប់ថ្មី៖ រន្ធក្នុងរ៉ាស្ទ័របំពេញពីជុំវិញ កំពូល និងរណ្ដៅត្រូវដកចេញ

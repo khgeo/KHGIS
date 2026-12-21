@@ -21,6 +21,7 @@ pub mod density;
 pub mod dggs;
 pub mod geodesic;
 pub mod georef;
+pub mod inpaint;
 mod join;
 pub mod kriging;
 mod merge;

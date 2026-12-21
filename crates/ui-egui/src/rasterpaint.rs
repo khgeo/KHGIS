@@ -19,11 +19,14 @@ pub enum Brush {
     Erase,
     Blur,
     Sharpen,
+    Heal,
+    Clone,
+    Patch,
     Pick,
 }
 
 impl Brush {
-    const ALL: [Brush; 5] = [Brush::Paint, Brush::Erase, Brush::Blur, Brush::Sharpen, Brush::Pick];
+    const ALL: [Brush; 8] = [Brush::Paint, Brush::Erase, Brush::Blur, Brush::Sharpen, Brush::Heal, Brush::Clone, Brush::Patch, Brush::Pick];
 
     fn label(self) -> &'static str {
         match self {
@@ -31,6 +34,9 @@ impl Brush {
             Brush::Erase => "Erase",
             Brush::Blur => "Blur",
             Brush::Sharpen => "Sharpen",
+            Brush::Heal => "Heal",
+            Brush::Clone => "Clone",
+            Brush::Patch => "Patch",
             Brush::Pick => "Pick",
         }
     }
@@ -41,6 +47,9 @@ impl Brush {
             Brush::Erase => "Makes the pixels no-data",
             Brush::Blur => "Smooths the pixels, as a DEM's noise",
             Brush::Sharpen => "Brings the pixels' detail out; it adds no real detail",
+            Brush::Heal => "Fills the pixels from round the brush: a pit, a spike, a void, a small cloud",
+            Brush::Clone => "Copies pixels from the source: Alt+click (or Set Source) to set it, or copy from another layer",
+            Brush::Patch => "Draw round an area: it is filled from round it, or copied from the layer chosen in From",
             Brush::Pick => "Click the raster to take its value for Paint",
         }
     }
@@ -51,6 +60,8 @@ impl Brush {
             Brush::Erase => "erase",
             Brush::Blur => "blur",
             Brush::Sharpen => "sharpen",
+            Brush::Heal => "heal",
+            Brush::Clone | Brush::Patch => "clone",
         }
     }
 }
@@ -74,6 +85,17 @@ pub struct State {
     /// The layer the copy was made from, and the copy's name.
     pub copied: Option<(String, String)>,
     pub folded: bool,
+    /// Clone's source: the point set, and the point it stands for once a stroke starts.
+    pub source: Option<Coord>,
+    anchor: Option<Coord>,
+    /// Waiting for a click to set Clone's source (a phone has no Alt).
+    pub setting_source: bool,
+    /// Clone's and Patch's layer to copy from ("": the layer itself).
+    pub from: String,
+    /// Fill Voids and Spikes' settings.
+    pub max_void: u32,
+    pub spikes_on: bool,
+    pub spikes: f64,
     stroke: Vec<Coord>,
     last: Option<Pos2>,
 }
@@ -91,6 +113,13 @@ impl Default for State {
             layer: String::new(),
             copied: None,
             folded: false,
+            source: None,
+            anchor: None,
+            setting_source: false,
+            from: String::new(),
+            max_void: 10_000,
+            spikes_on: false,
+            spikes: 20.0,
             stroke: Vec::new(),
             last: None,
         }
@@ -151,6 +180,15 @@ pub(crate) fn interact(app: &mut RustGisApp, ui: &Ui, resp: &egui::Response, rec
     }
     let brush = app.ui.raster_paint.brush;
     let at = resp.interact_pointer_pos();
+    // Clone's source: Alt+click, or a click after Set Source.
+    if brush == Brush::Clone && resp.clicked() && (ui.input(|i| i.modifiers.alt) || app.ui.raster_paint.setting_source) {
+        if let Some(c) = at.and_then(|p| screen_to_lonlat(app, rect, p)) {
+            let s = &mut app.ui.raster_paint;
+            (s.source, s.anchor, s.setting_source) = (Some(c), None, false);
+            s.from.clear();
+        }
+        return true;
+    }
     if brush == Brush::Pick {
         if resp.clicked()
             && let Some(c) = at.and_then(|p| screen_to_lonlat(app, rect, p))
@@ -194,13 +232,41 @@ fn stroke_done(app: &mut RustGisApp, rect: Rect, centre: Option<Pos2>) {
         app.session.notify(tl!("The brush can't be measured on the ground here"), true);
         return;
     };
+    let s = &mut app.ui.raster_paint;
+    let patching = s.brush == Brush::Patch;
+    if s.brush == Brush::Clone && s.from.is_empty() {
+        if s.source.is_none() {
+            app.session.notify(tl!("Set Clone's source first: Alt+click, or Set Source then click"), true);
+            return;
+        }
+        // The first stroke after the source is set fixes what it stands for; the rest follow it.
+        if s.anchor.is_none() {
+            s.anchor = stroke.first().copied();
+        }
+    }
     let s = &app.ui.raster_paint;
-    let mut p = json!({
-        "layer": s.layer,
-        "stroke": stroke.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>(),
-        "tool": s.brush.code(),
-        "radius": radius,
-    });
+    if patching && stroke.len() < 3 {
+        app.session.notify(tl!("Draw round the area to patch"), true);
+        return;
+    }
+    let mut p = if patching {
+        json!({"layer": s.layer, "polygon": stroke.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>()})
+    } else {
+        json!({
+            "layer": s.layer,
+            "stroke": stroke.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>(),
+            "tool": s.brush.code(),
+            "radius": radius,
+        })
+    };
+    if matches!(s.brush, Brush::Clone | Brush::Patch) {
+        if !s.from.is_empty() {
+            p["from"] = json!(s.from);
+        } else if let (Brush::Clone, Some(src), Some(anchor)) = (s.brush, s.source, s.anchor) {
+            p["source"] = json!([src.x, src.y]);
+            p["anchor"] = json!([anchor.x, anchor.y]);
+        }
+    }
     if s.band > 0 {
         p["band"] = json!(s.band);
     }
@@ -213,7 +279,7 @@ fn stroke_done(app: &mut RustGisApp, rect: Rect, centre: Option<Pos2>) {
             p["value"] = json!(v);
         }
         Brush::Blur | Brush::Sharpen => p["strength"] = json!(s.strength),
-        Brush::Erase | Brush::Pick => {}
+        Brush::Erase | Brush::Pick | Brush::Heal | Brush::Clone | Brush::Patch => {}
     }
     // The first stroke with "Paint a copy" makes the copy; the rest paint it.
     let copy_name = if s.copy && s.copied.is_none() {
@@ -223,7 +289,7 @@ fn stroke_done(app: &mut RustGisApp, rect: Rect, centre: Option<Pos2>) {
     } else {
         None
     };
-    match app.run("raster.paint", p) {
+    match app.run(if patching { "raster.patch" } else { "raster.paint" }, p) {
         Ok(v) => {
             if let Some(made) = copy_name.and_then(|_| v.get("layer").and_then(|l| l.as_str()).map(str::to_string)) {
                 let from = std::mem::replace(&mut app.ui.raster_paint.layer, made.clone());
@@ -282,14 +348,37 @@ pub(crate) fn overlay(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect
         Brush::Sharpen => Color32::from_rgba_unmultiplied(250, 190, 60, 60),
         _ => Color32::from_rgba_unmultiplied(80, 200, 120, 70),
     };
-    if pts.len() > 1 {
-        p.add(egui::Shape::line(pts.clone(), Stroke::new(size * 2.0, tint)));
+    if s.brush == Brush::Patch {
+        if pts.len() > 1 {
+            p.add(egui::Shape::closed_line(pts.clone(), Stroke::new(2.5, Color32::from_black_alpha(160))));
+            p.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.2, Color32::WHITE)));
+        }
+    } else {
+        if pts.len() > 1 {
+            p.add(egui::Shape::line(pts.clone(), Stroke::new(size * 2.0, tint)));
+        }
+        for q in pts.first().into_iter().chain(pts.last()) {
+            p.circle_filled(*q, size, tint);
+        }
     }
-    for q in pts.first().into_iter().chain(pts.last()) {
-        p.circle_filled(*q, size, tint);
+    // Clone's source: where it is, or where it follows the brush.
+    if s.brush == Brush::Clone
+        && s.from.is_empty()
+        && let Some(src) = s.source.and_then(|c| lonlat_to_screen(app, rect, c))
+    {
+        let hover = ui.input(|i| i.pointer.hover_pos()).filter(|q| rect.contains(*q));
+        let at = match (s.anchor.and_then(|c| lonlat_to_screen(app, rect, c)), hover) {
+            (Some(a), Some(h)) => h + (src - a),
+            _ => src,
+        };
+        for (w, c) in [(3.0, Color32::from_black_alpha(170)), (1.4, Color32::WHITE)] {
+            p.line_segment([at - vec2(8.0, 0.0), at + vec2(8.0, 0.0)], Stroke::new(w, c));
+            p.line_segment([at - vec2(0.0, 8.0), at + vec2(0.0, 8.0)], Stroke::new(w, c));
+            p.circle_stroke(at, size, Stroke::new(w * 0.7, c));
+        }
     }
     if let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|q| rect.contains(*q)) {
-        if s.brush == Brush::Pick {
+        if matches!(s.brush, Brush::Pick | Brush::Patch) || s.setting_source {
             p.circle_stroke(at, 6.0, Stroke::new(2.0, Color32::BLACK));
             p.circle_stroke(at, 6.0, Stroke::new(1.0, Color32::WHITE));
         } else {
@@ -304,6 +393,25 @@ pub(crate) fn overlay(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect
 
 /// The brushes' bar over the map's top left: compact, foldable.
 fn bar(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
+    bar_ui(app, ui, rect);
+}
+
+/// Runs Fill Voids and Spikes on the layer painted, as the bar sets it.
+fn fill_voids(app: &mut RustGisApp) {
+    let s = &app.ui.raster_paint;
+    let mut p = json!({"layer": s.layer, "maxVoid": s.max_void});
+    if s.spikes_on {
+        p["spikes"] = json!(s.spikes);
+    }
+    if s.band > 0 {
+        p["band"] = json!(s.band);
+    }
+    if let Err(e) = app.run("raster.fillVoids", p) {
+        app.session.notify(e, true);
+    }
+}
+
+fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     let bands: Vec<String> = app
         .session
         .map()
@@ -318,6 +426,9 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                 .collect()
         })
         .unwrap_or_default();
+    let others: Vec<String> =
+        app.session.map().layers.iter().filter(|l| l.is_raster() && l.name != app.ui.raster_paint.layer).map(|l| l.name.clone()).collect();
+    let mut fill = false;
     egui::Area::new(egui::Id::unique("raster_paint_bar"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos2(rect.min.x + 8.0, rect.min.y + 8.0))
@@ -372,12 +483,60 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                             }
                         });
                     }
+                    if matches!(s.brush, Brush::Clone | Brush::Patch) && !others.is_empty() {
+                        ui.label(egui::RichText::new(tl!("From")).small());
+                        let shown = if s.from.is_empty() { tl!("This layer").to_string() } else { s.from.clone() };
+                        egui::ComboBox::from_id_salt("raster_paint_from").selected_text(shown).width(100.0).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut s.from, String::new(), tl!("This layer"))
+                                .on_hover_text(tl!("Clone from the source point; Patch fills from round the area"));
+                            for o in &others {
+                                ui.selectable_value(&mut s.from, o.clone(), o.as_str())
+                                    .on_hover_text(tl!("The same place in this layer: another date, say"));
+                            }
+                        });
+                    }
+                    if s.brush == Brush::Clone && s.from.is_empty() {
+                        let label = if s.setting_source { tl!("Click the source…") } else { tl!("Set Source") };
+                        if ui
+                            .add(egui::Button::new(egui::RichText::new(label).small()).selected(s.setting_source))
+                            .on_hover_text(tl!("Then click where to copy from (or Alt+click)"))
+                            .clicked()
+                        {
+                            s.setting_source = !s.setting_source;
+                        }
+                    }
                     let locked = s.copied.is_some();
                     ui.add_enabled(!locked, egui::Checkbox::new(&mut s.copy, egui::RichText::new(tl!("Paint a copy")).small()))
                         .on_hover_text(tl!("The first stroke copies the layer and paints the copy; the original stays as it was"));
                 });
+                ui.horizontal(|ui| {
+                    ui.menu_button(egui::RichText::new(tl!("Fill Voids and Spikes…")).small(), |ui| {
+                        ui.set_max_width(230.0);
+                        ui.horizontal(|ui| {
+                            ui.label(tl!("Largest void"));
+                            ui.add(egui::DragValue::new(&mut s.max_void).range(1..=10_000_000).speed(50).suffix(" px"));
+                        });
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut s.spikes_on, tl!("Spikes and pits over"));
+                            ui.add_enabled(s.spikes_on, egui::DragValue::new(&mut s.spikes).range(0.01..=1.0e6).speed(0.5));
+                        });
+                        if ui
+                            .button(tl!("Fill"))
+                            .on_hover_text(tl!(
+                                "A new layer: the holes inside the raster filled from round them, spikes and pits taken out"
+                            ))
+                            .clicked()
+                        {
+                            fill = true;
+                            ui.close();
+                        }
+                    });
+                });
             });
         });
+    if fill {
+        fill_voids(app);
+    }
 }
 
 #[cfg(test)]
