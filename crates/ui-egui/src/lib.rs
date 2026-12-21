@@ -9776,6 +9776,8 @@ const MAX_STEP_BYTES: usize = 4 << 20;
 /// `record_tests::every_optional_layer_is_classified` fails until it is placed here or there.
 const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
     "edit.addPoint",
+    // A parcel sheet of the active polygon layer.
+    "layout.parcelSheet",
     // Spikes, a point cloud and a pulsing glow of the selected point layer.
     "layer.spikes",
     "layer.pointCloud",
