@@ -170,6 +170,16 @@ fn font_family(ctx: &egui::Context, name: &str, bold: bool, italic: bool) -> Opt
     crate::labelfonts::family(ctx, u16::try_from(i).ok(), bold, italic).map(|(f, _)| f)
 }
 
+/// Whether the interface face has a heavier face of its own (a computer's system font does; the
+/// browser's built-in one doesn't).
+fn has_semibold() -> bool {
+    static HAS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HAS.get_or_init(|| {
+        let f = rustgis_engine::render::fonts::ui_fonts();
+        f.semibold != f.regular
+    })
+}
+
 /// The font name of the monospace face.
 const MONOSPACE: &str = "Monospace";
 
@@ -1146,10 +1156,20 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
     let size = if look.size > 0.0 { look.size * 1.33 } else { size };
     let color = look.color.map_or(color, |c| Color32::from_rgb(c[0], c[1], c[2]));
     let bold = look.bold || matches!(b.kind, Kind::Title | Kind::Heading);
-    let font = match font_family(ui.ctx(), &look.font, bold, look.italic) {
+    let family = font_family(ui.ctx(), &look.font, bold, look.italic);
+    // Bold where the face has no bold of its own (the browser's built-in one): the text drawn
+    // again a little to the right, as a word processor makes a bold it lacks.
+    let faux_bold = bold && family.is_none() && !has_semibold();
+    let font = match family {
         Some(family) => egui::FontId::new(size * zoom, family),
         None if bold => crate::theme::semibold(size * zoom),
         None => egui::FontId::proportional(size * zoom),
+    };
+    let embolden = move |ui: &Ui, out: &egui::text_edit::TextEditOutput, text: &str| {
+        if faux_bold && !text.is_empty() {
+            let dx = (size * zoom * 0.045).clamp(0.5, 2.5);
+            ui.painter_at(out.response.rect.expand(dx)).galley(out.galley_pos + vec2(dx, 0.0), out.galley.clone(), color);
+        }
     };
     let align = match look.align {
         1 => egui::Align::Center,
@@ -1211,6 +1231,7 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                         .desired_width((width - 30.0 * zoom).max(40.0))
                         .show(ui);
                     focus_here(ui, id, &mut out, line);
+                    embolden(ui, &out, item);
                     if out.response.has_focus() {
                         app.ui.document.focused = Some(i);
                     }
@@ -1238,6 +1259,7 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
             let edit = if italic { edit.layouter(&mut slanted) } else { edit };
             let mut out = edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(width).show(ui);
             focus_here(ui, id, &mut out, 0);
+            embolden(ui, &out, &b.text);
             if out.response.has_focus() {
                 app.ui.document.focused = Some(i);
                 app.ui.document.selected = None;
@@ -1564,6 +1586,9 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut look.font, String::new(), default.as_str());
                 ui.selectable_value(&mut look.font, MONOSPACE.to_string(), MONOSPACE);
+                // In the browser the computer's fonts (Times New Roman, Khmer OS and the rest) are
+                // listed once the browser is allowed to.
+                crate::computerfonts::button(ui);
                 if let Some(fams) = rustgis_engine::render::families::installed_now() {
                     ui.separator();
                     egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
