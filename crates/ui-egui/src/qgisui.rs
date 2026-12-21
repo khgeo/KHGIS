@@ -371,6 +371,7 @@ fn project_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "new_map", "New Map View", "map.new", Value::Null);
     menu_item(ui, app, "new_layout", "New Print Layout", "layout.new", json!({"template": "blank"}));
     menu_item(ui, app, "new_layout", "Cambodia A4 Map Layout", "khgis.autoLayout", json!({"lang": lang()}));
+    menu_item(ui, app, "new_layout", "Parcel Sheet (a Page per Parcel)", "layout.parcelSheet", json!({"lang": lang()}));
     crate::qgismore::project(app, ui);
     ui.separator();
     menu_item(ui, app, "crs", "Properties… (Coordinate System)", "ui.dialog", json!({"name": "coordinateSystem"}));

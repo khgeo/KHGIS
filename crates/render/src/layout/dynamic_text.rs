@@ -15,6 +15,11 @@ pub fn expand(t: &str, layout: &Layout, info: &PageInfo, frame: Option<(&Map, ru
     // The layer statistics first, read from the text as written: a page or layout name put in
     // below isn't read as one.
     let t = statistics(t, layout.decimal_comma, frame.map(|(m, _)| m));
+    // The map series page's feature: `[% expression %]` its value, as a field's (`[% "parcel" %]`).
+    let t = match frame {
+        Some((m, _)) if t.contains("[%") => series_values(&t, layout, m),
+        _ => t,
+    };
     // A layout with a decimal comma prints its scale with points between thousands: put in first,
     // so a page or layout name holding "{scale}" isn't read as the token.
     let t = match scale {
@@ -46,6 +51,41 @@ pub fn expand(t: &str, layout: &Layout, info: &PageInfo, frame: Option<(&Map, ru
         },
     };
     rustgis_map::graphics::expand(&t, &v)
+}
+
+/// The `[% expression %]` in `t` given their values for the map series page's feature: a field
+/// (`[% "parcel_no" %]`), its area (`[% round(area('ha'), 2) %]`), anything the query language
+/// says of a row. Off a series page, or where the expression doesn't read, the token stays as
+/// written, so what is missing shows on the page.
+pub fn series_values(t: &str, layout: &Layout, map: &Map) -> String {
+    let Some((layer, _)) = layout.series_index(std::slice::from_ref(map)) else { return t.to_string() };
+    let Some(row) = layout.series.as_ref().map(|s| s.page) else { return t.to_string() };
+    let env = series_env(layout, std::slice::from_ref(map));
+    let mut out = String::with_capacity(t.len());
+    let mut rest = t;
+    while let Some(i) = rest.find("[%") {
+        let (before, from) = rest.split_at(i);
+        out.push_str(before);
+        let Some(j) = from.find("%]") else {
+            out.push_str(from);
+            rest = "";
+            break;
+        };
+        let (token, after) = from.split_at(j + 2);
+        let expr = token.get(2..token.len().saturating_sub(2)).unwrap_or_default().trim();
+        match rustgis_data::query::parse(expr, &layer.dataset) {
+            Ok(e) => {
+                let v = rustgis_data::query::value(&e, &layer.dataset, row, &env);
+                if !v.is_null() {
+                    out.push_str(&v.to_string());
+                }
+            }
+            Err(_) => out.push_str(token),
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// What the layer statistics in `text` (#2853) are missing, one line per token, each once: no map

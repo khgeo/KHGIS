@@ -51,6 +51,7 @@ pub mod motion_templates;
 pub mod navigate;
 pub mod nldi;
 pub mod notebook;
+pub mod parcelsheet;
 pub mod pg;
 pub mod planting;
 pub mod plugins;
@@ -173,6 +174,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(census::commands());
     v.extend(tabletools::commands());
     v.extend(topomargin::commands());
+    v.extend(parcelsheet::commands());
     v.extend(exploded::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());

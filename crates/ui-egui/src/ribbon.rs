@@ -1480,6 +1480,15 @@ fn project_group(app: &mut RustGisApp, ui: &mut Ui) {
                 app.ui.tab = "Publish".into();
                 ui.close();
             }
+            // A page per land parcel: its details, its plan with the neighbours, a series.
+            if ui.button(tl!("Parcel Sheet (a Page per Parcel)")).clicked() {
+                let lang = if crate::khdata::khmer() { "km" } else { "en" };
+                if let Err(e) = app.run("layout.parcelSheet", json!({"lang": lang})) {
+                    app.session.notify(e, true);
+                }
+                app.ui.tab = "Publish".into();
+                ui.close();
+            }
             menu_item(ui, app, "open", "Import Layout…", "ui.importLayout", Value::Null);
         });
     });

@@ -1070,6 +1070,25 @@ Add a text element such as
 `Tract {pageName} · {page} of {pages}`. In commands, `layout.seriesPage={"page":0}` is the
 first page; the displayed `{page}` starts at 1.
 
+A text can also show the page's feature: `[% expression %]` is replaced by the expression's
+value for it, in the language of queries. `[% "parcel_no" %]` shows a field and
+`[% round(area('ha'), 2) %]` its area. Off a series page, or where the expression doesn't read,
+the token stays as written, so what is missing shows on the page.
+
+### Parcel sheet
+
+**Project ▸ Parcel Sheet (a Page per Parcel)** (`layout.parcelSheet`) makes an A4 layout with a
+page per parcel of the active polygon layer, laid out as a cadastral parcel plan: a double border,
+the heading and the parcel's number, its details in two columns (its area, and the village,
+commune, district, province and land use fields it has), the parcel drawn heavier among its
+neighbours with their numbers, a north arrow, the scale, the date and lines for who prepared and
+checked it. Each part is an element the layout tools can move, change or delete. The page says it
+is for information only: it is a working plan, not a certificate of title.
+
+```text
+layout.parcelSheet={"layer":"Parcels","parcelField":"parcel_no","lang":"km"}
+```
+
 The frame fits each feature's extent anew, so its scale varies by page. `margin` is a fraction
 of the feature's longitude/latitude extent added on **each side**: `0.1` (the default) adds
 10% of its width on the left and right, and 10% of its height above and below, with at least
