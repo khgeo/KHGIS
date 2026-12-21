@@ -5,6 +5,7 @@
 use super::*;
 use crate::RustGisApp;
 use egui::Ui;
+use rustgis_engine::cmd::layout::legend_looks;
 use rustgis_engine::map::layout::{Element, ElementKind, LineHead, PathStroke};
 use rustgis_engine::map::symbology::{LineCap, LineJoin};
 use serde_json::{Value, json};
@@ -22,63 +23,6 @@ fn stroke_json(s: &PathStroke) -> Value {
     })
 }
 
-/// Ready-made strokes for a legend's lines: a label, and the strokes first under last.
-fn looks() -> Vec<(&'static str, Value)> {
-    vec![
-        ("Plain line", json!([{"color": "#222222", "width": 1.0}])),
-        ("Road, cased", json!([{"color": "#1A1A1A", "width": 5.0, "cap": "flat"}, {"color": "#E8743B", "width": 3.4, "cap": "flat"}])),
-        (
-            "Road, double line",
-            json!([{"color": "#1A1A1A", "width": 4.0, "cap": "flat"}, {"color": "#FFFFFF", "width": 2.6, "cap": "flat"}]),
-        ),
-        ("Railway", json!([{"color": "#1A1A1A", "width": 1.2, "cap": "flat", "ticks": [3.0, 2.2]}])),
-        ("Track, dashed", json!([{"color": "#1A1A1A", "width": 1.0, "dash": [4.0, 3.0], "cap": "flat"}])),
-        ("Boundary", json!([{"color": "#5A3D8A", "width": 1.2, "dash": [8.0, 2.5, 1.5, 2.5], "cap": "flat"}])),
-        ("River", json!([{"color": "#3C7FC4", "width": 2.0}])),
-        ("Arrow", json!([{"color": "#222222", "width": 1.5, "head": "end"}])),
-    ]
-}
-
-/// Ready-made fills for a legend's areas, after a topographic map's: a label, the fill under
-/// them, and the fills over it (as `layout.setPath` takes them).
-pub(crate) fn swatches() -> Vec<(&'static str, &'static str, Value)> {
-    let dots = |color: &str, ch: Option<&str>, size: f64, spacing: [f64; 2], shift: f64| {
-        let mut f = json!({"color": color, "pattern": "dots", "size": size, "spacing": spacing, "displacement": [shift, 0.0]});
-        if let Some(c) = ch {
-            f["char"] = json!(c);
-        }
-        f
-    };
-    vec![
-        ("Rice field", "#FFFFFF", json!([dots("#2E7D32", Some("ψ"), 6.0, [9.0, 8.0], 4.5)])),
-        (
-            "Rice field, flooded",
-            "#E4F1FB",
-            json!([{"color": "#7FB3E0", "pattern": "hatch", "angle": 0, "spacing": 5, "width": 0.6}, dots("#2E7D32", Some("ψ"), 6.0, [9.0, 8.0], 4.5)]),
-        ),
-        ("Field crops", "#FFF8EC", json!([dots("#C98A4B", Some("ˇ"), 7.0, [8.0, 7.0], 4.0)])),
-        ("Orchard", "#FFFFFF", json!([dots("#2E8B3A", None, 3.2, [7.0, 7.0], 0.0)])),
-        ("Plantation", "#E9F5E1", json!([dots("#1F6F2B", None, 2.4, [5.0, 5.0], 2.5)])),
-        ("Scattered trees", "#FFFFFF", json!([dots("#2E7D32", Some("♣"), 6.0, [11.0, 10.0], 5.5)])),
-        ("Dense forest", "#7DB46C", json!([])),
-        ("Open forest", "#C9E3B5", json!([dots("#4E8F3A", None, 2.0, [7.0, 6.0], 3.5)])),
-        ("Grassland", "#F6FAEE", json!([dots("#7BAA4F", Some("ᵥ"), 6.0, [8.0, 7.0], 4.0)])),
-        ("Marsh", "#FFFFFF", json!([dots("#3C7FC4", Some("―"), 6.0, [8.0, 5.0], 4.0)])),
-        ("Flooded forest", "#8CC6A3", json!([dots("#2A6FB0", Some("―"), 6.0, [8.0, 5.0], 4.0)])),
-        ("Water", "#A9CBEA", json!([])),
-        ("Built-up area", "#E9A07E", json!([])),
-        ("Sand", "#F5E6CF", json!([dots("#B08A5A", None, 0.9, [3.0, 3.0], 1.5)])),
-        ("Hatched", "#FFFFFF", json!([{"color": "#555555", "pattern": "hatch", "angle": 45, "spacing": 5, "width": 0.7}])),
-        (
-            "Cross-hatched",
-            "#FFFFFF",
-            json!([{"color": "#555555", "pattern": "hatch", "angle": 45, "spacing": 5, "width": 0.6}, {"color": "#555555", "pattern": "hatch", "angle": -45, "spacing": 5, "width": 0.6}]),
-        ),
-        ("Gradient, light to dark", "#E8F1FA", json!([{"color": "#E8F1FA", "pattern": "gradient", "color2": "#2C6DA8"}])),
-        ("Glow from the edge", "#FFFFFF", json!([{"color": "#2C6DA8", "pattern": "shapeburst", "color2": "#FFFFFF"}])),
-    ]
-}
-
 /// A drawn path's rows in the grid.
 pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Element) {
     let ElementKind::Path(path) = &e.kind else { return };
@@ -93,9 +37,9 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
     let strokes: Vec<Value> = path.strokes.iter().map(stroke_json).collect();
     ui.label(tl!("Look"));
     egui::ComboBox::from_id_salt(("path_look", id)).selected_text(tl!("Choose a look…")).show_ui(ui, |ui| {
-        for (label, s) in looks() {
-            if ui.selectable_label(false, tl!(label)).clicked() {
-                set(app, json!({"strokes": s}));
+        for l in legend_looks().into_iter().filter(|l| l.fill.is_none()) {
+            if ui.selectable_label(false, tl!(l.label)).clicked() {
+                set(app, json!({"strokes": l.strokes}));
             }
         }
     });
@@ -126,9 +70,9 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
     ui.label(tl!("Pattern"));
     ui.horizontal(|ui| {
         egui::ComboBox::from_id_salt(("path_swatch", id)).selected_text(tl!("Choose a pattern…")).width(130.0).show_ui(ui, |ui| {
-            for (label, base, fills) in swatches() {
-                if ui.selectable_label(false, tl!(label)).clicked() {
-                    set(app, json!({"fill": base, "fills": fills, "closed": true}));
+            for l in legend_looks().into_iter().filter(|l| l.fill.is_some()) {
+                if ui.selectable_label(false, tl!(l.label)).clicked() {
+                    set(app, json!({"fill": l.fill, "fills": l.fills, "closed": true}));
                 }
             }
         });

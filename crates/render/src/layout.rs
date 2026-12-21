@@ -840,9 +840,22 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
     if closed {
         pb.close();
     }
+    // Its holes and separate parts.
+    let rings = path.ring_segments(bx);
+    for (start, segs) in &rings {
+        pb.move_to(start.0 as f32, start.1 as f32);
+        for sg in segs {
+            match *sg {
+                PathSeg::Line(p) => pb.line_to(p.0 as f32, p.1 as f32),
+                PathSeg::Cubic(a, b, p) => pb.cubic_to(a.0 as f32, a.1 as f32, b.0 as f32, b.1 as f32, p.0 as f32, p.1 as f32),
+            }
+        }
+        pb.close();
+    }
+    let rule = if rings.is_empty() { FillRule::Winding } else { FillRule::EvenOdd };
     let Some(shape) = pb.finish() else { return };
     if path.fill.0[3] > 0 && path.nodes.len() > 2 {
-        pm.fill_path(&shape, &paint(path.fill, 1.0), FillRule::Winding, Transform::identity(), None);
+        pm.fill_path(&shape, &paint(path.fill, 1.0), rule, Transform::identity(), None);
     }
     // Its fills over that, bottom first, as a map's polygons stack them.
     if path.nodes.len() > 2 {
@@ -850,11 +863,12 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
         for f in path.fills.iter().filter(|f| f.draws(path.fill)) {
             let color = f.color.unwrap_or(path.fill);
             match f.pattern {
-                FillPattern::Solid => pm.fill_path(&shape, &paint(color, 1.0), FillRule::EvenOdd, Transform::identity(), None),
+                FillPattern::Solid => pm.fill_path(&shape, &paint(color, 1.0), rule, Transform::identity(), None),
                 FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } => {
                     let b = shape.bounds();
                     let budget = std::cell::Cell::new(0.0);
-                    let rings = vec![flat_ring(path, bx)];
+                    let mut rings = path.flat_rings(bx);
+                    rings.insert(0, path.flattened(bx));
                     let whole_depth = |_: bool| crate::gradient_fill::whole_depth(&rings);
                     let part = crate::gradient_fill::Part {
                         path: &shape,
@@ -880,12 +894,13 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
                         t,
                     );
                     let fill = tiny_skia::Paint { shader, anti_alias: true, ..tiny_skia::Paint::default() };
-                    pm.fill_path(&shape, &fill, FillRule::EvenOdd, Transform::identity(), None);
+                    pm.fill_path(&shape, &fill, rule, Transform::identity(), None);
                 }
             }
         }
     }
     let flat = path.flattened(bx);
+    let flat_rings = path.flat_rings(bx);
     let mm = PT_PER_MM * ppp;
     for st in &path.strokes {
         if st.width <= 0.0 {
@@ -908,23 +923,25 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
         if let Some([every, length]) = st.ticks {
             let (every, half) = (every * mm, length * mm / 2.0);
             let mut pb = PathBuilder::new();
-            let mut next = every / 2.0;
-            let mut walked = 0.0;
-            for pair in flat.windows(2) {
-                let (a, b) = (pair[0], pair[1]);
-                let len = (b.0 - a.0).hypot(b.1 - a.1);
-                if len <= 0.0 {
-                    continue;
+            for line in std::iter::once(&flat).chain(&flat_rings) {
+                let mut next = every / 2.0;
+                let mut walked = 0.0;
+                for pair in line.windows(2) {
+                    let (a, b) = (pair[0], pair[1]);
+                    let len = (b.0 - a.0).hypot(b.1 - a.1);
+                    if len <= 0.0 {
+                        continue;
+                    }
+                    let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+                    while next <= walked + len {
+                        let t = next - walked;
+                        let (cx, cy) = (a.0 + ux * t, a.1 + uy * t);
+                        pb.move_to((cx - uy * half) as f32, (cy + ux * half) as f32);
+                        pb.line_to((cx + uy * half) as f32, (cy - ux * half) as f32);
+                        next += every;
+                    }
+                    walked += len;
                 }
-                let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
-                while next <= walked + len {
-                    let t = next - walked;
-                    let (cx, cy) = (a.0 + ux * t, a.1 + uy * t);
-                    pb.move_to((cx - uy * half) as f32, (cy + ux * half) as f32);
-                    pb.line_to((cx + uy * half) as f32, (cy - ux * half) as f32);
-                    next += every;
-                }
-                walked += len;
             }
             if let Some(ticks) = pb.finish() {
                 pm.stroke_path(&ticks, &paint(st.color, 1.0), &Stroke { width: w, ..Stroke::default() }, Transform::identity(), None);
@@ -961,11 +978,6 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
             }
         }
     }
-}
-
-/// A drawn path's outline as points in `bx` (pixels), for a shapeburst's depth.
-fn flat_ring(path: &rustgis_map::layout::DrawnPath, bx: (f64, f64, f64, f64)) -> Vec<(f64, f64)> {
-    path.flattened(bx)
 }
 
 /// `stroke` dashed along `path` by an element's pattern (points, at `ppp` pixels a point), as a

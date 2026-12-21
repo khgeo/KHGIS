@@ -1247,7 +1247,7 @@ fn run_keys(app: &mut RustGisApp, ctx: &egui::Context, run: &[(String, Value, Pa
             if let (Some(li), Some(el)) = (app.session.active_layout, app.layout.selected)
                 && let Ok(v) = app.run(id, json!({"layout": li, "element": el}))
             {
-                app.layout.selected = v["element"].as_u64().and_then(|v| u32::try_from(v).ok());
+                app.layout.choose_made(&v);
             }
             continue;
         }

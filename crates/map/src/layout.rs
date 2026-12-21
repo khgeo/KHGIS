@@ -168,6 +168,10 @@ pub struct Element {
     /// layout saved before it draws as it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
+    /// The group it is in, by number: items of one group are picked, moved, copied and arranged
+    /// together. Left out when none, so layouts saved before keep their bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
     pub kind: ElementKind,
 }
 
@@ -423,7 +427,19 @@ impl Layout {
         // Templates on tiny pages can compute sizes near zero.
         let (w, h) = (finite_or(w, 1.0).clamp(MIN_ELEMENT_MM, 5000.0), finite_or(h, 1.0).clamp(MIN_ELEMENT_MM, 5000.0));
         let frame = matches!(kind, ElementKind::MapFrame { .. });
-        self.elements.push(Element { id, name: name.into(), x, y, w, h, visible: true, locked: false, background: None, kind });
+        self.elements.push(Element {
+            id,
+            name: name.into(),
+            x,
+            y,
+            w,
+            h,
+            visible: true,
+            locked: false,
+            background: None,
+            group: None,
+            kind,
+        });
         // The main map goes to the back, so whatever lies over it can be picked.
         if frame && self.main_frame() == Some(id) {
             self.main_frame_to_back();
@@ -533,6 +549,20 @@ impl Layout {
         let e = self.elements.remove(i);
         self.elements.insert(j, e);
         Some(j)
+    }
+
+    /// The elements picked with `id`: its group's, in drawing order, or itself alone.
+    pub fn group_of(&self, id: u32) -> Vec<u32> {
+        match self.element(id).and_then(|e| e.group) {
+            Some(g) => self.elements.iter().filter(|e| e.group == Some(g)).map(|e| e.id).collect(),
+            None => vec![id],
+        }
+    }
+
+    /// A number no group has yet.
+    pub fn new_group(&self) -> u32 {
+        let used: std::collections::HashSet<u32> = self.elements.iter().filter_map(|e| e.group).collect();
+        (1..=u32::MAX).find(|g| !used.contains(g)).unwrap_or(1)
     }
 
     /// The locked element that removing `id` would take with it: the element itself, or one of

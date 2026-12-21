@@ -5247,3 +5247,28 @@ Hatched	បន្ទាត់ទ្រេត
 Cross-hatched	បន្ទាត់ទ្រេតឆ្លង
 Gradient, light to dark	ពណ៌ជម្រាល ពីស្រាលទៅដិត
 Glow from the edge	ពន្លឺពីគែម
+Legend Kit	ឧបករណ៍តារាងសម្គាល់
+Whole Legend	តារាងសម្គាល់ពេញ
+Every row of a topographic legend, to edit or delete	គ្រប់ជួរនៃតារាងសម្គាល់ផែនទីសណ្ឋានដី ដើម្បីកែ ឬលុប
+the look's name	ឈ្មោះរូបរាង
+Add this row under the last	បន្ថែមជួរនេះក្រោមជួរចុងក្រោយ
+The saved symbols can't be read: they are left as they are.	មិនអាចអាននិមិត្តសញ្ញាដែលបានរក្សាទុកទេ៖ វានៅដដែល។
+The saved symbols are full: remove one first.	និមិត្តសញ្ញាដែលបានរក្សាទុកពេញហើយ៖ សូមលុបមួយសិន។
+Give the symbol a name	ដាក់ឈ្មោះឲ្យនិមិត្តសញ្ញា
+Choose drawings, lines, shapes or texts to keep as a symbol	ជ្រើសគំនូរ បន្ទាត់ រាង ឬអត្ថបទ ដើម្បីរក្សាជានិមិត្តសញ្ញា
+Symbol {name} replaced	បានជំនួសនិមិត្តសញ្ញា {name}
+Symbol {name} saved: Add Item ▸ My Symbols	បានរក្សាទុកនិមិត្តសញ្ញា {name}៖ បន្ថែមធាតុ ▸ និមិត្តសញ្ញារបស់ខ្ញុំ
+{count} item(s) left out: a symbol keeps drawings and texts only	ធាតុ {count} មិនបានដាក់ចូល៖ និមិត្តសញ្ញារក្សាតែគំនូរ និងអត្ថបទ
+None yet: select a drawing, then Save as Symbol in its right-click menu	មិនទាន់មានទេ៖ ជ្រើសគំនូរមួយ រួចចុចស្ដាំ ហើយរក្សាទុកជានិមិត្តសញ្ញា
+Remove this symbol	លុបនិមិត្តសញ្ញានេះ
+Pick, move and copy them together; Alt-click picks one	ជ្រើស រំកិល និងចម្លងជាមួយគ្នា; Alt+ចុច ជ្រើសតែមួយ
+Combine Shapes	ផ្សំរាង
+Keep the Overlap	រក្សាផ្នែកត្រួតគ្នា
+Take Out the Overlap	ដកផ្នែកត្រួតគ្នាចេញ
+All of them as one shape	ទាំងអស់ជារាងតែមួយ
+The upper ones cut out of the lowest	កាត់រាងខាងលើចេញពីរាងក្រោមបំផុត
+Only where all of them overlap	តែកន្លែងដែលទាំងអស់ត្រួតគ្នា
+All of them but where they overlap	ទាំងអស់ លើកលែងកន្លែងត្រួតគ្នា
+Match Style to the First Selected	ប្រើរចនាប័ទ្មដូចធាតុដែលជ្រើសមុនគេ
+Its fill, pattern and strokes put on the other drawings	ដាក់ពណ៌ លំនាំ និងខ្សែរបស់វាលើគំនូរផ្សេងទៀត
+Save as Symbol	រក្សាទុកជានិមិត្តសញ្ញា

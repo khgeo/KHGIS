@@ -47,8 +47,10 @@ fn on_selected(app: &mut RustGisApp, id: &str, extra: Value) {
         if done {
             app.layout.choose(Vec::new());
         }
-    } else {
-        let _ = app.run_by_user(id, p);
+    } else if let Ok(v) = app.run_by_user(id, p)
+        && id == "layout.duplicateElement"
+    {
+        app.layout.choose_made(&v);
     }
 }
 
@@ -194,6 +196,11 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
             ui.close();
         }
     }
+    ui.separator();
+    if let Some(li) = app.session.active_layout {
+        crate::layoutview::arranging(app, ui, li);
+    }
+    ui.separator();
     if menu_row(ui, "", tl!("Select All"), "", true).clicked() {
         if let Some(li) = app.session.active_layout {
             let all: Vec<u32> =
@@ -202,6 +209,56 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
         ui.close();
     }
+}
+
+/// Add Item ▸ Legend Kit: a whole topographic legend, or one row after another, each a label, a
+/// dotted leader and a symbol. The menu stays open, so rows can be added one by one.
+fn legend_kit(app: &mut RustGisApp, ui: &mut Ui) {
+    use rustgis_engine::cmd::layout::legend_looks;
+    ui.set_min_width(220.0);
+    let Some(li) = app.session.active_layout else { return };
+    let key = egui::Id::unique("legend_kit_form");
+    let (mut label, mut columns) = ui.data(|d| d.get_temp::<(String, usize)>(key)).unwrap_or((String::new(), 3));
+    let khmer = crate::khdata::khmer();
+    let lang = if khmer { "km" } else { "en" };
+    let add = |app: &mut RustGisApp, mut p: Value| {
+        (p["layout"], p["lang"]) = (json!(li), json!(lang));
+        match app.run_by_user("layout.legendKit", p) {
+            Ok(v) => app.layout.choose_made(&v),
+            Err(e) => app.session.notify(e, true),
+        }
+    };
+    ui.horizontal(|ui| {
+        ui.label(tl!("Columns"));
+        ui.add(egui::DragValue::new(&mut columns).range(1..=6));
+        if ui.button(tl!("Whole Legend")).on_hover_text(tl!("Every row of a topographic legend, to edit or delete")).clicked() {
+            // Columns as wide as the page lets them be, up to 70 mm each.
+            let pw = app.session.project.layouts.get(li).map_or(210.0, |l| l.width);
+            let n = columns as f64;
+            let w = ((pw - 30.0 - 6.0 * (n - 1.0)) / n).clamp(30.0, 70.0);
+            add(app, json!({"columns": columns, "w": w}));
+            ui.close();
+        }
+    });
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(tl!("Label"));
+        ui.add(egui::TextEdit::singleline(&mut label).hint_text(tl!("the look's name")).desired_width(130.0));
+    });
+    egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+        for l in legend_looks() {
+            let name = if khmer { l.khmer } else { l.label };
+            if ui.selectable_label(false, name).on_hover_text(tl!("Add this row under the last")).clicked() {
+                let mut row = json!({"look": l.id});
+                if !label.trim().is_empty() {
+                    row["label"] = json!(label.trim());
+                }
+                add(app, json!({"rows": [row]}));
+                label.clear();
+            }
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, (label, columns)));
 }
 
 fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
@@ -252,6 +309,8 @@ fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
             }
         }
     });
+    submenu_row(ui, "legend", tl!("Legend Kit"), |ui| legend_kit(app, ui));
+    submenu_row(ui, "g_star", tl!("My Symbols"), |ui| crate::layoutview::symbols_menu(app, ui));
     for (icon, label, kind) in ITEMS {
         if menu_row(ui, icon, tl!(*label), "", true).clicked() {
             add(app, json!({"kind": kind}));

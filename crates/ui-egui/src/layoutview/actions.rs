@@ -42,7 +42,7 @@ pub(super) fn element_actions(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout
 /// Copies an element and selects the copy (the Format pane's Duplicate and the right-click menu's).
 fn duplicate_element(app: &mut RustGisApp, li: usize, id: u32) {
     if let Ok(v) = app.run("layout.duplicateElement", json!({"layout": li, "element": id})) {
-        app.layout.selected = v["element"].as_u64().and_then(|v| u32::try_from(v).ok());
+        app.layout.choose_made(&v);
     }
 }
 
@@ -92,9 +92,15 @@ pub(super) fn element_menu(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, l
         ui.close();
     }
     let delete = shortcut_text(ui.ctx(), app, "edit.delete");
-    let can_delete = layout.locked_in_removal(id).is_none();
+    let chosen = app.layout.chosen();
+    let can_delete = chosen.iter().all(|id| layout.locked_in_removal(*id).is_none());
     if menu_row(ui, "", tl!("Delete Element"), &delete, can_delete).on_disabled_hover_text(locked_delete()).clicked() {
-        delete_element(app, li, id);
+        if chosen.len() > 1 {
+            let _ = app.run("layout.removeElements", json!({"layout": li, "elements": chosen}));
+            app.layout.choose(Vec::new());
+        } else {
+            delete_element(app, li, id);
+        }
         ui.close();
     }
     // The items under where it was opened, each to pick (QGIS's Alt-click, in a menu): the one
@@ -112,6 +118,8 @@ pub(super) fn element_menu(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, l
             }
         });
     }
+    ui.separator();
+    super::symbols::arranging(app, ui, li);
     ui.separator();
     for to in Arrange::ALL {
         if menu_row(ui, "", tl!(to.label()), "", can_arrange(layout, id, to)).on_hover_text(tl!(arrange_tip(to))).clicked() {

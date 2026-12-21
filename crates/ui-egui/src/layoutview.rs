@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 mod actions;
 pub(crate) mod auto;
 mod draw;
+mod symbols;
+pub(crate) use symbols::{arranging, symbols_menu};
 mod format;
 mod handles;
 mod interact;
@@ -233,6 +235,8 @@ pub struct LayoutView {
     /// layout, element and time (seconds), for [`LayoutView::nudge_key`].
     nudges: u64,
     nudged: Option<(usize, u32, f64)>,
+    /// The user's own symbols, by name, where there are no preferences to keep them in.
+    pub(crate) symbols: serde_json::Map<String, serde_json::Value>,
     /// The Pen's, Pencil's and shapes' drawing, and the node chosen on a drawn path.
     pub(crate) draw: draw::DrawState,
     /// Zoom 100% asked for: the page at its printed size, set as the page is next drawn (which
@@ -414,6 +418,31 @@ impl LayoutView {
         self.extra = it.collect();
         self.extra.dedup();
         self.extra_with = self.selected;
+    }
+
+    /// Selects what a command that copied or placed elements answers: all of them, the one asked
+    /// for first.
+    pub fn choose_made(&mut self, made: &serde_json::Value) {
+        let id = |v: &serde_json::Value| v.as_u64().and_then(|v| u32::try_from(v).ok());
+        let first = made.get("element").and_then(id);
+        let all = made.get("elements").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(id);
+        self.choose(first.into_iter().chain(all.filter(|v| Some(*v) != first)).collect());
+    }
+
+    /// The selection with the groups its elements are in, whole.
+    pub(crate) fn choose_groups(&mut self, layout: &Layout) {
+        let mut all: Vec<u32> = Vec::new();
+        for id in self.chosen() {
+            if !all.contains(&id) {
+                all.push(id);
+            }
+            for mate in layout.group_of(id) {
+                if !all.contains(&mate) {
+                    all.push(mate);
+                }
+            }
+        }
+        self.choose(all);
     }
 
     /// Adds `id` to the selection, or takes it out when it is in it (Shift- or Ctrl-click).

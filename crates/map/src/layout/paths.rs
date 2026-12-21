@@ -78,6 +78,10 @@ pub struct DrawnPath {
     /// grid (rice paddies, orchards), a gradient, a tiling.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fills: Vec<crate::fills::FillLayer>,
+    /// More closed outlines beside `nodes`' own, in the same box: the holes and separate parts
+    /// that joining or cutting shapes leaves. With any, the path is filled by the even-odd rule.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rings: Vec<Vec<PathNode>>,
 }
 
 fn no_fill() -> Rgba {
@@ -91,56 +95,81 @@ pub enum PathSeg {
     Cubic((f64, f64), (f64, f64), (f64, f64)),
 }
 
-impl DrawnPath {
-    /// The pieces of the path with `box_` (x, y, w, h) its box: where it starts, and each piece
-    /// after (closed: back to the start).
-    pub fn segments(&self, (x, y, w, h): (f64, f64, f64, f64)) -> Option<((f64, f64), Vec<PathSeg>)> {
-        let at = |p: [f64; 2]| (x + p[0] * w, y + p[1] * h);
-        let first = self.nodes.first()?;
-        let n = self.nodes.len();
-        let count = if self.closed && n > 2 { n } else { n.saturating_sub(1) };
-        let mut segs = Vec::with_capacity(count);
-        for i in 0..count {
-            let (Some(a), Some(b)) = (self.nodes.get(i), self.nodes.get((i + 1) % n)) else { continue };
-            let to = at([b.x, b.y]);
-            segs.push(match (a.handle_out, b.handle_in) {
-                (None, None) => PathSeg::Line(to),
-                (c1, c2) => PathSeg::Cubic(at(c1.unwrap_or([a.x, a.y])), at(c2.unwrap_or([b.x, b.y])), to),
-            });
+/// The pieces of the outline through `nodes` in a box (x, y, w, h): where it starts, and each
+/// piece after (closed: back to the start).
+fn pieces(nodes: &[PathNode], closed: bool, (x, y, w, h): (f64, f64, f64, f64)) -> Option<((f64, f64), Vec<PathSeg>)> {
+    let at = |p: [f64; 2]| (x + p[0] * w, y + p[1] * h);
+    let first = nodes.first()?;
+    let n = nodes.len();
+    let count = if closed && n > 2 { n } else { n.saturating_sub(1) };
+    let mut segs = Vec::with_capacity(count);
+    for i in 0..count {
+        let (Some(a), Some(b)) = (nodes.get(i), nodes.get((i + 1) % n)) else { continue };
+        let to = at([b.x, b.y]);
+        segs.push(match (a.handle_out, b.handle_in) {
+            (None, None) => PathSeg::Line(to),
+            (c1, c2) => PathSeg::Cubic(at(c1.unwrap_or([a.x, a.y])), at(c2.unwrap_or([b.x, b.y])), to),
+        });
+    }
+    Some((at([first.x, first.y]), segs))
+}
+
+/// An outline as points along it, its curves cut into short straight pieces.
+fn flat((start, segs): ((f64, f64), Vec<PathSeg>)) -> Vec<(f64, f64)> {
+    let mut out = vec![start];
+    let mut at = start;
+    for s in segs {
+        match s {
+            PathSeg::Line(p) => out.push(p),
+            PathSeg::Cubic(c1, c2, p) => {
+                for k in 1..=16 {
+                    let t = f64::from(k) / 16.0;
+                    let u = 1.0 - t;
+                    let b = |a: f64, b: f64, c: f64, d: f64| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
+                    out.push((b(at.0, c1.0, c2.0, p.0), b(at.1, c1.1, c2.1, p.1)));
+                }
+            }
         }
-        Some((at([first.x, first.y]), segs))
+        at = match s {
+            PathSeg::Line(p) | PathSeg::Cubic(_, _, p) => p,
+        };
+    }
+    out
+}
+
+impl DrawnPath {
+    /// The pieces of the path's own outline with `box_` (x, y, w, h) its box.
+    pub fn segments(&self, box_: (f64, f64, f64, f64)) -> Option<((f64, f64), Vec<PathSeg>)> {
+        pieces(&self.nodes, self.closed, box_)
+    }
+
+    /// The pieces of its further outlines ([`DrawnPath::rings`]), each closed.
+    pub fn ring_segments(&self, box_: (f64, f64, f64, f64)) -> Vec<((f64, f64), Vec<PathSeg>)> {
+        self.rings.iter().filter(|r| r.len() > 2).filter_map(|r| pieces(r, true, box_)).collect()
     }
 
     /// The path as points along it (curves cut into short straight pieces), in `box_`.
     pub fn flattened(&self, box_: (f64, f64, f64, f64)) -> Vec<(f64, f64)> {
-        let Some((start, segs)) = self.segments(box_) else { return Vec::new() };
-        let mut out = vec![start];
-        let mut at = start;
-        for s in segs {
-            match s {
-                PathSeg::Line(p) => out.push(p),
-                PathSeg::Cubic(c1, c2, p) => {
-                    for k in 1..=16 {
-                        let t = f64::from(k) / 16.0;
-                        let u = 1.0 - t;
-                        let b = |a: f64, b: f64, c: f64, d: f64| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
-                        out.push((b(at.0, c1.0, c2.0, p.0), b(at.1, c1.1, c2.1, p.1)));
-                    }
-                }
-            }
-            at = match s {
-                PathSeg::Line(p) | PathSeg::Cubic(_, _, p) => p,
-            };
-        }
-        out
+        self.segments(box_).map(flat).unwrap_or_default()
+    }
+
+    /// Its further outlines as points along them, in `box_`.
+    pub fn flat_rings(&self, box_: (f64, f64, f64, f64)) -> Vec<Vec<(f64, f64)>> {
+        self.ring_segments(box_).into_iter().map(flat).collect()
     }
 
     /// A path from points on the page (mm), and the box it fits: its nodes and their handles
     /// put in that box. A box under a millimetre either way is given that millimetre.
     pub fn from_page(nodes: &[PathNode]) -> Option<((f64, f64, f64, f64), Vec<PathNode>)> {
+        let (rect, all) = Self::outlines_from_page(&[nodes])?;
+        Some((rect, all.into_iter().next()?))
+    }
+
+    /// [`DrawnPath::from_page`] for several outlines in one box.
+    pub fn outlines_from_page(outlines: &[&[PathNode]]) -> Option<((f64, f64, f64, f64), Vec<Vec<PathNode>>)> {
         let mut xs = Vec::new();
         let mut ys = Vec::new();
-        for n in nodes {
+        for n in outlines.iter().copied().flatten() {
             xs.push(n.x);
             ys.push(n.y);
             for h in [n.handle_in, n.handle_out].into_iter().flatten() {
@@ -148,33 +177,33 @@ impl DrawnPath {
                 ys.push(h[1]);
             }
         }
-        if xs.iter().chain(&ys).any(|v| !v.is_finite()) || nodes.is_empty() {
+        if xs.iter().chain(&ys).any(|v| !v.is_finite()) || xs.is_empty() {
             return None;
         }
         let (x0, x1) = xs.iter().fold((f64::MAX, f64::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
         let (y0, y1) = ys.iter().fold((f64::MAX, f64::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
         let (w, h) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
         let to = |p: [f64; 2]| [(p[0] - x0) / w, (p[1] - y0) / h];
-        let fit = nodes
-            .iter()
-            .map(|n| {
-                let [x, y] = to([n.x, n.y]);
-                PathNode { x, y, handle_in: n.handle_in.map(to), handle_out: n.handle_out.map(to) }
-            })
-            .collect();
-        Some(((x0, y0, w, h), fit))
+        let fit = |n: &PathNode| {
+            let [x, y] = to([n.x, n.y]);
+            PathNode { x, y, handle_in: n.handle_in.map(to), handle_out: n.handle_out.map(to) }
+        };
+        Some(((x0, y0, w, h), outlines.iter().map(|o| o.iter().map(fit).collect()).collect()))
     }
 
     /// The nodes on the page (mm) with `box_` the path's box.
-    pub fn on_page(&self, (x, y, w, h): (f64, f64, f64, f64)) -> Vec<PathNode> {
-        let at = |p: [f64; 2]| [x + p[0] * w, y + p[1] * h];
-        self.nodes
-            .iter()
-            .map(|n| {
-                let [px, py] = at([n.x, n.y]);
-                PathNode { x: px, y: py, handle_in: n.handle_in.map(at), handle_out: n.handle_out.map(at) }
-            })
-            .collect()
+    pub fn on_page(&self, box_: (f64, f64, f64, f64)) -> Vec<PathNode> {
+        placed(&self.nodes, box_)
+    }
+
+    /// The nodes of its further outlines on the page (mm).
+    pub fn rings_on_page(&self, box_: (f64, f64, f64, f64)) -> Vec<Vec<PathNode>> {
+        self.rings.iter().map(|r| placed(r, box_)).collect()
+    }
+
+    /// Points along a line, those within `tolerance` of the line without them left out.
+    pub fn thinned(points: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
+        simplify(points, tolerance.max(0.0))
     }
 
     /// A regular polygon (`inner` none) or a star (`inner` its inner points' distance from the
@@ -236,10 +265,20 @@ impl DrawnPath {
     /// [`MAX_PATH_STROKES`] strokes, finite places (others dropped), widths and ticks in range.
     /// Whether anything was cut.
     pub fn clamp(&mut self) -> bool {
-        let before = (self.nodes.len(), self.strokes.len());
+        let count = |p: &DrawnPath| (p.nodes.len(), p.strokes.len(), p.rings.iter().map(Vec::len).sum::<usize>());
+        let before = count(self);
         self.nodes.retain(|n| n.x.is_finite() && n.y.is_finite());
         self.nodes.truncate(MAX_PATH_NODES);
-        for n in &mut self.nodes {
+        // The further outlines share the path's limit on nodes; one short of a triangle goes.
+        let mut left = MAX_PATH_NODES - self.nodes.len();
+        self.rings.retain_mut(|r| {
+            r.retain(|n| n.x.is_finite() && n.y.is_finite());
+            r.truncate(left);
+            let keep = r.len() > 2;
+            left -= if keep { r.len() } else { 0 };
+            keep
+        });
+        for n in self.nodes.iter_mut().chain(self.rings.iter_mut().flatten()) {
             let ok = |h: Option<[f64; 2]>| h.filter(|h| h[0].is_finite() && h[1].is_finite());
             n.handle_in = ok(n.handle_in);
             n.handle_out = ok(n.handle_out);
@@ -255,8 +294,20 @@ impl DrawnPath {
                 .filter(|t| t[0].is_finite() && t[1].is_finite() && t[0] > 0.0)
                 .map(|t| [t[0].clamp(0.5, 100.0), t[1].clamp(0.1, 50.0)]);
         }
-        before != (self.nodes.len(), self.strokes.len()) || fills != self.fills.len()
+        before != count(self) || fills != self.fills.len()
     }
+}
+
+/// `nodes` of a box put on the page, `(x, y, w, h)` the box.
+fn placed(nodes: &[PathNode], (x, y, w, h): (f64, f64, f64, f64)) -> Vec<PathNode> {
+    let at = |p: [f64; 2]| [x + p[0] * w, y + p[1] * h];
+    nodes
+        .iter()
+        .map(|n| {
+            let [px, py] = at([n.x, n.y]);
+            PathNode { x: px, y: py, handle_in: n.handle_in.map(at), handle_out: n.handle_out.map(at) }
+        })
+        .collect()
 }
 
 /// The points of a line kept by Douglas and Peucker's method within `tolerance`.
@@ -307,6 +358,7 @@ mod tests {
             fill: Rgba::TRANSPARENT,
             strokes: vec![PathStroke::solid(Rgba::rgb(0, 0, 0), 1.0)],
             fills: Vec::new(),
+            rings: Vec::new(),
         };
         let back = path.on_page((x, y, w, h));
         assert!((back[1].x - 30.0).abs() < 1e-9 && back[1].handle_in.is_some());

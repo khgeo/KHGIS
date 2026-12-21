@@ -38,6 +38,7 @@ pub mod rslab;
 pub mod rsobjects;
 pub mod rstemporal;
 pub mod selection;
+pub mod shapes;
 pub mod siteplan;
 pub mod sketch_edit;
 mod stats;

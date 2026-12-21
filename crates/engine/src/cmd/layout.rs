@@ -39,6 +39,8 @@ pub(crate) use frame::scale_box_auto;
 use frame::*;
 mod inputs;
 pub(crate) use inputs::*;
+mod kit;
+pub use kit::*;
 mod legend;
 pub(in crate::cmd) use legend::say_unfitted_legends_in;
 use legend::*;
@@ -75,6 +77,19 @@ const MAX_LAYOUT: u64 = 64 << 20;
 
 pub fn commands() -> Vec<C> {
     vec![
+        C::new("layout.legendKit", "Legend Kit", "Publish › Map Surrounds", legend_kit).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layout"?, "rows"?: [a look's name, or {"label"?: text, "look"?: name, "fill"?: color, "fills"?, "strokes"?: as layout.addPath's}, ...] (looks: plain, road, minorRoad, railway, track, boundary, river, arrow, rice, floodedRice, crops, orchard, plantation, trees, forest, openForest, grass, marsh, floodedForest, water, builtUp, sand, hatched, crossHatched, gradient, glow; default a whole topographic legend), "columns"?: 1..6 (default 1), "x"?, "y"?: mm (default under the page's last row), "w"?: mm (a column's width, 30 to 300, default 70), "size"?: points (default 9), "lang"?: "km"|"en" (the looks' own labels)} → a legend row each: its label, a dotted leader and its symbol, grouped"#,
+        ),
+        C::new("layout.group", "Group", "Publish › Element", group).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "elements": [ids]} → the elements as one group: picked, moved, copied and arranged together (a group they were in comes whole)"#),
+        C::new("layout.ungroup", "Ungroup", "Publish › Element", ungroup).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "elements": [ids]} → the groups they are in taken apart"#),
+        C::new("layout.combine", "Combine Shapes", "Publish › Element", combine).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "elements": [ids] (drawn shapes, rectangles, ellipses), "how": "union"|"subtract" (the upper ones cut out of the lowest)|"intersect"|"exclude" (all but where they overlap)} → one drawn path in the lowest one's look and place; curves become short straight pieces"#),
+        C::new("layout.copyStyle", "Copy Style", "Publish › Element", copy_style).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "from": id (a drawn path), "elements": [ids] (drawn paths)} → its fill, pattern and strokes put on the others"#),
+        C::new("layout.addItems", "Place Items", "Publish › Element", add_items).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "items": [elements as a layout file saves them] (drawn paths, lines, shapes and texts, at most 200), "x"?, "y"?: mm (their top-left corner; default the page's middle)} → the items placed, as a group"#),
         C::new("layout.addPath", "Draw Path", "Publish › Map Surrounds", add_path).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layout"?, "nodes"?: [[x, y] or {"x", "y", "in"?: [x, y], "out"?: [x, y]}, ...] (mm on the page; in and out are the curve's handles either side of the node, none a corner), "shape"?: "rectangle"|"polygon"|"star" (in place of nodes: a rectangle, a regular polygon or a star filling x, y, w, h), "sides"?: 3..64, "inner"?: 0.05..1 (a star's inner points, of its outer), "closed"?: bool, "fill"?: color|null, "fills"?: [fill, ...] (over fill, bottom first, as layer.fillLayers takes them: hatch, dots of a shape or character, gradient, shapeburst, tiling; images aside), "strokes"?: [{"color"?, "width"?: points, "dash"?: [points, ...], "cap"?: "round"|"flat"|"square", "join"?: "round"|"miter"|"bevel", "head"?: "none"|"end"|"start"|"both", "ticks"?: [spacing, length] mm (cross-ticks, as a railway's)}, ...] (drawn first under last, at most 8), "color"?, "width"?, "dash"?, "cap"?, "join"?, "head"?, "ticks"? (the one stroke, in place of strokes), "x"?, "y"?, "w"?, "h"?: mm (a shape's box), "name"?} → the element; it stretches with its box"#,
         ),
@@ -676,6 +691,33 @@ fn arrange(s: &mut Session, p: &Value) -> CmdResult {
         return Err(format!("no element {id}"));
     }
     unlocked(l, id)?;
+    // A group moves whole, its own order kept: none moves when a step would push one of them
+    // into the page's top or bottom.
+    let all = l.group_of(id);
+    if all.len() > 1 {
+        let n = l.elements.len();
+        let places: Vec<usize> = all.iter().filter_map(|id| l.draw_order(*id)).map(|(i, _)| i).collect();
+        let (low, high) = (places.iter().min().copied().unwrap_or(0), places.iter().max().copied().unwrap_or(0));
+        let still = match to {
+            Arrange::Front => low + all.len() == n,
+            Arrange::Back => high + 1 == all.len(),
+            Arrange::Forward => high + 1 == n,
+            Arrange::Backward => low == 0,
+        };
+        if !still {
+            let up = matches!(to, Arrange::Front | Arrange::Backward);
+            let order: Vec<u32> = if up { all } else { all.into_iter().rev().collect() };
+            for id in order {
+                l.arrange(id, to);
+            }
+        }
+        let index = l.draw_order(id).map(|(i, _)| i);
+        if still {
+            s.request_only = true;
+        }
+        say_map_texts(s, &named);
+        return Ok(json!({"element": id, "index": index, "of": n}));
+    }
     let before = l.draw_order(id).map(|(i, _)| i);
     let index = l.arrange(id, to).ok_or_else(|| format!("no element {id}"))?;
     let of = l.elements.len();

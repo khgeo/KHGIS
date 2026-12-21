@@ -22,6 +22,7 @@ fn kind_icon(k: &rustgis_engine::map::layout::ElementKind) -> &'static str {
         "Chart Frame" => "chart",
         "Rectangle" => "g_rect",
         "Ellipse" => "g_ellipse",
+        "Path" => "g_pen",
         _ => "g_line",
     }
 }

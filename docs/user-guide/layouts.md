@@ -1081,6 +1081,38 @@ layout.addPath={"shape":"star","sides":5,"x":10,"y":10,"w":20,"h":20}
 layout.addPath={"shape":"rectangle","x":10,"y":40,"w":20,"h":10,"fill":"#FFFFFF","fills":[{"color":"#2E7D32","pattern":"dots","char":"ψ","size":6,"spacing":[9,8]}]}
 ```
 
+### Legend kit
+
+**Add Item ▸ Legend Kit** adds legend rows as a topographic sheet has them: the label, a dotted
+leader and the symbol, lined up in columns. **Whole Legend** lays out every row at once in the
+number of columns set; a look's name adds that one row under the last, with the label typed or the
+look's own. Each row is a group of ordinary items, so its label, pattern and strokes can be changed
+or the row deleted.
+
+```text
+layout.legendKit={"columns":3,"lang":"km"}
+layout.legendKit={"rows":["rice",{"label":"Pagoda land","fill":"#FFE08A"}]}
+```
+
+### Groups, combined shapes and symbols
+
+The right-click menu and the Edit menu work on the items selected (Shift-click, or a box dragged
+on the page):
+
+- **Group** picks, moves, copies and arranges them together from then on; Alt-click picks one item
+  in a group, and **Ungroup** takes it apart.
+- **Combine Shapes** makes one shape of drawn shapes, rectangles and ellipses, in the look of the
+  lowest: **Join**, **Cut** (the upper ones out of the lowest, leaving a hole where they were
+  inside it), **Keep the Overlap** or **Take Out the Overlap**. Curves become short straight pieces.
+- **Match Style to the First Selected** puts its fill, pattern and strokes on the other drawings.
+- **Save as Symbol** keeps the drawing by name with your preferences; **Add Item ▸ My Symbols**
+  places it on any layout, in any project.
+
+```text
+layout.group={"elements":[3,4]}
+layout.combine={"elements":[3,4],"how":"subtract"}
+```
+
 ## Map series
 
 Select the main map frame, then **Publish › Map Frames › Map Series** and choose its index layer

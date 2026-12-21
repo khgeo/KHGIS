@@ -233,12 +233,24 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
         let (alt, more) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl));
         if more {
             // Shift- or Ctrl-click (as QGIS's): the item added to the selection, or taken out of it.
+            // A group goes in or out whole.
             if let Some(id) = layout.hit(p.0, p.1) {
-                app.layout.toggle(id);
+                let mates = layout.group_of(id);
+                let mut now = app.layout.chosen();
+                if now.contains(&id) {
+                    now.retain(|x| !mates.contains(x));
+                } else {
+                    now.extend(mates);
+                }
+                app.layout.choose(now);
             }
         } else {
             let hit = if alt { layout.hit_below(p.0, p.1, app.layout.selected) } else { layout.hit(p.0, p.1) };
             app.layout.choose(hit.into_iter().collect());
+            // A group is picked whole; Alt-click picks one item in it.
+            if !alt {
+                app.layout.choose_groups(layout);
+            }
         }
         // A click on the element already selected brings back the pane closed over it; one on the
         // bare page opens it on the page's own settings (QGIS's layout properties).
@@ -265,8 +277,10 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
         app.layout.menu_at = Some(p);
         // A right-click on any of the elements under the pointer keeps the one selected (it may be
         // under another, picked by Alt-click or the menu).
-        if !app.layout.selected.is_some_and(|id| layout.hits(p.0, p.1).contains(&id)) && hit != app.layout.selected {
-            app.layout.selected = hit;
+        let under = layout.hits(p.0, p.1);
+        if !app.layout.chosen().iter().any(|id| under.contains(id)) && hit != app.layout.selected {
+            app.layout.choose(hit.into_iter().collect());
+            app.layout.choose_groups(layout);
         }
     }
     if resp.double_clicked()
@@ -327,7 +341,11 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
                     Some(Drag::Move(id, p))
                 }
                 (None, None, None, Some(id)) => {
-                    app.layout.choose(vec![id]);
+                    // One item picked in its group (Alt-click) moves alone.
+                    if app.layout.chosen() != [id] {
+                        app.layout.choose(vec![id]);
+                        app.layout.choose_groups(layout);
+                    }
                     Some(Drag::Move(id, p))
                 }
                 // On the bare page: a box selects what it touches.
@@ -377,6 +395,7 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
                     all.extend(touched.into_iter().filter(|id| !app.layout.chosen().contains(id) || !more));
                     all.dedup();
                     app.layout.choose(all);
+                    app.layout.choose_groups(layout);
                 }
             }
             (Some(Drag::Resize(..)), Some(end)) => {

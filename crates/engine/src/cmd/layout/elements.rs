@@ -11,6 +11,10 @@ pub(in crate::cmd::layout) fn duplicate_element(s: &mut Session, p: &Value) -> C
     }
     let li = index(s, p)?;
     let l = active(s, p)?;
+    // An element of a group is copied with its group.
+    if l.group_of(id).len() > 1 {
+        return duplicate_group(s, li, id, (dx, dy));
+    }
     let e = l.element(id).cloned().ok_or_else(|| format!("no element {id}"))?;
     let name = numbered(&e.name, |n| l.elements.iter().any(|x| x.name == n));
     let profile = e.kind.is_profile();

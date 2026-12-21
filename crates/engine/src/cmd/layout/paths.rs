@@ -74,8 +74,8 @@ fn stroke_of(o: &Value, base: &PathStroke) -> Result<PathStroke, String> {
     })
 }
 
-/// The strokes `p` gives: a list in `strokes` (each over the one in its place before), or one from its own color, width, dash, cap, join,
-/// head and ticks over `base`'s first. None given: `None`.
+/// The strokes `p` gives: a list in `strokes` (each over the one in its place before), or one from
+/// its own color, width, dash, cap, join, head and ticks over `base`'s first. None given: `None`.
 fn strokes_of(p: &Value, base: &[PathStroke]) -> Result<Option<Vec<PathStroke>>, String> {
     let fallback = base.first().cloned().unwrap_or_else(|| PathStroke::solid(Rgba::rgb(0x22, 0x22, 0x22), 1.0));
     if let Some(list) = p.get("strokes").filter(|v| !v.is_null()) {
@@ -163,7 +163,7 @@ pub(in crate::cmd::layout) fn add_path(s: &mut Session, p: &Value) -> CmdResult 
     let strokes = strokes_of(p, &[])?.unwrap_or_else(|| vec![PathStroke::solid(Rgba::rgb(0x22, 0x22, 0x22), 1.0)]);
     let fill = fill_of(p, if closed { Rgba::new(0xE8, 0xF0, 0xF8, 0xFF) } else { Rgba::TRANSPARENT })?;
     let fills = fills_of(p)?.unwrap_or_default();
-    let path = DrawnPath { nodes, closed, fill, strokes, fills };
+    let path = DrawnPath { nodes, closed, fill, strokes, fills, rings: Vec::new() };
     let name = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).map_or_else(
         || match ps(p, "shape") {
             Some("star") => "Star".to_string(),
@@ -191,9 +191,14 @@ pub(in crate::cmd::layout) fn set_path(s: &mut Session, p: &Value) -> CmdResult 
         if nodes.len() < 2 {
             return Err("a path needs at least two nodes".into());
         }
-        let (r, fit) = DrawnPath::from_page(&nodes).ok_or("the nodes aren't on the page")?;
+        // Its holes and separate parts stay where they are on the page.
+        let rings = path.rings_on_page(rect);
+        let outlines: Vec<&[PathNode]> = std::iter::once(nodes.as_slice()).chain(rings.iter().map(Vec::as_slice)).collect();
+        let (r, fit) = DrawnPath::outlines_from_page(&outlines).ok_or("the nodes aren't on the page")?;
         rect = r;
-        path.nodes = fit;
+        let mut fit = fit.into_iter();
+        path.nodes = fit.next().unwrap_or_default();
+        path.rings = fit.collect();
     }
     if let Some(c) = p.get("closed").filter(|v| !v.is_null()) {
         path.closed = c.as_bool().ok_or("closed is true or false")?;

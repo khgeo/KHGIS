@@ -428,7 +428,8 @@ fn segment_at(path: &DrawnPath, bx: (f64, f64, f64, f64), m: (f64, f64), reach: 
     for i in 0..count {
         // The one piece as a path of its own, cut into points.
         let (Some(a), Some(b)) = (path.nodes.get(i), path.nodes.get((i + 1) % n)) else { continue };
-        let piece = DrawnPath { nodes: vec![*a, *b], closed: false, fill: path.fill, strokes: Vec::new(), fills: Vec::new() };
+        let piece =
+            DrawnPath { nodes: vec![*a, *b], closed: false, fill: path.fill, strokes: Vec::new(), fills: Vec::new(), rings: Vec::new() };
         let pts = piece.flattened(bx);
         for w in pts.windows(2) {
             let d = point_segment(m, w[0], w[1]);
@@ -454,11 +455,18 @@ pub(super) fn overlay(app: &RustGisApp, painter: &egui::Painter, layout: &Layout
     let on = |p: (f64, f64)| to_screen(page, s, p);
     let curve = |nodes: &[PathNode], closed: bool| -> Vec<Pos2> {
         let Some(((x, y, w, h), fit)) = DrawnPath::from_page(nodes) else { return Vec::new() };
-        DrawnPath { nodes: fit, closed, fill: rustgis_engine::map::Rgba::TRANSPARENT, strokes: Vec::new(), fills: Vec::new() }
-            .flattened((x, y, w, h))
-            .into_iter()
-            .map(on)
-            .collect()
+        DrawnPath {
+            nodes: fit,
+            closed,
+            fill: rustgis_engine::map::Rgba::TRANSPARENT,
+            strokes: Vec::new(),
+            fills: Vec::new(),
+            rings: Vec::new(),
+        }
+        .flattened((x, y, w, h))
+        .into_iter()
+        .map(on)
+        .collect()
     };
     let st = &app.layout.draw;
     if app.layout.tool == Some("pen") && !st.pen.is_empty() {
