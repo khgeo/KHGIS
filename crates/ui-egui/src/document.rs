@@ -2592,4 +2592,27 @@ mod tests {
         assert_eq!(today().len(), 10);
         assert_eq!(fill("{a} and {b}", &[("a".into(), "1".into())]), "1 and {b}");
     }
+
+    #[test]
+    fn a_map_picture_takes_its_legend_and_a_chart_reads_a_pivot() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.document.blocks = vec![Block::new(Kind::Map)];
+        capture(&mut app, 0);
+        let plain = app.ui.document.blocks[0].size;
+        assert!(plain.0 > 0, "captured");
+        app.ui.document.blocks[0].legend = true;
+        capture(&mut app, 0);
+        let with = app.ui.document.blocks[0].size;
+        assert!(with.0 > plain.0, "the legend beside the map: {plain:?} then {with:?}");
+        assert_eq!(with.1.max(plain.1), with.1);
+        // A chart of a PivotTable.
+        let rows: Vec<Vec<String>> =
+            [["Province", "Pop"], ["A", "1"], ["B", "3"]].iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect();
+        app.ui.sheet.book.edit_sheets(|sheets, _| *sheets = vec![crate::sheet::Sheet::from_rows("Data", &rows)]);
+        let at = crate::pivot::insert(&mut app.ui.sheet.book, 0).unwrap_or(0);
+        let name = app.ui.sheet.book.sheets[at].name.clone();
+        let chart = Block { layer: format!("{SHEET_SOURCE}{name}"), ..Block::new(Kind::Chart) };
+        let bars = dashboard::card_bars(&mut app, &chart_card(&chart)).unwrap_or_default();
+        assert_eq!(bars.len(), 2, "{bars:?}");
+    }
 }
