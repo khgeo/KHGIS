@@ -21,12 +21,19 @@ pub fn commands() -> Vec<C> {
             .inputs(paint_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen"|"heal" (filled from round the brush)|"clone" (copied from source or from), "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set), "source"?: [lon, lat] (clone: where the copy is taken from, for the stroke's first point or anchor), "anchor"?: [lon, lat] (clone: the point source stands for; default the stroke's first point), "from"?: raster layer (clone: copied from the same place in this layer, another date say), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, heal and clone, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
+            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen"|"heal" (filled from round the brush)|"clone" (copied from source or from)|"dodge" (lighter)|"burn" (darker)|"sponge" (less colour in the red, green and blue bands shown; value 1: more), "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set; sponge: 1 for more colour), "source"?: [lon, lat] (clone: where the copy is taken from, for the stroke's first point or anchor), "anchor"?: [lon, lat] (clone: the point source stands for; default the stroke's first point), "from"?: raster layer (clone: copied from the same place in this layer, another date say), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, heal and clone, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
         C::new("raster.patch", "Raster Patch", "Imagery › Imagery Tools", patch)
             .inputs(paint_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layer": raster layer, "polygon": [[lon, lat], ...] (the area to patch), "from"?: raster layer (the same place in this layer, another date say), "source"?: [lon, lat] (the area is taken from here, the polygon's first point standing for it), "band"?: n from 1, "into"?: a layer name (as raster.paint's)} → the area filled from round it (without from or source), or copied → the layer patched, the pixels changed, and whether into was made"#),
+        C::new("raster.retouch", "Retouch (Smooth DEM, Sharpen, Dehaze)", "Imagery › Imagery Tools", |s, p| {
+            super::workflows::made_or_ran(s, p, "raster.retouch")
+        })
+        .inputs(paint_inputs)
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .params(r#"{"layer": raster, "method": "smoothDem" (an elevation model smoothed, its ridges and valleys kept)|"sharpen" (an image's detail brought out; it adds none)|"dehaze" (each band's darkest values, its haze, subtracted), "size"?: 3..31 cells (smoothDem: the window its slopes are averaged over; default 11), "angle"?: degrees (smoothDem: slopes further apart than this aren't averaged together; default 15), "iterations"?: 1..50 (smoothDem; default 3), "radius"?: cells (sharpen: 1..100, default 2), "amount"?: 0..5 (sharpen; default 1), "percentile"?: 0..50 (dehaze: the dark value's; default 1), "band"?: n from 1 (default all), "name"?: output, "ran"?: (internal)} → a new layer"#),
         C::new("raster.fillVoids", "Fill Voids and Spikes", "Imagery › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.fillVoids"))
             .inputs(paint_inputs)
             .roles(&[])
@@ -53,6 +60,9 @@ enum Tool {
     Sharpen,
     Heal,
     Clone,
+    Dodge,
+    Burn,
+    Sponge,
 }
 
 /// Where Clone and Patch copy from: the same raster, so many columns and rows away, or another
@@ -82,6 +92,8 @@ struct Edit {
     strength: f32,
     only: Option<usize>,
     source: Option<Source>,
+    /// The bands shown as red, green and blue (Sponge's).
+    rgb: [usize; 3],
 }
 
 fn points(p: &Value, key: &str) -> Result<Vec<Coord>, String> {
@@ -182,16 +194,19 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
         "sharpen" => Tool::Sharpen,
         "heal" => Tool::Heal,
         "clone" => Tool::Clone,
-        o => return Err(format!("unknown tool '{o}': paint, erase, blur, sharpen, heal or clone")),
+        "dodge" => Tool::Dodge,
+        "burn" => Tool::Burn,
+        "sponge" => Tool::Sponge,
+        o => return Err(format!("unknown tool '{o}': paint, erase, blur, sharpen, heal, clone, dodge, burn or sponge")),
     };
     let stroke = points(p, "stroke")?;
     if stroke.is_empty() {
         return Err("the stroke has no points".into());
     }
-    let soft = matches!(tool, Tool::Blur | Tool::Sharpen);
+    let soft = matches!(tool, Tool::Blur | Tool::Sharpen | Tool::Dodge | Tool::Burn | Tool::Sponge);
     let strength = f(p, "strength").unwrap_or(if soft { 0.5 } else { 1.0 }).clamp(0.0, 1.0);
     let hardness = f(p, "hardness").unwrap_or(match tool {
-        Tool::Blur | Tool::Sharpen => 0.3,
+        Tool::Blur | Tool::Sharpen | Tool::Dodge | Tool::Burn | Tool::Sponge => 0.3,
         Tool::Heal | Tool::Clone => 0.6,
         _ => 1.0,
     });
@@ -221,7 +236,16 @@ fn paint(s: &mut Session, p: &Value) -> CmdResult {
     }
     let radius = radius.clamp(0.5, 100_000.0);
     let win = brush_window(&r, &pts, radius, hardness)?;
-    let edit = Edit { tool, value: value.unwrap_or(0.0) as f32, strength: strength as f32, only, source };
+    // Sponge works on the colour the layer shows: its red, green and blue bands.
+    let rgb = s.map().layer_by_name(&layer).and_then(|l| l.raster.as_ref()).map(|l| match l.style.renderer {
+        rustgis_map::RasterRenderer::Rgb { red, green, blue } => [red, green, blue],
+        _ => [0, 1, 2],
+    });
+    let rgb = rgb.unwrap_or([0, 1, 2]);
+    if tool == Tool::Sponge && rgb.iter().any(|b| *b >= r.band_count()) {
+        return Err(format!("{} has no red, green and blue bands for the sponge", r.name));
+    }
+    let edit = Edit { tool, value: value.unwrap_or(0.0) as f32, strength: strength as f32, only, source, rgb };
     apply(s, &layer, target, create, &r, &win, &edit)
 }
 
@@ -311,7 +335,7 @@ fn patch(s: &mut Session, p: &Value) -> CmdResult {
         return Err("no pixel centres fall in the polygon".into());
     }
     let win = Window { cols, rows, weight };
-    apply(s, &layer, target, create, &r, &win, &Edit { tool, value: 0.0, strength: 1.0, only, source })
+    apply(s, &layer, target, create, &r, &win, &Edit { tool, value: 0.0, strength: 1.0, only, source, rgb: [0, 1, 2] })
 }
 
 /// Whether (`x`, `y`) is inside the ring (even-odd).
@@ -339,9 +363,11 @@ fn apply(s: &mut Session, layer: &str, target: String, create: bool, r: &Raster,
     let mut changed = 0usize;
     let erase_to = nodata.unwrap_or(NODATA);
     for (bi, band) in bands.iter_mut().enumerate() {
-        if e.only.is_some_and(|o| o != bi) {
+        if e.only.is_some_and(|o| o != bi) || (e.tool == Tool::Sponge && !e.rgb.contains(&bi)) {
             continue;
         }
+        // Dodge and Burn move towards the band's lightest and darkest values.
+        let (band_lo, band_hi) = r.bands.get(bi).map_or((lo, hi), |b| (b.stats.min as f32, b.stats.max as f32));
         let helper = match e.tool {
             Tool::Blur | Tool::Sharpen => {
                 let reach = ((ww.max((win.rows.end - win.rows.start) as usize) as f64) * 0.12).round().clamp(1.0, 12.0) as i64;
@@ -377,6 +403,19 @@ fn apply(s: &mut Session, layer: &str, target: String, create: bool, r: &Raster,
                     Tool::Clone => {
                         let Some(src) = cloned(r, e.source.as_ref(), bi, col, row) else { continue };
                         toward(src)
+                    }
+                    Tool::Dodge | Tool::Burn | Tool::Sponge if !is_data(v) => continue,
+                    Tool::Dodge => v + k * 0.3 * (band_hi - v).max(0.0),
+                    Tool::Burn => v - k * 0.3 * (v - band_lo).max(0.0),
+                    Tool::Sponge => {
+                        // The pixel's grey: the mean of its red, green and blue as read.
+                        let grey =
+                            e.rgb.iter().filter_map(|b| r.bands.get(*b)?.data.get(at).copied().filter(|x| is_data(*x))).collect::<Vec<_>>();
+                        if grey.len() < 3 {
+                            continue;
+                        }
+                        let mean = grey.iter().sum::<f32>() / 3.0;
+                        if e.value > 0.0 { v + k * 0.5 * (v - mean) } else { v + k * 0.5 * (mean - v) }
                     }
                 };
                 let new = if e.tool == Tool::Erase { new } else { fit(new, lo, hi, whole) };
@@ -487,6 +526,115 @@ fn healed(band: &[f32], width: usize, win: &Window, is_data: &dyn Fn(f32) -> boo
         }
     }
     Ok(out)
+}
+
+/// Retouch: what it reads of the session, and the work that makes the new layer.
+pub(crate) fn retouch_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let r = super::imagery::raster(s, p)?;
+    r.require_coordinates()?;
+    let method = ps(p, "method").ok_or("method is required: smoothDem, sharpen or dehaze")?.to_string();
+    let int = |k: &str, d: u64, range: std::ops::RangeInclusive<u64>| -> Result<u64, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(d),
+            Some(_) => uint(p, k).filter(|v| range.contains(v)).ok_or_else(|| format!("{k} is {} to {}", range.start(), range.end())),
+        }
+    };
+    let num = |k: &str, d: f64, lo: f64, hi: f64| -> Result<f64, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(d),
+            Some(_) => f(p, k).filter(|v| v.is_finite() && (lo..=hi).contains(v)).ok_or_else(|| format!("{k} is {lo} to {hi}")),
+        }
+    };
+    let suffix = match method.as_str() {
+        "smoothDem" => "smoothed",
+        "sharpen" => "sharpened",
+        "dehaze" => "dehazed",
+        o => return Err(format!("unknown method '{o}': smoothDem, sharpen or dehaze")),
+    };
+    let size = int("size", 11, 3..=31)? as usize;
+    let angle = num("angle", 15.0, 1.0, 90.0)?;
+    let iterations = int("iterations", 3, 1..=50)? as usize;
+    let radius = int("radius", 2, 1..=100)? as usize;
+    let amount = num("amount", 1.0, 0.0, 5.0)? as f32;
+    let percentile = num("percentile", 1.0, 0.0, 50.0)?;
+    let only = band_of(p, &r)?;
+    // A cell's ground size, for the slopes: measured at the raster's middle.
+    let cell = if method == "smoothDem" {
+        let mid = (f64::from(r.width) / 2.0, f64::from(r.height) / 2.0);
+        Some(cell_metres(&r, mid).ok_or("the raster's cell size can't be measured")?)
+    } else {
+        None
+    };
+    let out = super::imagery::name(p, format!("{}_{suffix}", r.name))?;
+    let layer = ps(p, "layer").unwrap_or_default();
+    let style = s.map().layer_by_name(layer).and_then(|l| l.raster.as_ref()).map(|l| l.style.clone());
+    Ok(Box::new(move || {
+        let nodata = r.nodata.map(|v| v as f32);
+        let is_data = |v: f32| v.is_finite() && nodata.is_none_or(|n| v != n);
+        let (lo, hi, whole) = type_range(&r.data_type);
+        let (w, h) = (r.width as usize, r.height as usize);
+        let mut bands = super::imagery::copied(&r)?;
+        let (mut clamped, mut darks) = (0usize, Vec::new());
+        for (bi, band) in bands.iter_mut().enumerate() {
+            if only.is_some_and(|o| o != bi) {
+                continue;
+            }
+            let new = match (method.as_str(), cell) {
+                ("smoothDem", Some(c)) => {
+                    rustgis_analysis::retouch::smooth_dem(band, w, h, c, (size, angle, iterations), &is_data).map_err(String::from)?
+                }
+                ("sharpen", _) => rustgis_analysis::retouch::sharpen(band, w, h, radius, amount, &is_data).map_err(String::from)?,
+                _ => {
+                    let Some(dark) = rustgis_analysis::retouch::dark_value(band, percentile, &is_data) else { continue };
+                    darks.push(json!({"band": bi + 1, "dark": dark}));
+                    band.iter().map(|v| if is_data(*v) { v - dark } else { *v }).collect()
+                }
+            };
+            for (o, v) in band.iter_mut().zip(new) {
+                if is_data(*o) {
+                    let kept = fit(v, lo, hi, whole);
+                    if (kept - v).abs() > if whole { 0.5 } else { 0.0 } {
+                        clamped += 1;
+                    }
+                    *o = kept;
+                }
+            }
+        }
+        let mut res =
+            Raster::new(out.clone(), r.width, r.height, bands, r.transform, r.crs, r.nodata, r.color.clone(), r.data_type.clone())
+                .map_err(|e| e.to_string())?;
+        res.bands.iter_mut().zip(&r.bands).for_each(|(o, i)| {
+            o.name = i.name.clone();
+            o.wavelength = i.wavelength;
+            o.classes = i.classes.clone();
+        });
+        res.keep_rounded_mark(&r);
+        let mut layer = super::imagery::layer_of(res)?;
+        if let Some(style) = style {
+            layer.style = style;
+        }
+        let mut notes = Vec::new();
+        if clamped > 0 {
+            notes.push(format!("{out}: {clamped} values went past what its {} pixels hold and were kept at the nearest", r.data_type));
+        }
+        let extra = json!({"method": method, "clamped": clamped, "darkValues": darks});
+        Ok(super::workflows::made_layer(out, layer, Some(extra), Some(super::workflows::notices(notes))))
+    }))
+}
+
+/// A cell's ground width and height at `at` (column, row), in metres, measured on the sphere.
+fn cell_metres(r: &Raster, (c, row): (f64, f64)) -> Option<(f64, f64)> {
+    let tr = r.transformer();
+    let ll = |c: f64, row: f64| tr.to_lonlat(r.transform.to_world(c, row));
+    let (a, b, d) = (ll(c, row)?, ll(c + 1.0, row)?, ll(c, row + 1.0)?);
+    let metres = |p: Coord, q: Coord| {
+        let k = 111_320.0;
+        let dx = (q.x - p.x) * k * ((p.y + q.y) / 2.0).to_radians().cos();
+        let dy = (q.y - p.y) * k;
+        (dx * dx + dy * dy).sqrt()
+    };
+    let (x, y) = (metres(a, b), metres(a, d));
+    (x.is_finite() && y.is_finite() && x > 0.0 && y > 0.0).then_some((x, y))
 }
 
 /// Fill Voids and Spikes: what it reads of the session, and the work that makes the new layer.
@@ -801,5 +949,58 @@ mod tests {
         assert!((value(&s, "dem_filled", 10, 10) - 100.0).abs() < 1.0);
         assert_eq!(value(&s, "dem", 5, 5), -9999.0, "the original stays");
         assert!(s.run("raster.fillVoids", &json!({"layer": "dem", "voids": false})).is_err());
+    }
+
+    #[test]
+    fn retouch_and_the_look_brushes() {
+        let v: Vec<f32> = (0..400).map(|i| (i % 20) as f32 * 10.0 + if i % 3 == 0 { 3.0 } else { 0.0 }).collect();
+        let mut s = session(v, "Float32");
+        let r = s.run("raster.retouch", &json!({"layer": "dem", "method": "smoothDem", "size": 5})).unwrap();
+        assert_eq!(r["method"], json!("smoothDem"), "{r}");
+        assert!(s.map().layer_by_name("dem_smoothed").is_some());
+        s.run("raster.retouch", &json!({"layer": "dem", "method": "sharpen"})).unwrap();
+        let r = s.run("raster.retouch", &json!({"layer": "dem", "method": "dehaze", "percentile": 0})).unwrap();
+        assert_eq!(r["darkValues"][0]["dark"], json!(0.0), "{r}");
+        assert!(s.run("raster.retouch", &json!({"layer": "dem", "method": "magic"})).is_err());
+        // Dodge lightens towards the band's top; burn darkens towards its bottom.
+        let before = value(&s, "dem", 10, 10);
+        s.run(
+            "raster.paint",
+            &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 2, "tool": "dodge", "strength": 1, "hardness": 1}),
+        )
+        .unwrap();
+        assert!(value(&s, "dem", 10, 10) > before);
+        s.run(
+            "raster.paint",
+            &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 2, "tool": "burn", "strength": 1, "hardness": 1}),
+        )
+        .unwrap();
+        // The sponge needs red, green and blue.
+        assert!(
+            s.run("raster.paint", &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 2, "tool": "sponge"})).is_err()
+        );
+        let mut s = Session::new(crate::Project::default());
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 0.02, pixel_width: 0.001, pixel_height: -0.001 };
+        let rgb = Raster::new(
+            "rgb",
+            20,
+            20,
+            vec![vec![200.0; 400], vec![100.0; 400], vec![50.0; 400]],
+            gt,
+            Crs::LonLat,
+            None,
+            ColorHint::Rgb { alpha: false },
+            "Byte",
+        )
+        .unwrap();
+        s.map_mut().add_raster("rgb", rustgis_map::raster::RasterLayer::from_path(rgb, "rgb.tif"));
+        s.run(
+            "raster.paint",
+            &json!({"layer": "rgb", "stroke": [[0.0105, 0.0095]], "radiusPixels": 2, "tool": "sponge", "strength": 1, "hardness": 1}),
+        )
+        .unwrap();
+        let l = s.map().layer_by_name("rgb").unwrap();
+        let red = l.raster.as_ref().unwrap().data.as_ref().unwrap().bands[0].data[10 * 20 + 10];
+        assert!(red < 200.0 && red > 116.0, "less colour: {red}");
     }
 }

@@ -590,6 +590,7 @@ raster.recode layer map names? colors? name?
 raster.reliefLook layer? look?
 raster.reliefStyle layer? preset? light? shadow? strength? contours? screen?
 raster.resampling layer? type
+raster.retouch layer method size? angle? iterations? radius? amount? percentile? band? name? ran?
 raster.rotation layer? angle
 raster.samplePoints layer design? perClass? expectedAccuracy? margin? minPerClass? name?
 raster.segment layer bands? method? size? compactness? scale? shape? output? name? ran?

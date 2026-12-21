@@ -31,6 +31,7 @@ mod parallel;
 mod parameters;
 pub mod rasterops;
 mod repair;
+pub mod retouch;
 pub mod rsapps;
 pub mod rslab;
 pub mod rsobjects;

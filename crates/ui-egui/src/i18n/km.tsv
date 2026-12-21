@@ -5171,3 +5171,19 @@ Fill Voids and Spikes…	បំពេញចន្លោះទទេ និងក
 Largest void	ចន្លោះទទេធំបំផុត
 Spikes and pits over	កំពូល និងរណ្ដៅលើសពី
 A new layer: the holes inside the raster filled from round them, spikes and pits taken out	ស្រទាប់ថ្មី៖ រន្ធក្នុងរ៉ាស្ទ័របំពេញពីជុំវិញ កំពូល និងរណ្ដៅត្រូវដកចេញ
+Dodge	ធ្វើឲ្យភ្លឺ
+Burn	ធ្វើឲ្យងងឹត
+Sponge	អេប៉ុង
+Lightens the pixels, for the look	ធ្វើឲ្យភីកសែលភ្លឺ សម្រាប់រូបរាង
+Darkens the pixels, for the look	ធ្វើឲ្យភីកសែលងងឹត សម្រាប់រូបរាង
+Takes colour out of the red, green and blue bands shown (or puts more in)	ដកពណ៌ចេញពីប៊ែនក្រហម បៃតង និងខៀវដែលបង្ហាញ (ឬបន្ថែមពណ៌)
+More colour	ពណ៌ច្រើនជាង
+Retouch…	កែលម្អ…
+Window	បង្អួច
+Smooth DEM	ធ្វើឲ្យ DEM រលោង
+A new layer: the elevations smoothed, their ridges and valleys kept	ស្រទាប់ថ្មី៖ កម្ពស់ត្រូវបានធ្វើឲ្យរលោង ដោយរក្សាខ្សែជួរភ្នំ និងជ្រលង
+Amount	បរិមាណ
+Sharpen Image	ធ្វើឲ្យរូបភាពច្បាស់
+A new layer: the image's detail brought out; it adds no real detail	ស្រទាប់ថ្មី៖ លម្អិតរូបភាពលេចចេញ ប៉ុន្តែមិនបន្ថែមលម្អិតពិតទេ
+Dehaze	ដកអ័ព្ទ
+A new layer: each band's darkest values, its haze, subtracted	ស្រទាប់ថ្មី៖ តម្លៃងងឹតបំផុតនៃប៊ែននីមួយៗ (អ័ព្ទ) ត្រូវបានដកចេញ

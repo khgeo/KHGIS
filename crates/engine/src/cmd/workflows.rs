@@ -550,6 +550,7 @@ pub(crate) const IN_BACKGROUND: &[(&str, &str, Start)] = &[
     ("raster.texture", "GLCM Texture", super::rslab::texture_work),
     ("raster.sieve", "Sieve", super::rslab::sieve_work),
     ("raster.fillVoids", "Fill Voids and Spikes", super::rasterpaint::fill_work),
+    ("raster.retouch", "Retouch", super::rasterpaint::retouch_work),
     ("raster.segment", "Segmentation", super::rslab::segment_work),
     ("raster.unmix", "Spectral Unmixing", super::rslab::unmix_work),
     ("raster.temporal", "Temporal Metrics", super::rslab::temporal_work),
