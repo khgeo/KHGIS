@@ -330,10 +330,12 @@ pub(crate) fn record_element(
 fn element_bounds(layout: &Layout, id: u32, dpi: f64) -> Option<Option<(tiny_skia::IntRect, f64, [f64; 4])>> {
     let e = layout.element(id)?;
     let (w, h, k) = page_geometry(layout, dpi);
-    let x0 = (e.x * k).floor().clamp(0.0, f64::from(w));
-    let y0 = (e.y * k).floor().clamp(0.0, f64::from(h));
-    let x1 = ((e.x + e.w) * k).ceil().clamp(0.0, f64::from(w));
-    let y1 = ((e.y + e.h) * k).ceil().clamp(0.0, f64::from(h));
+    // A drawn path's strokes, shadow and glow reach past its box.
+    let past = if let ElementKind::Path(p) = &e.kind { p.reach_pt() / PT_PER_MM } else { 0.0 };
+    let x0 = ((e.x - past) * k).floor().clamp(0.0, f64::from(w));
+    let y0 = ((e.y - past) * k).floor().clamp(0.0, f64::from(h));
+    let x1 = ((e.x + e.w + past) * k).ceil().clamp(0.0, f64::from(w));
+    let y1 = ((e.y + e.h + past) * k).ceil().clamp(0.0, f64::from(h));
     let bounds = tiny_skia::IntRect::from_xywh(x0 as i32, y0 as i32, (x1 - x0) as u32, (y1 - y0) as u32);
     Some(bounds.map(|b| (b, k, [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k])))
 }
@@ -772,7 +774,7 @@ fn draw_page(
                     }
                 }
             }
-            ElementKind::Path(path) => draw_path(&mut pm, r, path, ppp),
+            ElementKind::Path(path) => draw_effects(&mut pm, r, path, ppp),
             ElementKind::Line { color, width, dir, head, dash } => {
                 let [(x0, y0), (x1, y1)] = dir.ends((r.x().into(), r.y().into(), r.width().into(), r.height().into()));
                 let (a, b) = ((x0 as f32, y0 as f32), (x1 as f32, y1 as f32));
@@ -819,6 +821,145 @@ fn draw_page(
     }
     pm.layer(None);
     Some(pm)
+}
+
+/// A drawn path with its effects: its glow and shadow, then the path, see-through and blended with
+/// the page as a whole.
+fn draw_effects(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, ppp: f64) {
+    let fx = path.effects;
+    if fx.is_default() {
+        draw_path(pm, r, path, ppp);
+        return;
+    }
+    if fx.opacity <= 0.0 {
+        return;
+    }
+    // The part of the page it reaches, and as much past the page as its shadow comes from.
+    let past = (path.reach_pt() * ppp).ceil();
+    let (w, h) = (f64::from(pm.width()), f64::from(pm.height()));
+    let (x0, y0) = ((f64::from(r.left()) - past).floor().max(-past), (f64::from(r.top()) - past).floor().max(-past));
+    let (x1, y1) = ((f64::from(r.right()) + past).ceil().min(w + past), (f64::from(r.bottom()) + past).ceil().min(h + past));
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let size = ((x1 - x0) as u32, (y1 - y0) as u32);
+    let (Some(mut own), Some(at)) =
+        (pm.sub(size.0, size.1), Rect::from_xywh((f64::from(r.x()) - x0) as f32, (f64::from(r.y()) - y0) as f32, r.width(), r.height()))
+    else {
+        return;
+    };
+    draw_path(&mut own, at, path, ppp);
+    if fx.glow.is_some() || fx.shadow.is_some() {
+        // Their shape is the drawing's pixels, also where the page is kept as vectors.
+        let pixels = if own.is_recording() {
+            Canvas::new(size.0, size.1).map(|mut c| {
+                draw_path(&mut c, at, path, ppp);
+                c.into_pixmap()
+            })
+        } else {
+            Some(own.pixmap().clone())
+        };
+        for sh in [fx.glow, fx.shadow].into_iter().flatten() {
+            let Some(soft) = pixels.as_ref().and_then(|p| crate::effects::shadow_of(p, &sh, ppp as f32)) else { continue };
+            let (dx, dy) = ((f64::from(sh.offset_x) * ppp).round(), (f64::from(sh.offset_y) * ppp).round());
+            let paint = PixmapPaint { opacity: fx.opacity, ..PixmapPaint::default() };
+            pm.draw_pixmap((x0 + dx) as i32, (y0 + dy) as i32, soft.as_ref(), &paint, Transform::identity(), None);
+        }
+    }
+    pm.place(own, Transform::from_translate(x0 as f32, y0 as f32), fx.opacity, fx.blend, None);
+}
+
+/// A brush's mark along `line` (pixels), `width` pixels wide at its fullest, `mm` pixels a
+/// millimetre: the outline to fill, and for a dry brush its bristles' lines and their width.
+fn brush_mark(line: &[(f64, f64)], brush: rustgis_map::layout::PathBrush, width: f64, mm: f64) -> Option<(tiny_skia::Path, Option<f32>)> {
+    use rustgis_map::layout::PathBrush;
+    let total: f64 = line.windows(2).map(|p| (p[1].0 - p[0].0).hypot(p[1].1 - p[0].1)).sum();
+    if !(total.is_finite() && total > 0.0) {
+        return None;
+    }
+    // Steps of a length on the page, so the mark is the same at every resolution.
+    let step = (0.4 * mm).max(total / 3000.0);
+    let n = ((total / step).ceil() as usize).max(2);
+    // The points along it, each with its direction.
+    let mut pts: Vec<((f64, f64), (f64, f64))> = Vec::with_capacity(n + 1);
+    let mut walked = 0.0;
+    for p in line.windows(2) {
+        let (a, b) = (p[0], p[1]);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        if len <= 0.0 {
+            continue;
+        }
+        let dir = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+        while pts.len() <= n && pts.len() as f64 * total / n as f64 <= walked + len + 1e-9 {
+            let t = pts.len() as f64 * total / n as f64 - walked;
+            pts.push(((a.0 + dir.0 * t, a.1 + dir.1 * t), dir));
+        }
+        walked += len;
+    }
+    let mut pb = PathBuilder::new();
+    if brush == PathBrush::Dry {
+        const BRISTLES: usize = 9;
+        // A number from 0 to 1 that is the same for the same bristle and place.
+        let noise = |a: usize, b: usize| {
+            let mut v = (a as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (b as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+            v ^= v >> 29;
+            v = v.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            v ^= v >> 32;
+            (v & 0xFFFF) as f64 / 65535.0
+        };
+        for b in 0..BRISTLES {
+            let side = (b as f64 + 0.5) / BRISTLES as f64 - 0.5;
+            // The outer bristles skip more than the middle ones.
+            let skip = 0.12 + 0.5 * (side * 2.0).abs().powi(2);
+            let mut down = false;
+            for (i, ((x, y), (dx, dy))) in pts.iter().enumerate() {
+                if noise(b, i / 6) < skip {
+                    down = false;
+                    continue;
+                }
+                let off = (side + (noise(b + 50, i / 4) - 0.5) * 0.06) * width;
+                let (px, py) = ((x - dy * off) as f32, (y + dx * off) as f32);
+                if down {
+                    pb.line_to(px, py)
+                } else {
+                    pb.move_to(px, py)
+                }
+                down = true;
+            }
+        }
+        return Some((pb.finish()?, Some((width / BRISTLES as f64 * 1.25) as f32)));
+    }
+    // A disc at each point and the piece between each two, all turned the same way, so what
+    // overlaps is filled once.
+    let half = |i: usize, dir: (f64, f64)| (width / 2.0 * brush.share(i as f64 / n as f64, dir)).max(0.1);
+    for (i, (c, dir)) in pts.iter().enumerate() {
+        let r = half(i, *dir);
+        for k in 0..12 {
+            let a = std::f64::consts::TAU * f64::from(k) / 12.0;
+            let (px, py) = ((c.0 + r * a.cos()) as f32, (c.1 + r * a.sin()) as f32);
+            if k == 0 { pb.move_to(px, py) } else { pb.line_to(px, py) }
+        }
+        pb.close();
+        if let Some((d, to)) = pts.get(i + 1) {
+            let r2 = half(i + 1, *to);
+            let len = (d.0 - c.0).hypot(d.1 - c.1);
+            if len <= 0.0 {
+                continue;
+            }
+            let (nx, ny) = (-(d.1 - c.1) / len, (d.0 - c.0) / len);
+            let piece = [
+                (c.0 - nx * r, c.1 - ny * r),
+                (d.0 - nx * r2, d.1 - ny * r2),
+                (d.0 + nx * r2, d.1 + ny * r2),
+                (c.0 + nx * r, c.1 + ny * r),
+            ];
+            for (k, (px, py)) in piece.into_iter().enumerate() {
+                if k == 0 { pb.move_to(px as f32, py as f32) } else { pb.line_to(px as f32, py as f32) }
+            }
+            pb.close();
+        }
+    }
+    Some((pb.finish()?, None))
 }
 
 /// A drawn path in its element's box `r` (pixels, at `ppp` pixels a point): its fill, then each
@@ -917,8 +1058,21 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
             LineJoin::Miter => tiny_skia::LineJoin::Miter,
             LineJoin::Bevel => tiny_skia::LineJoin::Bevel,
         };
-        let stroke = dashed(Stroke { width: w, line_cap, line_join, ..Stroke::default() }, st.dash.as_ref(), ppp, &shape);
-        pm.stroke_path(&shape, &paint(st.color, 1.0), &stroke, Transform::identity(), None);
+        if let Some(brush) = st.brush {
+            for line in std::iter::once(&flat).chain(&flat_rings) {
+                match brush_mark(line, brush, f64::from(w), mm) {
+                    Some((mark, Some(bristle))) => {
+                        let stroke = Stroke { width: bristle, line_cap: tiny_skia::LineCap::Round, ..Stroke::default() };
+                        pm.stroke_path(&mark, &paint(st.color, 1.0), &stroke, Transform::identity(), None);
+                    }
+                    Some((mark, None)) => pm.fill_path(&mark, &paint(st.color, 1.0), FillRule::Winding, Transform::identity(), None),
+                    None => {}
+                }
+            }
+        } else {
+            let stroke = dashed(Stroke { width: w, line_cap, line_join, ..Stroke::default() }, st.dash.as_ref(), ppp, &shape);
+            pm.stroke_path(&shape, &paint(st.color, 1.0), &stroke, Transform::identity(), None);
+        }
         // Cross-ticks: every so far along it, square across it.
         if let Some([every, length]) = st.ticks {
             let (every, half) = (every * mm, length * mm / 2.0);

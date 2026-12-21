@@ -27,6 +27,8 @@ pub(crate) struct DrawState {
     edit: Option<(u32, Vec<PathNode>)>,
     /// The node or handle held, by element.
     grab: Option<(u32, usize, Part)>,
+    /// The brush chosen last, for the Brush tool.
+    pub(crate) brush: Option<rustgis_engine::map::layout::PathBrush>,
     /// The node chosen, by element.
     pub(crate) node: Option<(u32, usize)>,
     /// The eyedropper's path and what it sets: "fill", or "stroke" and the stroke's place.
@@ -44,7 +46,7 @@ impl DrawState {
 
 /// Whether `tool` is one of the drawing tools.
 pub(super) fn is_drawing(tool: &str) -> bool {
-    matches!(tool, "pen" | "pencil" | "polygonShape" | "star" | "rectangleShape" | "eyedrop")
+    matches!(tool, "pen" | "pencil" | "polygonShape" | "star" | "rectangleShape" | "eyedrop" | "brush")
 }
 
 fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -119,7 +121,7 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
                 eyedrop(app, li, p);
             }
         }
-        "pencil" => {
+        "pencil" | "brush" => {
             if resp.drag_started_by(PointerButton::Primary) {
                 app.layout.sketch.clear();
                 if let Some(o) = origin {
@@ -139,10 +141,18 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
                     return;
                 }
                 // Ended back near its start: a closed shape.
-                let closed = pts.len() > 4 && pts.first().zip(pts.last()).is_some_and(|(a, b)| dist(*a, *b) < 3.0);
+                let closed = tool == "pencil" && pts.len() > 4 && pts.first().zip(pts.last()).is_some_and(|(a, b)| dist(*a, *b) < 3.0);
                 let pts = if closed { &pts[..pts.len() - 1] } else { &pts[..] };
                 let nodes = DrawnPath::smooth_freehand(pts, 0.35, closed);
-                add(app, json!({"layout": li, "nodes": nodes_json(&nodes), "closed": closed, "name": "Freehand"}));
+                let mut q = json!({"layout": li, "nodes": nodes_json(&nodes), "closed": closed, "name": "Freehand"});
+                if tool == "brush" {
+                    // The brush chosen last, else ink: a mark, not a shape, open and unfilled.
+                    let brush = app.layout.draw.brush.unwrap_or(rustgis_engine::map::layout::PathBrush::Taper);
+                    q["name"] = json!("Brush stroke");
+                    (q["closed"], q["fill"]) = (json!(false), Value::Null);
+                    q["strokes"] = json!([{"color": "#222222", "width": 5.0, "brush": brush.code()}]);
+                }
+                add(app, q);
             }
         }
         _ => {
@@ -428,8 +438,15 @@ fn segment_at(path: &DrawnPath, bx: (f64, f64, f64, f64), m: (f64, f64), reach: 
     for i in 0..count {
         // The one piece as a path of its own, cut into points.
         let (Some(a), Some(b)) = (path.nodes.get(i), path.nodes.get((i + 1) % n)) else { continue };
-        let piece =
-            DrawnPath { nodes: vec![*a, *b], closed: false, fill: path.fill, strokes: Vec::new(), fills: Vec::new(), rings: Vec::new() };
+        let piece = DrawnPath {
+            nodes: vec![*a, *b],
+            closed: false,
+            fill: path.fill,
+            strokes: Vec::new(),
+            fills: Vec::new(),
+            rings: Vec::new(),
+            effects: Default::default(),
+        };
         let pts = piece.flattened(bx);
         for w in pts.windows(2) {
             let d = point_segment(m, w[0], w[1]);
@@ -462,6 +479,7 @@ pub(super) fn overlay(app: &RustGisApp, painter: &egui::Painter, layout: &Layout
             strokes: Vec::new(),
             fills: Vec::new(),
             rings: Vec::new(),
+            effects: Default::default(),
         }
         .flattened((x, y, w, h))
         .into_iter()
@@ -488,7 +506,7 @@ pub(super) fn overlay(app: &RustGisApp, painter: &egui::Painter, layout: &Layout
     {
         painter.rect_stroke(Rect::from_two_pos(on(*a), on(*b)), CornerRadius::ZERO, Stroke::new(1.2, accent), egui::StrokeKind::Middle);
     }
-    if app.layout.tool == Some("pencil") && app.layout.sketch.len() > 1 {
+    if matches!(app.layout.tool, Some("pencil" | "brush")) && app.layout.sketch.len() > 1 {
         painter.add(egui::Shape::line(app.layout.sketch.iter().map(|p| on(*p)).collect(), Stroke::new(1.6, accent)));
     }
     // The selected path's nodes.

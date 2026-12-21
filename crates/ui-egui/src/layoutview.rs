@@ -843,6 +843,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             tl!("Click for corners, drag for curves; click the first node to close, double-click or Enter to finish, Esc to stop")
                 .to_string()
         }
+        Some("brush") => tl!("Drag to paint a stroke; its brush, colour and width are in its Format pane, Esc to stop").to_string(),
         Some("pencil") => tl!("Drag to draw; end where you began to close it, Esc to stop").to_string(),
         Some("polygonShape" | "star" | "rectangleShape") => tl!("Drag its box (Shift: square), Esc to stop").to_string(),
         Some("eyedrop") => tl!("Click an item to take its colour, Esc to stop").to_string(),

@@ -6,7 +6,8 @@ use super::*;
 use crate::RustGisApp;
 use egui::Ui;
 use rustgis_engine::cmd::layout::legend_looks;
-use rustgis_engine::map::layout::{Element, ElementKind, LineHead, PathStroke};
+use rustgis_engine::map::effects::Blend;
+use rustgis_engine::map::layout::{Element, ElementKind, LineHead, PathBrush, PathEffects, PathStroke};
 use rustgis_engine::map::symbology::{LineCap, LineJoin};
 use serde_json::{Value, json};
 
@@ -20,7 +21,83 @@ fn stroke_json(s: &PathStroke) -> Value {
         "join": s.join.code(),
         "head": s.head.code(),
         "ticks": s.ticks,
+        "brush": s.brush.map(PathBrush::code),
     })
+}
+
+/// A look's strokes with everything they don't say put back to a plain line's, so nothing of the
+/// strokes there before stays (a railway's ticks, a brush).
+fn whole(strokes: &Value) -> Value {
+    let plain = stroke_json(&PathStroke::solid(rustgis_engine::map::Rgba::rgb(0x22, 0x22, 0x22), 1.0));
+    let each = strokes.as_array().into_iter().flatten().map(|s| {
+        let mut o = plain.clone();
+        if let (Some(o), Some(s)) = (o.as_object_mut(), s.as_object()) {
+            o.extend(s.clone());
+        }
+        o
+    });
+    Value::Array(each.collect())
+}
+
+/// A number dragged or typed: its new value once settled.
+fn settled(ui: &mut Ui, value: f64, range: std::ops::RangeInclusive<f64>, (prefix, suffix): (&str, &str)) -> Option<f64> {
+    let mut v = value;
+    let drag = egui::DragValue::new(&mut v).update_while_editing(false).range(range).speed(0.1).max_decimals(1);
+    let prefix = if prefix.is_empty() { String::new() } else { format!("{prefix} ") };
+    let r = ui.add(drag.prefix(prefix).suffix(suffix));
+    ((r.drag_stopped() || r.lost_focus()) && (v - value).abs() > 1e-6).then_some(v)
+}
+
+/// The drawing's opacity, blending, shadow and glow.
+fn effect_rows(app: &mut RustGisApp, ui: &mut Ui, id: u32, fx: PathEffects, set: &dyn Fn(&mut RustGisApp, Value)) {
+    ui.label(tl!("Opacity"));
+    ui.horizontal(|ui| {
+        if let Some(v) = settled(ui, f64::from(fx.opacity) * 100.0, 0.0..=100.0, ("", "%")) {
+            set(app, json!({"opacity": (v / 100.0).clamp(0.0, 1.0)}));
+        }
+        let tip = tl!("How it mixes with what is under it");
+        let picked = egui::ComboBox::from_id_salt(("path_blend", id)).selected_text(tl!(fx.blend.label())).width(90.0).show_ui(ui, |ui| {
+            for b in Blend::ALL {
+                if ui.selectable_label(b == fx.blend, tl!(b.label())).clicked() {
+                    set(app, json!({"blend": b.code()}));
+                }
+            }
+        });
+        picked.response.on_hover_text(tip);
+    });
+    ui.end_row();
+    for (key, label, soft) in [("shadow", tl!("Shadow"), fx.shadow), ("glow", tl!("Glow"), fx.glow)] {
+        ui.label(label);
+        ui.horizontal(|ui| {
+            let mut on = soft.is_some();
+            if ui.checkbox(&mut on, "").changed() {
+                set(app, json!({key: on}));
+            }
+            let Some(s) = soft else { return };
+            let mut c = crate::theme::c32(s.color);
+            let resp = crate::widgets::color_button(ui, &mut c);
+            if resp.changed() {
+                crate::widgets::one_step_per_press(app, &resp);
+                set(app, json!({key: {"color": crate::theme::rgba(c).hex()}}));
+            }
+            let blur = f64::from(rustgis_engine::map::layout::MAX_PATH_BLUR);
+            if let Some(v) = settled(ui, f64::from(s.blur), 0.0..=blur, (tl!("soft"), " pt")) {
+                set(app, json!({key: {"blur": v}}));
+            }
+        });
+        ui.end_row();
+        if let Some(s) = soft.filter(|_| key == "shadow") {
+            ui.label("");
+            ui.horizontal(|ui| {
+                for (axis, sign, v) in [("x", "→", s.offset_x), ("y", "↓", s.offset_y)] {
+                    if let Some(v) = settled(ui, f64::from(v), -50.0..=50.0, (sign, " pt")) {
+                        set(app, json!({key: {axis: v}}));
+                    }
+                }
+            });
+            ui.end_row();
+        }
+    }
 }
 
 /// A drawn path's rows in the grid.
@@ -39,7 +116,7 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
     egui::ComboBox::from_id_salt(("path_look", id)).selected_text(tl!("Choose a look…")).show_ui(ui, |ui| {
         for l in legend_looks().into_iter().filter(|l| l.fill.is_none()) {
             if ui.selectable_label(false, tl!(l.label)).clicked() {
-                set(app, json!({"strokes": l.strokes}));
+                set(app, json!({"strokes": whole(&l.strokes)}));
             }
         }
     });
@@ -81,6 +158,7 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
         }
     });
     ui.end_row();
+    effect_rows(app, ui, id, path.effects, &set);
     for (i, st) in path.strokes.iter().enumerate() {
         let with = |key: &str, v: Value| {
             let mut all = strokes.clone();
@@ -113,6 +191,20 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
                 set(app, json!({"strokes": all}));
             }
         });
+        ui.end_row();
+        ui.label("");
+        egui::ComboBox::from_id_salt(("path_brush", id, i))
+            .selected_text(st.brush.map_or(tl!("Plain stroke"), |b| tl!(b.label())))
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                for b in std::iter::once(None).chain(PathBrush::ALL.map(Some)) {
+                    if ui.selectable_label(b == st.brush, b.map_or(tl!("Plain stroke"), |b| tl!(b.label()))).clicked() {
+                        // The Brush tool draws with it next.
+                        app.layout.draw.brush = b.or(app.layout.draw.brush);
+                        set(app, with("brush", json!(b.map(PathBrush::code))));
+                    }
+                }
+            });
         ui.end_row();
         ui.label("");
         ui.horizontal(|ui| {

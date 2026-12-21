@@ -124,7 +124,7 @@ pub fn legend_looks() -> Vec<LegendLook> {
 }
 
 /// Refused when `more` elements would take the layout past what is read back.
-fn room(l: &Layout, more: usize) -> Result<(), String> {
+pub(in crate::cmd::layout) fn room(l: &Layout, more: usize) -> Result<(), String> {
     if l.elements.len() + more > MOST_ELEMENTS {
         return Err(format!(
             "a layout keeps at most {MOST_ELEMENTS} elements: this one has {}, and {more} more were asked for",
@@ -290,16 +290,16 @@ pub(in crate::cmd::layout) fn combine(s: &mut Session, p: &Value) -> CmdResult {
     let rings: Vec<Vec<PathNode>> = fit.collect();
     let parts = rings.len() + 1;
     let base = of.remove(0);
-    let (fill, strokes, fills) = match base.kind {
-        ElementKind::Path(p) => (p.fill, p.strokes, p.fills),
+    let (fill, strokes, fills, effects) = match base.kind {
+        ElementKind::Path(p) => (p.fill, p.strokes, p.fills, p.effects),
         ElementKind::Rectangle { fill, outline, width, dash, .. } | ElementKind::Ellipse { fill, outline, width, dash } => {
-            (fill, vec![PathStroke { dash, ..PathStroke::solid(outline, width) }], Vec::new())
+            (fill, vec![PathStroke { dash, ..PathStroke::solid(outline, width) }], Vec::new(), Default::default())
         }
         _ => return Err("the lowest isn't a shape".into()),
     };
     if let Some(e) = l.element_mut(base.id) {
         (e.x, e.y, e.w, e.h) = rect;
-        e.kind = ElementKind::Path(DrawnPath { nodes, closed: true, fill, strokes, fills, rings });
+        e.kind = ElementKind::Path(DrawnPath { nodes, closed: true, fill, strokes, fills, rings, effects });
     }
     for e in &of {
         l.remove(e.id);
@@ -320,6 +320,7 @@ pub(in crate::cmd::layout) fn copy_style(s: &mut Session, p: &Value) -> CmdResul
     for id in ids {
         match l.element_mut(id).map(|e| &mut e.kind) {
             Some(ElementKind::Path(to)) => {
+                to.effects = style.effects;
                 (to.fill, to.fills, to.strokes) = (style.fill, style.fills.clone(), style.strokes.clone());
                 styled += 1;
             }

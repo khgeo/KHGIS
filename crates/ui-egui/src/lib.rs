@@ -6642,6 +6642,7 @@ impl RustGisApp {
                     Some("lasso") => Some("lasso"),
                     Some("pen") => Some("pen"),
                     Some("pencil") => Some("pencil"),
+                    Some("brush") => Some("brush"),
                     Some("polygonShape") => Some("polygonShape"),
                     Some("star") => Some("star"),
                     Some("rectangleShape") => Some("rectangleShape"),

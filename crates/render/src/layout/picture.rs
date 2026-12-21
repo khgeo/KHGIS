@@ -14,6 +14,11 @@ pub const PICTURE_MAX_DECODED_MB: u64 = crate::picture::MAX_ALLOC >> 20;
 const NAMED: usize = 10;
 const NAME_CHARS: usize = 100;
 
+/// A picture's pixels (premultiplied), as they are drawn; `None` when it can't be read.
+pub fn picture_pixels(image: &str) -> Option<std::sync::Arc<tiny_skia::Pixmap>> {
+    crate::picture::decoded(image)
+}
+
 /// Whether a layout picture's image draws: the answer the page, its notices and the commands go
 /// by. Decoded once while it is unchanged, through the cache the page draws from.
 pub fn picture_draws(image: &str) -> bool {

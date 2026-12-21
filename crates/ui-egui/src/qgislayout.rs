@@ -73,6 +73,7 @@ const ITEMS: &[(&str, &str, &str)] = &[
 const DRAW_TOOLS: &[(&str, &str, &str)] = &[
     ("g_pen", "Pen (click for corners, drag for curves)", "pen"),
     ("g_freehand", "Pencil (draw freehand; it comes back smooth)", "pencil"),
+    ("g_brush", "Brush (paint a stroke, as ink, a nib or a dry brush)", "brush"),
     ("g_polygon", "Polygon (drag its box)", "polygonShape"),
     ("g_star", "Star (drag its box)", "star"),
     ("g_rect", "Swatch (drag its box; a pattern from its Format pane)", "rectangleShape"),

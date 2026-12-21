@@ -1771,6 +1771,12 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 .collect();
             p.line(&pts, 1.8, ink);
         }
+        "g_brush" => {
+            // A brush, its handle and its tip, and the stroke it left.
+            p.line(&[(20.0, 3.0), (12.0, 11.0)], 2.6, ink);
+            p.fill(&[(13.5, 11.5), (11.0, 9.5), (6.5, 13.0), (5.0, 17.5), (10.0, 16.5)], accent);
+            p.line(&[(3.0, 21.0), (9.0, 19.5), (15.0, 21.5), (21.0, 20.0)], 2.0, accent);
+        }
         "g_freehand" => {
             p.line(&[(3.0, 15.0), (5.0, 10.0), (8.0, 12.0), (10.0, 7.0), (13.0, 13.0), (15.0, 9.0), (18.0, 14.0), (21.0, 8.0)], 1.6, ink);
         }

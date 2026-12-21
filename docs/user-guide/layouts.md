@@ -1081,6 +1081,33 @@ layout.addPath={"shape":"star","sides":5,"x":10,"y":10,"w":20,"h":20}
 layout.addPath={"shape":"rectangle","x":10,"y":40,"w":20,"h":10,"fill":"#FFFFFF","fills":[{"color":"#2E7D32","pattern":"dots","char":"ψ","size":6,"spacing":[9,8]}]}
 ```
 
+### Brushes and effects
+
+**Brush** on the toolbar paints a stroke by dragging. Any stroke's brush is chosen in the Format
+pane: a **calligraphy nib** (thick across, thin along its angle), **ink** (thin at both ends), a
+**river** growing from its first node to its last, or a **dry brush** whose bristles skip.
+
+A drawing also has an **opacity**, a **blend** with what is under it (Multiply darkens a map as
+ink on it would), a soft **shadow** and a **glow**. In a vector PDF or SVG the drawing stays
+vectors; its shadow and glow are pictures under it.
+
+```text
+layout.addPath={"nodes":[[20,30],{"x":60,"y":30,"in":[50,10]},[80,50]],"color":"#3C7FC4","width":6,"brush":"grow"}
+layout.setPath={"element":4,"opacity":0.6,"blend":"multiply","shadow":{"x":2,"y":2,"blur":3}}
+```
+
+### Tracing a picture
+
+Select a picture on the page, then **Trace ▸ Into a Drawing…** in its Format pane. **Trace Shapes**
+outlines the areas of each colour (choose how many) and leaves out the background; **Trace Lines**
+follows line work along its middle. **Detail** sets how closely. The picture stays under the
+drawing, to compare; delete it when the drawing is right. A picture is read at up to 900 cells a
+side, and at most 120 lines are kept, the longest first. A clean, high-contrast scan traces best.
+
+```text
+layout.tracePicture={"element":7,"colors":3,"detail":0.7}
+```
+
 ### Legend kit
 
 **Add Item ▸ Legend Kit** adds legend rows as a topographic sheet has them: the label, a dotted

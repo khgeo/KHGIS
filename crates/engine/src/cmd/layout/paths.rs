@@ -1,7 +1,8 @@
 //! Drawn paths on a layout: `layout.addPath` and `layout.setPath`, the Pen, Pencil, Polygon and
 //! Star tools' commands. Nodes are given on the page (mm) and kept in the element's box.
 
-use rustgis_map::layout::{DrawnPath, ElementKind, PathNode, PathStroke};
+use rustgis_map::effects::{Blend, DropShadow};
+use rustgis_map::layout::{DrawnPath, ElementKind, PathBrush, PathEffects, PathNode, PathStroke};
 use rustgis_map::symbology::{LineCap, LineJoin};
 use serde_json::{Value, json};
 
@@ -63,7 +64,13 @@ fn stroke_of(o: &Value, base: &PathStroke) -> Result<PathStroke, String> {
         Some(Value::Null) => None,
         Some(v) => Some(pair(v).filter(|t| t[0] > 0.0 && t[1] > 0.0).ok_or("ticks is [spacing, length] in millimetres, or null")?),
     };
+    let brush = match o.get("brush") {
+        None => base.brush,
+        Some(Value::Null) => None,
+        Some(v) => Some(v.as_str().and_then(PathBrush::from_code).ok_or("brush is nib, taper, grow or dry, or null for a plain line")?),
+    };
     Ok(PathStroke {
+        brush,
         color: color(o, "color", base.color)?,
         width: shape_width(o, base.width)?.clamp(0.0, 50.0),
         dash: element_dash(o)?.unwrap_or(base.dash),
@@ -91,7 +98,7 @@ fn strokes_of(p: &Value, base: &[PathStroke]) -> Result<Option<Vec<PathStroke>>,
             .collect::<Result<Vec<_>, _>>()
             .map(Some);
     }
-    let own = ["color", "width", "dash", "cap", "join", "head", "ticks"];
+    let own = ["color", "width", "dash", "cap", "join", "head", "ticks", "brush"];
     if own.iter().any(|k| p.get(k).is_some()) {
         let mut all = base.to_vec();
         let first = stroke_of(p, &fallback)?;
@@ -118,6 +125,49 @@ fn fills_of(p: &Value) -> Result<Option<Vec<rustgis_map::fills::FillLayer>>, Str
         return Err("a drawn path's markers are shapes or characters, not images".into());
     }
     Ok(Some(fills))
+}
+
+/// A shadow or glow from `v`: true for the usual one, null or false for none, or its color, x, y
+/// and blur over `base`'s.
+fn soft_of(k: &str, v: &Value, base: DropShadow) -> Result<Option<DropShadow>, String> {
+    let bad = || format!("{k} is true, null, or {{color, x, y, blur}} (points)");
+    match v {
+        Value::Null | Value::Bool(false) => Ok(None),
+        Value::Bool(true) => Ok(Some(base)),
+        Value::Object(_) => {
+            let num = |k: &str, d: f32| match v.get(k).filter(|v| !v.is_null()) {
+                None => Ok(d),
+                Some(n) => n.as_f64().filter(|n| n.is_finite()).map(|n| n.clamp(-1e6, 1e6) as f32).ok_or_else(bad),
+            };
+            Ok(Some(DropShadow {
+                color: color(v, "color", base.color)?,
+                offset_x: num("x", base.offset_x)?,
+                offset_y: num("y", base.offset_y)?,
+                blur: num("blur", base.blur)?,
+            }))
+        }
+        _ => Err(bad()),
+    }
+}
+
+/// The effects `p` gives over `base`: opacity, blend, shadow and glow.
+fn effects_of(p: &Value, base: PathEffects) -> Result<PathEffects, String> {
+    let mut fx = base;
+    if let Some(v) = p.get("opacity").filter(|v| !v.is_null()) {
+        fx.opacity = v.as_f64().filter(|v| (0.0..=1.0).contains(v)).ok_or("opacity is 0 to 1")? as f32;
+    }
+    if let Some(v) = p.get("blend").filter(|v| !v.is_null()) {
+        fx.blend =
+            v.as_str().and_then(Blend::from_code).ok_or("blend is normal, multiply, screen, overlay, darken, lighten or difference")?;
+    }
+    if let Some(v) = p.get("shadow") {
+        fx.shadow = soft_of("shadow", v, base.shadow.unwrap_or_else(DropShadow::standard))?;
+    }
+    if let Some(v) = p.get("glow") {
+        let usual = DropShadow { color: Rgba::rgb(0xFF, 0xD5, 0x4A), offset_x: 0.0, offset_y: 0.0, blur: 8.0 };
+        fx.glow = soft_of("glow", v, base.glow.unwrap_or(usual))?;
+    }
+    Ok(fx.clamped())
 }
 
 fn fill_of(p: &Value, base: Rgba) -> Result<Rgba, String> {
@@ -163,7 +213,7 @@ pub(in crate::cmd::layout) fn add_path(s: &mut Session, p: &Value) -> CmdResult 
     let strokes = strokes_of(p, &[])?.unwrap_or_else(|| vec![PathStroke::solid(Rgba::rgb(0x22, 0x22, 0x22), 1.0)]);
     let fill = fill_of(p, if closed { Rgba::new(0xE8, 0xF0, 0xF8, 0xFF) } else { Rgba::TRANSPARENT })?;
     let fills = fills_of(p)?.unwrap_or_default();
-    let path = DrawnPath { nodes, closed, fill, strokes, fills, rings: Vec::new() };
+    let path = DrawnPath { nodes, closed, fill, strokes, fills, rings: Vec::new(), effects: effects_of(p, PathEffects::default())? };
     let name = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).map_or_else(
         || match ps(p, "shape") {
             Some("star") => "Star".to_string(),
@@ -212,6 +262,7 @@ pub(in crate::cmd::layout) fn set_path(s: &mut Session, p: &Value) -> CmdResult 
     if let Some(fills) = fills_of(p)? {
         path.fills = fills;
     }
+    path.effects = effects_of(p, path.effects)?;
     let l = s.project.layouts.get_mut(i).ok_or("open a layout first")?;
     if let Some(e) = l.element_mut(id) {
         (e.x, e.y, e.w, e.h) = rect;

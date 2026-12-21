@@ -6,6 +6,7 @@
 //! fill, a railway's line under its cross-ticks.
 
 use super::*;
+use crate::effects::{Blend, DropShadow};
 use crate::symbology::{Dash, LineCap, LineJoin};
 
 /// The most nodes a path keeps, and the most strokes.
@@ -37,6 +38,111 @@ impl PathNode {
     }
 }
 
+/// A brush's mark along a stroke, in place of a line of one width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PathBrush {
+    /// A broad nib held at 40 degrees, as in calligraphy: thick across it, thin along it.
+    Nib,
+    /// Thin at both ends, full in the middle, as an ink brush pressed and lifted.
+    Taper,
+    /// Thin at the start, full at the end, as a river drawn from its source.
+    Grow,
+    /// Bristles side by side that skip here and there, as a dry brush or a crayon.
+    Dry,
+}
+
+impl PathBrush {
+    pub const ALL: [PathBrush; 4] = [PathBrush::Nib, PathBrush::Taper, PathBrush::Grow, PathBrush::Dry];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            PathBrush::Nib => "nib",
+            PathBrush::Taper => "taper",
+            PathBrush::Grow => "grow",
+            PathBrush::Dry => "dry",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PathBrush::Nib => "Calligraphy nib",
+            PathBrush::Taper => "Ink, thin ends",
+            PathBrush::Grow => "River, growing",
+            PathBrush::Dry => "Dry brush",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<PathBrush> {
+        PathBrush::ALL.into_iter().find(|b| b.code().eq_ignore_ascii_case(code.trim()))
+    }
+
+    /// The share of the stroke's width at `t` (0 to 1 along it) where it runs in direction
+    /// (`dx`, `dy`), a unit step on the page. A dry brush's is whole: its bristles thin it.
+    pub fn share(self, t: f64, (dx, dy): (f64, f64)) -> f64 {
+        const THIN: f64 = 0.12;
+        let across = match self {
+            PathBrush::Nib => {
+                let (nx, ny) = (40f64.to_radians().cos(), -(40f64.to_radians().sin()));
+                (dx * ny - dy * nx).abs()
+            }
+            PathBrush::Taper => (std::f64::consts::PI * t.clamp(0.0, 1.0)).sin().max(0.0).sqrt(),
+            PathBrush::Grow => t.clamp(0.0, 1.0).sqrt(),
+            PathBrush::Dry => 1.0,
+        };
+        THIN + (1.0 - THIN) * across.min(1.0)
+    }
+}
+
+/// How a whole drawing is put on the page: see-through, blended with what is under it, with a
+/// soft shadow or a glow round it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PathEffects {
+    /// 1 solid, 0 not seen.
+    #[serde(default = "solid")]
+    pub opacity: f32,
+    #[serde(default)]
+    pub blend: Blend,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<DropShadow>,
+    /// A shadow that isn't moved, its blur the glow's reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glow: Option<DropShadow>,
+}
+
+fn solid() -> f32 {
+    1.0
+}
+
+/// The widest blur of a drawing's shadow or glow, in points.
+pub const MAX_PATH_BLUR: f32 = 15.0;
+
+impl Default for PathEffects {
+    fn default() -> Self {
+        PathEffects { opacity: 1.0, blend: Blend::Normal, shadow: None, glow: None }
+    }
+}
+
+impl PathEffects {
+    /// Whether the drawing goes on the page as it is.
+    pub fn is_default(&self) -> bool {
+        *self == PathEffects::default()
+    }
+
+    /// Its numbers brought into range.
+    pub fn clamped(self) -> PathEffects {
+        let soft = |s: DropShadow| {
+            let s = s.clamped();
+            DropShadow { blur: s.blur.min(MAX_PATH_BLUR), ..s }
+        };
+        PathEffects {
+            opacity: if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 1.0 },
+            shadow: self.shadow.map(soft),
+            glow: self.glow.map(|g| DropShadow { offset_x: 0.0, offset_y: 0.0, ..soft(g) }),
+            ..self
+        }
+    }
+}
+
 /// One stroke along a path.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PathStroke {
@@ -55,11 +161,14 @@ pub struct PathStroke {
     /// Cross-ticks along it, as a railway's: their spacing and length, in millimetres.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticks: Option<[f64; 2]>,
+    /// Drawn with a brush: its dashes, ends and corners don't apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brush: Option<PathBrush>,
 }
 
 impl PathStroke {
     pub fn solid(color: Rgba, width: f64) -> PathStroke {
-        PathStroke { color, width, dash: None, cap: LineCap::Round, join: LineJoin::Round, head: LineHead::None, ticks: None }
+        PathStroke { color, width, dash: None, cap: LineCap::Round, join: LineJoin::Round, head: LineHead::None, ticks: None, brush: None }
     }
 }
 
@@ -82,6 +191,10 @@ pub struct DrawnPath {
     /// that joining or cutting shapes leaves. With any, the path is filled by the even-odd rule.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rings: Vec<Vec<PathNode>>,
+    /// Opacity, blending, a shadow and a glow. Left out when none, so layouts saved before keep
+    /// their bytes.
+    #[serde(default, skip_serializing_if = "PathEffects::is_default")]
+    pub effects: PathEffects,
 }
 
 fn no_fill() -> Rgba {
@@ -201,6 +314,55 @@ impl DrawnPath {
         self.rings.iter().map(|r| placed(r, box_)).collect()
     }
 
+    /// How far the drawing reaches past its box, in points: half its widest stroke (a sharp
+    /// corner's point counted), its arrowheads and cross-ticks, its shadow and glow.
+    pub fn reach_pt(&self) -> f64 {
+        let strokes = self.strokes.iter().map(|s| {
+            let head = if s.head == LineHead::None { 0.0 } else { (6.0 + 2.5 * s.width) * 0.45 };
+            let corner = if s.join == LineJoin::Miter { 2.0 } else { 0.5 };
+            (s.width * corner).max(s.width * 0.75).max(head).max(s.ticks.map_or(0.0, |t| (t[0].max(t[1])) * PT_PER_MM / 2.0 + s.width))
+        });
+        let own = strokes.fold(0.0, f64::max);
+        let soft = |s: Option<DropShadow>| s.map_or(0.0, |s| f64::from(s.offset_x.abs().max(s.offset_y.abs()) + s.blur * 1.6));
+        own + soft(self.effects.shadow).max(soft(self.effects.glow)) + 1.0
+    }
+
+    /// A traced outline (closed, in any units) made smooth: thinned by `tolerance`, then curved
+    /// at every point but the sharp ones, which stay corners.
+    pub fn smooth_outline(points: &[(f64, f64)], tolerance: f64, closed: bool) -> Vec<PathNode> {
+        let mut line = points.to_vec();
+        if closed {
+            line.extend(points.first().copied());
+        }
+        let mut kept = simplify(&line, tolerance.max(0.0));
+        if closed {
+            kept.pop();
+        }
+        let n = kept.len();
+        (0..n)
+            .map(|i| {
+                let p = kept[i];
+                let ends = !closed && (i == 0 || i + 1 == n);
+                if n < 3 || ends {
+                    return PathNode::corner(p.0, p.1);
+                }
+                let (a, b) = (kept[(i + n - 1) % n], kept[(i + 1) % n]);
+                let (u, v) = ((p.0 - a.0, p.1 - a.1), (b.0 - p.0, b.1 - p.1));
+                let (lu, lv) = (u.0.hypot(u.1), v.0.hypot(v.1));
+                // Turning by more than 70 degrees is a corner of the drawing.
+                if lu <= 0.0 || lv <= 0.0 || (u.0 * v.0 + u.1 * v.1) / (lu * lv) < 70f64.to_radians().cos() {
+                    return PathNode::corner(p.0, p.1);
+                }
+                // Handles along the chord, each a third of its own side long, so a short side
+                // next to a long one doesn't overshoot.
+                let (tx, ty) = (b.0 - a.0, b.1 - a.1);
+                let t = tx.hypot(ty).max(1e-9);
+                let at = |k: f64| Some([p.0 + tx / t * k, p.1 + ty / t * k]);
+                PathNode { x: p.0, y: p.1, handle_in: at(-lu / 3.0), handle_out: at(lv / 3.0) }
+            })
+            .collect()
+    }
+
     /// Points along a line, those within `tolerance` of the line without them left out.
     pub fn thinned(points: &[(f64, f64)], tolerance: f64) -> Vec<(f64, f64)> {
         simplify(points, tolerance.max(0.0))
@@ -284,6 +446,7 @@ impl DrawnPath {
             n.handle_out = ok(n.handle_out);
         }
         self.strokes.truncate(MAX_PATH_STROKES);
+        self.effects = self.effects.clamped();
         let fills = self.fills.len();
         self.fills.truncate(crate::fills::MAX_FILLS);
         self.fills = std::mem::take(&mut self.fills).into_iter().map(crate::fills::FillLayer::clamped).collect();
@@ -359,6 +522,7 @@ mod tests {
             strokes: vec![PathStroke::solid(Rgba::rgb(0, 0, 0), 1.0)],
             fills: Vec::new(),
             rings: Vec::new(),
+            effects: PathEffects::default(),
         };
         let back = path.on_page((x, y, w, h));
         assert!((back[1].x - 30.0).abs() < 1e-9 && back[1].handle_in.is_some());
@@ -376,5 +540,16 @@ mod tests {
         let shaky: Vec<(f64, f64)> = (0..100).map(|i| (i as f64, if i % 2 == 0 { 0.0 } else { 0.05 })).collect();
         let smooth = DrawnPath::smooth_freehand(&shaky, 0.5, false);
         assert!(smooth.len() <= 3, "{}", smooth.len());
+        // A traced square keeps its corners; a traced circle is curved all round.
+        let square = DrawnPath::smooth_outline(&[(0.0, 0.0), (5.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)], 0.1, true);
+        assert!(square.len() == 4 && square.iter().all(|n| !n.is_smooth()));
+        let circle: Vec<(f64, f64)> =
+            (0..90).map(|i| (f64::from(i) * 4.0).to_radians()).map(|a| (50.0 * a.cos(), 50.0 * a.sin())).collect();
+        let round = DrawnPath::smooth_outline(&circle, 0.5, true);
+        assert!(round.len() < 40 && round.iter().skip(1).all(PathNode::is_smooth), "{round:?}");
+        // A nib is thin along its angle and thick across it; a tapered stroke thin at its ends.
+        let along = (40f64.to_radians().cos(), -(40f64.to_radians().sin()));
+        assert!(PathBrush::Nib.share(0.5, along) < 0.2 && PathBrush::Nib.share(0.5, (-along.1, along.0)) > 0.95);
+        assert!(PathBrush::Taper.share(0.0, (1.0, 0.0)) < 0.2 && PathBrush::Taper.share(0.5, (1.0, 0.0)) > 0.95);
     }
 }
