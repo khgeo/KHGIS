@@ -608,7 +608,7 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                         let shown = modes.get(usize::from(s.paint_mode)).cloned().unwrap_or_default();
                         egui::ComboBox::from_id_salt("raster_paint_mode").selected_text(shown).width(70.0).show_ui(ui, |ui| {
                             for (i, m) in modes.iter().enumerate() {
-                                ui.selectable_value(&mut s.paint_mode, i as u8, m.clone());
+                                ui.selectable_value(&mut s.paint_mode, i as u8, *m);
                             }
                         });
                         ui.add(egui::TextEdit::singleline(&mut s.value).desired_width(56.0).hint_text(range.clone()))

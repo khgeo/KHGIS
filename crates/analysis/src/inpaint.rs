@@ -142,7 +142,7 @@ pub fn voids(values: &[f32], w: usize, h: usize, most: usize, valid: &dyn Fn(f32
     let mut stack = Vec::new();
     let mut region = Vec::new();
     for start in 0..n {
-        if start % (w.max(1) * 64) == 0 {
+        if start.is_multiple_of(w.max(1) * 64) {
             control::check()?;
         }
         if seen[start] || values.get(start).is_none_or(|v| valid(*v)) {
@@ -201,7 +201,7 @@ pub fn despike(values: &mut [f32], w: usize, h: usize, threshold: f32, valid: &d
     let mut changed = 0;
     let mut near = Vec::with_capacity(8);
     for y in 0..h {
-        if y % 64 == 0 {
+        if y.is_multiple_of(64) {
             control::check()?;
         }
         for x in 0..w {

@@ -77,7 +77,7 @@ pub fn fill(
     };
     let mut sources = Vec::new();
     for y in r..hi - r {
-        if y % 64 == 0 {
+        if y.is_multiple_of(64) {
             control::check()?;
         }
         for x in r..wi - r {
@@ -137,7 +137,7 @@ pub fn fill(
     let mut steps = 0usize;
     while left > 0 {
         steps += 1;
-        if steps % 16 == 0 {
+        if steps.is_multiple_of(16) {
             control::check()?;
         }
         // The edge point to fill first: most confidence and structure round it.
@@ -296,7 +296,7 @@ mod tests {
     fn a_hole_in_stripes_is_filled_with_stripes() {
         // Vertical stripes, 2 cells wide: 0, 0, 10, 10, 0, 0, …
         let (w, h) = (40, 40);
-        let stripe = |x: usize| if (x / 2) % 2 == 0 { 0.0 } else { 10.0 };
+        let stripe = |x: usize| if (x / 2).is_multiple_of(2) { 0.0 } else { 10.0 };
         let mut b: Vec<f32> = (0..w * h).map(|i| stripe(i % w)).collect();
         let mut unknown = vec![false; w * h];
         for y in 15..25 {

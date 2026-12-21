@@ -20,7 +20,7 @@ fn normals(z: &[f32], w: usize, h: usize, cx: f64, cy: f64, valid: &dyn Fn(f32) 
     let mut out = vec![None; z.len()];
     let at = |x: usize, y: usize| z.get(y * w + x).copied().filter(|v| valid(*v)).map(f64::from);
     for y in 1..h.saturating_sub(1) {
-        if y % 64 == 0 {
+        if y.is_multiple_of(64) {
             control::check()?;
         }
         for x in 1..w.saturating_sub(1) {
@@ -58,7 +58,7 @@ pub fn smooth_dem(
     // The normals averaged with those near them that point within the threshold of their own.
     let mut smooth = vec![None; z.len()];
     for y in 0..h {
-        if y % 16 == 0 {
+        if y.is_multiple_of(16) {
             control::check()?;
         }
         for x in 0..w {
@@ -91,7 +91,7 @@ pub fn smooth_dem(
         control::check()?;
         let prev = cur.clone();
         for y in 1..h - 1 {
-            if y % 64 == 0 {
+            if y.is_multiple_of(64) {
                 control::check()?;
             }
             for x in 1..w - 1 {
@@ -202,7 +202,7 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let ridge = 100.0 - (x as f32 - 10.0).abs() * 10.0;
-                let noise = if (x * 7 + y * 13) % 3 == 0 { 2.0 } else { -1.0 };
+                let noise = if (x * 7 + y * 13).is_multiple_of(3) { 2.0 } else { -1.0 };
                 z[y * w + x] = ridge + noise;
             }
         }
