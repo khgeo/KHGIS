@@ -22,11 +22,26 @@ pub enum Brush {
     Heal,
     Clone,
     Patch,
+    Dodge,
+    Burn,
+    Sponge,
     Pick,
 }
 
 impl Brush {
-    const ALL: [Brush; 8] = [Brush::Paint, Brush::Erase, Brush::Blur, Brush::Sharpen, Brush::Heal, Brush::Clone, Brush::Patch, Brush::Pick];
+    const ALL: [Brush; 11] = [
+        Brush::Paint,
+        Brush::Erase,
+        Brush::Blur,
+        Brush::Sharpen,
+        Brush::Heal,
+        Brush::Clone,
+        Brush::Patch,
+        Brush::Dodge,
+        Brush::Burn,
+        Brush::Sponge,
+        Brush::Pick,
+    ];
 
     fn label(self) -> &'static str {
         match self {
@@ -37,6 +52,9 @@ impl Brush {
             Brush::Heal => "Heal",
             Brush::Clone => "Clone",
             Brush::Patch => "Patch",
+            Brush::Dodge => "Dodge",
+            Brush::Burn => "Burn",
+            Brush::Sponge => "Sponge",
             Brush::Pick => "Pick",
         }
     }
@@ -50,6 +68,9 @@ impl Brush {
             Brush::Heal => "Fills the pixels from round the brush: a pit, a spike, a void, a small cloud",
             Brush::Clone => "Copies pixels from the source: Alt+click (or Set Source) to set it, or copy from another layer",
             Brush::Patch => "Draw round an area: it is filled from round it, or copied from the layer chosen in From",
+            Brush::Dodge => "Lightens the pixels, for the look",
+            Brush::Burn => "Darkens the pixels, for the look",
+            Brush::Sponge => "Takes colour out of the red, green and blue bands shown (or puts more in)",
             Brush::Pick => "Click the raster to take its value for Paint",
         }
     }
@@ -62,6 +83,9 @@ impl Brush {
             Brush::Sharpen => "sharpen",
             Brush::Heal => "heal",
             Brush::Clone | Brush::Patch => "clone",
+            Brush::Dodge => "dodge",
+            Brush::Burn => "burn",
+            Brush::Sponge => "sponge",
         }
     }
 }
@@ -96,6 +120,13 @@ pub struct State {
     pub max_void: u32,
     pub spikes_on: bool,
     pub spikes: f64,
+    /// Sponge puts colour in rather than taking it out.
+    pub more_colour: bool,
+    /// Retouch's settings: Smooth DEM's window and angle, Sharpen's radius and amount.
+    pub smooth_size: u32,
+    pub smooth_angle: f64,
+    pub sharpen_radius: u32,
+    pub sharpen_amount: f64,
     stroke: Vec<Coord>,
     last: Option<Pos2>,
 }
@@ -120,6 +151,11 @@ impl Default for State {
             max_void: 10_000,
             spikes_on: false,
             spikes: 20.0,
+            more_colour: false,
+            smooth_size: 11,
+            smooth_angle: 15.0,
+            sharpen_radius: 2,
+            sharpen_amount: 1.0,
             stroke: Vec::new(),
             last: None,
         }
@@ -278,7 +314,11 @@ fn stroke_done(app: &mut RustGisApp, rect: Rect, centre: Option<Pos2>) {
             };
             p["value"] = json!(v);
         }
-        Brush::Blur | Brush::Sharpen => p["strength"] = json!(s.strength),
+        Brush::Blur | Brush::Sharpen | Brush::Dodge | Brush::Burn => p["strength"] = json!(s.strength),
+        Brush::Sponge => {
+            p["strength"] = json!(s.strength);
+            p["value"] = json!(if s.more_colour { 1 } else { -1 });
+        }
         Brush::Erase | Brush::Pick | Brush::Heal | Brush::Clone | Brush::Patch => {}
     }
     // The first stroke with "Paint a copy" makes the copy; the rest paint it.
@@ -429,6 +469,7 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     let others: Vec<String> =
         app.session.map().layers.iter().filter(|l| l.is_raster() && l.name != app.ui.raster_paint.layer).map(|l| l.name.clone()).collect();
     let mut fill = false;
+    let mut retouch: Option<&'static str> = None;
     egui::Area::new(egui::Id::unique("raster_paint_bar"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos2(rect.min.x + 8.0, rect.min.y + 8.0))
@@ -455,7 +496,8 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                 if s.folded {
                     return;
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.set_max_width(300.0);
                     for b in Brush::ALL {
                         ui.selectable_value(&mut s.brush, b, egui::RichText::new(tl!(b.label())).small()).on_hover_text(tl!(b.hint()));
                     }
@@ -463,7 +505,7 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tl!("Size")).small());
                     ui.add(egui::Slider::new(&mut s.size, 3.0..=120.0).show_value(false)).on_hover_text(tl!("The brush's size on screen"));
-                    if matches!(s.brush, Brush::Blur | Brush::Sharpen) {
+                    if matches!(s.brush, Brush::Blur | Brush::Sharpen | Brush::Dodge | Brush::Burn | Brush::Sponge) {
                         ui.label(egui::RichText::new(tl!("Strength")).small());
                         ui.add(egui::Slider::new(&mut s.strength, 0.05..=1.0).show_value(false));
                     }
@@ -505,6 +547,9 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                             s.setting_source = !s.setting_source;
                         }
                     }
+                    if s.brush == Brush::Sponge {
+                        ui.checkbox(&mut s.more_colour, egui::RichText::new(tl!("More colour")).small());
+                    }
                     let locked = s.copied.is_some();
                     ui.add_enabled(!locked, egui::Checkbox::new(&mut s.copy, egui::RichText::new(tl!("Paint a copy")).small()))
                         .on_hover_text(tl!("The first stroke copies the layer and paints the copy; the original stays as it was"));
@@ -531,11 +576,73 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                             ui.close();
                         }
                     });
+                    ui.menu_button(egui::RichText::new(tl!("Retouch…")).small(), |ui| {
+                        ui.set_max_width(240.0);
+                        ui.horizontal(|ui| {
+                            ui.label(tl!("Window"));
+                            ui.add(egui::DragValue::new(&mut s.smooth_size).range(3..=31).suffix(" px"));
+                            ui.label(tl!("Angle"));
+                            ui.add(egui::DragValue::new(&mut s.smooth_angle).range(1.0..=90.0).suffix("°"));
+                        });
+                        if ui
+                            .button(tl!("Smooth DEM"))
+                            .on_hover_text(tl!("A new layer: the elevations smoothed, their ridges and valleys kept"))
+                            .clicked()
+                        {
+                            retouch = Some("smoothDem");
+                            ui.close();
+                        }
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.label(tl!("Radius"));
+                            ui.add(egui::DragValue::new(&mut s.sharpen_radius).range(1..=100).suffix(" px"));
+                            ui.label(tl!("Amount"));
+                            ui.add(egui::DragValue::new(&mut s.sharpen_amount).range(0.0..=5.0).speed(0.05));
+                        });
+                        if ui
+                            .button(tl!("Sharpen Image"))
+                            .on_hover_text(tl!("A new layer: the image's detail brought out; it adds no real detail"))
+                            .clicked()
+                        {
+                            retouch = Some("sharpen");
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui
+                            .button(tl!("Dehaze"))
+                            .on_hover_text(tl!("A new layer: each band's darkest values, its haze, subtracted"))
+                            .clicked()
+                        {
+                            retouch = Some("dehaze");
+                            ui.close();
+                        }
+                    });
                 });
             });
         });
     if fill {
         fill_voids(app);
+    }
+    if let Some(method) = retouch {
+        let s = &app.ui.raster_paint;
+        let mut p = json!({"layer": s.layer, "method": method});
+        match method {
+            "smoothDem" => {
+                p["size"] = json!(s.smooth_size | 1);
+                p["angle"] = json!(s.smooth_angle);
+            }
+            "sharpen" => {
+                p["radius"] = json!(s.sharpen_radius);
+                p["amount"] = json!(s.sharpen_amount);
+            }
+            _ => {}
+        }
+        if s.band > 0 {
+            p["band"] = json!(s.band);
+        }
+        if let Err(e) = app.run("raster.retouch", p) {
+            app.session.notify(e, true);
+        }
     }
 }
 
