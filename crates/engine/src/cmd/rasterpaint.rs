@@ -18,7 +18,7 @@ pub fn commands() -> Vec<C> {
             .inputs(paint_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen", "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge; default 1 for paint and erase, 0.3 for blur and sharpen), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → {"layer": the layer painted, "pixels": n changed, "created": whether into was made}"#),
+            .params(r#"{"layer": raster layer, "stroke": [[lon, lat], ...] (the brush's path; one point for a dab), "tool"?: "paint" (default)|"erase"|"blur"|"sharpen", "radius"?: metres on the ground, "radiusPixels"?: the raster's pixels (in place of radius), "value"?: n (paint: the value set), "band"?: n from 1 (only this band; default all), "strength"?: 0..1 (default 1 for paint, 0.5 for blur and sharpen), "hardness"?: 0..1 (how much of the brush is at full strength before it fades to its edge; default 1 for paint and erase, 0.3 for blur and sharpen), "into"?: a layer name (copied from layer on the first stroke and painted there; the original stays as it was)} → the layer painted, the pixels changed, and whether into was made"#),
     ]
 }
 
