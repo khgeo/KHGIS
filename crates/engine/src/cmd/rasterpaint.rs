@@ -1092,6 +1092,9 @@ mod tests {
         let v: Vec<f32> = (0..400).map(|i| (i % 20) as f32 * 10.3 + if (i / 20) % 2 == 0 { 0.0 } else { 4.1 }).collect();
         let mut s = session(v, "Float32");
         let square = json!([[0.0101, 0.0091], [0.0109, 0.0091], [0.0109, 0.0099], [0.0101, 0.0099]]);
+        // A spike there first, for the fill to take out.
+        s.run("raster.paint", &json!({"layer": "dem", "stroke": [[0.0105, 0.0095]], "radiusPixels": 0.5, "value": 999})).unwrap();
+        assert_eq!(value(&s, "dem", 10, 10), 999.0);
         let r = s.run("raster.patch", &json!({"layer": "dem", "polygon": square, "method": "content"})).unwrap();
         assert!(r["pixels"].as_u64().unwrap() > 0, "{r}");
         assert!((value(&s, "dem", 10, 10) - 100.0).abs() < 25.0, "{}", value(&s, "dem", 10, 10));
