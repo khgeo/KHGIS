@@ -51,6 +51,10 @@ pub struct Memory {
     /// The number a record was given here, by its own number and place.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     renamed: BTreeMap<String, String>,
+    /// Whose copy each record added came from, by its number here: another's of that number is
+    /// another record, however alike.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    made: BTreeMap<String, String>,
 }
 
 /// `p`'s memory of copies combined.
@@ -383,19 +387,29 @@ fn who(from: &Project, p: &Json) -> String {
 
 /// What to do with a record whose number another here has: the choice made unless the user makes
 /// one, whether the two are taken for one record, and who else changed it.
-fn choice(plan: &Plan, m: &Record, r: &Record, memory: &Memory, who: &str) -> (&'static str, bool, Option<String>) {
+fn choice(plan: &Plan, m: &Record, r: &Record, memory: &Memory, theirs: &Memory, who: &str) -> (&'static str, bool, Option<String>) {
     let form = &plan.part.name.name;
-    let filled: Vec<bool> = m
-        .cells
-        .iter()
-        .zip(&r.cells)
-        .map(|(a, b)| (said(a), said(b)))
-        .filter(|(a, b)| !a.is_empty() || !b.is_empty())
-        .map(|(a, b)| a == b)
-        .collect();
-    let alike = filled.iter().filter(|x| **x).count() as f64 / filled.len().max(1) as f64;
-    // An edited record stays where it was; two households don't stand on one spot.
-    let one = !r.spot.is_empty() && r.spot == m.spot || alike >= if r.spot.is_empty() { 0.5 } else { 0.8 };
+    let number = mark(form, &m.key, "");
+    let one = match memory.made.get(&number) {
+        // Its own from before, or one its copy was given.
+        Some(w) if w == who || theirs.made.get(&number) == Some(w) => true,
+        // Made on another phone: two phones gave one number.
+        Some(_) if !theirs.who.is_empty() => false,
+        _ => {
+            let filled: Vec<bool> = m
+                .cells
+                .iter()
+                .zip(&r.cells)
+                .map(|(a, b)| (said(a), said(b)))
+                .filter(|(a, b)| !a.is_empty() || !b.is_empty())
+                .map(|(a, b)| a == b)
+                .collect();
+            let alike = filled.iter().filter(|x| **x).count() as f64 / filled.len().max(1) as f64;
+            // An edited record stays where it was; two households don't stand on one spot.
+            let spots = !r.spot.is_empty() && !m.spot.is_empty();
+            spots && r.spot == m.spot || alike >= if spots { 0.9 } else { 0.5 }
+        }
+    };
     if !one {
         return ("both", false, None);
     }
@@ -425,6 +439,7 @@ fn shown(v: &Value) -> String {
 fn compare(s: &mut Session, p: &Json) -> CmdResult {
     let from = copy(s, p)?;
     let who = who(&from, p);
+    let theirs = self::memory(&from);
     let memory = memory(&s.project);
     let (plans, left) = plans(s, p, &from)?;
     let mut forms = Vec::new();
@@ -435,12 +450,12 @@ fn compare(s: &mut Session, p: &Json) -> CmdResult {
         for (r, step) in plan.theirs.iter().zip(&plan.steps) {
             let Step::Differs(i) = step else { continue };
             let Some(m) = plan.mine.get(*i) else { continue };
-            let (choice, one, other) = choice(plan, m, r, &memory, &who);
+            let (choice, one, other) = choice(plan, m, r, &memory, &theirs, &who);
             let mut values: Vec<Json> = fields
                 .iter()
                 .zip(m.cells.iter().zip(&r.cells))
                 .filter(|(f, (a, b))| said(a) != said(b) && plan.part.key.as_deref().is_none_or(|k| !k.eq_ignore_ascii_case(&f.name)))
-                .map(|(f, (a, b))| json!([f.display(), shown(a), shown(b)]))
+                .map(|(f, (a, b))| json!([f.display(), shown(a), shown(b), f.name]))
                 .collect();
             for (k, l) in plan.part.links.iter().enumerate() {
                 let count = |r: &Record| r.linked.get(k).map_or(0, Vec::len);
@@ -480,6 +495,7 @@ fn combine(s: &mut Session, p: &Json) -> CmdResult {
     editing_on(s)?;
     let from = copy(s, p)?;
     let who = who(&from, p);
+    let copy_of = self::memory(&from);
     let mut memory = memory(&s.project);
     let (plans, left) = plans(s, p, &from)?;
     drop(from);
@@ -503,7 +519,7 @@ fn combine(s: &mut Session, p: &Json) -> CmdResult {
                     let Some(m) = plan.mine.get(*i) else { continue };
                     let id = mark(&form, &r.key, &r.content);
                     let asked = p.get("choices").and_then(|c| c.get(&id)).and_then(Json::as_str);
-                    match asked.unwrap_or_else(|| choice(&plan, m, r, &before, &who).0) {
+                    match asked.unwrap_or_else(|| choice(&plan, m, r, &before, &copy_of, &who).0) {
                         "theirs" => (Some(m), false),
                         "both" => (None, true),
                         "mine" => {
@@ -532,6 +548,9 @@ fn combine(s: &mut Session, p: &Json) -> CmdResult {
             }
             here.insert(number.clone());
             memory.taken.insert(mark(&form, &number, &r.content), who.clone());
+            if over.is_none() && !number.is_empty() {
+                memory.made.insert(mark(&form, &number, ""), who.clone());
+            }
             // The ones linked first, while what they are under is as it was.
             for (l, rows) in plan.part.links.iter().zip(&r.linked) {
                 let parent = fields.iter().position(|f| f.name.eq_ignore_ascii_case(&l.parent));
@@ -640,7 +659,10 @@ mod tests {
         let c = office.run("form.compare", &first).unwrap();
         assert_eq!((c["who"].as_str(), &c["forms"][0]["new"], &c["forms"][0]["same"]), (Some("Dara"), &json!(1), &json!(2)));
         let d = &c["forms"][0]["differ"][0];
-        assert_eq!((&d["key"], &d["choice"], &d["values"]), (&json!("HH-002"), &json!("theirs"), &json!([["land_ha", "0.6", "0.9"]])));
+        assert_eq!(
+            (&d["key"], &d["choice"], &d["values"]),
+            (&json!("HH-002"), &json!("theirs"), &json!([["land_ha", "0.6", "0.9", "land_ha"]]))
+        );
         let r = office.run("form.combine", &first).unwrap();
         assert_eq!((&r["added"], &r["changed"], &r["linked"]), (&json!(1), &json!(1), &json!(2)));
         assert_eq!(homes(&office)[3], "HH-004 Sok (Sok child)");
@@ -691,6 +713,34 @@ mod tests {
         let mut reopened = Session::new(Project::from_json(&text(&mut office)).unwrap());
         reopened.run("edit.enable", &json!({"on": true})).unwrap();
         assert_eq!(reopened.run("form.combine", &first).unwrap()["added"], 0);
+    }
+
+    /// Two phones' households of one number are two, though all but one answer and even the place
+    /// (both took the middle of the map) are the same; one given back to a phone and changed there
+    /// is still one.
+    #[test]
+    fn households_of_two_phones_are_two_however_alike() {
+        let mut office = Session::new(Project::default());
+        office.run("form.sample", &json!({})).unwrap();
+        let start = text(&mut office);
+        let layer = json!({"layer": "Households"});
+        for (who, name) in [("Dara", "Sok"), ("Mealea", "Som")] {
+            let mut s = phone(&start, who);
+            let a =
+                json!({"hh_id": "HH-004", "head_name": name, "sex": "Male", "village": "A", "commune": "B", "water": "Well", "land_ha": 1});
+            save(&mut s, layer.clone(), a, Some([104.51, 11.41]));
+            let p = json!({"text": text(&mut s), "forms": forms()});
+            assert_eq!(office.run("form.combine", &p).unwrap()["added"], 1, "{who}");
+        }
+        assert_eq!(homes(&office)[3..], ["HH-004 Sok ()", "HH-005 Som ()"]);
+        // The office's file, given out again: Mealea puts Dara's right.
+        let mut again = phone(&text(&mut office), "Mealea");
+        let mut m = memory(&office.project);
+        m.who = "Mealea".into();
+        remember(&mut again.project, &m);
+        save(&mut again, json!({"layer": "Households", "row": 3}), json!({"head_name": "Sok Dara"}), None);
+        let r = office.run("form.combine", &json!({"text": text(&mut again), "forms": forms()})).unwrap();
+        assert_eq!((&r["added"], homes(&office).len()), (&json!(0), 5));
     }
 
     #[test]

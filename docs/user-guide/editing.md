@@ -754,8 +754,9 @@ KHGIS has no server of its own: each person fills in a copy, and the copies are 
 The review counts the records that are new, the same here, and combined before, and lists those of
 one number that differ. For each, **Keep Both** when they are two households (each phone gave the
 next number to one of its own): the one from the file gets the next number here, its members with
-it. **Take the File's** or **Keep This One** when they are one household. KHGIS suggests one: records
-on the same spot are taken for one, and a record someone else also changed is kept as it is here.
+it. **Take the File's** or **Keep This One** when they are one household. KHGIS suggests one:
+households made on two phones are always two, and a record someone else also changed is kept as it is
+here.
 
 A file can be combined again and again as the work goes on: what was combined is remembered with the
 project, so only what is new is added, and a phone's older copy of a record doesn't undo a newer

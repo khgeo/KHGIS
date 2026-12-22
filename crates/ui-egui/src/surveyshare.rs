@@ -256,7 +256,7 @@ fn review(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 ui.label(RichText::new(text).color(t.amber));
             }
             for d in f["differ"].as_array().into_iter().flatten() {
-                record(app, ui, t, d, &who);
+                record(app, ui, t, name, d, &who);
             }
             ui.add_space(8.0);
         }
@@ -290,7 +290,7 @@ fn review(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 }
 
 /// Two records of one number: what differs, and which is kept.
-fn record(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, d: &Value, who: &str) {
+fn record(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, of: &str, d: &Value, who: &str) {
     let id = d["id"].as_str().unwrap_or_default();
     egui::Frame::NONE.fill(t.pane).stroke(egui::Stroke::new(1.0, t.border)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(
         ui,
@@ -315,9 +315,22 @@ fn record(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, d: &Value, who: &str) {
                     ui.label(RichText::new(who).small().color(t.text_dim));
                     ui.end_row();
                     for v in values.iter().take(MAX_VALUES) {
-                        for (i, c) in v.as_array().into_iter().flatten().enumerate() {
+                        // As the form says it: a question's label, a choice's name.
+                        let form = app.ui.forms.forms.iter().find(|f| f.source.name.eq_ignore_ascii_case(of));
+                        let field = form.and_then(|f| {
+                            f.items.iter().find_map(|i| match i {
+                                Item::Field(x) if v[3].as_str() == Some(x.field.as_str()) => Some((f, x)),
+                                _ => None,
+                            })
+                        });
+                        for (i, c) in v.as_array().into_iter().flatten().take(3).enumerate() {
                             let c = c.as_str().unwrap_or_default();
-                            let c = if c.is_empty() { "–" } else { c };
+                            let c = match field {
+                                Some((_, x)) if i == 0 => formview::label_of(x).to_string(),
+                                Some((f, x)) => formview::shown_value(f, x, c),
+                                None => c.to_string(),
+                            };
+                            let c = if c.is_empty() { "–".to_string() } else { c };
                             ui.label(if i == 0 { RichText::new(c).color(t.text_dim) } else { RichText::new(c) });
                         }
                         ui.end_row();
