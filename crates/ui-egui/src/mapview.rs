@@ -5311,9 +5311,23 @@ pub(crate) fn is_picture(v: &str) -> bool {
     ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"].iter().any(|p| v.starts_with(p))
 }
 
+/// The texture of a picture value.
+pub(crate) fn picture_of(ctx: &egui::Context, value: &str) -> Result<egui::TextureHandle, String> {
+    use base64::Engine;
+    // Pictures kept with features are small (thumbnails); anything large isn't decoded here.
+    let data = value.split_once(",").map(|(_, d)| d).ok_or("not a picture")?;
+    if data.len() > 4 << 20 {
+        return Err("the picture is too large to show".to_string());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let img = decode_picture(&bytes)?;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let color = egui::ColorImage::from_rgba_unmultiplied([w, h], img.as_raw());
+    Ok(ctx.load_texture("identify_picture", color, egui::TextureOptions::LINEAR))
+}
+
 /// The texture of a picture value, decoded once and kept while the same value is shown.
 fn picture_texture(app: &mut RustGisApp, ctx: &egui::Context, value: &str) -> Result<egui::TextureHandle, String> {
-    use base64::Engine;
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     value.hash(&mut h);
@@ -5323,18 +5337,7 @@ fn picture_texture(app: &mut RustGisApp, ctx: &egui::Context, value: &str) -> Re
     {
         return t.clone();
     }
-    // Pictures kept with features are small (thumbnails); anything large isn't decoded here.
-    let decoded = (|| {
-        let data = value.split_once(",").map(|(_, d)| d).ok_or("not a picture")?;
-        if data.len() > 4 << 20 {
-            return Err("the picture is too large to show".to_string());
-        }
-        let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
-        let img = decode_picture(&bytes)?;
-        let (w, h) = (img.width() as usize, img.height() as usize);
-        let color = egui::ColorImage::from_rgba_unmultiplied([w, h], img.as_raw());
-        Ok(ctx.load_texture("identify_picture", color, egui::TextureOptions::LINEAR))
-    })();
+    let decoded = picture_of(ctx, value);
     app.map.picture = Some((key, decoded.clone()));
     decoded
 }

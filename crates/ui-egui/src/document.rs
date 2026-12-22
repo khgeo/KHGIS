@@ -2315,7 +2315,7 @@ pub struct Run {
 }
 
 /// Today's date, as 2026-12-20 (from the clock, in UTC).
-fn today() -> String {
+pub(crate) fn today() -> String {
     let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // Days to a civil date (Howard Hinnant's algorithm).
     let z = (secs / 86_400) as i64 + 719_468;
