@@ -4975,6 +4975,7 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     let kept = crate::phonegps::measured_layer_names().contains(&layer.as_str());
     let mut edit_toggle: Option<(u32, u64)> = None;
     let mut corners = false;
+    let mut form = false;
     let mut commit: Vec<(String, String)> = Vec::new();
     let mut buffer = if editing_this { app.map.popup_edit.as_ref().map(|e| e.2.clone()).unwrap_or_default() } else { Vec::new() };
     // Keyed by the feature: egui remembers an area's (and a scroll area's and grid's) size, and
@@ -5024,6 +5025,13 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                                 let tip = if on { tl!("Done changing the values") } else { tl!("Change the values here") };
                                 if resp.on_hover_text(tip).clicked() {
                                     edit_toggle = Some((id, fid));
+                                }
+                                let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
+                                let ink = if resp.hovered() { t.text } else { t.icon };
+                                crate::icons::paint(ui.painter(), r, "form", ink, t.accent);
+                                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Fill In Its Form")));
+                                if resp.on_hover_text(tl!("Fill In Its Form")).clicked() {
+                                    form = true;
                                 }
                                 if kept {
                                     let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
@@ -5246,6 +5254,13 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
         if let Some(row) = row
             && crate::phonegps::edit_kept(app, &layer, row)
         {
+            close = true;
+        }
+    }
+    if form && let Some((id, fid)) = shown {
+        let at = app.session.map().layer(id).and_then(|l| Some((l.name.clone(), l.dataset.features.rows().position(|r| r.id() == fid)?)));
+        if let Some((name, row)) = at {
+            crate::formview::open_for(app, &name, row);
             close = true;
         }
     }

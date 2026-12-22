@@ -728,9 +728,14 @@ pub fn offered(app: &RustGisApp) -> Option<(String, usize)> {
     if app.ui.forms.on_phone { None } else { selected_one(app) }
 }
 
-/// Opens the phone's form at row `row` of `layer`: the layer's form, one made for it if it has none.
+/// Opens the form at row `row` of `layer`, in the Form tab or a phone's sheet: the layer's form,
+/// one made for it if it has none.
 pub fn open_for(app: &mut RustGisApp, layer: &str, row: usize) {
-    app.ui.forms.on_phone = true;
+    if app.chrome.is_some() {
+        app.ui.forms.on_phone = true;
+    } else {
+        crate::doctabs::open(app, crate::doctabs::Doc::Form);
+    }
     let st = &app.ui.forms;
     if let Some(now) = st.forms.get(st.active).cloned()
         && !settle(app, &now)
@@ -759,6 +764,10 @@ fn follow_map(app: &mut RustGisApp, form: &Form) {
         return;
     }
     let one = selected_one(app).filter(|(l, _)| l.eq_ignore_ascii_case(&form.source.name)).map(|(_, r)| r);
+    if one.is_some() && app.ui.forms.on_phone {
+        // The form shows it: its pop-up would only cover a phone's map.
+        app.map.popup = None;
+    }
     if one == app.ui.forms.picked {
         return;
     }
@@ -1707,6 +1716,8 @@ mod tests {
         assert_eq!(value(app.ui.forms.draft.as_ref().unwrap(), "hh_id"), "HH-002");
         open_for(&mut app, &form.source.name, 2);
         assert_eq!(value(app.ui.forms.draft.as_ref().unwrap(), "hh_id"), "HH-003");
+        assert!(crate::doctabs::shows(&app, crate::doctabs::Doc::Form));
+        app.ui.forms.on_phone = true;
         assert!(offered(&app).is_none(), "its form is up");
         app.ui.forms.on_phone = false;
         // Searched for, then deleted with its member.
