@@ -718,6 +718,29 @@ one before saved. **Form** beside the study area opens the forms too; **✕** go
 
 The forms are kept with the project.
 
+### Forms from KoBoToolbox
+
+**New Form ▾ › KoBo Form (XLSForm)…** opens a questionnaire designed in KoBoToolbox or ODK (in
+KoBoToolbox: the form's ⋮ › Download XLS). It makes a point layer for the records (a table, where the
+form asks for no place), a table for each repeated group, and their forms. KHGIS follows the form's
+own rules: which questions are asked, what an answer may be, which choices follow from another (a
+district's communes), what is required and what is calculated. Labels show in the form's language
+with a second one, Khmer where it has it. What it can't ask is listed over the form: a repeated group
+inside another, sound and video, matrix questions as a matrix, and functions such as `pulldata`.
+
+The same rules work in any form, under **Design**: **Asked if** (`${age} >= 15`), **Allowed if**
+(`. >= 0 and . <= 120`, where `.` is the answer), and **Calculated** fields
+(`sum(${income}) div count(${member})`).
+
+### Summary
+
+**Summary** sums the records up as they come in. **Progress by** counts them by village, by any other
+field, or by who sent them. **To check** lists what is missing where it is needed, not allowed by its
+rule, numbered twice, on one spot, far from the others, without a place, or unusual (far outside the
+middle half of the answers, from eight answers on); click one to open its record. **Answers** counts
+each choice, and gives the least, middle, mean and greatest of each number. **Copy** takes a table to
+a spreadsheet.
+
 ### Several phones, one survey
 
 KHGIS has no server of its own: each person fills in a copy, and the copies are combined.

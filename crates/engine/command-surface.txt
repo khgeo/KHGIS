@@ -147,6 +147,7 @@ fieldsOfTheWorld.add year? draw? minScore?
 form.combine text fileName? forms choices?
 form.compare text fileName? forms
 form.delete layer? table? row linked?
+form.import data fileName?
 form.sample
 form.save layer? table? row? attributes geometry? linked?
 gp.batch tool inputs? folder? param? batch_param? outputPattern? output_pattern? params?

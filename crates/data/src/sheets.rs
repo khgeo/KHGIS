@@ -108,6 +108,13 @@ pub fn read(bytes: &[u8], name: &str, sheet: Option<&str>, opts: &CsvOptions) ->
     Ok((ds, report))
 }
 
+/// One sheet's headings and its rows, each cell as text, blank rows left out: for a sheet that
+/// isn't data (a survey form's questions).
+pub fn table(bytes: &[u8], sheet: &str) -> Result<(Vec<String>, Vec<Vec<String>>)> {
+    let g = grid(bytes, Some(sheet))?;
+    Ok((g.headers, g.rows))
+}
+
 /// The columns of one sheet of a workbook (`sheet` as [`read`] takes it), and those its geometry
 /// is read from when none are given, respecting the supplied coordinate system.
 pub fn columns(bytes: &[u8], sheet: Option<&str>, crs: Option<crate::raster::Crs>) -> Result<Columns> {

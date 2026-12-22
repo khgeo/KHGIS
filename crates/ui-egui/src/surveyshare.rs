@@ -85,10 +85,14 @@ pub(crate) fn received(app: &mut RustGisApp, name: &str, bytes: Vec<u8>) {
     }
 }
 
-/// The parameters of `form.compare` and `form.combine` for the first copy: the project's forms,
-/// but those of records linked under another's.
+/// The parameters of `form.compare` and `form.combine` for the first copy.
 fn params(app: &RustGisApp) -> Option<Value> {
     let (name, text) = app.ui.survey.files.front()?;
+    Some(json!({"text": text, "fileName": name, "forms": specs(app)}))
+}
+
+/// The project's forms as the engine combines them, but those of records linked under another's.
+fn specs(app: &RustGisApp) -> Vec<Value> {
     let forms = &app.ui.forms.forms;
     let at = |s: &Source| if s.table { json!({"table": s.name}) } else { json!({"layer": s.name}) };
     let under = |s: &Source| forms.iter().flat_map(|f| &f.items).any(|i| matches!(i, Item::Linked(l) if l.source == *s));
@@ -115,12 +119,19 @@ fn params(app: &RustGisApp) -> Option<Value> {
             .collect();
         list.push(v);
     }
-    Some(json!({"text": text, "fileName": name, "forms": list}))
+    list
+}
+
+/// Whose copy each record of `form` came from, by its number.
+pub(crate) fn senders(app: &RustGisApp, form: &Form) -> BTreeMap<String, String> {
+    let name = if form.source.table { "table" } else { "layer" };
+    let one: Vec<Value> = specs(app).into_iter().filter(|f| f[name].as_str() == Some(form.source.name.as_str())).collect();
+    combine::senders(&app.session, &json!(one))
 }
 
 /// The field that numbers a form's records: the one filled in with the next number, else the one
 /// its linked records are found by.
-fn number_of(f: &Form) -> Option<&str> {
+pub(crate) fn number_of(f: &Form) -> Option<&str> {
     let number = f.items.iter().find_map(|i| match i {
         Item::Field(f) if f.fill == Fill::Number => Some(f.field.as_str()),
         _ => None,

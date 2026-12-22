@@ -104,6 +104,7 @@ pub mod webdata;
 pub mod whole;
 pub mod workflows;
 pub mod workspace;
+pub mod xlsform;
 pub mod zarr;
 
 use serde_json::Value;
@@ -182,6 +183,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(exploded::commands());
     v.extend(forms::commands());
     v.extend(combine::commands());
+    v.extend(xlsform::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

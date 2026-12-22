@@ -185,6 +185,7 @@ mod sqlpane;
 mod stacui;
 mod streetview;
 mod surveyshare;
+mod surveysummary;
 mod table;
 mod textform;
 pub mod theme;
@@ -299,6 +300,12 @@ pub fn gpkg_bytes_have_project(bytes: &[u8]) -> bool {
 /// Starts the name of a script file the shell's `"script"` picker put in the inbox, for the
 /// Script pane's Load….
 pub const SCRIPT_PICK: &str = "\u{1}script:";
+
+pub use document::set_clock_ahead;
+
+/// Starts the name of a survey form's workbook (an XLSForm) the shell's `"xlsform"` picker put in
+/// the inbox: it is made a form to fill in, not added as data.
+pub const XLSFORM_PICK: &str = "\u{1}xlsform:";
 
 /// Starts the name of a survey sent from a phone that the shell's `"survey"` picker put in the
 /// inbox: it is combined into the open project, not opened in its place.
@@ -3144,6 +3151,12 @@ impl RustGisApp {
         }
         if name.starts_with(SHORTCUT_PICK) {
             return shortcutfile::picked(self, bytes);
+        }
+        if let Some(name) = name.strip_prefix(XLSFORM_PICK) {
+            if !name.is_empty() {
+                formview::import(self, name, bytes);
+            }
+            return Ok(Value::Null);
         }
         if let Some(name) = name.strip_prefix(SURVEY_PICK) {
             if !name.is_empty() {

@@ -264,6 +264,26 @@ fn records(s: &Session, part: &Part, ds: &Dataset, linked: &[Option<&Dataset>]) 
     Ok(out)
 }
 
+/// Whose copy each record of the first of `forms` came from, by its number, for those taken from
+/// one.
+pub fn senders(s: &Session, forms: &Json) -> BTreeMap<String, String> {
+    let memory = memory(&s.project);
+    let all = || -> Result<BTreeMap<String, String>, String> {
+        let (parts, _) = parts(s, &json!({"forms": forms}))?;
+        let Some(part) = parts.first() else { return Ok(BTreeMap::new()) };
+        let mut own = Vec::new();
+        for l in &part.links {
+            own.push(Some(data(s, l.at)?));
+        }
+        let all = records(s, part, data(s, part.at)?, &own)?;
+        Ok(all
+            .into_iter()
+            .filter_map(|r| Some((r.key.clone(), memory.taken.get(&mark(&part.name.name, &r.key, &r.content))?.clone())))
+            .collect())
+    };
+    if memory.taken.is_empty() { BTreeMap::new() } else { all().unwrap_or_default() }
+}
+
 /// A short name for `text`: FNV-1a, 64 bits, the same on every computer and version.
 fn mark(form: &str, key: &str, text: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -639,6 +659,12 @@ mod tests {
         assert_eq!(homes(&office)[3..], ["HH-004 Sok (Sok child)", "HH-005 Chan (Chan child)"]);
         let all = homes(&office);
         assert_eq!(all[1], "HH-002 Example 2 (Example 2)");
+
+        let from = senders(&office, &forms());
+        assert_eq!(
+            (from.get("HH-004").map(String::as_str), from.get("HH-005").map(String::as_str), from.get("HH-001")),
+            (Some("Dara"), Some("Mealea"), None)
+        );
 
         // Sent again, nothing is added.
         for again in [&first, &second] {

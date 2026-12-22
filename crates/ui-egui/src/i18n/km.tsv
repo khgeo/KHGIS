@@ -5459,3 +5459,46 @@ New numbers: {list}	លេខថ្មី៖ {list}
 More ▾	បន្ថែម ▾
 New Form	ទម្រង់ថ្មី
 Share ▾	ចែករំលែក ▾
+Several choices	ជម្រើសច្រើន
+Calculated	គណនា
+GPS position	ទីតាំង GPS
+No choices yet: answer the question before it.	មិនទាន់មានជម្រើស៖ សូមឆ្លើយសំណួរមុនសិន។
+{list} ({n})	{list} ({n})
+Calculation	រូបមន្តគណនា
+Asked if	សួរ ប្រសិនបើ
+Allowed if	អនុញ្ញាត ប្រសិនបើ
+Else say	បើមិនដូច្នេះ ប្រាប់ថា
+A rule as in KoBo: ${age} >= 15 and selected(${work}, 'farm')	ក្បួនដូច KoBo៖ ${age} >= 15 and selected(${work}, 'farm')
+What the answer may be; . is the answer	ចម្លើយដែលអនុញ្ញាត; . គឺជាចម្លើយ
+KoBo Form (XLSForm)…	ទម្រង់ KoBo (XLSForm)…
+A form designed in KoBoToolbox or ODK: its Excel file	ទម្រង់ដែលរចនាក្នុង KoBoToolbox ឬ ODK៖ ឯកសារ Excel របស់វា
+{name}: {n} questions ready to fill in	{name}៖ សំណួរ {n} រួចរាល់សម្រាប់បំពេញ
+Not as in the KoBo form ({n})	មិនដូចក្នុងទម្រង់ KoBo ({n})
+{field}: this answer isn't allowed	{field}៖ ចម្លើយនេះមិនអនុញ្ញាតទេ
+{field}: {value} is unusual (the middle one is {middle})	{field}៖ {value} ខុសពីធម្មតា (តម្លៃកណ្ដាលគឺ {middle})
+Record {n}	កំណត់ត្រា {n}
+Filled in here	បំពេញនៅទីនេះ
+(no answer)	(គ្មានចម្លើយ)
+{field} has no answer	{field} គ្មានចម្លើយ
+{field}: {value} isn't allowed	{field}៖ {value} មិនអនុញ្ញាតទេ
+It has no number	គ្មានលេខសម្គាល់
+Another record has this number	កំណត់ត្រាមួយទៀតមានលេខនេះដែរ
+It has no place on the map	គ្មានទីតាំងលើផែនទី
+On the same spot as {other}	នៅកន្លែងតែមួយនឹង {other}
+{km} km from the others	ឆ្ងាយពីគេ {km} គម
+{n} of {name} belong to no record here	{n} ក្នុង {name} មិនមានកំណត់ត្រាមេនៅទីនេះទេ
+{from} to {to}	{from} ដល់ {to}
+The first {n} are summed up.	សង្ខេបតែ {n} ដំបូង។
+Progress by	វឌ្ឍនភាពតាម
+Who sent it	អ្នកផ្ញើ
+To paste in a spreadsheet	ដើម្បីបិទភ្ជាប់ក្នុងតារាង
+Records	កំណត់ត្រា
+No answer (%)	គ្មានចម្លើយ (%)
+No answer	គ្មានចម្លើយ
+To check	ត្រូវពិនិត្យ
+To check ({n})	ត្រូវពិនិត្យ ({n})
+Nothing is missing or looks wrong.	គ្មានអ្វីខ្វះ ឬខុសប្រក្រតីទេ។
+Open the record	បើកកំណត់ត្រា
+Answers	ចម្លើយ
+{n} of {asked} answered	ឆ្លើយ {n} ក្នុង {asked}
+From {least} to {most}, middle {middle}, mean {mean}	ពី {least} ដល់ {most} កណ្ដាល {middle} មធ្យម {mean}

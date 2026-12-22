@@ -72,6 +72,7 @@ fn mark(purpose: &str) -> String {
         "shortcuts" => rustgis_ui_egui::SHORTCUT_PICK,
         "script" => rustgis_ui_egui::SCRIPT_PICK,
         "survey" => rustgis_ui_egui::SURVEY_PICK,
+        "xlsform" => rustgis_ui_egui::XLSFORM_PICK,
         "text" => rustgis_ui_egui::DELIMITED_PICK,
         "shapefile" => rustgis_ui_egui::SHAPEFILE_PICK,
         "assistantPicture" => rustgis_ui_egui::ASSISTANT_PICK,

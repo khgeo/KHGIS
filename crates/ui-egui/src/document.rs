@@ -2314,9 +2314,29 @@ pub struct Run {
     pictures: Vec<(usize, String, (u32, u32))>,
 }
 
-/// Today's date, as 2026-12-20 (from the clock, in UTC).
-pub(crate) fn today() -> String {
+/// How far this device's clock is ahead of UTC, in minutes: told by the browser; UTC elsewhere.
+static AHEAD: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Tells how far this device's clock is ahead of UTC, in minutes (Cambodia: 420).
+pub fn set_clock_ahead(minutes: i64) {
+    AHEAD.store(minutes.clamp(-1440, 1440), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The seconds since 1970 by this device's clock.
+fn clock() -> u64 {
     let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    secs.saturating_add_signed(AHEAD.load(std::sync::atomic::Ordering::Relaxed) * 60)
+}
+
+/// The date and time now, as 2026-12-20T08:30:00.
+pub(crate) fn now() -> String {
+    let s = clock() % 86_400;
+    format!("{}T{:02}:{:02}:{:02}", today(), s / 3600, s / 60 % 60, s % 60)
+}
+
+/// Today's date, as 2026-12-20 (from this device's clock).
+pub(crate) fn today() -> String {
+    let secs = clock();
     // Days to a civil date (Howard Hinnant's algorithm).
     let z = (secs / 86_400) as i64 + 719_468;
     let era = z.div_euclid(146_097);

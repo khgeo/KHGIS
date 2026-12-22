@@ -19,6 +19,7 @@ pub mod model;
 mod notice_text;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod observe;
+mod pattern;
 pub mod peer;
 pub mod platform;
 pub mod policy;
@@ -51,6 +52,7 @@ pub mod surface;
 #[cfg(test)]
 mod tests;
 mod undo_memory;
+pub mod xpath;
 
 pub use project::Project;
 pub use rustgis_analysis as analysis;

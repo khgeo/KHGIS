@@ -194,6 +194,8 @@ pub fn start() {
                     // the desktop's; its More › Desktop Interface switches at any time.
                     // `?lab` opens on the Labs sheet at the GIS lab; `?lab=gps` (`rs`, `gee`; `carto`, the GIS lab's cartography) on that course's.
                     // The touch interface to switch to from the desktop's status bar, on any screen.
+                    // Minutes behind UTC, as the browser says it.
+                    rustgis_ui_egui::set_clock_ahead(-(js_sys::Date::new_0().get_timezone_offset() as i64));
                     if !embedded {
                         app.touch = Some(rustgis_ui_touch::chrome);
                     }
@@ -1519,6 +1521,7 @@ fn services(
                     ("shortcuts", _) => rustgis_ui_egui::SHORTCUT_PICK,
                     ("script", _) => rustgis_ui_egui::SCRIPT_PICK,
                     ("survey", _) => rustgis_ui_egui::SURVEY_PICK,
+                    ("xlsform", _) => rustgis_ui_egui::XLSFORM_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
                     ("assistantPicture", _) => rustgis_ui_egui::ASSISTANT_PICK,
@@ -1535,6 +1538,8 @@ fn services(
             } else if purpose == "survey" {
                 // Any file: a phone's picker greys out an extension it doesn't know.
                 rfd::AsyncFileDialog::new()
+            } else if purpose == "xlsform" {
+                rfd::AsyncFileDialog::new().add_filter("XLSForm", &["xlsx", "xls"])
             } else if purpose == "script" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Script"), &["txt"])
             } else if purpose == "shapefile" {
