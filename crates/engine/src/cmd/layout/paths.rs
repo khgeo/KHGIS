@@ -197,7 +197,13 @@ pub(in crate::cmd::layout) fn add_path(s: &mut Session, p: &Value) -> CmdResult 
             let inner = if shape == "star" { Some(f(p, "inner").unwrap_or(0.45).clamp(0.05, 1.0)) } else { None };
             let d = (pw.min(ph) * 0.2).max(10.0);
             let rect = place(p, l, ((pw - d) / 2.0, (ph - d) / 2.0, d, d))?;
-            (rect, DrawnPath::regular(sides as usize, inner), true)
+            // Its own box, which a regular shape needn't fill: the selection fits what is seen.
+            let nodes: Vec<PathNode> = DrawnPath::regular(sides as usize, inner)
+                .into_iter()
+                .map(|n| PathNode::corner(rect.0 + n.x * rect.2, rect.1 + n.y * rect.3))
+                .collect();
+            let (rect, nodes) = DrawnPath::from_page(&nodes).ok_or("the shape isn't on the page")?;
+            (rect, nodes, true)
         }
         Some(o) => return Err(format!("unknown shape '{o}': rectangle, polygon or star, or nodes for a path")),
         None => {

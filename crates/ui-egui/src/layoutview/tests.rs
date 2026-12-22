@@ -3745,6 +3745,80 @@ fn the_layout_view_checks_its_pictures_once_a_change() {
     assert_eq!(h.state().layout.pictures_checked, Some((li, h.state().session.revision)));
 }
 
+/// One tool is in the hand at a time: taking another up puts the last away, a shape drawn goes
+/// back to selecting, and what the Pen has begun is kept.
+#[test]
+fn a_tool_taken_up_puts_the_last_away() {
+    use super::{PageTool, take_up};
+    let mut app = RustGisApp::with_sample();
+    app.run("layout.new", json!({"name": "Tools", "template": "blank"})).unwrap();
+    let li = app.session.active_layout.unwrap();
+    for tool in ["pen", "pencil", "brush", "polygonShape", "star", "rectangleShape", "polygon", "lasso"] {
+        for from in [PageTool::Select, PageTool::Content, PageTool::Pan, PageTool::Zoom] {
+            take_up(&mut app, from);
+            assert_eq!(app.layout.in_hand(), from);
+            app.run("ui.layoutTool", json!({"shape": tool})).unwrap();
+            assert_eq!(app.layout.in_hand(), PageTool::Draw(tool));
+            assert!(!app.layout.navigate && app.layout.view_tool.is_none(), "only {tool} is on");
+            take_up(&mut app, from);
+            assert_eq!((app.layout.in_hand(), app.layout.tool), (from, None), "{tool} is put away");
+        }
+    }
+    app.run("ui.layoutTool", json!({"shape": "polygonShape"})).unwrap();
+    let area = Rc::new(Cell::new(Rect::NOTHING));
+    let shown = area.clone();
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1000.0, 760.0)).build_ui_state(
+        move |ui, app: &mut RustGisApp| {
+            if !fonts {
+                crate::theme::install_fonts(ui.ctx(), &[], None);
+                fonts = true;
+                return;
+            }
+            shown.set(ui.available_rect_before_wrap());
+            super::show(app, ui);
+        },
+        app,
+    );
+    h.run_steps(3);
+    let layout = h.state().session.project.layouts[li].clone();
+    let (page, s) = page_rect(&h.state().layout, area.get(), &layout);
+    let drag = |h: &mut egui_kittest::Harness<'_, RustGisApp>, from: (f64, f64), to: (f64, f64), button: PointerButton| {
+        let (from, to) = (to_screen(page, s, from), to_screen(page, s, to));
+        let press = |pos: Pos2, pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
+        h.event(Event::PointerMoved(from));
+        h.step();
+        h.event(press(from, true));
+        h.step();
+        for i in 1..=6 {
+            h.event(Event::PointerMoved(from + (to - from) * i as f32 / 6.0));
+            h.step();
+        }
+        h.event(press(to, false));
+        h.step();
+        h.step();
+    };
+    // A hexagon in the box dragged: its own box fits it, and Select is in the hand again.
+    drag(&mut h, (40.0, 40.0), (60.0, 60.0), PointerButton::Primary);
+    assert_eq!(h.state().layout.in_hand(), PageTool::Select);
+    let id = h.state().layout.selected.unwrap();
+    let e = h.state().session.project.layouts[li].element(id).unwrap().clone();
+    assert!((e.w - 17.3).abs() < 0.5 && (e.h - 20.0).abs() < 0.5, "{} {}", e.w, e.h);
+    // Dragged by its middle it moves, rather than another being drawn.
+    let count = h.state().session.project.layouts[li].elements.len();
+    drag(&mut h, (50.0, 50.0), (90.0, 70.0), PointerButton::Primary);
+    let l = &h.state().session.project.layouts[li];
+    assert_eq!(l.elements.len(), count);
+    assert!(l.element(id).unwrap().x > e.x + 30.0, "moved");
+    // The middle button pans with the Pencil in the hand, and draws nothing.
+    h.state_mut().run("ui.layoutTool", json!({"shape": "pencil"})).unwrap();
+    let pan = h.state().layout.pan;
+    drag(&mut h, (120.0, 120.0), (140.0, 130.0), PointerButton::Middle);
+    assert_ne!(h.state().layout.pan, pan);
+    assert_eq!(h.state().session.project.layouts[li].elements.len(), count);
+    assert_eq!(h.state().layout.in_hand(), PageTool::Draw("pencil"), "still the Pencil");
+}
+
 /// The layout toolbox's view tools (as QGIS's): with Zoom, a box dragged on the page fills the
 /// view and nothing is selected or moved; with Pan, a drag moves the page, not the element under
 /// it.

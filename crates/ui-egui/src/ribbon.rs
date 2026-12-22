@@ -3761,10 +3761,11 @@ fn layout_groups(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
         });
-        let navigate = app.layout.navigate;
+        let navigate = app.layout.in_hand() == crate::layoutview::PageTool::Content;
         let desc = "Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.";
         if big(ui, app, "explore", "Pan/Zoom\nMap", desc, "ui.menu", Value::Null, navigate, false).clicked() {
-            app.layout.navigate = !navigate;
+            let next = if navigate { crate::layoutview::PageTool::Select } else { crate::layoutview::PageTool::Content };
+            crate::layoutview::take_up(app, next);
         }
         col(ui, |ui| {
             let has_grid =

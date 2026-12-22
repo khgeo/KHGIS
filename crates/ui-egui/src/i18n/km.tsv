@@ -5291,3 +5291,11 @@ Brush (paint a stroke, as ink, a nib or a dry brush)	ជក់ (គូរខ្�
 Multiply	គុណ
 Darken	ងងឹតជាង
 Lighten	ភ្លឺជាង
+Pen	ប៊ិច
+Pencil	ខ្មៅដៃ
+Brush	ជក់
+Star	ផ្កាយ
+Swatch	ប្រអប់គំរូ
+Drag to move the page, wheel to zoom it	អូសដើម្បីរំកិលទំព័រ បង្វិលកង់ដើម្បីពង្រីក
+Drag a box to zoom to it, click to zoom in, Alt-click out	អូសប្រអប់ដើម្បីពង្រីកទៅវា ចុចដើម្បីពង្រីក Alt-ចុចដើម្បីបង្រួម
+Drag its box (Shift: square), or click for one of 20 mm; Esc to stop	អូសប្រអប់របស់វា (Shift: ការ៉េ) ឬចុចសម្រាប់ទំហំ 20 mm; Esc ដើម្បីឈប់

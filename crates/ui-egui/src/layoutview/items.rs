@@ -78,6 +78,10 @@ pub(super) fn items_list(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                         );
                         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &name));
                         if resp.clicked() {
+                            // Chosen to be moved or changed: back from a drawing tool.
+                            if matches!(app.layout.in_hand(), super::PageTool::Draw(_)) {
+                                super::take_up(app, super::PageTool::Select);
+                            }
                             // Shift- or Ctrl-click adds it to the selection, or takes it out.
                             if ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl) {
                                 app.layout.toggle(e.id);

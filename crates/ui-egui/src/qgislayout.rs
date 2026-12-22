@@ -7,12 +7,14 @@ use egui::{CornerRadius, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
+use crate::layoutview::{PageTool, take_up};
 use crate::theme::{Tokens, regular, semibold};
 use crate::widgets::{enabled, menu_item, menu_row, submenu_row};
 
 /// Adds an element of kind `p` to the open layout, for the selected map frame (or the first).
 fn add(app: &mut RustGisApp, mut p: Value) {
     let Some(li) = app.session.active_layout else { return };
+    take_up(app, PageTool::Select);
     p["layout"] = json!(li);
     if let Some(f) = crate::ribbon::layout_frame(app) {
         p["frame"] = json!(f);
@@ -25,6 +27,7 @@ fn add(app: &mut RustGisApp, mut p: Value) {
 
 fn add_frame(app: &mut RustGisApp, shape: &str) {
     let Some(li) = app.session.active_layout else { return };
+    take_up(app, PageTool::Select);
     if let Ok(v) = app.run_by_user("layout.addFrame", json!({"layout": li, "shape": shape})) {
         app.layout.selected = v["element"].as_u64().map(|v| v as u32);
     }
@@ -69,14 +72,14 @@ const ITEMS: &[(&str, &str, &str)] = &[
     ("colorbar", "Add Color Bar", "colorbar"),
 ];
 
-/// The drawing tools: icon, tip and tool.
-const DRAW_TOOLS: &[(&str, &str, &str)] = &[
-    ("g_pen", "Pen (click for corners, drag for curves)", "pen"),
-    ("g_freehand", "Pencil (draw freehand; it comes back smooth)", "pencil"),
-    ("g_brush", "Brush (paint a stroke, as ink, a nib or a dry brush)", "brush"),
-    ("g_polygon", "Polygon (drag its box)", "polygonShape"),
-    ("g_star", "Star (drag its box)", "star"),
-    ("g_rect", "Swatch (drag its box; a pattern from its Format pane)", "rectangleShape"),
+/// The drawing tools: icon, name, tip and tool.
+const DRAW_TOOLS: &[(&str, &str, &str, &str)] = &[
+    ("g_pen", "Pen", "Pen (click for corners, drag for curves)", "pen"),
+    ("g_freehand", "Pencil", "Pencil (draw freehand; it comes back smooth)", "pencil"),
+    ("g_brush", "Brush", "Brush (paint a stroke, as ink, a nib or a dry brush)", "brush"),
+    ("g_polygon", "Polygon", "Polygon (drag its box)", "polygonShape"),
+    ("g_star", "Star", "Star (drag its box)", "star"),
+    ("g_swatch", "Swatch", "Swatch (drag its box; a pattern from its Format pane)", "rectangleShape"),
 ];
 
 /// The menu bar while a layout is open.
@@ -264,9 +267,9 @@ fn legend_kit(app: &mut RustGisApp, ui: &mut Ui) {
 
 fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     ui.set_min_width(260.0);
-    let mut nav = app.layout.navigate;
+    let mut nav = app.layout.in_hand() == PageTool::Content;
     if ui.checkbox(&mut nav, tl!("Pan and Zoom the Map in Frames")).clicked() {
-        app.layout.navigate = nav;
+        take_up(app, if nav { PageTool::Content } else { PageTool::Select });
         ui.close();
     }
     let mut snap = !app.layout.no_snap;
@@ -303,8 +306,9 @@ fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
     });
     submenu_row(ui, "g_pen", tl!("Draw"), |ui| {
-        for (icon, tip, tool) in DRAW_TOOLS {
-            if menu_row(ui, icon, tl!(*tip), "", true).clicked() {
+        for (icon, name, tip, tool) in DRAW_TOOLS {
+            let on = app.layout.tool == Some(*tool);
+            if crate::widgets::selectable_menu_row(ui, icon, tl!(*name), on).on_hover_text(tl!(*tip)).clicked() {
                 let _ = app.run_by_user("ui.layoutTool", json!({"shape": tool}));
                 ui.close();
             }
@@ -491,11 +495,12 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                     let _ = app.run_by_user("ui.pane.format", Value::Null);
                 }
                 // A hint of what the mouse does, at the end of the row.
-                let nav = app.layout.navigate;
-                let hint = if nav {
-                    tl!("Drag in a map frame to pan its map, wheel to zoom it")
-                } else {
-                    tl!("Click an item to select it, drag to move it; its properties are on the right")
+                let hint = match app.layout.in_hand() {
+                    PageTool::Select => tl!("Click an item to select it, drag to move it; its properties are on the right"),
+                    PageTool::Content => tl!("Drag in a map frame to pan its map, wheel to zoom it"),
+                    PageTool::Pan => tl!("Drag to move the page, wheel to zoom it"),
+                    PageTool::Zoom => tl!("Drag a box to zoom to it, click to zoom in, Alt-click out"),
+                    PageTool::Draw(tool) => DRAW_TOOLS.iter().find(|t| t.3 == tool).map_or("", |t| tl!(t.2)),
                 };
                 ui.add_space(10.0);
                 ui.label(egui::RichText::new(hint).font(regular(11.5)).color(t.text_dim));
@@ -512,29 +517,25 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
             ui.painter().line_segment([pos2(r.max.x + 4.0, r.min.y - 6.0), pos2(r.max.x + 4.0, r.max.y + 6.0)], Stroke::new(1.0, t.border));
             egui::ScrollArea::vertical().id_salt("qgis_layout_toolbox_scroll").show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-                let (nav, view) = (app.layout.navigate, app.layout.view_tool);
+                let hand = app.layout.in_hand();
                 // QGIS's toolbox: the page's Pan and Zoom, then Select/Move Item and Move Item Content.
                 if tbtn(
                     ui,
                     "explore",
                     "Pan Layout (drag the page; Space or the middle button pans with any tool)",
                     true,
-                    view == Some("pan"),
+                    hand == PageTool::Pan,
                 ) {
-                    app.layout.view_tool = Some("pan");
-                    app.layout.navigate = false;
+                    take_up(app, PageTool::Pan);
                 }
-                if tbtn(ui, "zoom_box", "Zoom (drag a box to zoom to it; click to zoom in, Alt-click out)", true, view == Some("zoom")) {
-                    app.layout.view_tool = Some("zoom");
-                    app.layout.navigate = false;
+                if tbtn(ui, "zoom_box", "Zoom (drag a box to zoom to it; click to zoom in, Alt-click out)", true, hand == PageTool::Zoom) {
+                    take_up(app, PageTool::Zoom);
                 }
-                if tbtn(ui, "select_item", "Select/Move Item", true, !nav && view.is_none()) {
-                    app.layout.navigate = false;
-                    app.layout.view_tool = None;
+                if tbtn(ui, "select_item", "Select/Move Item", true, hand == PageTool::Select) {
+                    take_up(app, PageTool::Select);
                 }
-                if tbtn(ui, "move_content", "Move Item Content (pan and zoom the map in a frame)", true, nav && view.is_none()) {
-                    app.layout.navigate = true;
-                    app.layout.view_tool = None;
+                if tbtn(ui, "move_content", "Move Item Content (pan and zoom the map in a frame)", true, hand == PageTool::Content) {
+                    take_up(app, PageTool::Content);
                 }
                 vsep(ui, &t);
                 // A finished layout in one of several styles, in the right pane's Auto Layout tab.
@@ -547,6 +548,7 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                     add_frame(app, "rectangle");
                 }
                 if tbtn(ui, "picture", "Add Picture…", true, false) {
+                    take_up(app, PageTool::Select);
                     let _ = app.run_by_user("ui.layoutPicture", Value::Null);
                 }
                 for (icon, tip, kind) in ITEMS {
@@ -556,8 +558,8 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                 }
                 vsep(ui, &t);
                 // Drawing, as an illustration program does.
-                for (icon, tip, tool) in DRAW_TOOLS {
-                    let on = app.layout.tool == Some(*tool);
+                for (icon, _, tip, tool) in DRAW_TOOLS {
+                    let on = hand == PageTool::Draw(tool);
                     if tbtn(ui, icon, tip, true, on) {
                         let shape = if on { Value::Null } else { json!(tool) };
                         let _ = app.run_by_user("ui.layoutTool", json!({"shape": shape}));

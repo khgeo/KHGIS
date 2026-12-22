@@ -1771,6 +1771,13 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 .collect();
             p.line(&pts, 1.8, ink);
         }
+        "g_swatch" => {
+            // A legend's swatch: a box with a hatch in it, told from the plain rectangle.
+            p.rect(3.0, 5.0, 18.0, 14.0, None, Some((1.6, ink)), 0.0);
+            for x in [6.0, 11.0, 16.0] {
+                p.line(&[(x - 2.0, 17.0), (x + 4.0, 7.0)], 1.4, accent);
+            }
+        }
         "g_brush" => {
             // A brush, its handle and its tip, and the stroke it left.
             p.line(&[(20.0, 3.0), (12.0, 11.0)], 2.6, ink);

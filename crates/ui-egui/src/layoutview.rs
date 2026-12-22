@@ -295,6 +295,39 @@ impl LayoutView {
     }
 }
 
+/// What the pointer does on the page: one at a time.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum PageTool {
+    /// Selects and moves items.
+    Select,
+    /// Pans and zooms the map in a frame.
+    Content,
+    /// Moves the page.
+    Pan,
+    /// Zooms the page.
+    Zoom,
+    /// Draws, by the tool's name.
+    Draw(&'static str),
+}
+
+/// Takes `tool` up in place of the one in the hand. A path the Pen has begun is kept, open.
+pub(crate) fn take_up(app: &mut RustGisApp, tool: PageTool) {
+    if app.layout.tool == Some("pen")
+        && let Some(li) = app.session.active_layout
+    {
+        draw::finish_pen(app, li, false);
+    }
+    let l = &mut app.layout;
+    l.cancel_tool();
+    match tool {
+        PageTool::Select => {}
+        PageTool::Content => l.navigate = true,
+        PageTool::Pan => l.view_tool = Some("pan"),
+        PageTool::Zoom => l.view_tool = Some("zoom"),
+        PageTool::Draw(t) => l.tool = Some(t),
+    }
+}
+
 /// Forgets the selection, the text typed into its fields and the layouts' page views once another
 /// project has replaced the one they were for: its elements and layouts may have the same ids and
 /// names. Run after every command, after what agents and scripts sent, and before drafts are saved.
@@ -423,6 +456,11 @@ impl LayoutView {
     /// Selects what a command that copied or placed elements answers: all of them, the one asked
     /// for first.
     pub fn choose_made(&mut self, made: &serde_json::Value) {
+        // What was added is moved next, not drawn over.
+        self.tool = None;
+        self.view_tool = None;
+        self.sketch.clear();
+        self.draw.clear();
         let id = |v: &serde_json::Value| v.as_u64().and_then(|v| u32::try_from(v).ok());
         let first = made.get("element").and_then(id);
         let all = made.get("elements").and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(id);
@@ -455,6 +493,17 @@ impl LayoutView {
             // The one added shows its properties.
             now.insert(0, id);
             self.choose(now);
+        }
+    }
+
+    /// The tool in the hand: the one a press on the page goes to, and the only one shown as on.
+    pub(crate) fn in_hand(&self) -> PageTool {
+        match (self.tool, self.view_tool) {
+            (Some(t), _) => PageTool::Draw(t),
+            (None, Some("zoom")) => PageTool::Zoom,
+            (None, Some(_)) => PageTool::Pan,
+            (None, None) if self.navigate => PageTool::Content,
+            (None, None) => PageTool::Select,
         }
     }
 
@@ -775,7 +824,9 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             None => pointer.and_then(|p| handle_at(app, &layout, page, s, p)).map(|(_, h)| h),
             _ => None,
         };
-        if e.locked {
+        if !matches!(app.layout.in_hand(), PageTool::Select | PageTool::Content) {
+            // No handles: a press goes to the tool, not to them.
+        } else if e.locked {
             // No handles: a lock at the top-right corner says why.
             crate::icons::paint(&painter, Rect::from_center_size(rt, vec2(16.0, 16.0)), "lock", accent, accent);
         } else {
@@ -845,15 +896,23 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         }
         Some("brush") => tl!("Drag to paint a stroke; its brush, colour and width are in its Format pane, Esc to stop").to_string(),
         Some("pencil") => tl!("Drag to draw; end where you began to close it, Esc to stop").to_string(),
-        Some("polygonShape" | "star" | "rectangleShape") => tl!("Drag its box (Shift: square), Esc to stop").to_string(),
-        Some("eyedrop") => tl!("Click an item to take its colour, Esc to stop").to_string(),
-        None if app.layout.selected.is_some_and(|id| layout.element(id).is_some_and(|e| matches!(e.kind, ElementKind::Path(_)))) => {
-            tl!("Drag a node or handle; Alt-click a node: corner or curve; double-click the path to add a node, Delete to remove one")
-                .to_string()
+        Some("polygonShape" | "star" | "rectangleShape") => {
+            tl!("Drag its box (Shift: square), or click for one of 20 mm; Esc to stop").to_string()
         }
+        Some("eyedrop") => tl!("Click an item to take its colour, Esc to stop").to_string(),
         Some(_) => tl!("Drag the frame's outline, Esc to stop").to_string(),
+        None if app.layout.view_tool == Some("zoom") => tl!("Drag a box to zoom to it, click to zoom in, Alt-click out").to_string(),
+        None if app.layout.view_tool.is_some() => tl!("Drag to move the page, wheel to zoom it").to_string(),
         None if app.layout.navigate => {
             tl!("Drag a map frame to pan its map, wheel to zoom it; other items stay put, Esc to stop").to_string()
+        }
+        None if app
+            .layout
+            .selected
+            .is_some_and(|id| layout.element(id).is_some_and(|e| !e.locked && matches!(e.kind, ElementKind::Path(_)))) =>
+        {
+            tl!("Drag a node or handle; Alt-click a node: corner or curve; double-click the path to add a node, Delete to remove one")
+                .to_string()
         }
         None if app.layout.selected.is_some_and(|id| locked(&layout, id)) => {
             tl!("Locked: unlock it in the Format pane to move or change it").to_string()

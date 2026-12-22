@@ -4442,6 +4442,8 @@ impl RustGisApp {
             }
         }
         if open_layout(self) != layout_before {
+            // What was being drawn, and the item it was for, are the other layout's.
+            self.layout.cancel_tool();
             self.layout.selected = None;
         }
         // A project this command opened: a layout element's selection and the text typed into its
@@ -6637,7 +6639,7 @@ impl RustGisApp {
             "ui.magnifier" => self.map.magnifier = p.get("on").and_then(Value::as_bool).unwrap_or(!self.map.magnifier),
             "ui.layoutSelect" => self.layout.selected = p.get("element").and_then(Value::as_u64).map(|v| v as u32),
             "ui.layoutTool" => {
-                self.layout.tool = match p.get("shape").and_then(Value::as_str) {
+                let tool = match p.get("shape").and_then(Value::as_str) {
                     Some("polygon") => Some("polygon"),
                     Some("lasso") => Some("lasso"),
                     Some("pen") => Some("pen"),
@@ -6648,7 +6650,7 @@ impl RustGisApp {
                     Some("rectangleShape") => Some("rectangleShape"),
                     _ => None,
                 };
-                self.layout.draw.clear();
+                layoutview::take_up(self, tool.map_or(layoutview::PageTool::Select, layoutview::PageTool::Draw));
             }
             "ui.exportMap" if self.services.download.is_some() => {
                 let name = format!("{}.png", self.session.map().name);

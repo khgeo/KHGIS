@@ -140,7 +140,7 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
         }
         if ui.small_button(tl!("Pick")).on_hover_text(tl!("Take the colour of another item on the page: click it")).clicked() {
             app.layout.draw.pick = Some((id, "fill", 0));
-            app.layout.tool = Some("eyedrop");
+            crate::layoutview::take_up(app, crate::layoutview::PageTool::Draw("eyedrop"));
         }
     });
     ui.end_row();
@@ -183,7 +183,7 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
             }
             if ui.small_button(tl!("Pick")).on_hover_text(tl!("Take the colour of another item on the page: click it")).clicked() {
                 app.layout.draw.pick = Some((id, "stroke", i));
-                app.layout.tool = Some("eyedrop");
+                crate::layoutview::take_up(app, crate::layoutview::PageTool::Draw("eyedrop"));
             }
             if path.strokes.len() > 1 && ui.small_button("✕").on_hover_text(tl!("Remove this stroke")).clicked() {
                 let mut all = strokes.clone();

@@ -499,8 +499,14 @@ pub(super) fn properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
     }
     ui.add_space(8.0);
     if let ElementKind::MapFrame { .. } = e.kind {
-        ui.toggle_value(&mut app.layout.navigate, tl!("Pan and Zoom Map"))
-            .on_hover_text(tl!("Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them."));
+        let mut nav = app.layout.in_hand() == super::PageTool::Content;
+        if ui
+            .toggle_value(&mut nav, tl!("Pan and Zoom Map"))
+            .on_hover_text(tl!("Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them."))
+            .changed()
+        {
+            super::take_up(app, if nav { super::PageTool::Content } else { super::PageTool::Select });
+        }
         ui.horizontal_wrapped(|ui| {
             for (label, to) in [("Zoom To Map View", "view"), ("Full Extent", "full"), ("Selection", "selection")] {
                 if ui.button(tl!(label)).clicked() {

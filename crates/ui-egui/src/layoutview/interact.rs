@@ -119,6 +119,21 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
     let pointer_mm = resp.interact_pointer_pos().map(|p| to_mm(page, s, p));
     // Drawing a polygon or lasso frame.
     if let Some(tool) = app.layout.tool {
+        // The middle button, or Space held, pans the page with any tool.
+        if resp.drag_started() && ui.input(|i| i.pointer.middle_down() || i.key_down(egui::Key::Space)) {
+            app.layout.drag = Some(Drag::Pan);
+        }
+        if app.layout.drag == Some(Drag::Pan) {
+            app.layout.pan += resp.drag_delta();
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            if resp.drag_stopped() {
+                app.layout.drag = None;
+            }
+            return;
+        }
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+        }
         if draw::is_drawing(tool) {
             draw::tool(app, ui, resp, li, page, s, tool);
             return;

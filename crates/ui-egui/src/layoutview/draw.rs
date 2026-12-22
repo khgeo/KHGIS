@@ -156,7 +156,12 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
             }
         }
         _ => {
-            // Polygon and Star: their box dragged (Shift: square).
+            // Polygon, Star and Swatch: their box dragged (Shift: square).
+            let shape = match tool {
+                "star" => "star",
+                "rectangleShape" => "rectangle",
+                _ => "polygon",
+            };
             if resp.drag_started_by(PointerButton::Primary) {
                 app.layout.sketch.clear();
                 if let Some(o) = origin {
@@ -183,12 +188,15 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
                 if w < 1.0 || h < 1.0 {
                     return;
                 }
-                let shape = match tool {
-                    "star" => "star",
-                    "rectangleShape" => "rectangle",
-                    _ => "polygon",
-                };
                 add(app, json!({"layout": li, "shape": shape, "x": x, "y": y, "w": w, "h": h}));
+                // Drawn: the pointer selects and moves it next.
+                app.layout.tool = None;
+            } else if resp.clicked()
+                && let Some(p) = at
+            {
+                // A click: one of a usual size about it.
+                add(app, json!({"layout": li, "shape": shape, "x": p.0 - 10.0, "y": p.1 - 10.0, "w": 20.0, "h": 20.0}));
+                app.layout.tool = None;
             }
         }
     }
@@ -266,7 +274,7 @@ fn add(app: &mut RustGisApp, p: Value) {
 }
 
 /// Adds the Pen's path, open or `closed`, and starts the next.
-fn finish_pen(app: &mut RustGisApp, li: usize, closed: bool) {
+pub(super) fn finish_pen(app: &mut RustGisApp, li: usize, closed: bool) {
     let nodes = std::mem::take(&mut app.layout.draw.pen);
     app.layout.draw.pen_pull = false;
     if nodes.len() < 2 {

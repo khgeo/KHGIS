@@ -1057,7 +1057,13 @@ picture on the page (**Add Item ▸ Draw**):
 - **Pen**: click for corners, drag for curves (the drag pulls the node's handles); click the first
   node to close the shape, double-click or Enter to finish an open line, Esc to stop.
 - **Pencil**: drag freehand; the line comes back smooth, closed when it ends where it began.
-- **Polygon** and **Star**: drag their box, Shift for a square one.
+- **Polygon**, **Star** and **Swatch**: drag their box, Shift for a square one, or click for one
+  of 20 mm. Once it is drawn the Select tool is back, to move it.
+
+One tool is in use at a time, the one lit on the toolbar. The Pen, Pencil and Brush stay in use
+until another is chosen, Esc is pressed or an item is clicked in the Items list; a line the Pen
+has begun is kept when another tool is chosen. The middle button, or Space held, pans the page
+with any of them.
 
 With the Select tool, a drawn path shows its nodes: drag a node or a handle (Alt moves one handle
 alone, a corner between two curves), Alt-click a node to turn it between a corner and a curve,
