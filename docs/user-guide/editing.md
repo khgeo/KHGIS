@@ -716,10 +716,30 @@ feature's record in the layer's form, or in one made for it with all its fields.
 form comes in the panel under the map; tapping another feature of the layer then shows that one, the
 one before saved. **Form** beside the study area opens the forms too; **✕** goes back to the labs.
 
-The forms are kept with the project. KHGIS has no server of its own: two people filling in the same
-form work on their own copies, to be put together after.
+The forms are kept with the project.
+
+### Several phones, one survey
+
+KHGIS has no server of its own: each person fills in a copy, and the copies are combined.
+
+1. Make the survey in the office, save the project and give everyone the file.
+2. Each opens it on their phone and fills it in. In the evening, **Form › More ▾ › Send My Survey…**
+   (**Share ▾** on a computer): type your name, then **Send** (Telegram, mail…) or save it.
+3. In the office, open the project and choose **Form › Share ▾ › Combine Surveys…**. In a browser
+   several files can be picked at once; each is reviewed in turn. Then save the project.
+
+The review counts the records that are new, the same here, and combined before, and lists those of
+one number that differ. For each, **Keep Both** when they are two households (each phone gave the
+next number to one of its own): the one from the file gets the next number here, its members with
+it. **Take the File's** or **Keep This One** when they are one household. KHGIS suggests one: records
+on the same spot are taken for one, and a record someone else also changed is kept as it is here.
+
+A file can be combined again and again as the work goes on: what was combined is remembered with the
+project, so only what is new is added, and a phone's older copy of a record doesn't undo a newer
+one. A record deleted on a phone is not deleted here. Combining is one step for Undo.
 
 ```text
 form.save={"table":"Household members","attributes":{"hh_id":"HH-001","name":"Dara","age":4}}
+form.combine={"text":"…","forms":[{"layer":"Households","key":"hh_id","linked":[{"table":"Household members","key":"hh_id","parentKey":"hh_id"}]}]}
 form.delete={"layer":"Households","row":2,"linked":[{"table":"Household members","key":"hh_id","parentKey":"hh_id"}]}
 ```

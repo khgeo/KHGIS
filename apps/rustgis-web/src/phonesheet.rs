@@ -84,6 +84,11 @@ if (!window.khgisSheets) {
       const f = new File([data], name, { type: k });
       if (navigator.canShare && navigator.canShare({ files: [f] })) { file = f; break; }
     }
+    // A project's own extension isn't one a browser shares: sent as text, it combines and is the same.
+    if (!file && name.endsWith('.kgis')) {
+      const f = new File([data], name + '.txt', { type: 'text/plain' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) file = f;
+    }
     offer.querySelector('b').textContent = texts.ready;
     const mb = data.length / 1048576;
     offer.querySelector('.size').textContent = name + ' (' + (mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(data.length / 1024)) + ' KB') + ')';

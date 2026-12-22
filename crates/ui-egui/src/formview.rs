@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use egui::{RichText, Ui, vec2};
+use rustgis_engine::cmd::forms::next_number;
 use rustgis_engine::data::{Dataset, FieldType, Value as Cell};
 use rustgis_engine::map::design::DomainKind;
 use serde::{Deserialize, Serialize};
@@ -190,28 +191,6 @@ fn type_of(ds: &Dataset, field: &str) -> Option<FieldType> {
     ds.field_index(field).and_then(|i| ds.fields.get(i)).map(|f| f.ty)
 }
 
-/// `last` with the number at its end one greater, as wide: `HH-009` gives `HH-010`.
-fn next_after(last: &str) -> Option<String> {
-    let digits = last.chars().rev().take_while(char::is_ascii_digit).count();
-    let (head, tail) = last.split_at_checked(last.len() - digits)?;
-    let n: u64 = tail.parse().ok()?;
-    Some(format!("{head}{:0digits$}", n.checked_add(1)?))
-}
-
-/// The next number for `field`: after its greatest, `1` in an empty layer.
-fn next_number(ds: &Dataset, field: &str) -> String {
-    let Some(i) = ds.field_index(field) else { return String::new() };
-    let end = |t: &str| t.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect::<String>();
-    let greatest = ds
-        .features
-        .column(i)
-        .filter(|v| !v.is_null())
-        .map(text_of)
-        .filter_map(|t| end(&t).parse::<u64>().ok().map(|n| (n, t)))
-        .max_by_key(|(n, _)| *n);
-    greatest.and_then(|(_, t)| next_after(&t)).unwrap_or_else(|| "1".to_string())
-}
-
 /// A form for all of `source`'s fields, each filled in as its name and type suggest.
 fn form_for(app: &RustGisApp, source: Source) -> Option<Form> {
     let ds = data(app, &source)?;
@@ -293,6 +272,11 @@ fn sample(app: &mut RustGisApp) -> Result<(), String> {
     st.forms.push(member);
     show_form(app, at);
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn sample_for_tests(app: &mut RustGisApp) {
+    sample(app).unwrap();
 }
 
 /// Shows form `i`, at its first record.
@@ -576,6 +560,7 @@ pub fn follow_project(app: &mut RustGisApp) {
     let v = app.session.project.tool_settings.get(KEY);
     let forms = v.and_then(|v| serde_json::from_value::<Vec<Form>>(v["forms"].clone()).ok()).unwrap_or_default();
     app.ui.forms = State { forms, ..State::default() };
+    app.ui.survey = Default::default();
     // Kept back as this version writes it: an older project's isn't taken for a change.
     keep_in_project(app);
     app.ui.doc_tabs.forget_unsaved();
@@ -591,6 +576,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         ui.set_min_size(ui.available_size());
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             header(app, ui);
+            if crate::surveyshare::up(app) {
+                crate::surveyshare::show(app, ui, &t);
+                return;
+            }
             let i = app.ui.forms.active;
             let Some(form) = app.ui.forms.forms.get(i).cloned() else {
                 start(app, ui, &t);
@@ -683,7 +672,12 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
         }
-        ui.menu_button(tl!("New Form ▾"), |ui| {
+        ui.menu_button(if phone { tl!("More ▾") } else { tl!("New Form ▾") }, |ui| {
+            if phone {
+                crate::surveyshare::menu(app, ui);
+                ui.separator();
+                ui.label(RichText::new(tl!("New Form")).size(12.0));
+            }
             if ui.button(tl!("Household Survey (sample)")).clicked() {
                 if let Err(e) = sample(app) {
                     app.session.notify(e, true);
@@ -693,6 +687,9 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
             ui.separator();
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| source_buttons(app, ui));
         });
+        if !phone {
+            ui.menu_button(tl!("Share ▾"), |ui| crate::surveyshare::menu(app, ui));
+        }
     });
     ui.separator();
 }
@@ -701,6 +698,10 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
 pub(crate) fn phone(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     header(app, ui);
+    if crate::surveyshare::up(app) {
+        crate::surveyshare::show(app, ui, &t);
+        return;
+    }
     let i = app.ui.forms.active;
     match app.ui.forms.forms.get(i).cloned() {
         None => {
@@ -757,6 +758,24 @@ pub fn open_for(app: &mut RustGisApp, layer: &str, row: usize) {
     app.ui.forms.picked = Some(row);
 }
 
+/// Saves what is being filled in; whether all of it is.
+pub(crate) fn settled(app: &mut RustGisApp) -> bool {
+    let st = &app.ui.forms;
+    let now = st.forms.get(st.active).cloned();
+    now.is_none_or(|f| settle(app, &f))
+}
+
+/// The record shown as it is now, when nothing in it is being changed: an Undo or a survey
+/// combined may have changed or taken it.
+fn reread(app: &mut RustGisApp, form: &Form) {
+    let Some(d) = app.ui.forms.draft.as_ref().filter(|d| !d.changed()) else { return };
+    let Some(id) = d.id else { return };
+    let now = data(app, &form.source).and_then(|ds| draft_of(ds, row_of(ds, id)?));
+    if now.as_ref().map(|n| &n.values) != Some(&d.values) {
+        app.ui.forms.draft = now;
+    }
+}
+
 /// Another feature of the form's layer selected on the map is shown, the record before it saved.
 /// One not saved yet stays.
 fn follow_map(app: &mut RustGisApp, form: &Form) {
@@ -782,6 +801,13 @@ fn follow_map(app: &mut RustGisApp, form: &Form) {
     app.ui.forms.draft = data(app, &form.source).and_then(|ds| draft_of(ds, row));
 }
 
+impl State {
+    /// The name of the form shown, if there is one.
+    pub(crate) fn shown_name(&self) -> Option<String> {
+        self.forms.get(self.active).map(|f| f.name.clone())
+    }
+}
+
 /// Fill In: the records' bar, then the record.
 fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
     if data(app, &form.source).is_none() {
@@ -790,6 +816,7 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
         return;
     }
     take_photo(app);
+    reread(app, form);
     follow_map(app, form);
     let found = rows(app, form);
     if app.ui.forms.draft.is_none()
@@ -1649,6 +1676,7 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &mut Form) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustgis_engine::cmd::forms::next_after;
 
     #[test]
     fn the_next_number_keeps_its_form() {

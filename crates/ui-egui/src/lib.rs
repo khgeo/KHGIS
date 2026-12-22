@@ -184,6 +184,7 @@ mod sqlbox;
 mod sqlpane;
 mod stacui;
 mod streetview;
+mod surveyshare;
 mod table;
 mod textform;
 pub mod theme;
@@ -298,6 +299,10 @@ pub fn gpkg_bytes_have_project(bytes: &[u8]) -> bool {
 /// Starts the name of a script file the shell's `"script"` picker put in the inbox, for the
 /// Script pane's Load….
 pub const SCRIPT_PICK: &str = "\u{1}script:";
+
+/// Starts the name of a survey sent from a phone that the shell's `"survey"` picker put in the
+/// inbox: it is combined into the open project, not opened in its place.
+pub const SURVEY_PICK: &str = "\u{1}survey:";
 
 /// Starts the name of an image the shell's `"marker:<id>"` picker put in the inbox, followed by
 /// `<id>:`: it goes to the marker whose «Image…» asked for it, and only a file so marked, for the
@@ -1227,6 +1232,7 @@ pub struct UiState {
     pub dash: dashboard::State,
     /// The Form tab.
     pub forms: formview::State,
+    pub survey: surveyshare::State,
     /// The Document's blocks ([`document`]).
     pub document: document::State,
     /// Raster Paint's brushes on the map ([`rasterpaint`]).
@@ -1610,6 +1616,7 @@ impl Default for UiState {
             sheet_layout: Default::default(),
             dash: dashboard::State::default(),
             forms: formview::State::default(),
+            survey: surveyshare::State::default(),
             document: document::State::default(),
             raster_paint: rasterpaint::State::default(),
             tab: "Home".into(),
@@ -3137,6 +3144,12 @@ impl RustGisApp {
         }
         if name.starts_with(SHORTCUT_PICK) {
             return shortcutfile::picked(self, bytes);
+        }
+        if let Some(name) = name.strip_prefix(SURVEY_PICK) {
+            if !name.is_empty() {
+                surveyshare::received(self, name, bytes.to_vec());
+            }
+            return Ok(Value::Null);
         }
         if let Some(name) = name.strip_prefix(SCRIPT_PICK) {
             // An answer with no name is a cancelled picker.

@@ -5423,3 +5423,39 @@ This form's field	វាលរបស់ទម្រង់នេះ
 Close the form	បិទទម្រង់
 Records one at a time, to look through and fill in	កំណត់ត្រាម្ដងមួយ សម្រាប់មើល និងបំពេញ
 Fill In Its Form	បំពេញទម្រង់របស់វា
+Send My Survey…	ផ្ញើការស្ទង់មតិរបស់ខ្ញុំ…
+This project as a file, to combine with the others' in the office	គម្រោងនេះជាឯកសារ ដើម្បីបញ្ចូលជាមួយរបស់អ្នកដទៃនៅការិយាល័យ
+Combine Surveys…	បញ្ចូលការស្ទង់មតិគ្នា…
+The files sent from the phones, into this project	ឯកសារដែលផ្ញើពីទូរស័ព្ទ ចូលក្នុងគម្រោងនេះ
+{file} isn't a KHGIS project	{file} មិនមែនជាគម្រោង KHGIS ទេ
+Open the survey's project here first: the files are combined into its forms.	សូមបើកគម្រោងស្ទង់មតិនៅទីនេះសិន៖ ឯកសារត្រូវបញ្ចូលទៅក្នុងទម្រង់របស់វា។
+Your name	ឈ្មោះរបស់អ្នក
+The office sees whose survey it is by it.	ការិយាល័យដឹងថាជាការស្ទង់មតិរបស់អ្នកណាតាមឈ្មោះនេះ។
+Send	ផ្ញើ
+Survey from {who}	ការស្ទង់មតិពី {who}
+Combine	បញ្ចូល
+Leave It Out	មិនបញ្ចូល
+{n} more after it	នៅសល់ {n} ទៀត
+New: {new}. The same here: {same}. Combined before: {known}. To check: {differ}.	ថ្មី៖ {new}។ ដូចគ្នានៅទីនេះ៖ {same}។ បានបញ្ចូលពីមុន៖ {known}។ ត្រូវពិនិត្យ៖ {differ}។
+Fields left out, as this project lacks them: {fields}	ជួរឈរមិនបានបញ្ចូល ព្រោះគម្រោងនេះគ្មាន៖ {fields}
+{name} isn't in this project.	{name} មិនមានក្នុងគម្រោងនេះទេ។
+{name} isn't in this file.	{name} មិនមានក្នុងឯកសារនេះទេ។
+{name} is kept in another coordinate system in this file.	{name} ក្នុងឯកសារនេះប្រើប្រព័ន្ធកូអរដោនេផ្សេង។
+Changed here too	បានកែនៅទីនេះដែរ
+{who} changed it too	{who} បានកែវាដែរ
+Changed	បានកែ
+Two records with this number	កំណត់ត្រាពីរមានលេខនេះ
+Here	នៅទីនេះ
+elsewhere	កន្លែងផ្សេង
+Keep Both	រក្សាទុកទាំងពីរ
+Two households: the one from the file gets the next number	គ្រួសារពីរ៖ គ្រួសារពីឯកសារទទួលលេខបន្ទាប់
+Take the File's	យកតាមឯកសារ
+One household: as the file has it	គ្រួសារតែមួយ៖ តាមឯកសារ
+Keep This One	រក្សាទុកមួយនេះ
+One household: as it is here	គ្រួសារតែមួយ៖ ដូចនៅទីនេះ
+Save the record being filled in first.	សូមរក្សាទុកកំណត់ត្រាដែលកំពុងបំពេញសិន។
+From {who}: {added} added, {changed} changed, {kept} kept as here	ពី {who}៖ បន្ថែម {added} កែ {changed} រក្សាដូចនៅទីនេះ {kept}
+New numbers: {list}	លេខថ្មី៖ {list}
+More ▾	បន្ថែម ▾
+New Form	ទម្រង់ថ្មី
+Share ▾	ចែករំលែក ▾

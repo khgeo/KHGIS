@@ -25,6 +25,28 @@ pub fn commands() -> Vec<C> {
     ]
 }
 
+/// `last` with the number at its end one greater, as wide: `HH-009` gives `HH-010`.
+pub fn next_after(last: &str) -> Option<String> {
+    let digits = last.chars().rev().take_while(char::is_ascii_digit).count();
+    let (head, tail) = last.split_at_checked(last.len() - digits)?;
+    let n: u64 = tail.parse().ok()?;
+    Some(format!("{head}{:0digits$}", n.checked_add(1)?))
+}
+
+/// The next number for `field`: after its greatest, `1` in an empty layer.
+pub fn next_number(ds: &Dataset, field: &str) -> String {
+    let Some(i) = ds.field_index(field) else { return String::new() };
+    let end = |t: &str| t.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect::<String>();
+    let greatest = ds
+        .features
+        .column(i)
+        .filter(|v| !v.is_null())
+        .map(ToString::to_string)
+        .filter_map(|t| end(&t).parse::<u64>().ok().map(|n| (n, t)))
+        .max_by_key(|(n, _)| *n);
+    greatest.and_then(|(_, t)| next_after(&t)).unwrap_or_else(|| "1".to_string())
+}
+
 /// The layer or table a record is in: always named, never the active layer, as a form is one
 /// layer's whatever is chosen in the Layers pane.
 fn target(s: &Session, p: &Json) -> Result<Target, String> {

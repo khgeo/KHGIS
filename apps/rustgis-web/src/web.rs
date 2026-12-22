@@ -1518,6 +1518,7 @@ fn services(
                     ("project", _) => rustgis_ui_egui::PROJECT_PICK,
                     ("shortcuts", _) => rustgis_ui_egui::SHORTCUT_PICK,
                     ("script", _) => rustgis_ui_egui::SCRIPT_PICK,
+                    ("survey", _) => rustgis_ui_egui::SURVEY_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
                     ("assistantPicture", _) => rustgis_ui_egui::ASSISTANT_PICK,
@@ -1531,6 +1532,9 @@ fn services(
                 if exts.is_empty() { rfd::AsyncFileDialog::new() } else { rfd::AsyncFileDialog::new().add_filter(exts.join(", "), &exts) }
             } else if purpose == "shortcuts" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Keyboard shortcuts"), &["json", "rgisshortcuts"])
+            } else if purpose == "survey" {
+                // Any file: a phone's picker greys out an extension it doesn't know.
+                rfd::AsyncFileDialog::new()
             } else if purpose == "script" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Script"), &["txt"])
             } else if purpose == "shapefile" {
@@ -1574,7 +1578,7 @@ fn services(
             };
             // Data may come several files at once (photos gather in one layer), as may the
             // assistant's pictures.
-            let many = matches!(purpose, "data" | "shapefile" | "assistantPicture");
+            let many = matches!(purpose, "data" | "shapefile" | "assistantPicture" | "survey");
             // Add Data and Add Shapefile: a Shapefile by its .shp alone where the browser can read
             // its folder (`shppick`); the ordinary picker elsewhere.
             let folder_exts: Option<&'static [&'static str]> = match purpose {
