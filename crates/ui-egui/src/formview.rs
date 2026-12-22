@@ -248,6 +248,10 @@ pub struct State {
     /// Delete was asked for: a second click does it.
     deleting: bool,
     removing: bool,
+    /// The field that stopped a save is to be scrolled to.
+    to_wrong: bool,
+    /// Undo Changes was clicked on a new record: a second click lets it go.
+    undoing: bool,
     /// A photo on its way: whether for the linked record, and its field.
     photo: Option<(bool, String, Slot<Result<String, String>>)>,
     pictures: BTreeMap<u64, Result<egui::TextureHandle, String>>,
@@ -516,7 +520,8 @@ impl<'a> Asked<'a> {
                 Item::Field(f) if f.field.eq_ignore_ascii_case(name.trim()) => Some(f),
                 _ => None,
             });
-            out.push_str(&of.map_or_else(|| v.clone(), |f| shown_value(self.form, f, &v)));
+            let v = of.map_or_else(|| v.clone(), |f| shown_value(self.form, f, &v));
+            out.push_str(if v.trim().is_empty() { "…" } else { &v });
             rest = after;
         }
         out.push_str(rest);
@@ -725,6 +730,8 @@ fn settle(app: &mut RustGisApp, form: &Form) -> bool {
             true
         }
         Err((e, field)) => {
+            // Said where it is: at its field, scrolled to, or over the form.
+            (app.ui.forms.top, app.ui.forms.to_wrong) = (field.is_empty(), !field.is_empty());
             (d.error, d.wrong) = (Some(e), field);
             app.ui.forms.draft = Some(d);
             false
@@ -761,6 +768,7 @@ fn settle_under(app: &mut RustGisApp, form: &Form) -> bool {
     match save(app, &sub, &u.draft, &[(l.key.clone(), parent)]) {
         Ok(_) => true,
         Err((e, field)) => {
+            app.ui.forms.to_wrong = !field.is_empty();
             (u.draft.error, u.draft.wrong) = (Some(e), field);
             app.ui.forms.under = Some(u);
             false
@@ -1196,7 +1204,7 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
     area.show(ui, |ui| {
         // Clear of the scroll bar.
         ui.set_max_width((ui.available_width() - 10.0).min(820.0));
-        if let Some(e) = &d.error {
+        if let Some(e) = d.error.as_ref().filter(|_| d.wrong.is_empty()) {
             ui.colored_label(t.red, e);
         }
         record(app, ui, t, form, &mut d, false);
@@ -1274,7 +1282,19 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, found: &[usiz
         if ui.add_enabled(changed, egui::Button::new(RichText::new(tl!("Save")).strong())).clicked() {
             settle(app, form);
         }
-        if changed && ui.button(tl!("Undo Changes")).clicked() {
+        // A whole new record is not let go by one click.
+        let fresh = id.is_none();
+        let sure = app.ui.forms.undoing && changed;
+        app.ui.forms.undoing = sure;
+        let text = if sure { RichText::new(tl!("Discard It")).color(t.red) } else { RichText::new(tl!("Undo Changes")) };
+        let undo = changed && ui.button(text).clicked();
+        if sure && ui.button(tl!("Keep")).clicked() {
+            app.ui.forms.undoing = false;
+        }
+        if undo && fresh && !sure {
+            app.ui.forms.undoing = true;
+        } else if undo {
+            app.ui.forms.undoing = false;
             app.ui.forms.under = None;
             if let Some(d) = &mut app.ui.forms.draft {
                 (d.values, d.place, d.error) = (d.was.clone(), None, None);
@@ -1452,6 +1472,14 @@ fn field(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, f: &FieldIt
             r
         })
         .inner;
+    if wrong {
+        if std::mem::take(&mut app.ui.forms.to_wrong) {
+            label.scroll_to_me(Some(egui::Align::Center));
+        }
+        if let Some(e) = &d.error {
+            ui.colored_label(t.red, e);
+        }
+    }
     let Some(ty) = ty else {
         ui.label(RichText::new(crate::i18n::fmt("There is no field {field}", &[("field", &f.field)])).color(t.amber));
         return;
@@ -1459,6 +1487,8 @@ fn field(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, f: &FieldIt
     let was = value(d, &f.field);
     let mut now = was.clone();
     let wide = ui.available_width();
+    // Its own: what is shown over it comes and goes (an error, another question) while it is typed in.
+    let typing = ("form_field", under, &f.field);
     let list = list_of(app, form, f, d, under);
     let boxed = matches!(f.fill, Fill::Auto | Fill::LongText | Fill::Number) && list.is_empty() && ty != FieldType::Boolean;
     if !f.hint.is_empty() && !boxed {
@@ -1480,8 +1510,10 @@ fn field(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, f: &FieldIt
         now.clear();
     } else if f.fill == Fill::Position {
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut now).desired_width((wide - 130.0).max(60.0)).hint_text("11.5564 104.9282"))
-                .labelled_by(label.id);
+            ui.add(
+                egui::TextEdit::singleline(&mut now).id_salt(typing).desired_width((wide - 130.0).max(60.0)).hint_text("11.5564 104.9282"),
+            )
+            .labelled_by(label.id);
             if ui.button(tl!("My GPS Position")).clicked() {
                 match app.position.map(|p| (p.lon, p.lat)) {
                     Some((x, y)) => now = format!("{y:.6} {x:.6}"),
@@ -1495,7 +1527,8 @@ fn field(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, f: &FieldIt
     } else if f.fill == Fill::Photo {
         photo(app, ui, t, &mut now, &f.field, under);
     } else if f.fill == Fill::LongText {
-        ui.add(egui::TextEdit::multiline(&mut now).desired_rows(3).desired_width(wide).hint_text(f.hint.as_str())).labelled_by(label.id);
+        ui.add(egui::TextEdit::multiline(&mut now).id_salt(typing).desired_rows(3).desired_width(wide).hint_text(f.hint.as_str()))
+            .labelled_by(label.id);
     } else if ty == FieldType::Boolean {
         choose(ui, &[("true".into(), tl!("Yes").to_string()), ("false".into(), tl!("No").to_string())], &mut now, f);
     } else {
@@ -1509,7 +1542,8 @@ fn field(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, f: &FieldIt
                 _ => String::new(),
             };
             let room = if date { wide - 66.0 } else { wide };
-            ui.add(egui::TextEdit::singleline(&mut now).desired_width(room.max(60.0)).hint_text(hint)).labelled_by(label.id);
+            ui.add(egui::TextEdit::singleline(&mut now).id_salt(typing).desired_width(room.max(60.0)).hint_text(hint))
+                .labelled_by(label.id);
             if date && ui.button(tl!("Today")).clicked() {
                 now = crate::document::today();
                 if ty == FieldType::DateTime {
@@ -1822,7 +1856,7 @@ fn linked(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, item: usiz
                 .corner_radius(6.0)
                 .inner_margin(egui::Margin::same(10))
                 .show(ui, |ui| {
-                    if let Some(e) = &u.draft.error {
+                    if let Some(e) = u.draft.error.as_ref().filter(|_| u.draft.wrong.is_empty()) {
                         ui.colored_label(t.red, e);
                     }
                     ui.push_id("under", |ui| record(app, ui, t, &sub, &mut u.draft, true));
@@ -2289,6 +2323,7 @@ mod tests {
     /// out.
     #[test]
     fn a_kobo_form_is_filled_in() {
+        use egui_kittest::kittest::Queryable;
         let mut app = RustGisApp::with_sample();
         let survey: &[&[&str]] = &[
             &["type", "name", "label", "required", "relevant", "constraint", "constraint_message", "choice_filter", "calculation"],
@@ -2395,6 +2430,21 @@ mod tests {
             (h.state_mut().ui.forms.design, h.state_mut().ui.forms.summary) = (false, true);
             h.run_steps(3);
             h.state_mut().ui.forms.summary = false;
+            // Typed over after a mistake was said: what is typed goes on when the error line goes.
+            let d = h.state_mut().ui.forms.draft.as_mut().unwrap();
+            (d.error, d.wrong) = (Some("Adults only".into()), "age".into());
+            h.run_steps(2);
+            let age = |h: &egui_kittest::Harness<'_, RustGisApp>| value(h.state().ui.forms.draft.as_ref().unwrap(), "age");
+            h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Age").click();
+            h.run_steps(2);
+            let was = age(&h);
+            h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Age").type_text("4");
+            h.run_steps(2);
+            assert!(h.state().ui.forms.draft.as_ref().unwrap().error.is_none());
+            h.event(egui::Event::Text("5".into()));
+            h.run_steps(2);
+            assert_eq!(age(&h).len(), was.len() + 2, "{was} then {}", age(&h));
+            h.state_mut().ui.forms.draft = None;
             app = std::mem::replace(h.state_mut(), RustGisApp::with_sample());
         }
     }
