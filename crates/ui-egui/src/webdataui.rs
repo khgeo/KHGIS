@@ -173,7 +173,7 @@ fn service_added(app: &mut RustGisApp, result: crate::Landed) {
 }
 
 /// Notes what an Add did.
-fn done(app: &mut RustGisApp, r: Result<String, String>) {
+pub(crate) fn done(app: &mut RustGisApp, r: Result<String, String>) {
     app.ui.web_services.note = Some(match r {
         Ok(name) => (true, crate::i18n::fmt("Added {name}", &[("name", &name)])),
         Err(e) => (false, e),
@@ -228,6 +228,11 @@ fn card<R>(ui: &mut egui::Ui, title: &str, meta: &str, buttons: impl FnOnce(&mut
             ui.horizontal_wrapped(buttons).inner
         })
         .inner
+}
+
+/// The last result, for a panel of its own file.
+pub(crate) fn said(app: &mut RustGisApp, ui: &mut egui::Ui) {
+    status(app, ui, None);
 }
 
 /// The panel's last result and what's loading.

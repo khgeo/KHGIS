@@ -85,6 +85,7 @@ pub mod sql;
 pub mod stac;
 pub mod stac_area;
 pub mod stac_bands;
+pub mod streetview;
 pub mod table_stats;
 pub mod tabletools;
 pub(crate) mod terrain_blocks;
@@ -168,6 +169,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(stac::commands());
     v.extend(stac_area::commands());
     v.extend(stac_bands::commands());
+    v.extend(streetview::commands());
     v.extend(portals::commands());
     v.extend(khgis::commands());
     v.extend(topo::commands());

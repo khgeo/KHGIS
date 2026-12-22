@@ -302,6 +302,9 @@ fn position(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.add(egui::Button::new(tl!("Open in Google Maps")).min_size(w)).clicked() {
             app.ui.open_url = Some(format!("https://www.google.com/maps/search/?api=1&query={lat:.6},{lon:.6}"));
         }
+        if ui.add(egui::Button::new(tl!("Street View")).min_size(w)).clicked() {
+            app.ui.open_url = Some(crate::streetview::google_url(rustgis_engine::geom::Coord::new(lon, lat)));
+        }
     });
     heading(ui, tl!("Average position"));
     note(

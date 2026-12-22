@@ -1771,6 +1771,12 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 .collect();
             p.line(&pts, 1.8, ink);
         }
+        "g_person" => {
+            // Someone standing in the street, on the spot looked from.
+            p.fill(&[(10.0, 3.5), (12.0, 2.5), (14.0, 3.5), (14.5, 5.5), (12.0, 7.5), (9.5, 5.5)], ink);
+            p.fill(&[(8.5, 8.5), (15.5, 8.5), (15.0, 14.0), (13.5, 14.0), (13.0, 19.5), (11.0, 19.5), (10.5, 14.0), (9.0, 14.0)], accent);
+            p.line(&[(6.0, 19.0), (9.0, 21.5), (15.0, 21.5), (18.0, 19.0)], 1.4, ink);
+        }
         "g_swatch" => {
             // A legend's swatch: a box with a hatch in it, told from the plain rectangle.
             p.rect(3.0, 5.0, 18.0, 14.0, None, Some((1.6, ink)), 0.0);

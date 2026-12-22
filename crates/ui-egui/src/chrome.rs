@@ -1686,6 +1686,7 @@ fn search_action(id: &str) -> Option<SearchAction> {
         "embeddings.add" | "embeddings.addCube" | "embeddings.search" => Dialog("embeddings"),
         "cube.catalog" | "cube.open" => Dialog("dataCubes"),
         "nationalMap.add" => Dialog("nationalMap"),
+        "streetView.addCoverage" => Dialog("streetView"),
         "fieldsOfTheWorld.add" => Dialog("fieldsOfTheWorld"),
         "copernicus.login" | "copernicus.logout" | "copernicus.status" => Dialog("copernicus"),
         "portal.add" | "portal.search" => Command("ui.searchOpenData"),

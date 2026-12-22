@@ -181,6 +181,7 @@ mod spectralui;
 mod sqlbox;
 mod sqlpane;
 mod stacui;
+mod streetview;
 mod table;
 mod textform;
 pub mod theme;
@@ -1423,6 +1424,8 @@ pub struct UiState {
     /// The Web Data panels of single services (NASA Earthdata, EnviroAtlas, FEMA NFHL, The
     /// National Map, Fields of the World): their documents, searches and choices.
     pub web_services: webdataui::State,
+    /// Street View's choices.
+    pub street_view: streetview::State,
     pub service_import: Option<serviceui::Import>,
     pub service_group_name: String,
     /// Add From Service › Catalogue: the search and the records found.
@@ -1688,6 +1691,7 @@ impl Default for UiState {
             service_browse: ServiceBrowse::default(),
             service_steps: Vec::new(),
             web_services: Default::default(),
+            street_view: Default::default(),
             service_import: None,
             service_group_name: "My OGC Layer".into(),
             csw: Default::default(),
@@ -8288,6 +8292,7 @@ impl RustGisApp {
         nldiui::poll(self, ctx);
         geocodeui::poll(self, ctx);
         navui::poll(self, ctx);
+        streetview::poll(self);
         zarrui::poll(self, ctx);
         geolibreui::poll(self, ctx);
         pluginsui::poll(self, ctx);

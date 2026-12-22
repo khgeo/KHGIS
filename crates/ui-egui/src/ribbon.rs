@@ -736,6 +736,7 @@ pub(crate) fn web_data_menu(ui: &mut Ui, app: &mut RustGisApp) {
     menu_item(ui, app, "", "Sentinel-2 Explorer…", "ui.stac.sentinel2", Value::Null);
     menu_item(ui, app, "", "Source Cooperative…", "ui.dialog", pane("sourcecoop"));
     menu_item(ui, app, "", "STAC Search…", "ui.stac", Value::Null);
+    menu_item(ui, app, "", "Street View…", "ui.dialog", pane("streetView"));
     menu_item(ui, app, "", "Vantor…", "ui.stac.vantor", Value::Null);
     ui.separator();
     submenu_row(ui, "", tl!("France"), |ui| {

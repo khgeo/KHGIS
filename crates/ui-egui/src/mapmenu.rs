@@ -193,6 +193,22 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
         app.ui.open_url = Some(google_maps_url(c, zoom));
         ui.close();
     }
+    if app.session.map().body().is_earth() {
+        submenu_row(ui, "g_person", tl!("Street View Here"), |ui| {
+            if menu_row(ui, "", tl!("Google Street View"), "", true).clicked() {
+                app.ui.open_url = Some(crate::streetview::google_url(c));
+                ui.close();
+            }
+            if menu_row(ui, "", "Mapillary", "", true).clicked() {
+                app.ui.open_url = Some(crate::streetview::mapillary_url(c));
+                ui.close();
+            }
+            if menu_row(ui, "", tl!("Where there are pictures…"), "", true).clicked() {
+                run(app, "ui.dialog", json!({"name": "streetView"}));
+                ui.close();
+            }
+        });
+    }
     if menu_row(ui, "globe_view", tl!("View In Google Earth"), "", true).clicked() {
         app.ui.open_url = Some(google_earth_url(c, zoom));
         ui.close();

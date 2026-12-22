@@ -332,7 +332,7 @@ fn right_contents(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Token
 
 /// The Web Data services shown in the Web Data pane, by the `ui.dialog` name that opens them, and
 /// their titles.
-const WEB_DATA: [(&str, &str); 18] = [
+const WEB_DATA: [(&str, &str); 19] = [
     ("cambodia", "Cambodia Data"),
     ("opendata", "Search Open Data"),
     ("stac", "STAC Search"),
@@ -347,6 +347,7 @@ const WEB_DATA: [(&str, &str); 18] = [
     ("enviroAtlas", "EnviroAtlas"),
     ("femaNfhl", "FEMA NFHL"),
     ("fieldsOfTheWorld", "Fields of the World"),
+    ("streetView", "Street View"),
     ("earthaccess", "NASA Earthaccess"),
     ("copernicus", "Copernicus Data Space"),
     ("nldi", "USGS NLDI"),
@@ -383,6 +384,7 @@ fn web_data(app: &mut RustGisApp, ui: &mut Ui) {
         "enviroAtlas" => crate::webdataui::enviroatlas(app, ui),
         "femaNfhl" => crate::webdataui::fema_nfhl(app, ui),
         "fieldsOfTheWorld" => crate::webdataui::fields_of_the_world(app, ui),
+        "streetView" => crate::streetview::pane(app, ui),
         "earthaccess" => crate::earthaccessui::pane(app, ui),
         "copernicus" => crate::copernicusui::pane(app, ui),
         "nldi" => crate::nldiui::pane(app, ui),

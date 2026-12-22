@@ -484,6 +484,26 @@ rustgis-cli run --cmd 'map.goToXY={"lon":-93.6,"lat":42.03,"scale":40000}' --cmd
 The look is the tile layer's own style layers (`map.addTiles` takes MapLibre style layers as
 `"styleLayers"`, drawing vector tiles in place of their default colours).
 
+## Street View
+
+Right-click a place on the map, **Street View Here**, to see it from the street in **Google Street
+View** or **Mapillary**: each opens on its own site, in a new browser tab, with its own small map.
+**Home › Add › Web Data › Street View…** opens them at the middle of the map. Google's pictures are
+only linked to: its terms don't allow them on the same screen as another map.
+
+The pane also shows where Mapillary has pictures, as a layer: **Show on the Map** draws the roads
+they were taken along, green, and blue where they are 360° (dots zoomed out, each picture from zoom
+14), all of them or **Only 360° pictures**, or those **Taken since** a year. It needs a free access
+token of your own from [Mapillary](https://www.mapillary.com/dashboard/developers), typed once in
+the pane. The token is a saved connection's login: it is in no project and no address, and lasts
+this session unless you tick **Remember** (on the desktop in the computer's credential store; in
+the web app as plain text in this browser, so not on a shared computer). Someone else opening the
+project types a token of their own. The pictures are by Mapillary's contributors, CC BY-SA 4.0.
+
+With commands: `connection.new` (`{"kind": "service", "address": "https://tiles.mapillary.com",
+"auth": "query", "keyName": "access_token"}`), `connection.login` with its `"id"` and the token as
+`"apiKey"`, then `streetView.addCoverage` (`"panoramas"`, `"since"`).
+
 ## OpenStreetMap and administrative boundaries
 
 **Home › Add › Web Data › OpenStreetMap…** (`osm.download`) downloads OpenStreetMap data where the map
