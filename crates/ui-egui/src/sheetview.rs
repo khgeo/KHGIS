@@ -8,6 +8,7 @@
 //! too, as tab-separated text), Ctrl+Z and Ctrl+Y, Ctrl+A.
 
 use egui::{Align2, FontId, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
+use rustgis_engine::map::layout::CellsShow;
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
@@ -62,6 +63,8 @@ const PAGE: i32 = 20;
 #[derive(Default)]
 pub struct State {
     pub book: Book,
+    /// Sheets renamed since the layouts' cells last looked: the old name and the new.
+    pub(crate) renamed: Vec<(String, String)>,
     /// The active cell, and the selection's other corner.
     cur: Pos,
     end: Pos,
@@ -146,6 +149,8 @@ enum Menu {
     AutoFit,
     Pivot,
     Chart(crate::dashboard::Kind),
+    /// Onto a Map Layout, as a table or chart.
+    Layout(CellsShow),
 }
 
 /// A filter's list of values.
@@ -189,7 +194,7 @@ impl Rows<'_> {
 }
 
 impl State {
-    fn range(&self) -> (Pos, Pos) {
+    pub(crate) fn range(&self) -> (Pos, Pos) {
         ((self.cur.0.min(self.end.0), self.cur.1.min(self.end.1)), (self.cur.0.max(self.end.0), self.cur.1.max(self.end.1)))
     }
 
@@ -715,6 +720,7 @@ fn pivot_fields(app: &mut RustGisApp, ui: &mut Ui) {
             app.ui.sheet.refresh_pivot = true;
         }
         chart_menu(app, ui);
+        layout_menu(app, ui);
     });
     if next != p {
         set_pivot(app, next);
@@ -739,6 +745,21 @@ fn chart_menu(app: &mut RustGisApp, ui: &mut Ui) {
     })
     .response
     .on_hover_text(tl!("On the Dashboard, kept up to date with the sheet"));
+}
+
+/// To Layout ▾: the PivotTable shown (else the selected cells) on a Map Layout.
+fn layout_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    ui.menu_button(tl!("To Layout ▾"), |ui| {
+        for s in CellsShow::ALL {
+            if ui.button(tl!(s.label())).clicked() {
+                app.ui.sheet.menu = Some(Menu::Layout(s));
+                ui.close();
+            }
+        }
+        crate::sheetlayout::target_menu(app, ui);
+    })
+    .response
+    .on_hover_text(tl!("The PivotTable, or the selected cells, on a Map Layout: kept up to date with the sheet"));
 }
 
 fn chart_label(k: crate::dashboard::Kind) -> &'static str {
@@ -866,6 +887,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             st.menu = Some(Menu::Pivot);
         }
         chart_menu(app, ui);
+        layout_menu(app, ui);
         ui.menu_button(tl!("Functions ▾"), |ui| {
             ui.set_max_height(320.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -2152,6 +2174,23 @@ fn cell_menu(st: &mut State, ui: &mut Ui) {
             pick(st, ui, chart_label(k), Menu::Chart(k));
         }
     });
+    ui.menu_button(tl!("Add to Map Layout"), |ui| {
+        for s in CellsShow::ALL {
+            pick(st, ui, s.label(), Menu::Layout(s));
+        }
+    });
+}
+
+/// A PivotTable's title: "Sum of AREA by Province".
+pub(crate) fn pivot_title(p: &crate::pivot::Pivot) -> String {
+    let what = p.values.first().map_or_else(
+        || p.rows.first().map(|f| crate::pivot::Pivot::value_name(f, crate::pivot::Agg::Count)).unwrap_or_default(),
+        |(f, a)| crate::pivot::Pivot::value_name(f, *a),
+    );
+    match p.rows.first() {
+        Some(by) => crate::i18n::fmt("{what} by {group}", &[("what", &what), ("group", by)]),
+        None => what,
+    }
 }
 
 /// Does a menu item chosen.
@@ -2253,18 +2292,12 @@ fn do_menu(app: &mut RustGisApp, m: Menu) {
                 Err(e) => app.session.notify(e, true),
             }
         }
+        Menu::Layout(show) => crate::sheetlayout::add_shown(app, show),
         Menu::Chart(kind) => {
             let sh = st.book.sheet();
             let (source, title) = match &sh.pivot {
                 Some(p) => {
-                    let what = p.values.first().map_or_else(
-                        || p.rows.first().map(|f| crate::pivot::Pivot::value_name(f, crate::pivot::Agg::Count)).unwrap_or_default(),
-                        |(f, a)| crate::pivot::Pivot::value_name(f, *a),
-                    );
-                    let title = match p.rows.first() {
-                        Some(by) => crate::i18n::fmt("{what} by {group}", &[("what", &what), ("group", by)]),
-                        None => what,
-                    };
+                    let title = pivot_title(p);
                     (sh.name.clone(), title)
                 }
                 None => {
@@ -2590,6 +2623,7 @@ fn sheet_menu(st: &mut State, ui: &mut Ui, i: usize, n: &str, count: usize) {
                 }
             });
             crate::pivot::renamed(&mut st.book, &old, &new);
+            st.renamed.push((old, new));
         }
         done = true;
         ui.close();

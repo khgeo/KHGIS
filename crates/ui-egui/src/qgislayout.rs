@@ -322,6 +322,7 @@ fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
             ui.close();
         }
     }
+    submenu_row(ui, "table", tl!("Add from Spreadsheet"), |ui| crate::sheetlayout::add_menu(app, ui));
     menu_item(ui, app, "picture", "Add Picture…", "ui.layoutPicture", Value::Null);
     if let Some(li) = app.session.active_layout {
         crate::qgismore::layout_topographic(app, ui, li);

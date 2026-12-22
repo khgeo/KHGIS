@@ -1,5 +1,6 @@
 //! The Format pane of the selected layout element; each element's own rows are in its file under `format/`.
 
+mod cells;
 mod chart;
 mod colorbar;
 mod exploded;
@@ -17,6 +18,7 @@ use super::*;
 use crate::RustGisApp;
 use crate::theme::{Tokens, semibold};
 use crate::widgets::Dragged;
+use cells::*;
 use chart::*;
 use colorbar::*;
 use egui::{Color32, Ui, vec2};
@@ -408,6 +410,7 @@ pub(super) fn properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                     ElementKind::Line { .. } => line_rows(app, ui, li, &e, &update),
                     ElementKind::Exploded(_) => exploded_rows(app, ui, li, &e),
                     ElementKind::Path(_) => path_rows(app, ui, li, &e),
+                    ElementKind::Cells(_) => cells_rows(app, ui, li, &e),
                     _ => {}
                 }
                 // A legend's, colorbar's, table's or chart's ink (#2257), on and off as a background

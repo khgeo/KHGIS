@@ -1294,6 +1294,15 @@ impl Book {
     /// The cells of a range such as `Sheet1!A1:D10` (or `A1:D10` on the sheet shown) as rows of
     /// text, each as its cell shows it (formats too). A million cells at most.
     pub fn range_rows(&mut self, spec: &str) -> Result<Vec<Vec<String>>, String> {
+        self.range_cells(spec, false)
+    }
+
+    /// As [`Book::range_rows`], without the rows the sheet's filter hides.
+    pub fn range_shown(&mut self, spec: &str) -> Result<Vec<Vec<String>>, String> {
+        self.range_cells(spec, true)
+    }
+
+    fn range_cells(&mut self, spec: &str, filtered: bool) -> Result<Vec<Vec<String>>, String> {
         let spec = spec.trim();
         let (sheet, cells) = match spec.rsplit_once('!') {
             Some((name, cells)) => {
@@ -1311,7 +1320,9 @@ impl Book {
             return Err("the range is larger than a million cells".into());
         }
         let fmt = self.sheets.get(sheet).map(|s| s.fmt.clone()).unwrap_or_default();
-        Ok((lo.1..=hi.1).map(|r| (lo.0..=hi.0).map(|c| shown(&self.value_in(sheet, (c, r)), fmt.get(&(c, r)))).collect()).collect())
+        let kept: Option<BTreeSet<u32>> = if filtered { self.shown_rows(sheet).map(|r| r.into_iter().collect()) } else { None };
+        let rows = (lo.1..=hi.1).filter(|r| kept.as_ref().is_none_or(|k| k.contains(r)));
+        Ok(rows.map(|r| (lo.0..=hi.0).map(|c| shown(&self.value_in(sheet, (c, r)), fmt.get(&(c, r)))).collect()).collect())
     }
 
     /// What a formula (with its `=` or without) works out to, read as a cell of the sheet shown.

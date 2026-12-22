@@ -14,6 +14,7 @@ use crate::report::StatKind;
 use crate::symbology::Dash;
 use crate::{Camera, Layer, Map, Rgba};
 
+mod cells;
 mod chart;
 mod colorbar;
 mod elements;
@@ -31,6 +32,7 @@ mod section;
 mod stats;
 mod text;
 
+pub use cells::*;
 pub use chart::*;
 pub use colorbar::*;
 pub use elements::*;
@@ -849,6 +851,7 @@ impl Layout {
                 ElementKind::Profile(p) => cut |= p.clamp(),
                 ElementKind::Exploded(x) => cut |= x.clamp(),
                 ElementKind::Path(path) => cut |= path.clamp(),
+                ElementKind::Cells(c) => cut |= c.clamp(),
                 _ => {}
             }
             // A map frame draws its map and its paper itself: a background on one (a hand-edited

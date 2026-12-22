@@ -40,7 +40,7 @@ fn whole(strokes: &Value) -> Value {
 }
 
 /// A number dragged or typed: its new value once settled.
-fn settled(ui: &mut Ui, value: f64, range: std::ops::RangeInclusive<f64>, (prefix, suffix): (&str, &str)) -> Option<f64> {
+pub(super) fn settled(ui: &mut Ui, value: f64, range: std::ops::RangeInclusive<f64>, (prefix, suffix): (&str, &str)) -> Option<f64> {
     let mut v = value;
     let drag = egui::DragValue::new(&mut v).update_while_editing(false).range(range).speed(0.1).max_decimals(1);
     let prefix = if prefix.is_empty() { String::new() } else { format!("{prefix} ") };

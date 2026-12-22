@@ -407,6 +407,8 @@ pub enum ElementKind {
     Exploded(Exploded),
     /// A drawn path: the Pen, Pencil, Polygon and Star tools' ([`DrawnPath`]).
     Path(DrawnPath),
+    /// A PivotTable or a range of the Spreadsheet, as a table or chart ([`Cells`]).
+    Cells(Cells),
 }
 
 pub(super) fn rows() -> usize {
@@ -572,6 +574,7 @@ impl ElementKind {
             ElementKind::Profile(_) => "profile",
             ElementKind::Exploded(_) => "exploded",
             ElementKind::Path(_) => "path",
+            ElementKind::Cells(_) => "cells",
         }
     }
     pub fn label(&self) -> &'static str {
@@ -591,6 +594,7 @@ impl ElementKind {
             ElementKind::Profile(_) => "Profile",
             ElementKind::Exploded(_) => "Exploded Layers",
             ElementKind::Path(_) => "Path",
+            ElementKind::Cells(_) => "Spreadsheet Cells",
         }
     }
     /// Whether an element of this kind takes a background (#2257): all but a map frame, which
@@ -611,6 +615,7 @@ impl ElementKind {
                 | ElementKind::Chart { .. }
                 | ElementKind::Profile(_)
                 | ElementKind::Exploded(_)
+                | ElementKind::Cells(_)
         )
     }
 
@@ -635,7 +640,8 @@ impl ElementKind {
             | ElementKind::Table { color, .. }
             | ElementKind::Chart { color, .. }
             | ElementKind::Profile(Profile { color, .. })
-            | ElementKind::Exploded(Exploded { color, .. }) => *color,
+            | ElementKind::Exploded(Exploded { color, .. })
+            | ElementKind::Cells(Cells { color, .. }) => *color,
             _ => None,
         }
     }
@@ -648,7 +654,8 @@ impl ElementKind {
             | ElementKind::Table { color, .. }
             | ElementKind::Chart { color, .. }
             | ElementKind::Profile(Profile { color, .. })
-            | ElementKind::Exploded(Exploded { color, .. }) => Some(color),
+            | ElementKind::Exploded(Exploded { color, .. })
+            | ElementKind::Cells(Cells { color, .. }) => Some(color),
             _ => None,
         }
     }

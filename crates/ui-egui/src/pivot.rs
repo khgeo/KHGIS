@@ -356,6 +356,21 @@ pub fn build(book: &mut Book, p: &Pivot, keep: Option<&HashSet<u32>>) -> Result<
     Ok(out)
 }
 
+/// The cells `p` makes now, its numbers as its sheet shows them: with thousands, an average with
+/// two decimals.
+pub fn shown(book: &mut Book, p: &Pivot) -> Result<Vec<Vec<String>>, String> {
+    let mut built = build(book, p, None)?;
+    for ((c, r), avg) in &built.numeric {
+        let cell = built.cells.get_mut(*r as usize).and_then(|row| row.get_mut(*c as usize));
+        if let Some(cell) = cell
+            && let Ok(v) = cell.parse::<f64>()
+        {
+            *cell = rustgis_engine::map::layout::chart_value_text(v, avg.then_some(2));
+        }
+    }
+    Ok(built.cells)
+}
+
 /// Builds the PivotTable of sheet `s` again and writes it there (one change to undo): its header
 /// and total in bold, its numbers with thousands. What was left out, if anything.
 pub fn refresh(book: &mut Book, s: usize) -> Result<Option<String>, String> {

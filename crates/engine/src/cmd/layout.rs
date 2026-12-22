@@ -64,6 +64,8 @@ mod series;
 pub use series::*;
 mod text;
 pub(crate) use text::*;
+mod cells;
+use cells::*;
 mod trace;
 use trace::*;
 mod update;
@@ -90,6 +92,10 @@ pub fn commands() -> Vec<C> {
             .params(r#"{"layout"?, "elements": [ids] (drawn shapes, rectangles, ellipses), "how": "union"|"subtract" (the upper ones cut out of the lowest)|"intersect"|"exclude" (all but where they overlap)} → one drawn path in the lowest one's look and place; curves become short straight pieces"#),
         C::new("layout.copyStyle", "Copy Style", "Publish › Element", copy_style).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"layout"?, "from": id (a drawn path), "elements": [ids] (drawn paths)} → its fill, pattern and strokes put on the others"#),
+        C::new("layout.addCells", "Add Spreadsheet Cells", "Publish › Element", add_cells).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r##"{"layout"?, "rows": [[cell, ...], ...] (texts and numbers, the header first; 500 rows of 40 columns at most), "source"?: "sheet:Name" (a PivotTable's sheet) or "Sheet1!A1:D10" (where the app fills them again from), "frozen"?: bool (kept as they are when the source changes), "show"?: "table" (default)|"columns"|"bars"|"line"|"pie", "title"?, "header"?: bool (the first row is one; default true), "total"?: bool (the last row is totals: bold, and in no chart), "totalColumns"?: how many of the last columns are totals, "textSize"?: points (default 8), "decimals"?: 0..6|null (as they are), "accent"?: "#RRGGBB" (the header's and the first series' colour), "color"?: "#RRGGBB"|null (its text), "stripes"?: bool, "values"?: bool (written on a chart), "stacked"?: bool, "x"?, "y"?, "w"?, "h"?: mm} → a table fitted to its box, or a chart: the columns before the first of numbers name the bars, each column of numbers is a series"##),
+        C::new("layout.setCells", "Set Spreadsheet Cells", "Publish › Element", set_cells).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r##"{"layout"?, "element": id (a table or chart of cells), "rows"?, "source"?: "sheet:Name" (a PivotTable's sheet) or "Sheet1!A1:D10" (where the app fills them again from), "frozen"?: bool (kept as they are when the source changes), "show"?: "table" (default)|"columns"|"bars"|"line"|"pie", "title"?, "header"?: bool (the first row is one; default true), "total"?: bool (the last row is totals: bold, and in no chart), "totalColumns"?: how many of the last columns are totals, "textSize"?: points (default 8), "decimals"?: 0..6|null (as they are), "accent"?: "#RRGGBB" (the header's and the first series' colour), "color"?: "#RRGGBB"|null (its text), "stripes"?: bool, "values"?: bool (written on a chart), "stacked"?: bool}"##),
         C::new("layout.tracePicture", "Trace Picture", "Publish › Element", trace_picture).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"layout"?, "element": id (a picture on the page), "mode"?: "shapes" (default: each colour's areas outlined)|"lines" (line work followed along its middle), "colors"?: 1..8 (shapes; default 2), "detail"?: 0..1 (how closely it is followed; default 0.5), "keep"?: true (false: the picture is deleted)} → drawings over the picture, grouped; its background colour is left out"#),
         C::new("layout.addItems", "Place Items", "Publish › Element", add_items).roles(&[]).effects(crate::policy::Effects::NONE)

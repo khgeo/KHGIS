@@ -172,6 +172,7 @@ mod serviceui;
 mod sessionlog;
 mod shapeconvert;
 mod sheet;
+mod sheetlayout;
 mod sheetview;
 mod shortcutfile;
 mod shortcutui;
@@ -1219,6 +1220,8 @@ pub struct UiState {
     pub doc_tabs: doctabs::Docs,
     /// The Spreadsheet document's workbook ([`sheetview`]).
     pub sheet: sheetview::State,
+    /// The Spreadsheet's tables and charts on layouts.
+    pub sheet_layout: sheetlayout::State,
     /// The Dashboard document's cards ([`dashboard`]).
     pub dash: dashboard::State,
     /// The Document's blocks ([`document`]).
@@ -1601,6 +1604,7 @@ impl Default for UiState {
         UiState {
             doc_tabs: doctabs::Docs::default(),
             sheet: sheetview::State::default(),
+            sheet_layout: Default::default(),
             dash: dashboard::State::default(),
             document: document::State::default(),
             raster_paint: rasterpaint::State::default(),
@@ -8293,6 +8297,7 @@ impl RustGisApp {
         geocodeui::poll(self, ctx);
         navui::poll(self, ctx);
         streetview::poll(self);
+        sheetlayout::poll(self);
         zarrui::poll(self, ctx);
         geolibreui::poll(self, ctx);
         pluginsui::poll(self, ctx);

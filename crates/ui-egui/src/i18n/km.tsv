@@ -5319,3 +5319,28 @@ Kept as plain text in this browser: leave it off on a shared computer	រក្�
 Remember on this computer	ចងចាំលើកុំព្យូទ័រនេះ
 Kept in the computer's credential store	រក្សាទុកក្នុងឃ្លាំងសម្ងាត់របស់កុំព្យូទ័រ
 Get a free token	យក token ឥតគិតថ្លៃ
+Column Chart	ក្រាហ្វសសរឈរ
+The sheet {name} is gone.	សន្លឹក {name} លែងមានហើយ។
+The cells are empty.	ក្រឡាទទេ។
+A chart needs a column of names and a column of numbers.	ក្រាហ្វត្រូវការជួរឈរឈ្មោះ និងជួរឈរលេខ។
+A layout keeps {n} columns: the ones past them were left out.	ប្លង់រក្សាទុក {n} ជួរឈរ៖ ជួរឈរលើសត្រូវបានទុកចោល។
+The Spreadsheet is empty.	សៀវភៅបញ្ជីទទេ។
+Open the Spreadsheet	បើកសៀវភៅបញ្ជី
+Selected Cells	ក្រឡាដែលបានជ្រើស
+Show as	បង្ហាញជា
+Follows the Spreadsheet; {n} rows at most	តាមសៀវភៅបញ្ជី; យ៉ាងច្រើន {n} ជួរដេក
+Frozen	បង្កក
+Keep these figures when the Spreadsheet changes	រក្សាតួលេខទាំងនេះ ពេលសៀវភៅបញ្ជីផ្លាស់ប្តូរ
+Text size	ទំហំអក្សរ
+Decimals	ខ្ទង់ទសភាគ
+As they are	ដូចដើម
+Header row	ជួរដេកក្បាល
+Last row is the total	ជួរចុងក្រោយជាសរុប
+Tinted rows	ជួរដេកពណ៌ឆ្លាស់
+Write the values	សរសេរតម្លៃ
+Stacked	ត្រួតលើគ្នា
+Add to Map Layout	បន្ថែមទៅប្លង់ផែនទី
+To Layout ▾	ទៅប្លង់ ▾
+The PivotTable, or the selected cells, on a Map Layout: kept up to date with the sheet	PivotTable ឬក្រឡាដែលបានជ្រើស លើប្លង់ផែនទី៖ ធ្វើបច្ចុប្បន្នភាពតាមសន្លឹក
+Add from Spreadsheet	បន្ថែមពីសៀវភៅបញ្ជី
+Spreadsheet Cells	ក្រឡាសៀវភៅបញ្ជី

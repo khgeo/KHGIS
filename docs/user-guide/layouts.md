@@ -1102,6 +1102,26 @@ layout.addPath={"nodes":[[20,30],{"x":60,"y":30,"in":[50,10]},[80,50]],"color":"
 layout.setPath={"element":4,"opacity":0.6,"blend":"multiply","shadow":{"x":2,"y":2,"blur":3}}
 ```
 
+### Tables and charts from the Spreadsheet
+
+**To Layout ▾** in the Spreadsheet puts the PivotTable shown, or the selected cells, on a layout as
+a **table**, **column**, **bar**, **line** or **pie chart**; from a layout, **Add Item ▸ Add from
+Spreadsheet** lists the PivotTables. With one cell selected the whole sheet goes. Without a layout
+one is made.
+
+It follows the Spreadsheet: a cell or slicer changed there shows on the page, without the rows a
+filter hides. **Frozen** in its Format pane keeps the figures as they are, for a map that is done.
+The pane also has its title, text size, colour, decimals, whether the first row is a header and the
+last one totals (bold, and in no chart), tinted rows, and a chart's values and stacking. A table's
+columns are fitted to its box; rows that don't fit are counted on its last line, over the totals. A
+layout keeps 500 rows of 40 columns, with the project, so it draws the same where the Spreadsheet
+isn't open. A QGIS export leaves it out and says so.
+
+```text
+layout.addCells={"rows":[["Province","Area"],["Takeo",16],["Kampot",4],["Total",20]],"total":true,"show":"columns"}
+layout.setCells={"element":5,"frozen":true,"decimals":1}
+```
+
 ### Tracing a picture
 
 Select a picture on the page, then **Trace ▸ Into a Drawing…** in its Format pane. **Trace Shapes**

@@ -371,6 +371,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                 ElementKind::Profile(_) => left_out.push("profiles"),
                 ElementKind::Exploded(_) => left_out.push("exploded layer diagrams"),
                 ElementKind::Path(_) => left_out.push("drawn paths"),
+                ElementKind::Cells(_) => left_out.push("tables and charts of the Spreadsheet"),
             }
         }
         out.push_str("</Layout>\n");

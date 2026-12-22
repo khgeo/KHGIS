@@ -19,6 +19,7 @@ use tiny_skia::{FillRule, Mask, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, 
 
 use crate::{View, paint, point_marks, text};
 
+mod cells;
 mod chart;
 mod colorbar;
 mod coverage;
@@ -775,6 +776,7 @@ fn draw_page(
                 }
             }
             ElementKind::Path(path) => draw_effects(&mut pm, r, path, ppp),
+            ElementKind::Cells(c) => cells::draw_cells(&mut pm, r, c, ppp, layout.decimal_comma),
             ElementKind::Line { color, width, dir, head, dash } => {
                 let [(x0, y0), (x1, y1)] = dir.ends((r.x().into(), r.y().into(), r.width().into(), r.height().into()));
                 let (a, b) = ((x0 as f32, y0 as f32), (x1 as f32, y1 as f32));
