@@ -56,6 +56,9 @@ struct Pen {
 /// Draws the cells in `r`, their title over them.
 pub(super) fn draw_cells(pm: &mut Canvas, r: Rect, c: &Cells, ppp: f64, comma: bool) {
     let ppp = ppp as f32;
+    // A little in from its box's edges, unless that is most of it.
+    let pad = (3.0 * ppp).min(r.width() / 8.0).min(r.height() / 8.0);
+    let Some(r) = r.inset(pad, pad) else { return };
     let pen = Pen { px: c.text_size as f32 * 1.33 * ppp, ppp, ink: c.color.unwrap_or(INK), comma };
     let mut top = r.y();
     if !c.title.is_empty() {

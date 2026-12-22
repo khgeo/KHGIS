@@ -201,6 +201,10 @@ pub fn wants_cross(app: &RustGisApp) -> bool {
 /// The Labs sheet: the course chips, then the course's steps.
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     compact(ui);
+    if app.ui.forms.on_phone {
+        crate::formview::phone(app, ui);
+        return;
+    }
     if let Some(i) = lab_tabs(ui, app.ui.phone.course) {
         switch_course(app, i);
     }
@@ -268,6 +272,9 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
         let open = app.ui.phone.area_open;
         if ui.add(egui::Button::new(if open { tl!("Done") } else { tl!("Change") }).selected(open)).clicked() {
             app.ui.phone.area_open = !open;
+        }
+        if ui.button(tl!("Form")).on_hover_text(tl!("Records one at a time, to look through and fill in")).clicked() {
+            app.ui.forms.on_phone = true;
         }
         if area.is_ok() && course != "report" && ui.button(tl!("Show on the Map")).clicked() {
             crate::rslab::add_area_to_map(app);

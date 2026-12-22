@@ -711,6 +711,11 @@ another field holds a value). **New Field ▾** adds a field to the layer. Secti
 the form. A field of a layer with a list of values in its data design offers that list, and its
 rules are checked when the record is saved.
 
+**On a phone**, tap a feature on the map, then **✎ Fill In Its Form** over it: its record opens in the
+panel under the map, in the layer's form, or one made for it with all its fields. Tapping another
+feature of the layer shows that one, the one before saved. **Form** beside the study area opens the
+forms too; **✕** goes back to the labs.
+
 The forms are kept with the project. KHGIS has no server of its own: two people filling in the same
 form work on their own copies, to be put together after.
 

@@ -999,7 +999,7 @@ fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 icons::paint(ui.painter(), r, "basemap", t.icon, t.accent);
                 // Click: another basemap (a web one, or one KHGIS draws).
                 let current = basemap_name(app);
-                ui.menu_button(egui::RichText::new(format!("{} · {} ▾", tl!("Basemap"), current)).size(12.0).color(t.text_dim), |ui| {
+                ui.menu_button(egui::RichText::new(format!("{}: {} ▾", tl!("Basemap"), current)).size(12.0).color(t.text_dim), |ui| {
                     basemap_menu(app, ui, &current);
                 })
                 .response

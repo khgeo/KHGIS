@@ -150,6 +150,12 @@ pub struct State {
     under: Option<Under>,
     search: String,
     found: Option<Found>,
+    /// The one feature selected on the map when last looked: another one selected is shown.
+    picked: Option<usize>,
+    /// The record is shown from its top: one just begun.
+    top: bool,
+    /// The form is up in the phone's sheet, in place of the labs.
+    pub on_phone: bool,
     /// Delete was asked for: a second click does it.
     deleting: bool,
     removing: bool,
@@ -175,6 +181,7 @@ fn text_of(v: &Cell) -> String {
         Cell::Null => String::new(),
         // As many digits as it has: a cell's text is rounded.
         Cell::Float(f) => f.to_string(),
+        Cell::Bool(b) => b.to_string(),
         v => v.to_string(),
     }
 }
@@ -297,6 +304,7 @@ fn show_form(app: &mut RustGisApp, i: usize) {
     st.under = None;
     st.deleting = false;
     st.removing = false;
+    st.picked = None;
     st.search.clear();
     st.found = None;
 }
@@ -632,15 +640,24 @@ fn source_buttons(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 fn header(app: &mut RustGisApp, ui: &mut Ui) {
+    let phone = app.ui.forms.on_phone;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        if phone && ui.button("✕").on_hover_text(tl!("Close the form")).clicked() {
+            let st = &app.ui.forms;
+            let now = st.forms.get(st.active).cloned().unwrap_or_default();
+            // What can't be saved stays up, said at its field.
+            if settle(app, &now) {
+                app.ui.forms.on_phone = false;
+            }
+        }
         let names: Vec<String> = app.ui.forms.forms.iter().map(|f| f.name.clone()).collect();
         let now = app.ui.forms.active;
         if !names.is_empty() {
             let mut pick = None;
             egui::ComboBox::from_id_salt("form_pick")
                 .selected_text(names.get(now).cloned().unwrap_or_default())
-                .width(170.0)
+                .width(if phone { 110.0 } else { 170.0 })
                 .show_ui(ui, |ui| {
                     for (i, n) in names.iter().enumerate() {
                         if ui.selectable_label(i == now, n).clicked() {
@@ -680,6 +697,82 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
     ui.separator();
 }
 
+/// The forms in the phone's sheet, in place of the labs until closed.
+pub(crate) fn phone(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    header(app, ui);
+    let i = app.ui.forms.active;
+    match app.ui.forms.forms.get(i).cloned() {
+        None => {
+            egui::ScrollArea::vertical().id_salt("form_start").show(ui, |ui| start(app, ui, &t));
+        }
+        Some(form) if app.ui.forms.design => design(app, ui, &t, i, form),
+        Some(form) => fill(app, ui, &t, &form),
+    }
+}
+
+/// The one feature selected in the maps' layers, if just one is: its layer and row.
+fn selected_one(app: &RustGisApp) -> Option<(String, usize)> {
+    let mut all = app.session.map().layers.iter().filter(|l| !l.is_raster() && !l.selection.is_empty());
+    match (all.next(), all.next()) {
+        (Some(l), None) => match l.selection[..] {
+            [row] => Some((l.name.clone(), row)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The feature selected on the phone's map that a form can be opened for: not while one is up.
+pub fn offered(app: &RustGisApp) -> Option<(String, usize)> {
+    if app.ui.forms.on_phone { None } else { selected_one(app) }
+}
+
+/// Opens the phone's form at row `row` of `layer`: the layer's form, one made for it if it has none.
+pub fn open_for(app: &mut RustGisApp, layer: &str, row: usize) {
+    app.ui.forms.on_phone = true;
+    let st = &app.ui.forms;
+    if let Some(now) = st.forms.get(st.active).cloned()
+        && !settle(app, &now)
+    {
+        return;
+    }
+    let source = Source { name: layer.to_string(), table: false };
+    let at = match app.ui.forms.forms.iter().position(|f| f.source == source) {
+        Some(i) => i,
+        None => {
+            let Some(form) = form_for(app, source.clone()) else { return };
+            app.ui.forms.forms.push(form);
+            app.ui.forms.forms.len() - 1
+        }
+    };
+    show_form(app, at);
+    app.ui.forms.design = false;
+    app.ui.forms.draft = data(app, &source).and_then(|ds| draft_of(ds, row));
+    app.ui.forms.picked = Some(row);
+}
+
+/// Another feature of the form's layer selected on the map is shown, the record before it saved.
+/// One not saved yet stays.
+fn follow_map(app: &mut RustGisApp, form: &Form) {
+    if form.source.table {
+        return;
+    }
+    let one = selected_one(app).filter(|(l, _)| l.eq_ignore_ascii_case(&form.source.name)).map(|(_, r)| r);
+    if one == app.ui.forms.picked {
+        return;
+    }
+    app.ui.forms.picked = one;
+    let Some(row) = one else { return };
+    let id = data(app, &form.source).and_then(|ds| ds.features.row(row)).map(|r| r.id());
+    let shown = app.ui.forms.draft.as_ref();
+    if shown.is_some_and(|d| d.id.is_none() || d.id == id) || !settle(app, form) {
+        return;
+    }
+    app.ui.forms.deleting = false;
+    app.ui.forms.draft = data(app, &form.source).and_then(|ds| draft_of(ds, row));
+}
+
 /// Fill In: the records' bar, then the record.
 fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
     if data(app, &form.source).is_none() {
@@ -688,6 +781,7 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
         return;
     }
     take_photo(app);
+    follow_map(app, form);
     let found = rows(app, form);
     if app.ui.forms.draft.is_none()
         && let Some(r) = found.first()
@@ -700,9 +794,13 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
         ui.label(if app.ui.forms.search.trim().is_empty() { tl!("No records yet: click New.") } else { tl!("Nothing found.") });
         return;
     };
-    let mut saved = false;
-    egui::ScrollArea::vertical().id_salt("form_fill").auto_shrink([false, false]).show(ui, |ui| {
-        ui.set_max_width(ui.available_width().min(820.0));
+    let mut area = egui::ScrollArea::vertical().id_salt("form_fill").auto_shrink([false, false]);
+    if std::mem::take(&mut app.ui.forms.top) {
+        area = area.vertical_scroll_offset(0.0);
+    }
+    area.show(ui, |ui| {
+        // Clear of the scroll bar.
+        ui.set_max_width((ui.available_width() - 10.0).min(820.0));
         if let Some(e) = &d.error {
             ui.colored_label(t.red, e);
         }
@@ -717,25 +815,8 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
                 linked(app, ui, t, form, i, l);
             }
         }
-        let changed = app.ui.forms.draft.as_ref().is_some_and(Draft::changed) || app.ui.forms.under.is_some();
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui.add_enabled(changed, egui::Button::new(RichText::new(tl!("Save")).strong())).clicked() {
-                saved = true;
-            }
-            if ui.add_enabled(changed, egui::Button::new(tl!("Undo Changes"))).clicked() {
-                app.ui.forms.under = None;
-                if let Some(d) = &mut app.ui.forms.draft {
-                    (d.values, d.place, d.error) = (d.was.clone(), None, None);
-                    d.wrong.clear();
-                }
-            }
-        });
         ui.add_space(20.0);
     });
-    if saved {
-        settle(app, form);
-    }
 }
 
 /// The records' bar: which one of how many, back and on, search, New and Delete.
@@ -744,6 +825,7 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, found: &[usiz
     let row = id.and_then(|id| row_of(data(app, &form.source)?, id));
     let at = row.and_then(|r| found.iter().position(|x| *x == r));
     let mut to = None;
+    let phone = app.ui.forms.on_phone;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         let last = found.len().saturating_sub(1);
@@ -767,7 +849,11 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, found: &[usiz
                 to = Some(target);
             }
         }
-        let r = ui.add(egui::TextEdit::singleline(&mut app.ui.forms.search).hint_text(tl!("Search")).desired_width(130.0));
+        let r = ui.add(egui::TextEdit::singleline(&mut app.ui.forms.search).hint_text(tl!("Search")).desired_width(if phone {
+            80.0
+        } else {
+            130.0
+        }));
         if r.changed() {
             // The first one found is shown once the search rests on it (Enter), not at each letter.
             app.ui.forms.found = None;
@@ -785,6 +871,18 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, found: &[usiz
             }
             app.ui.forms.draft = Some(d);
             app.ui.forms.deleting = false;
+            app.ui.forms.top = true;
+        }
+        let changed = app.ui.forms.draft.as_ref().is_some_and(Draft::changed) || app.ui.forms.under.is_some();
+        if ui.add_enabled(changed, egui::Button::new(RichText::new(tl!("Save")).strong())).clicked() {
+            settle(app, form);
+        }
+        if changed && ui.button(tl!("Undo Changes")).clicked() {
+            app.ui.forms.under = None;
+            if let Some(d) = &mut app.ui.forms.draft {
+                (d.values, d.place, d.error) = (d.was.clone(), None, None);
+                d.wrong.clear();
+            }
         }
         if let Some(row) = row {
             let sure = app.ui.forms.deleting;
@@ -799,7 +897,7 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, found: &[usiz
             if sure && ui.button(tl!("Keep")).clicked() {
                 app.ui.forms.deleting = false;
             }
-            if !form.source.table && ui.button(tl!("Show on Map")).clicked() && settle(app, form) {
+            if !phone && !form.source.table && ui.button(tl!("Show on Map")).clicked() && settle(app, form) {
                 crate::doctabs::leave(app);
                 app.session.active_layout = None;
                 let _ = app.run("select.zoomTo", Value::Null);
@@ -1142,7 +1240,9 @@ fn linked(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, item: usiz
     ui.separator();
     let (mut edit, mut gone) = (None, None);
     let open = app.ui.forms.under.as_ref().filter(|u| u.item == item).and_then(|u| u.draft.id);
-    egui::ScrollArea::horizontal().id_salt(("form_linked", item)).show(ui, |ui| {
+    // Swiped by finger: a bar over the rows would hide them.
+    let bars = egui::scroll_area::ScrollBarVisibility::AlwaysHidden;
+    egui::ScrollArea::horizontal().id_salt(("form_linked", item)).scroll_bar_visibility(bars).show(ui, |ui| {
         egui::Grid::new(("form_linked_grid", item)).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
             if !shown.is_empty() {
                 for f in &columns {
@@ -1594,6 +1694,21 @@ mod tests {
         assert!(settle(&mut app, &form));
         let ds = data(&app, &people).unwrap();
         assert_eq!(text_of(ds.features.value(5, ds.field_index("hh_id").unwrap())), "HH-004");
+        // A yes is the choice Yes, not a word beside it.
+        let ds = data(&app, &form.source).unwrap();
+        assert_eq!(draft_of(ds, 0).unwrap().values["toilet"], "true");
+        // Another household tapped on the map is shown; a record not saved yet stays.
+        follow_map(&mut app, &form);
+        rustgis_engine::cmd::select::clear(&mut app.session);
+        let id = app.session.map().layer_by_name(&form.source.name).unwrap().id;
+        rustgis_engine::cmd::select::set(&mut app.session, id, vec![1], rustgis_engine::cmd::select::Mode::New);
+        assert_eq!(offered(&app), Some((form.source.name.clone(), 1)));
+        follow_map(&mut app, &form);
+        assert_eq!(value(app.ui.forms.draft.as_ref().unwrap(), "hh_id"), "HH-002");
+        open_for(&mut app, &form.source.name, 2);
+        assert_eq!(value(app.ui.forms.draft.as_ref().unwrap(), "hh_id"), "HH-003");
+        assert!(offered(&app).is_none(), "its form is up");
+        app.ui.forms.on_phone = false;
         // Searched for, then deleted with its member.
         app.ui.forms.search = "new".into();
         let found = rows(&mut app, &form);
@@ -1613,6 +1728,7 @@ mod tests {
         for width in [1000.0, 380.0] {
             let mut app = RustGisApp::with_sample();
             sample(&mut app).unwrap();
+            app.ui.forms.on_phone = width < 500.0;
             app.ui.forms.forms[0].items.push(Item::Note("Thank them.".into()));
             // The tests' fonts have no Khmer: its labels without it.
             let plain = |t: &mut String| t.retain(|c| c.is_ascii());
@@ -1632,7 +1748,7 @@ mod tests {
                         fonts = true;
                         return;
                     }
-                    show(app, ui);
+                    if app.ui.forms.on_phone { phone(app, ui) } else { show(app, ui) }
                 },
                 app,
             );

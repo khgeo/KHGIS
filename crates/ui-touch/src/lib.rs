@@ -442,6 +442,24 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
         }
+        // A feature tapped on the map: its form, to look at and change what it holds.
+        if map
+            && app.session.active_layout.is_none()
+            && above.height() >= 110.0
+            && matches!(shown, Sheet::None | Sheet::RsLab)
+            && rustgis_ui_egui::phonegps::editing(app).is_none()
+            && let Some((layer, row)) = rustgis_ui_egui::formview::offered(app)
+        {
+            let at = Rect::from_min_size(egui::pos2(above.center().x - 85.0, above.min.y + 42.0), Vec2::new(130.0, 26.0));
+            let pill = egui::Button::new(RichText::new(tl!("✎ Fill In Its Form")).size(12.0).color(t.text))
+                .fill(t.pane)
+                .stroke(Stroke::new(1.0, t.border))
+                .corner_radius(13.0);
+            if ui.put(at, pill).clicked() {
+                rustgis_ui_egui::formview::open_for(app, &layer, row);
+                set_sheet(&ctx, Sheet::RsLab);
+            }
+        }
         // While capturing, a cross marks the middle of the map: the point goes there, so the
         // map is moved under the cross, which a finger does more exactly than a tap.
         // Where the device is, while its position is shown.

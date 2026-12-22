@@ -66,7 +66,7 @@ mod filedialog;
 mod fill_editor;
 #[cfg(not(target_arch = "wasm32"))]
 mod fontloading;
-mod formview;
+pub mod formview;
 mod geocodeui;
 mod geolibreui;
 mod geometrycalc;
