@@ -279,6 +279,14 @@ pub(crate) fn sample_for_tests(app: &mut RustGisApp) {
     sample(app).unwrap();
 }
 
+/// The first record, `v` typed in its `field`.
+#[cfg(test)]
+pub(crate) fn type_for_tests(app: &mut RustGisApp, field: &str, v: &str) {
+    let form = app.ui.forms.forms[0].clone();
+    go(app, &form, 0);
+    set_value(app.ui.forms.draft.as_mut().unwrap(), field, v.into());
+}
+
 /// Shows form `i`, at its first record.
 fn show_form(app: &mut RustGisApp, i: usize) {
     let st = &mut app.ui.forms;

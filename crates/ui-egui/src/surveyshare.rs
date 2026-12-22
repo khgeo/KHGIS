@@ -38,12 +38,22 @@ pub(crate) fn up(app: &RustGisApp) -> bool {
 pub(crate) fn menu(app: &mut RustGisApp, ui: &mut Ui) {
     if ui.button(tl!("Send My Survey…")).on_hover_text(tl!("This project as a file, to combine with the others' in the office")).clicked()
     {
-        app.ui.survey.sending = Some(combine::memory(&app.session.project).who);
+        start_sending(app);
         ui.close();
     }
     if ui.button(tl!("Combine Surveys…")).on_hover_text(tl!("The files sent from the phones, into this project")).clicked() {
         pick(app);
         ui.close();
+    }
+}
+
+/// Asks whose survey it is, once what is being filled in is saved: the file holds it too. What
+/// can't be saved stays up, said at its field.
+fn start_sending(app: &mut RustGisApp) {
+    if formview::settled(app) {
+        app.ui.survey.sending = Some(combine::memory(&app.session.project).who);
+    } else {
+        app.session.notify(tl!("Save the record being filled in first."), true);
     }
 }
 
@@ -380,6 +390,14 @@ mod tests {
         app.run("form.save", json!({"layer": "Households", "row": 0, "attributes": {"land_ha": 5}})).unwrap();
         let (name, sent) = file_for(&mut app, "Dara").unwrap();
         assert!(name.starts_with("Households_Dara_") && name.ends_with(".kgis"), "{name}");
+        // One still being typed is saved before it is sent.
+        formview::type_for_tests(&mut app, "head_name", "Typed");
+        start_sending(&mut app);
+        assert!(app.ui.survey.sending.take().is_some());
+        assert!(file_for(&mut app, "Dara").unwrap().1.contains("Typed"));
+        formview::type_for_tests(&mut app, "head_name", "");
+        start_sending(&mut app);
+        assert!(app.ui.survey.sending.is_none(), "a needed field is empty");
         // The office's, as it was at the start.
         app.run("project.openText", json!({"text": start})).unwrap();
         formview::follow_project(&mut app);
