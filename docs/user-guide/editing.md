@@ -685,3 +685,36 @@ mutually exclusive). Preview may read a source file and therefore declares the F
 Synchronous API callers must invoke fitting off their own UI thread. On the phone the commands
 are usable through its existing command interface; the desktop-style right-click menu is not a
 new touch-bar destination.
+
+## Forms
+
+The **Form** tab (**＋** beside the map tabs) shows a layer's or a table's records one at a time, to
+look through and fill in, as a form in Microsoft Access does. **New Form ▾** makes one for any
+feature layer of the map or table of the project, with all its fields; **Household Survey (sample)**
+makes a layer of households, a table of their members and a form for each, to start from or learn by.
+
+**Fill In** goes through the records: first, back, on and last, a search (Enter shows the first
+found), **New**, and **Delete** (clicked twice). Going to another record saves the one before; what
+can't be saved is said at the field and the record stays. Each save and each delete is one step for
+Undo. A record of a layer is selected on the map, which moves to it; **Show on Map** goes there. A
+new point is placed at your GPS position or the middle of the map; a line or area is drawn on the
+map first, then filled in here.
+
+**Linked records** belong to the record shown: a household's members, a parcel's plots. They are
+listed under it, with Add, Edit and Delete, and follow it when its key changes; deleting the record
+deletes them too.
+
+**Design** sets the form up. Drag ≡ to move an item; click one to set its label, a second label (in
+another language), how it is filled in (by its type, long text, choices, a photo, or the next
+number: `HH-009` gives `HH-010`), a hint, whether it is needed, and when it is shown (only when
+another field holds a value). **New Field ▾** adds a field to the layer. Sections and notes divide
+the form. A field of a layer with a list of values in its data design offers that list, and its
+rules are checked when the record is saved.
+
+The forms are kept with the project. KHGIS has no server of its own: two people filling in the same
+form work on their own copies, to be put together after.
+
+```text
+form.save={"table":"Household members","attributes":{"hh_id":"HH-001","name":"Dara","age":4}}
+form.delete={"layer":"Households","row":2,"linked":[{"table":"Household members","key":"hh_id","parentKey":"hh_id"}]}
+```

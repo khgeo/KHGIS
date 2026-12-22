@@ -66,6 +66,7 @@ mod filedialog;
 mod fill_editor;
 #[cfg(not(target_arch = "wasm32"))]
 mod fontloading;
+mod formview;
 mod geocodeui;
 mod geolibreui;
 mod geometrycalc;
@@ -1224,6 +1225,8 @@ pub struct UiState {
     pub sheet_layout: sheetlayout::State,
     /// The Dashboard document's cards ([`dashboard`]).
     pub dash: dashboard::State,
+    /// The Form tab.
+    pub forms: formview::State,
     /// The Document's blocks ([`document`]).
     pub document: document::State,
     /// Raster Paint's brushes on the map ([`rasterpaint`]).
@@ -1606,6 +1609,7 @@ impl Default for UiState {
             sheet: sheetview::State::default(),
             sheet_layout: Default::default(),
             dash: dashboard::State::default(),
+            forms: formview::State::default(),
             document: document::State::default(),
             raster_paint: rasterpaint::State::default(),
             tab: "Home".into(),
@@ -4130,6 +4134,7 @@ impl RustGisApp {
         doctabs::follow_project(self);
         sheetview::follow_project(self);
         dashboard::follow_project(self);
+        formview::follow_project(self);
         document::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
@@ -4199,6 +4204,7 @@ impl RustGisApp {
             doctabs::keep_in_project(self);
             sheetview::keep_in_project(self);
             dashboard::keep_in_project(self);
+            formview::keep_in_project(self);
             document::keep_in_project(self);
             self.ui.doc_tabs.forget_unsaved();
         }
@@ -9896,6 +9902,9 @@ mod record_tests {
             "motion.element",
             "motion.generate",
             "motion.template",
+            // A form's records are in the layer or table it names.
+            "form.save",
+            "form.delete",
             // The DEM a terrain takes its heights from.
             "map.terrain",
             "service.refresh",

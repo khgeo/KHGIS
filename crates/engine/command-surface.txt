@@ -144,6 +144,9 @@ extension.disable id
 extension.enable id enabled?
 extension.list
 fieldsOfTheWorld.add year? draw? minScore?
+form.delete layer? table? row linked?
+form.sample
+form.save layer? table? row? attributes geometry? linked?
 gp.batch tool inputs? folder? param? batch_param? outputPattern? output_pattern? params?
 gp.bufferPoint lon lat distance units? name?
 gp.clearHistory

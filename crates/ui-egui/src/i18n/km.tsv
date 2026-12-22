@@ -5344,3 +5344,78 @@ To Layout ▾	ទៅប្លង់ ▾
 The PivotTable, or the selected cells, on a Map Layout: kept up to date with the sheet	PivotTable ឬក្រឡាដែលបានជ្រើស លើប្លង់ផែនទី៖ ធ្វើបច្ចុប្បន្នភាពតាមសន្លឹក
 Add from Spreadsheet	បន្ថែមពីសៀវភៅបញ្ជី
 Spreadsheet Cells	ក្រឡាសៀវភៅបញ្ជី
+Form	ទម្រង់បំពេញ
+Records one at a time: a form to look through and fill in, with those linked to each (a household's members)	កំណត់ត្រាម្តងមួយ៖ ទម្រង់សម្រាប់មើល និងបំពេញ រួមទាំងកំណត់ត្រាភ្ជាប់ (សមាជិកគ្រួសារ)
+By its type	តាមប្រភេទ
+Long text	អត្ថបទវែង
+Choices	ជម្រើស
+Photo	រូបថត
+Next number	លេខបន្ទាប់
+{field} is needed	ត្រូវបំពេញ {field}
+The form's layer isn't in the map.	ស្រទាប់របស់ទម្រង់មិននៅក្នុងផែនទីទេ។
+This record is gone.	កំណត់ត្រានេះលែងមានហើយ។
+No form yet	មិនទាន់មានទម្រង់
+A form shows a layer's or table's records one at a time, to look through and fill in.	ទម្រង់បង្ហាញកំណត់ត្រារបស់ស្រទាប់ ឬតារាងម្តងមួយ ដើម្បីមើល និងបំពេញ។
+Household Survey (sample)	អង្កេតគ្រួសារ (គំរូ)
+For {name}	សម្រាប់ {name}
+Fill In	បំពេញ
+Design	រចនា
+New Form ▾	ទម្រង់ថ្មី ▾
+{name} isn't in the map in view.	{name} មិននៅក្នុងផែនទីដែលកំពុងបើកទេ។
+Open its map, or choose another layer under Design.	បើកផែនទីរបស់វា ឬជ្រើសស្រទាប់ផ្សេងក្នុង រចនា។
+No records yet: click New.	មិនទាន់មានកំណត់ត្រា៖ ចុច ថ្មី។
+Nothing found.	រកមិនឃើញ។
+Undo Changes	មិនយកការកែប្រែ
+First record	កំណត់ត្រាដំបូង
+Previous record	កំណត់ត្រាមុន
+Next record	កំណត់ត្រាបន្ទាប់
+Last record	កំណត់ត្រាចុងក្រោយ
+{i} of {n}	{i} ក្នុង {n}
+New record	កំណត់ត្រាថ្មី
+{n} records	{n} កំណត់ត្រា
+A new record	កំណត់ត្រាថ្មីមួយ
+Delete It	លុបវា
+This record, with those linked to it (Undo brings them back)	កំណត់ត្រានេះ រួមទាំងកំណត់ត្រាភ្ជាប់ (Undo នាំមកវិញ)
+Keep	ទុកវា
+Needed	ត្រូវតែបំពេញ
+There is no field {field}	គ្មានវាល {field}
+year-month-day	ឆ្នាំ-ខែ-ថ្ងៃ
+whole number	លេខគត់
+number	លេខ
+Today	ថ្ងៃនេះ
+Take or Choose a Photo	ថត ឬជ្រើសរូបថត
+A new line or area is drawn on the map first (Edit, Create), then filled in here.	ខ្សែ ឬតំបន់ថ្មី ត្រូវគូរលើផែនទីជាមុន (កែ, បង្កើត) រួចបំពេញនៅទីនេះ។
+Not set	មិនទាន់កំណត់
+My GPS Position	ទីតាំង GPS របស់ខ្ញុំ
+Finding your position: click again in a moment.	កំពុងរកទីតាំងរបស់អ្នក៖ ចុចម្តងទៀតបន្តិចក្រោយ។
+Middle of the Map	កណ្ដាលផែនទី
+Move the map there first	រំកិលផែនទីទៅទីនោះជាមុន
+{title}: its table or key field isn't there. Set it under Design.	{title}៖ គ្មានតារាង ឬវាលភ្ជាប់របស់វា។ កំណត់ក្នុង រចនា។
+Delete (Undo brings it back)	លុប (Undo នាំមកវិញ)
+Add to {title}	បន្ថែមទៅ {title}
+Fill in {field} first: it links them	បំពេញ {field} ជាមុន៖ វាភ្ជាប់កំណត់ត្រា
+Records of	កំណត់ត្រារបស់
+Two columns	ពីរជួរឈរ
+Delete Form	លុបទម្រង់
+Only the form: its records stay in their layer	តែទម្រង់៖ កំណត់ត្រានៅក្នុងស្រទាប់ដដែល
+{name} (table)	{name} (តារាង)
+Add Field ▾	បន្ថែមវាល ▾
+All its fields are on the form.	វាលទាំងអស់មាននៅលើទម្រង់ហើយ។
+New Field ▾	វាលថ្មី ▾
+Name (letters, digits and _)	ឈ្មោះ (អក្សរ លេខ និង _)
+Yes or No	បាទ/ចាស ឬទេ
+Section	ផ្នែក
+Note	កំណត់ចំណាំ
+Linked Records	កំណត់ត្រាភ្ជាប់
+Records of another table that belong to this one, as a household's members	កំណត់ត្រារបស់តារាងផ្សេងដែលជារបស់កំណត់ត្រានេះ ដូចជាសមាជិកគ្រួសារ
+Linked: {name}	ភ្ជាប់៖ {name}
+Take off the form (the field and its values stay)	ដកចេញពីទម្រង់ (វាល និងតម្លៃនៅដដែល)
+Click an item to set it up; drag ≡ to move it.	ចុចលើធាតុដើម្បីកំណត់វា; អូស ≡ ដើម្បីរំកិល។
+Second label	ស្លាកទីពីរ
+Fill in	របៀបបំពេញ
+One a line	មួយក្នុងមួយបន្ទាត់
+Show when	បង្ហាញនៅពេល
+is	ស្មើ
+Always	ជានិច្ច
+Their key field	វាលភ្ជាប់របស់ពួកវា
+This form's field	វាលរបស់ទម្រង់នេះ

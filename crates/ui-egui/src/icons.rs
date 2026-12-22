@@ -1777,6 +1777,13 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.fill(&[(8.5, 8.5), (15.5, 8.5), (15.0, 14.0), (13.5, 14.0), (13.0, 19.5), (11.0, 19.5), (10.5, 14.0), (9.0, 14.0)], accent);
             p.line(&[(6.0, 19.0), (9.0, 21.5), (15.0, 21.5), (18.0, 19.0)], 1.4, ink);
         }
+        "form" => {
+            // A sheet with two boxes to fill in and a tick.
+            p.rect(4.0, 3.0, 16.0, 18.0, None, Some((1.6, ink)), 1.5);
+            p.rect(7.0, 6.5, 10.0, 3.5, None, Some((1.3, accent)), 0.0);
+            p.rect(7.0, 12.0, 10.0, 3.5, None, Some((1.3, accent)), 0.0);
+            p.line(&[(8.0, 18.2), (13.0, 18.2)], 1.4, ink);
+        }
         "g_swatch" => {
             // A legend's swatch: a box with a hatch in it, told from the plain rectangle.
             p.rect(3.0, 5.0, 18.0, 14.0, None, Some((1.6, ink)), 0.0);

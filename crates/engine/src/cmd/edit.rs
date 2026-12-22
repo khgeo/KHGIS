@@ -1025,7 +1025,7 @@ fn set_value(s: &mut Session, p: &Json) -> CmdResult {
 
 /// `raw` (an `edit.setValue` value) as a value of a `ty` field. A number that isn't finite, a
 /// value a date field can't hold, and text that isn't a yes/no word in a yes/no field, are refused.
-fn typed(raw: Json, ty: FieldType) -> Result<Value, String> {
+pub(crate) fn typed(raw: Json, ty: FieldType) -> Result<Value, String> {
     Ok(match raw {
         // A number that isn't finite (NaN, infinity) is no value a number field holds, nor one a
         // project can save: refused, as the attribute table refuses it.

@@ -27,6 +27,7 @@ pub mod exports;
 pub mod extensions;
 pub mod field;
 pub(crate) mod field_changes;
+pub mod forms;
 pub mod geocode;
 pub mod geoint;
 pub mod geolibre;
@@ -178,6 +179,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(topomargin::commands());
     v.extend(parcelsheet::commands());
     v.extend(exploded::commands());
+    v.extend(forms::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());
