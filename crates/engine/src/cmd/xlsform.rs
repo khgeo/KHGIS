@@ -212,7 +212,7 @@ fn import(s: &mut Session, p: &Json) -> CmdResult {
     let file = ps(p, "fileName").map(|f| f.rsplit_once('.').map_or(f, |(stem, _)| stem).to_string());
     let title =
         setting(&["form_title", "title"]).or(file).or_else(|| setting(&["form_id", "id_string"])).unwrap_or_else(|| "Survey".into());
-    let title: String = title.replace(['\n', '\r'], " ").trim().chars().take(80).collect();
+    let title: String = title.replace(['\n', '\r', '_'], " ").trim().chars().take(80).collect();
     let langs = languages(&survey, setting(&["default_language"]).as_deref());
     let choices = choices(listed, &langs);
 
@@ -526,11 +526,9 @@ fn make(s: &mut Session, r: Reading, key: &str, choices: &BTreeMap<String, Vec<J
     let name = free_name(s, &main.title);
     let kind = if main.place { GeometryType::Point } else { GeometryType::None };
     let ds = Dataset::new(name.clone(), kind, main.fields.clone());
-    if main.place {
-        super::layer::add_dataset(s, ds);
-    } else {
-        s.project.add_table(ds);
-    }
+    let id = if main.place { super::layer::add_dataset(s, ds) } else { s.project.add_table(ds) };
+    // The name it was given: a map shows `Health_Facilities` as `Health Facilities`.
+    let name = if main.place { s.map().layer(id).map(|l| l.name.clone()) } else { None }.unwrap_or(name);
     let mut items = main.items;
     let (mut place, mut gps) = (String::new(), String::new());
     items.retain(|i| match i.get("Place").and_then(Json::as_str) {
@@ -674,6 +672,15 @@ mod tests {
             .run("form.import", &given(&[("survey", survey), ("choices", &[&["list_name", "name", "label"]]), ("settings", &[])]))
             .unwrap();
         assert_eq!((&r["name"], &r["layer"], &r["forms"][0]["gps"]), (&json!("form"), &json!(true), &json!("Q1_GPS")));
+        // The form names the layer as the map does, whatever its file is called.
+        for file in ["Health_Facilities_Mapping.xlsx", "hf__2023-05.v2_final.xlsx", "Health_Facilities_Mapping.xlsx", "ទម្រង់_១.xlsx"]
+        {
+            let mut p = given(&[("survey", survey), ("settings", &[])]);
+            p["fileName"] = json!(file);
+            let r = s.run("form.import", &p).unwrap();
+            assert!(s.map().layer_by_name(r["forms"][0]["source"]["name"].as_str().unwrap()).is_some(), "{file}");
+            assert_eq!(r["name"], r["forms"][0]["name"]);
+        }
     }
 
     #[test]
