@@ -47,6 +47,23 @@ pub fn next_number(ds: &Dataset, field: &str) -> String {
     greatest.and_then(|(_, t)| next_after(&t)).unwrap_or_else(|| "1".to_string())
 }
 
+/// The next number for `field` among those that begin as `like` does: `R-004` after `R-003`,
+/// whatever other numbers (a KoBo answer's) are beside them; `like` itself where there are none.
+pub fn next_like(ds: &Dataset, field: &str, like: &str) -> String {
+    let head = |t: &str| t.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    let Some(i) = ds.field_index(field) else { return like.to_string() };
+    let of = head(like);
+    let end = |t: &str| t.get(of.len()..)?.parse::<u64>().ok();
+    let greatest = ds
+        .features
+        .column(i)
+        .map(ToString::to_string)
+        .filter(|t| head(t) == of)
+        .filter_map(|t| Some((end(&t)?, t)))
+        .max_by_key(|(n, _)| *n);
+    greatest.and_then(|(_, t)| next_after(&t)).unwrap_or_else(|| like.to_string())
+}
+
 /// The layer or table a record is in: always named, never the active layer, as a form is one
 /// layer's whatever is chosen in the Layers pane.
 fn target(s: &Session, p: &Json) -> Result<Target, String> {

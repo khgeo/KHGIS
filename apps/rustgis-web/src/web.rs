@@ -1522,6 +1522,7 @@ fn services(
                     ("script", _) => rustgis_ui_egui::SCRIPT_PICK,
                     ("survey", _) => rustgis_ui_egui::SURVEY_PICK,
                     ("xlsform", _) => rustgis_ui_egui::XLSFORM_PICK,
+                    ("answers", _) => rustgis_ui_egui::ANSWERS_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
                     ("assistantPicture", _) => rustgis_ui_egui::ASSISTANT_PICK,
@@ -1539,7 +1540,9 @@ fn services(
                 // Any file: a phone's picker greys out an extension it doesn't know.
                 rfd::AsyncFileDialog::new()
             } else if purpose == "xlsform" {
-                rfd::AsyncFileDialog::new().add_filter("XLSForm", &["xlsx", "xls"])
+                rfd::AsyncFileDialog::new().add_filter("XLSForm", &["xlsx", "xls", "xml"])
+            } else if purpose == "answers" {
+                rfd::AsyncFileDialog::new().add_filter("KoBo", &["xlsx", "xls", "csv"])
             } else if purpose == "script" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Script"), &["txt"])
             } else if purpose == "shapefile" {

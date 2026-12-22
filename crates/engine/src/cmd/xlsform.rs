@@ -19,7 +19,7 @@ const MAX_QUESTIONS: usize = 3000;
 
 pub fn commands() -> Vec<C> {
     vec![C::new("form.import", "Import KoBo Form (XLSForm)", "Form", import).roles(&[]).effects(crate::policy::Effects::NONE).params(
-        r#"{"data": base64 of an XLSForm workbook (.xlsx or .xls, as KoBoToolbox and ODK save it), "fileName"?: string} → a layer or table for its records, a table for each repeated group, their forms, and what was left out"#,
+        r#"{"data": base64 of a survey form as KoBoToolbox and ODK save it: an XLSForm workbook (.xlsx or .xls) or an XForm (.xml), "fileName"?: string} → a layer or table for its records, a table for each repeated group, their forms, and what was left out"#,
     )]
 }
 
@@ -30,11 +30,15 @@ struct Sheet {
 }
 
 impl Sheet {
+    fn of((heads, rows): rustgis_data::xform::Table) -> Option<Sheet> {
+        (!heads.is_empty()).then(|| Sheet { heads: heads.iter().map(|h| h.trim().to_string()).collect(), rows })
+    }
+
     fn read(bytes: &[u8], name: &str) -> Result<Option<Sheet>, String> {
         let all = sheets::sheet_names(bytes).map_err(|e| e.to_string())?;
         let Some(name) = all.iter().find(|n| n.trim().eq_ignore_ascii_case(name)) else { return Ok(None) };
-        let (heads, rows) = sheets::table(bytes, name).map_err(|e| e.to_string())?;
-        Ok(Some(Sheet { heads: heads.iter().map(|h| h.trim().to_string()).collect(), rows }))
+        // KoBoToolbox leaves a form's settings sheet empty.
+        Ok(Sheet::of(sheets::table(bytes, name).map_err(|e| e.to_string())?))
     }
 
     fn at(&self, names: &[&str]) -> Option<usize> {
@@ -64,6 +68,12 @@ fn language(head: &str, what: &str) -> Option<String> {
         return Some(String::new());
     }
     rest.strip_prefix("::").or_else(|| rest.strip_prefix(':')).map(|l| l.trim().to_string())
+}
+
+/// The text of a label or a heading to compare: without its marks, spaces and case.
+pub(super) fn norm(text: &str) -> String {
+    let t: String = plain(text).chars().filter(|c| !matches!(c, '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{feff}')).collect();
+    t.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A label without its marks: `**bold**`, `<span style="…">`, `# heading`.
@@ -185,20 +195,26 @@ fn import(s: &mut Session, p: &Json) -> CmdResult {
         return Err("the workbook is too large for a form".into());
     }
     let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| format!("data: {e}"))?;
-    let survey = Sheet::read(&bytes, "survey")?.filter(|s| s.at(&["type"]).is_some());
-    let survey = survey
-        .ok_or("this workbook isn't an XLSForm: it has no 'survey' sheet with a 'type' column. In KoBoToolbox: Form, ⋮, Download XLS")?;
+    // The form as XML is set out as the workbook it was made from.
+    let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let (survey, listed, settings) = if start.trim_ascii_start().starts_with(b"<") {
+        let x = rustgis_data::xform::read(&String::from_utf8_lossy(start)).map_err(|e| e.to_string())?;
+        (Sheet::of(x.survey), Sheet::of(x.choices), Sheet::of(x.settings))
+    } else {
+        (Sheet::read(&bytes, "survey")?, Sheet::read(&bytes, "choices")?, Sheet::read(&bytes, "settings")?)
+    };
+    let survey = survey.filter(|s| s.at(&["type"]).is_some());
+    let survey = survey.ok_or("this isn't a form: it has no 'survey' sheet with a 'type' column. In KoBoToolbox: Form, ⋮, Download XLS. For the answers: Share, Answers from KoBo")?;
     if survey.rows.len() > MAX_QUESTIONS {
         return Err(format!("the form has more than {MAX_QUESTIONS} questions"));
     }
-    let settings = Sheet::read(&bytes, "settings")?;
     let setting = |k: &[&str]| settings.as_ref().and_then(|s| Some(s.cell(s.rows.first()?, k).to_string())).filter(|t| !t.is_empty());
     let file = ps(p, "fileName").map(|f| f.rsplit_once('.').map_or(f, |(stem, _)| stem).to_string());
     let title =
         setting(&["form_title", "title"]).or(file).or_else(|| setting(&["form_id", "id_string"])).unwrap_or_else(|| "Survey".into());
     let title: String = title.replace(['\n', '\r'], " ").trim().chars().take(80).collect();
     let langs = languages(&survey, setting(&["default_language"]).as_deref());
-    let choices = choices(&bytes, &langs)?;
+    let choices = choices(listed, &langs);
 
     let mut r =
         Reading { main: Records::new(title.clone()), repeats: Vec::new(), inside: None, groups: Vec::new(), langs, notes: Vec::new() };
@@ -252,9 +268,9 @@ fn labels(sheet: &Sheet, row: &[String], what: &str, langs: &(Option<String>, Op
 }
 
 /// The lists of choices, each choice as the forms keep it.
-fn choices(bytes: &[u8], langs: &(Option<String>, Option<String>)) -> Result<BTreeMap<String, Vec<Json>>, String> {
+fn choices(sheet: Option<Sheet>, langs: &(Option<String>, Option<String>)) -> BTreeMap<String, Vec<Json>> {
     let mut out: BTreeMap<String, Vec<Json>> = BTreeMap::new();
-    let Some(sheet) = Sheet::read(bytes, "choices")? else { return Ok(out) };
+    let Some(sheet) = sheet else { return out };
     // The columns a choice_filter looks at.
     let more: Vec<(usize, &String)> = sheet
         .heads
@@ -288,7 +304,7 @@ fn choices(bytes: &[u8], langs: &(Option<String>, Option<String>)) -> Result<BTr
         }
         out.entry(list.to_string()).or_default().push(c);
     }
-    Ok(out)
+    out
 }
 
 /// Takes in one row of the survey sheet.
@@ -427,7 +443,7 @@ fn question(r: &mut Reading, sheet: &Sheet, row: &[String], key: &str, choices: 
         "geopoint" if r.inside.is_none() && !r.main.place => {
             r.main.place = true;
             let shown = [label, second].join(" ").trim().to_string();
-            r.main.items.push(json!({"Place": shown}));
+            r.main.items.push(json!({"Place": shown, "gps": name}));
             return;
         }
         "geopoint" => {
@@ -516,10 +532,11 @@ fn make(s: &mut Session, r: Reading, key: &str, choices: &BTreeMap<String, Vec<J
         s.project.add_table(ds);
     }
     let mut items = main.items;
-    let mut place = String::new();
+    let (mut place, mut gps) = (String::new(), String::new());
     items.retain(|i| match i.get("Place").and_then(Json::as_str) {
         Some(p) => {
             place = p.to_string();
+            gps = i["gps"].as_str().unwrap_or_default().to_string();
             false
         }
         None => true,
@@ -534,7 +551,7 @@ fn make(s: &mut Session, r: Reading, key: &str, choices: &BTreeMap<String, Vec<J
     let count = main.fields.len() - 1 + repeats.iter().map(|r| r.fields.len() - 1).sum::<usize>();
     forms.insert(
         0,
-        json!({"name": name, "source": {"name": name, "table": !main.place}, "items": items, "two": true, "lists": lists(&main.lists), "place": place, "imported": true}),
+        json!({"name": name, "source": {"name": name, "table": !main.place}, "items": items, "two": true, "lists": lists(&main.lists), "place": place, "gps": gps, "imported": true}),
     );
     Ok(json!({"name": name, "layer": main.place, "tables": names, "key": key, "questions": count, "forms": forms, "notes": notes}))
 }
@@ -646,6 +663,35 @@ mod tests {
         let data: &[&[&str]] = &[&["a", "b"], &["1", "2"]];
         assert!(s.run("form.import", &given(&[("Sheet1", data)])).unwrap_err().contains("survey"));
         assert!(s.run("form.import", &json!({"data": "AAAA"})).is_err());
+    }
+
+    /// As KoBoToolbox saves a form of one language: the settings sheet is there, empty.
+    #[test]
+    fn an_empty_settings_sheet_is_no_settings() {
+        let mut s = Session::new(Project::default());
+        let survey: &[&[&str]] = &[&["type", "name", "label"], &["geopoint", "Q1_GPS", "ទីតាំង"], &["text", "q", "ឈ្មោះ"]];
+        let r = s
+            .run("form.import", &given(&[("survey", survey), ("choices", &[&["list_name", "name", "label"]]), ("settings", &[])]))
+            .unwrap();
+        assert_eq!((&r["name"], &r["layer"], &r["forms"][0]["gps"]), (&json!("form"), &json!(true), &json!("Q1_GPS")));
+    }
+
+    #[test]
+    fn a_form_as_xml_is_read() {
+        use base64::Engine;
+        let xml = r#"<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml"><h:head><h:title>Health Facilities</h:title><model>
+            <instance><a id="a"><kind/><public/></a></instance>
+            <instance id="k"><root><item><name>public</name><label>សាធារណៈ</label></item><item><name>private</name><label>ឯកជន</label></item></root></instance>
+            <bind nodeset="/a/kind" type="string" required="false()"/><bind nodeset="/a/public" type="string" relevant=" /a/kind  = 'public'"/></model></h:head>
+            <h:body><select1 ref="/a/kind"><label>ប្រភេទ</label><itemset nodeset="instance('k')/root/item"><value ref="name"/><label ref="label"/></itemset></select1>
+            <input ref="/a/public"><label>ឈ្មោះ</label></input></h:body></h:html>"#;
+        let mut s = Session::new(Project::default());
+        let r = s.run("form.import", &json!({"data": base64::engine::general_purpose::STANDARD.encode(xml), "fileName": "x.xml"})).unwrap();
+        let f = &r["forms"][0];
+        assert_eq!((&r["name"], &r["questions"], &r["notes"]), (&json!("Health Facilities"), &json!(2), &json!([])));
+        assert_eq!((&f["items"][1]["Field"]["label"], &f["items"][1]["Field"]["list"]), (&json!("ប្រភេទ"), &json!("k")));
+        assert_eq!(f["items"][2]["Field"]["relevant"], "${kind} = 'public'");
+        assert_eq!(f["lists"]["k"][1], json!({"name": "private", "label": "ឯកជន"}));
     }
 
     #[test]

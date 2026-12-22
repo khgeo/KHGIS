@@ -303,6 +303,10 @@ pub const SCRIPT_PICK: &str = "\u{1}script:";
 
 pub use document::set_clock_ahead;
 
+/// Starts the name of a KoBo download that the shell's `"answers"` picker put in the inbox: its
+/// answers go into the form shown.
+pub const ANSWERS_PICK: &str = "\u{1}answers:";
+
 /// Starts the name of a survey form's workbook (an XLSForm) the shell's `"xlsform"` picker put in
 /// the inbox: it is made a form to fill in, not added as data.
 pub const XLSFORM_PICK: &str = "\u{1}xlsform:";
@@ -3151,6 +3155,12 @@ impl RustGisApp {
         }
         if name.starts_with(SHORTCUT_PICK) {
             return shortcutfile::picked(self, bytes);
+        }
+        if let Some(name) = name.strip_prefix(ANSWERS_PICK) {
+            if !name.is_empty() {
+                surveyshare::answers(self, name, bytes);
+            }
+            return Ok(Value::Null);
         }
         if let Some(name) = name.strip_prefix(XLSFORM_PICK) {
             if !name.is_empty() {

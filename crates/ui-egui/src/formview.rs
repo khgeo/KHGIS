@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::{RichText, Ui, vec2};
-use rustgis_engine::cmd::forms::next_number;
+use rustgis_engine::cmd::forms::{next_like, next_number};
 use rustgis_engine::data::{Dataset, FieldType, Value as Cell};
 use rustgis_engine::map::design::DomainKind;
 use rustgis_engine::xpath;
@@ -185,6 +185,9 @@ pub struct Form {
     /// What the place on the map is called.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place: String,
+    /// The question that asks for it in the form it came from: KoBo's answers name it so.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub gps: String,
     /// Made from an XLSForm: its own rules say what a new record starts with.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub imported: bool,
@@ -231,8 +234,10 @@ pub struct State {
     /// The records summed up and checked, in the form's place.
     pub(crate) summary: bool,
     pub(crate) summed: crate::surveysummary::State,
-    /// What importing the form left out.
-    notes: Vec<String>,
+    /// What importing a form or its answers left out.
+    pub(crate) notes: Vec<String>,
+    /// Why a form or its answers couldn't be read: said over the form until closed.
+    pub(crate) failed: String,
     /// The item being set up.
     item: Option<usize>,
     draft: Option<Draft>,
@@ -398,6 +403,7 @@ fn show_form(app: &mut RustGisApp, i: usize) {
     st.search.clear();
     st.found = None;
     st.notes.clear();
+    st.failed.clear();
 }
 
 /// The rows the search finds, in the layer's order: those with a value holding its text.
@@ -441,8 +447,7 @@ fn blank(app: &RustGisApp, form: &Form, under: bool) -> Draft {
             let Item::Field(f) = i else { continue };
             let ty = type_of(ds, &f.field);
             let start = if f.fill == Fill::Number {
-                let none = ds.field_index(&f.field).is_none_or(|i| ds.features.column(i).all(|v| text_of(v).trim().is_empty()));
-                if none && !f.default.is_empty() { f.default.clone() } else { next_number(ds, &f.field) }
+                if f.default.is_empty() { next_number(ds, &f.field) } else { next_like(ds, &f.field, &f.default) }
             } else if f.default == "username" {
                 rustgis_engine::cmd::combine::memory(&app.session.project).who
             } else if f.default.contains('(') || f.default.contains("${") {
@@ -851,6 +856,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         ui.set_min_size(ui.available_size());
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             header(app, ui);
+            left_out(app, ui, &t);
             if crate::surveyshare::up(app) {
                 crate::surveyshare::show(app, ui, &t);
                 return;
@@ -860,7 +866,6 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 start(app, ui, &t);
                 return;
             };
-            left_out(app, ui, &t);
             if app.ui.forms.design {
                 design(app, ui, &t, i, form);
             } else if app.ui.forms.summary {
@@ -905,7 +910,7 @@ fn start(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 fn pick_form(app: &mut RustGisApp) {
     if let Some(open) = &app.services.open_async {
         open("xlsform");
-    } else if let Some(path) = crate::dialogs::pick_open(&["xlsx", "xls"], "XLSForm") {
+    } else if let Some(path) = crate::dialogs::pick_open(&["xlsx", "xls", "xml"], "XLSForm") {
         match std::fs::read(&path) {
             Ok(bytes) => {
                 let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -919,6 +924,7 @@ fn pick_form(app: &mut RustGisApp) {
 /// Makes the forms of an XLSForm, and shows the first; what was left out is listed over it.
 pub(crate) fn import(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
     use base64::Engine;
+    app.ui.forms.failed.clear();
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     let made = app.run_by_user("form.import", json!({"data": data, "fileName": name})).and_then(|r| {
         let forms: Vec<Form> = serde_json::from_value(r["forms"].clone()).map_err(|e| e.to_string())?;
@@ -937,12 +943,22 @@ pub(crate) fn import(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
                 false,
             );
         }
-        Err(e) => app.session.notify(e, true),
+        Err(e) => app.ui.forms.failed = format!("{name}: {e}"),
     }
 }
 
 /// What importing the form left out, until closed.
 fn left_out(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    if !app.ui.forms.failed.is_empty() {
+        let mut close = false;
+        ui.horizontal_wrapped(|ui| {
+            close = ui.small_button("✕").clicked();
+            ui.colored_label(t.red, &app.ui.forms.failed);
+        });
+        if close {
+            app.ui.forms.failed.clear();
+        }
+    }
     if app.ui.forms.notes.is_empty() {
         return;
     }
@@ -950,7 +966,7 @@ fn left_out(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.horizontal(|ui| {
         close = ui.small_button("✕").clicked();
         let n = app.ui.forms.notes.len().to_string();
-        let title = RichText::new(crate::i18n::fmt("Not as in the KoBo form ({n})", &[("n", &n)])).color(t.amber);
+        let title = RichText::new(crate::i18n::fmt("Left out or not as in KoBo ({n})", &[("n", &n)])).color(t.amber);
         egui::CollapsingHeader::new(title).id_salt("form_left_out").show(ui, |ui| {
             for n in &app.ui.forms.notes {
                 ui.label(RichText::new(n).size(12.0));
@@ -1059,6 +1075,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
 pub(crate) fn phone(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     header(app, ui);
+    left_out(app, ui, &t);
     if crate::surveyshare::up(app) {
         crate::surveyshare::show(app, ui, &t);
         return;
@@ -1164,6 +1181,11 @@ fn follow_map(app: &mut RustGisApp, form: &Form) {
 }
 
 impl State {
+    /// Turns to the summary of the records.
+    pub(crate) fn open_summary(&mut self) {
+        (self.design, self.summary) = (false, true);
+    }
+
     /// The form shown, by its place among them.
     pub(crate) fn shown(&self) -> usize {
         self.active
@@ -2357,6 +2379,10 @@ mod tests {
             |n: &str| form.items.iter().find_map(|i| if let Item::Field(f) = i { Some(f).filter(|f| f.field == n) } else { None }).unwrap();
         app.ui.forms.draft = Some(blank(&app, &form, false));
         assert_eq!((get(&app, "record_id").as_str(), get(&app, "day").len()), ("R-001", 10));
+        // What isn't a form is said over the form, which stays.
+        app.open_picked(&format!("{}x.xlsx", crate::XLSFORM_PICK), b"nothing").unwrap();
+        assert!(app.ui.forms.failed.starts_with("x.xlsx: ") && app.ui.forms.forms.len() == 2);
+        app.ui.forms.failed.clear();
         // The districts of the province picked.
         let offered = |app: &RustGisApp| {
             list_of(app, &form, field("district"), app.ui.forms.draft.as_ref().unwrap(), false).into_iter().map(|c| c.1).collect::<Vec<_>>()
@@ -2400,6 +2426,16 @@ mod tests {
         let before = app.ui.forms.forms.clone();
         follow_project(&mut app);
         assert_eq!(app.ui.forms.forms, before);
+        // Its answers from KoBo, beside those filled in here.
+        let main: &[&[&str]] = &[&["province", "district", "age", "crops", "_id", "_index"], &["p1", "d1", "50", "corn", "9001", "1"]];
+        let member: &[&[&str]] = &[&["m_age", "_parent_index"], &["12", "1"]];
+        let file = rustgis_engine::data::sheets::xlsx(&[("Farms", main), ("member", member)]);
+        app.open_picked(&format!("{}Farms.xlsx", crate::ANSWERS_PICK), &file).unwrap();
+        assert_eq!(app.ui.forms.failed, "");
+        assert!(app.ui.forms.summary, "summed up at once");
+        app.ui.forms.summary = false;
+        assert_eq!((data(&app, &form.source).unwrap().features.len(), data(&app, &l.source).unwrap().features.len()), (2, 3));
+        assert_eq!(value(&blank(&app, &form, false), "record_id"), "R-002");
         app.ui.forms.draft = None;
         // It draws, filled in, designed and summed up.
         for width in [1000.0, 380.0] {

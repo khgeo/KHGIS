@@ -65,6 +65,7 @@ pub mod time;
 pub mod topojson;
 pub mod value;
 pub mod wkb;
+pub mod xform;
 pub mod xml;
 pub mod zip;
 

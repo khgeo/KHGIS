@@ -45,6 +45,14 @@ pub(crate) fn menu(app: &mut RustGisApp, ui: &mut Ui) {
         pick(app);
         ui.close();
     }
+    if ui
+        .button(tl!("Answers from KoBo…"))
+        .on_hover_text(tl!("What was collected with this form in KoBoToolbox: Data, Downloads, XLS or CSV"))
+        .clicked()
+    {
+        pick_answers(app);
+        ui.close();
+    }
 }
 
 /// Asks whose survey it is, once what is being filled in is saved: the file holds it too. What
@@ -54,6 +62,65 @@ fn start_sending(app: &mut RustGisApp) {
         app.ui.survey.sending = Some(combine::memory(&app.session.project).who);
     } else {
         app.session.notify(tl!("Save the record being filled in first."), true);
+    }
+}
+
+fn pick_answers(app: &mut RustGisApp) {
+    if let Some(open) = &app.services.open_async {
+        open("answers");
+    } else if let Some(path) = crate::dialogs::pick_open(&["xlsx", "xls", "csv"], tl!("Answers from KoBo")) {
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                answers(app, &name, &bytes);
+            }
+            Err(e) => app.session.notify(e.to_string(), true),
+        }
+    }
+}
+
+/// Puts a KoBo download's answers in the form shown.
+pub(crate) fn answers(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
+    use base64::Engine;
+    app.ui.forms.failed.clear();
+    let Some(form) = app.ui.forms.forms.get(app.ui.forms.shown()).cloned() else {
+        app.ui.forms.failed = tl!("Open the form first (New Form, KoBo Form), then its answers.").to_string();
+        return;
+    };
+    if !formview::settled(app) {
+        app.session.notify(tl!("Save the record being filled in first."), true);
+        return;
+    }
+    let linked: Vec<Form> =
+        form.items.iter().filter_map(|i| if let Item::Linked(l) = i { Some(formview::under_form(app, l)) } else { None }).collect();
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let p = json!({"data": data, "fileName": name, "form": form, "linked": linked});
+    if !app.session.map().editing.settings.enabled
+        && let Err(e) = app.run("edit.enable", json!({"on": true}))
+    {
+        app.ui.forms.failed = e;
+        return;
+    }
+    match app.run_by_user("form.answers", p) {
+        Ok(r) => {
+            app.map.invalidate();
+            let mut text =
+                fmt("{added} records added, {already} were here already", &[("added", &n(&r["added"])), ("already", &n(&r["already"]))]);
+            if r["linked"].as_u64().unwrap_or(0) > 0 {
+                text = format!("{text}. {}", fmt("{n} linked records", &[("n", &n(&r["linked"]))]));
+            }
+            let mut notes = Vec::new();
+            if r["noPlace"].as_u64().unwrap_or(0) > 0 {
+                notes.push(fmt("{n} records have no place", &[("n", &n(&r["noPlace"]))]));
+            }
+            let all = |k: &str| r[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>();
+            notes.extend(all("left").into_iter().map(|h| fmt("Column left out: {name}", &[("name", &h)])));
+            notes.extend(all("odd").into_iter().map(|h| fmt("Not an answer the form knows: {name}", &[("name", &h)])));
+            app.ui.forms.notes = notes;
+            app.ui.forms.open_summary();
+            app.session.notify(text, false);
+        }
+        Err(e) => app.ui.forms.failed = format!("{name}: {e}"),
     }
 }
 

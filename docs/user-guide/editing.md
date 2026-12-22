@@ -721,12 +721,17 @@ The forms are kept with the project.
 ### Forms from KoBoToolbox
 
 **New Form ▾ › KoBo Form (XLSForm)…** opens a questionnaire designed in KoBoToolbox or ODK (in
-KoBoToolbox: the form's ⋮ › Download XLS). It makes a point layer for the records (a table, where the
+KoBoToolbox: the form's ⋮ › Download XLS, or Download XML). It makes a point layer for the records (a table, where the
 form asks for no place), a table for each repeated group, and their forms. KHGIS follows the form's
 own rules: which questions are asked, what an answer may be, which choices follow from another (a
 district's communes), what is required and what is calculated. Labels show in the form's language
 with a second one, Khmer where it has it. What it can't ask is listed over the form: a repeated group
 inside another, sound and video, matrix questions as a matrix, and functions such as `pulldata`.
+
+**Share ▾ › Answers from KoBo…** puts what was already collected into the form shown: in KoBoToolbox,
+Data › Downloads, as XLS (with the repeated groups) or CSV, headed by names or by labels. Each record
+keeps KoBo's own number (`K501`), so a later download adds only what is new. An answer edited in KoBo
+after it was added isn't changed here.
 
 The same rules work in any form, under **Design**: **Asked if** (`${age} >= 15`), **Allowed if**
 (`. >= 0 and . <= 120`, where `.` is the answer), and **Calculated** fields

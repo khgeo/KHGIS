@@ -144,6 +144,7 @@ extension.disable id
 extension.enable id enabled?
 extension.list
 fieldsOfTheWorld.add year? draw? minScore?
+form.answers data fileName? form linked?
 form.combine text fileName? forms choices?
 form.compare text fileName? forms
 form.delete layer? table? row linked?

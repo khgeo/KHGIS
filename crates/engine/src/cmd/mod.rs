@@ -1,5 +1,6 @@
 //! Every command, grouped by ribbon tab.
 
+pub mod answers;
 pub mod arcgis;
 pub mod bivariate;
 pub(crate) mod block_model;
@@ -184,6 +185,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(forms::commands());
     v.extend(combine::commands());
     v.extend(xlsform::commands());
+    v.extend(answers::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

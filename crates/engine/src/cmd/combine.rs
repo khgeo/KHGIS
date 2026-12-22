@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use super::edit::{Target, data, data_mut, editing_on, typed};
-use super::forms::{next_after, next_number};
+use super::forms::{next_after, next_like};
 use super::ps;
 use crate::{CmdResult, CommandSpec as C, Project, Session};
 
@@ -479,9 +479,9 @@ fn compare(s: &mut Session, p: &Json) -> CmdResult {
     Ok(json!({"who": who, "forms": forms, "left": left}))
 }
 
-/// The next number free here and in the copy.
-fn free_number(ds: &Dataset, field: &str, taken: &BTreeSet<String>) -> String {
-    let mut next = next_number(ds, field);
+/// The next number like `own` free here and in the copy.
+fn free_number(ds: &Dataset, field: &str, own: &str, taken: &BTreeSet<String>) -> String {
+    let mut next = next_like(ds, field, own);
     while taken.contains(&next) {
         match next_after(&next) {
             Some(n) => next = n,
@@ -536,7 +536,7 @@ fn combine(s: &mut Session, p: &Json) -> CmdResult {
                 if let Some(m) = over {
                     number.clone_from(&m.key);
                 } else if new_number {
-                    number = free_number(data(s, plan.part.at)?, &f.name, &here.union(&theirs).cloned().collect());
+                    number = free_number(data(s, plan.part.at)?, &f.name, &r.key, &here.union(&theirs).cloned().collect());
                     memory.renamed.insert(mark(&form, &r.key, &r.spot), number.clone());
                     renumbered.push(json!([r.key, number]));
                 }

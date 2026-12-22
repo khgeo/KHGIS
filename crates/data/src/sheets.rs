@@ -109,10 +109,31 @@ pub fn read(bytes: &[u8], name: &str, sheet: Option<&str>, opts: &CsvOptions) ->
 }
 
 /// One sheet's headings and its rows, each cell as text, blank rows left out: for a sheet that
-/// isn't data (a survey form's questions).
+/// isn't data (a survey form's questions). An empty sheet has none of either.
 pub fn table(bytes: &[u8], sheet: &str) -> Result<(Vec<String>, Vec<Vec<String>>)> {
-    let g = grid(bytes, Some(sheet))?;
-    Ok((g.headers, g.rows))
+    match grid(bytes, Some(sheet)) {
+        Ok(g) => Ok((g.headers, g.rows)),
+        Err(DataError::Format(e)) if e.ends_with("is empty") => Ok(Default::default()),
+        Err(e) => Err(e),
+    }
+}
+
+/// As [`table`], of delimited text (a `.csv`), its separator found.
+pub fn table_csv(bytes: &[u8]) -> Result<(Vec<String>, Vec<Vec<String>>)> {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.trim_start_matches('\u{feff}');
+    let mut read = csv::ReaderBuilder::new().delimiter(crate::io::sniff_delimiter(text)).flexible(true).from_reader(text.as_bytes());
+    let bad = |e: csv::Error| DataError::Format(format!("csv: {e}"));
+    let heads = read.headers().map_err(bad)?.iter().map(str::to_string).collect();
+    let mut rows = Vec::new();
+    for r in read.records() {
+        crate::progress::check()?;
+        let row: Vec<String> = r.map_err(bad)?.iter().map(str::to_string).collect();
+        if row.iter().any(|c| !c.trim().is_empty()) {
+            rows.push(row);
+        }
+    }
+    Ok((heads, rows))
 }
 
 /// The columns of one sheet of a workbook (`sheet` as [`read`] takes it), and those its geometry
