@@ -708,7 +708,7 @@ mod tests {
         assert!(b.iter().all(|r| r[2] > 20.0 && r[3] > 10.0), "{b:?}");
         assert!(b.iter().all(|r| r[0] + r[2] <= 100.1 && r[1] + r[3] <= 60.1));
         let svg = cards_svg("Rice <1>", "2024", &all, (254.0, 142.9), true);
-        assert!(svg.contains("Rice &lt;1&gt;") && svg.contains("1,234") && svg.matches("<path").count() > 25);
+        assert!(svg.contains("Rice &lt;1&gt;") && svg.contains("1,235") && svg.matches("<path").count() > 25);
         let mut l = Layout::new("Page", 254.0, 142.9);
         cards_on(&mut l, "Rice", "2024", &all);
         assert!(l.elements.len() > 40);

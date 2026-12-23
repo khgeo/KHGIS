@@ -37,7 +37,10 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
             Role::X => {
                 s.x = if ty == '@' {
                     set("region")
-                } else if matches!(kind, PlotKind::Line | PlotKind::Area | PlotKind::StackedArea | PlotKind::Stream) {
+                } else if matches!(
+                    kind,
+                    PlotKind::Line | PlotKind::Area | PlotKind::StackedArea | PlotKind::Stream | PlotKind::Calendar | PlotKind::Horizon
+                ) {
                     set("date")
                 } else {
                     set("area")
@@ -69,7 +72,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
 
 #[test]
 fn every_kind_is_described_and_parses_back() {
-    assert_eq!(PlotKind::all().count(), 36);
+    assert_eq!(PlotKind::all().count(), 50);
     for k in PlotKind::all() {
         assert_eq!(PlotKind::parse(k.id()), Some(k));
         assert!(!k.what().is_empty() && FAMILIES.contains(&k.family()));
@@ -80,7 +83,7 @@ fn every_kind_is_described_and_parses_back() {
 #[test]
 fn every_kind_draws_the_sample_and_differs_from_a_blank() {
     let layer = sample();
-    let mut sheet = tiny_skia::Pixmap::new(6 * 360, 6 * 260).unwrap();
+    let mut sheet = tiny_skia::Pixmap::new(6 * 360, 9 * 260).unwrap();
     sheet.fill(tiny_skia::Color::WHITE);
     for (i, k) in PlotKind::all().enumerate() {
         let spec = spec_for(k);

@@ -33,12 +33,13 @@ pub(super) fn draw(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &
         CirclePacking => packing(p, area, spec, f, notes),
         Line | Area | StackedArea | Stream => evolution(p, area, spec, f, notes),
         Sankey | Chord | Arc | Network | EdgeBundling => super::flow::draw(p, area, spec, f, notes),
+        _ => super::more::draw(p, area, spec, f, notes),
     }
 }
 
 /// The numbers of `cells` in each group (one unnamed group without), the rows without a number
 /// counted as skipped; the groups past eight gathered as "Other".
-fn grouped(f: &Frame, cells: &[Cell], notes: &mut PlotNotes) -> Vec<(String, Vec<f64>)> {
+pub(super) fn grouped(f: &Frame, cells: &[Cell], notes: &mut PlotNotes) -> Vec<(String, Vec<f64>)> {
     let mut out: Vec<(String, Vec<f64>)> = Vec::new();
     if f.group.is_empty() {
         let v: Vec<f64> = cells.iter().filter_map(Cell::num).collect();
@@ -62,16 +63,16 @@ fn grouped(f: &Frame, cells: &[Cell], notes: &mut PlotNotes) -> Vec<(String, Vec
     sized
 }
 
-fn legend(p: &mut Pen, area: Rect, names: &[String]) -> Rect {
+pub(super) fn legend(p: &mut Pen, area: Rect, names: &[String]) -> Rect {
     let items: Vec<(String, Rgba)> = names.iter().enumerate().map(|(i, n)| (n.clone(), p.cat(i))).collect();
     p.legend_top(area, &items)
 }
 
-fn alpha(c: Rgba, a: u8) -> Rgba {
+pub(super) fn alpha(c: Rgba, a: u8) -> Rgba {
     c.with_alpha(a)
 }
 
-fn none_left(what: &str) -> String {
+pub(super) fn none_left(what: &str) -> String {
     format!("no feature has {what} to chart")
 }
 
@@ -459,7 +460,7 @@ fn correlogram(p: &mut Pen, area: Rect, f: &Frame) -> Result<(), String> {
 // Ranking.
 
 /// The categories of `x` measured (count, or the statistic of `value`), largest first.
-fn ranked(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Vec<(String, f64)>, String> {
+pub(super) fn ranked(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Vec<(String, f64)>, String> {
     let cats = stats::categories(&f.x);
     notes.skipped += f.rows - cats.iter().map(|c| c.1.len()).sum::<usize>();
     let stat = if spec.value.is_some() && spec.stat == Stat::Count { Stat::Sum } else { spec.stat };
@@ -471,7 +472,7 @@ fn ranked(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Vec<(Stri
     Ok(m)
 }
 
-fn measure_name(spec: &PlotSpec) -> String {
+pub(super) fn measure_name(spec: &PlotSpec) -> String {
     match &spec.value {
         Some(v) => {
             let stat = if spec.stat == Stat::Count { Stat::Sum } else { spec.stat };
@@ -880,7 +881,7 @@ fn squarify(items: &[(String, f64)], r: Rect) -> Vec<(usize, Rect)> {
 }
 
 /// The categories measured within each group (one unnamed group without).
-fn nested(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Vec<(String, Vec<(String, f64)>)>, String> {
+pub(super) fn nested(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Vec<(String, Vec<(String, f64)>)>, String> {
     if f.group.is_empty() {
         return Ok(vec![(String::new(), ranked(spec, f, notes)?)]);
     }

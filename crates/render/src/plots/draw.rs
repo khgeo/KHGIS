@@ -412,7 +412,7 @@ pub fn date_ticks(lo: f64, hi: f64) -> Vec<(f64, String)> {
 }
 
 /// The day count since 1970 of a date.
-fn days_of(y: i64, m: i64, d: i64) -> f64 {
+pub fn days_of(y: i64, m: i64, d: i64) -> f64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -423,7 +423,7 @@ fn days_of(y: i64, m: i64, d: i64) -> f64 {
 }
 
 /// The year, month and day of a day count since 1970.
-fn ymd(days: f64) -> (i64, i64, i64) {
+pub fn ymd(days: f64) -> (i64, i64, i64) {
     let z = days.floor() as i64 + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -434,6 +434,15 @@ fn ymd(days: f64) -> (i64, i64, i64) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
     (y, m, d)
+}
+
+/// The day a text written as a date (2024-03-15, 2024/3/15) is, since 1970.
+pub fn day_of(t: &str) -> Option<i64> {
+    let p: Vec<i64> = t.trim().get(..10).unwrap_or(t.trim()).split(['-', '/']).map(|p| p.trim().parse().ok()).collect::<Option<_>>()?;
+    match p.as_slice() {
+        [y, m, d] if *y > 999 && (1..=12).contains(m) && (1..=31).contains(d) => Some(days_of(*y, *m, *d) as i64),
+        _ => None,
+    }
 }
 
 /// A day count since 1970 as its date.

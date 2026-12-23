@@ -12,7 +12,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("chart.plot", "Chart", "Analyze › Charts", plot).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).view().params(
-            r##"{"layer"?: name|id (default: the active one), "kind": "histogram"|"density"|"boxplot"|"violin"|"ridgeline"|"beeswarm"|"scatter"|"bubble"|"connectedScatter"|"density2d"|"heatmap"|"correlogram"|"bar"|"lollipop"|"circularBar"|"radar"|"parallel"|"wordcloud"|"table"|"groupedBar"|"stackedBar"|"pie"|"doughnut"|"treemap"|"waffle"|"dendrogram"|"circlePacking"|"line"|"area"|"stackedArea"|"stream"|"sankey"|"chord"|"arc"|"network"|"edgeBundling" (chart.kinds lists each with the fields it takes), "x"?: field, "y"?: field, "group"?: field, "size"?: field, "value"?: field, "label"?: field, "source"?: field, "target"?: field, "fields"?: [field] (compared: radar, parallel, correlogram, dendrogram, table), "statistic"?: "count"|"sum"|"mean"|"median"|"min"|"max" (what a category measures of value; default count, or sum with a value), "bins"?: 2..200 (histogram), "most"?: 1..200 (categories, features or places drawn, the rest gathered or left out; default 30), "title"?: text, "dark"?: bool, "palette"?: "gallery"|"viridis"|"magma"|"set2"|"neon"|"earth", "width"?: points (default 640), "height"?: points (default 420), "scale"?: pixels to the point 1..4 (default 2), "path"?: a .png file to write (desktop; without it the PNG comes back as base64)} → the chart: features left out for lacking a value, categories gathered past most, and a sample's size said"##,
+            r##"{"layer"?: name|id (default: the active one), "table"?: {"name", "heads": [text], "rows": [[text]]} (a table's rows instead of a layer's, as a sheet has them), "kind": "histogram"|"density"|"boxplot"|"violin"|"ridgeline"|"beeswarm"|"scatter"|"bubble"|"connectedScatter"|"density2d"|"heatmap"|"correlogram"|"bar"|"lollipop"|"circularBar"|"radar"|"parallel"|"wordcloud"|"table"|"groupedBar"|"stackedBar"|"pie"|"doughnut"|"treemap"|"waffle"|"dendrogram"|"circlePacking"|"line"|"area"|"stackedArea"|"stream"|"sankey"|"chord"|"arc"|"network"|"edgeBundling"|"qq"|"ecdf"|"contour"|"divergingBar"|"pyramid"|"marimekko"|"sunburst"|"icicle"|"tree"|"polarArea"|"slope"|"bump"|"calendar"|"horizon" (chart.kinds lists each with the fields it takes), "x"?: field, "y"?: field, "group"?: field, "size"?: field, "value"?: field, "label"?: field, "source"?: field, "target"?: field, "fields"?: [field] (compared: radar, parallel, correlogram, dendrogram, table), "statistic"?: "count"|"sum"|"mean"|"median"|"min"|"max" (what a category measures of value; default count, or sum with a value), "bins"?: 2..200 (histogram), "most"?: 1..200 (categories, features or places drawn, the rest gathered or left out; default 30), "title"?: text, "dark"?: bool, "palette"?: "gallery"|"viridis"|"magma"|"set2"|"neon"|"earth", "width"?: points (default 640), "height"?: points (default 420), "scale"?: pixels to the point 1..4 (default 2), "path"?: a .png file to write (desktop; without it the PNG comes back as base64)} → the chart: features left out for lacking a value, categories gathered past most, and a sample's size said"##,
         ),
         C::new("chart.kinds", "Chart Kinds", "Analyze › Charts", kinds).roles(&[]).effects(crate::policy::Effects::NONE).view().params("{}"),
     ]
@@ -67,9 +67,56 @@ pub fn spec_of(p: &Value) -> Result<PlotSpec, String> {
     Ok(s)
 }
 
+/// A table given as text as features without shapes: its columns of numbers as numbers, those of
+/// dates as dates.
+pub(crate) fn table_data(t: &Value) -> Result<rustgis_data::Dataset, String> {
+    use rustgis_data::{Dataset, Field, FieldType, GeometryType, Value as V};
+    let text = |v: &Value| v.as_str().map_or_else(|| if v.is_null() { String::new() } else { v.to_string() }, str::to_string);
+    let heads: Vec<String> = t["heads"].as_array().ok_or("table is {name, heads, rows}")?.iter().map(text).collect();
+    let rows: Vec<Vec<String>> = t["rows"]
+        .as_array()
+        .ok_or("table is {name, heads, rows}")?
+        .iter()
+        .map(|r| r.as_array().into_iter().flatten().map(text).collect())
+        .collect();
+    let number = |c: &str| super::fromtable::number(c.trim_end_matches('%'));
+    let numeric: Vec<bool> = (0..heads.len())
+        .map(|i| {
+            let mut some = false;
+            // A few that aren't (n/a, a note) don't make a column text.
+            let (mut yes, mut all) = (0usize, 0usize);
+            for c in rows.iter().filter_map(|r| r.get(i)).map(|c| c.trim()).filter(|c| !c.is_empty()) {
+                some = true;
+                all += 1;
+                yes += usize::from(number(c).is_some());
+            }
+            some && yes * 10 >= all * 8
+        })
+        .collect();
+    let fields =
+        heads.iter().zip(&numeric).map(|(h, n)| Field::new(h.clone(), if *n { FieldType::Double } else { FieldType::Text })).collect();
+    let mut ds = Dataset::new(t["name"].as_str().unwrap_or("Table"), GeometryType::None, fields);
+    for r in rows {
+        let cells = numeric.iter().enumerate().map(|(i, n)| {
+            let c = r.get(i).map_or("", |c| c.trim());
+            match (c.is_empty(), n) {
+                (true, _) => V::Null,
+                (_, true) => number(c).map_or(V::Null, V::Float),
+                _ => V::Text(c.to_string()),
+            }
+        });
+        ds.push(None, cells.collect());
+    }
+    Ok(ds)
+}
+
 fn plot(s: &mut Session, p: &Value) -> CmdResult {
     let spec = spec_of(p)?;
-    let id = s.layer_id(p)?;
+    let table = match p.get("table").filter(|t| !t.is_null()) {
+        Some(t) => Some(rustgis_map::Layer::new(0, table_data(t)?)),
+        None => None,
+    };
+    let id = if table.is_some() { 0 } else { s.layer_id(p)? };
     let size = |k: &str, d: f64| -> Result<f32, String> {
         match p.get(k) {
             None | Some(Value::Null) => Ok(d as f32),
@@ -83,7 +130,10 @@ fn plot(s: &mut Session, p: &Value) -> CmdResult {
         None | Some(Value::Null) => 2.0,
         Some(_) => f(p, "scale").filter(|v| (1.0..=4.0).contains(v)).ok_or("scale is 1 to 4")? as f32,
     };
-    let layer = s.map().layer(id).ok_or("no such layer")?;
+    let layer = match &table {
+        Some(l) => l,
+        None => s.map().layer(id).ok_or("no such layer")?,
+    };
     let name = layer.name.clone();
     let (pm, notes) = plots::picture(layer, &spec, w, h, scale)?;
     let png = pm.encode_png().map_err(|e| format!("the chart's PNG: {e}"))?;

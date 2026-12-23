@@ -92,6 +92,7 @@ pub mod sql;
 pub mod stac;
 pub mod stac_area;
 pub mod stac_bands;
+pub mod statistics;
 pub mod streetview;
 pub mod table_stats;
 pub mod tabletools;
@@ -152,6 +153,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(items::commands());
     v.extend(design::commands());
     v.extend(shapes::commands());
+    v.extend(statistics::commands());
     v.extend(workflows::commands());
     v.extend(effects::commands());
     v.extend(imagery::commands());

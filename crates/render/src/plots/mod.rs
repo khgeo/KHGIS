@@ -10,6 +10,7 @@
 mod draw;
 mod flow;
 mod kinds;
+mod more;
 mod stats;
 
 use rustgis_data::Value;
@@ -58,6 +59,20 @@ pub enum PlotKind {
     Arc,
     Network,
     EdgeBundling,
+    Qq,
+    Ecdf,
+    Contour,
+    DivergingBar,
+    Pyramid,
+    Marimekko,
+    Sunburst,
+    Icicle,
+    Tree,
+    PolarArea,
+    Slope,
+    Bump,
+    Calendar,
+    Horizon,
 }
 
 /// A field's role in a chart.
@@ -105,7 +120,7 @@ struct About {
 
 use Role::*;
 
-const ABOUT: [(PlotKind, About); 36] = [
+const ABOUT: [(PlotKind, About); 50] = [
     (
         PlotKind::Histogram,
         About {
@@ -466,6 +481,146 @@ const ABOUT: [(PlotKind, About); 36] = [
             what: "Places round a circle by group, their links curved and bundled through their groups.",
         },
     ),
+    (
+        PlotKind::Qq,
+        About {
+            id: "qq",
+            name: "Normal Q-Q",
+            family: 0,
+            roles: &[(X, true, '#'), (Group, false, '@')],
+            what: "Whether values are normally distributed: they lie along the line where they are.",
+        },
+    ),
+    (
+        PlotKind::Ecdf,
+        About {
+            id: "ecdf",
+            name: "Cumulative",
+            family: 0,
+            roles: &[(X, true, '#'), (Group, false, '@')],
+            what: "The share of features at or below each value, a line per group.",
+        },
+    ),
+    (
+        PlotKind::Contour,
+        About {
+            id: "contour",
+            name: "Contours",
+            family: 1,
+            roles: &[(X, true, '#'), (Y, true, '#')],
+            what: "Where the points of two numeric fields lie thickest, in bands.",
+        },
+    ),
+    (
+        PlotKind::DivergingBar,
+        About {
+            id: "divergingBar",
+            name: "Diverging bars",
+            family: 2,
+            roles: &[(X, true, '@'), (Value, false, '#')],
+            what: "Categories either side of nought, or of their mean.",
+        },
+    ),
+    (
+        PlotKind::Pyramid,
+        About {
+            id: "pyramid",
+            name: "Pyramid",
+            family: 2,
+            roles: &[(X, true, '@'), (Group, true, '@'), (Value, false, '#')],
+            what: "Two groups back to back over ordered categories: a population's ages by sex.",
+        },
+    ),
+    (
+        PlotKind::Marimekko,
+        About {
+            id: "marimekko",
+            name: "Marimekko",
+            family: 3,
+            roles: &[(X, true, '@'), (Group, true, '@'), (Value, false, '#')],
+            what: "Categories as wide as their totals, each split into its groups' shares.",
+        },
+    ),
+    (
+        PlotKind::Sunburst,
+        About {
+            id: "sunburst",
+            name: "Sunburst",
+            family: 3,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "Groups in a ring, their categories in a ring round them.",
+        },
+    ),
+    (
+        PlotKind::Icicle,
+        About {
+            id: "icicle",
+            name: "Icicle",
+            family: 3,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "The whole, its groups and their categories, each as tall as its value.",
+        },
+    ),
+    (
+        PlotKind::Tree,
+        About {
+            id: "tree",
+            name: "Tidy tree",
+            family: 3,
+            roles: &[(X, true, '@'), (Group, true, '@'), (Value, false, '#')],
+            what: "Groups branching into their categories, each node as large as its value.",
+        },
+    ),
+    (
+        PlotKind::PolarArea,
+        About {
+            id: "polarArea",
+            name: "Polar area",
+            family: 3,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "Petals round a circle as large as their values: a wind rose, months of a year.",
+        },
+    ),
+    (
+        PlotKind::Slope,
+        About {
+            id: "slope",
+            name: "Slope",
+            family: 4,
+            roles: &[(X, true, ' '), (Y, true, '#'), (Group, true, '@')],
+            what: "Each group's value from one time to the next, named at both ends.",
+        },
+    ),
+    (
+        PlotKind::Bump,
+        About {
+            id: "bump",
+            name: "Bump (ranks)",
+            family: 4,
+            roles: &[(X, true, ' '), (Y, true, '#'), (Group, true, '@')],
+            what: "How groups' ranks change from one time to the next.",
+        },
+    ),
+    (
+        PlotKind::Calendar,
+        About {
+            id: "calendar",
+            name: "Calendar",
+            family: 4,
+            roles: &[(X, true, ' '), (Value, false, '#')],
+            what: "Every day of the years, coloured by its value.",
+        },
+    ),
+    (
+        PlotKind::Horizon,
+        About {
+            id: "horizon",
+            name: "Horizon",
+            family: 4,
+            roles: &[(X, true, ' '), (Y, true, '#'), (Group, false, '@')],
+            what: "Many series over time in little room: each folded in three, deeper the higher.",
+        },
+    ),
 ];
 
 impl PlotKind {
@@ -501,6 +656,9 @@ impl PlotKind {
                 "donut" => Some(PlotKind::Doughnut),
                 "streamgraph" => Some(PlotKind::Stream),
                 "barplot" | "bar chart" => Some(PlotKind::Bar),
+                "population pyramid" => Some(PlotKind::Pyramid),
+                "mosaic" => Some(PlotKind::Marimekko),
+                "wind rose" | "windrose" => Some(PlotKind::PolarArea),
                 "hexbin" => Some(PlotKind::Density2d),
                 _ => None,
             }
