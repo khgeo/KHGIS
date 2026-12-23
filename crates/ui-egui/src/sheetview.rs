@@ -330,7 +330,11 @@ fn act(app: &mut RustGisApp, ctx: &egui::Context) {
                 let text = st.book.raw(st.cur).to_string();
                 st.edit = Some(Edit { text, in_cell: true, fresh: true, typed: false });
             }
-            Act::Type(s) => st.edit = Some(Edit { text: s, in_cell: true, fresh: true, typed: true }),
+            Act::Type(s) => match &mut st.edit {
+                // Typed before the cell's box had the keyboard: the letters after the first.
+                Some(e) if e.typed && e.in_cell => e.text.push_str(&s),
+                _ => st.edit = Some(Edit { text: s, in_cell: true, fresh: true, typed: true }),
+            },
             Act::Undo => {
                 st.book.undo();
             }
@@ -813,10 +817,6 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
                 let tip = tl!("The survey's cleaning. Amber: to check. Green: changed since it was collected");
                 if ui.button(tl!("Clean")).on_hover_text(tip).clicked() {
                     crate::surveyclean::open(app, link.table, &link.name);
-                }
-                if let Some((changed, what)) = marks.get(&app.ui.sheet.cur) {
-                    let t = Tokens::get(ui.ctx());
-                    ui.label(egui::RichText::new(what).size(12.0).color(if *changed { t.green } else { t.amber }));
                 }
             }
         }
@@ -1420,7 +1420,7 @@ pub(crate) fn open_at(app: &mut RustGisApp, link: sheet::Link, row: usize, field
     let c = (0..ext_c).find(|c| st.book.value((*c, 0)).show().eq_ignore_ascii_case(field)).unwrap_or(0);
     let r = st.book.sheet().ids.iter().find(|(_, i)| usize::try_from(**i) == Ok(row)).map_or(0, |(r, _)| *r);
     st.select((c, r));
-    st.scroll_to = true;
+    (st.scroll_to, st.want_focus) = (true, true);
     crate::doctabs::open(app, crate::doctabs::Doc::Spreadsheet);
 }
 
@@ -2683,6 +2683,7 @@ fn find_bar(app: &mut RustGisApp, ui: &mut Ui) {
 /// The sheets, one tab each (right-click to rename or remove), ＋ for another, and the
 /// selection's count, sum and average.
 fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let said = marked(app).get(&app.ui.sheet.cur).cloned();
     let st = &mut app.ui.sheet;
     ui.horizontal(|ui| {
         ui.add_space(6.0);
@@ -2711,8 +2712,12 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             });
             st.select((0, 0));
         }
-        // The selection's numbers.
+        // The selection's numbers, or what a survey's cleaning says of the cell.
         let (lo, hi) = st.range();
+        if let Some((changed, what)) = said.filter(|_| lo == hi) {
+            let text = egui::RichText::new(what).size(12.0).color(if changed { t.green } else { t.amber });
+            ui.add(egui::Label::new(text).truncate());
+        }
         if lo != hi {
             let cells: Vec<Pos> =
                 st.book.sheet().cells.keys().filter(|p| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1).copied().collect();
@@ -2892,6 +2897,14 @@ mod tests {
         assert_eq!(data_edge(&st, (0, 2), 0, 1), (0, 6), "to the next filled cell");
         assert_eq!(data_edge(&st, (0, 6), 0, -1), (0, 2));
         assert_eq!(data_edge(&st, (0, 1), 0, -1), (0, 0));
+    }
+
+    #[test]
+    fn letters_typed_at_once_are_all_kept() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.sheet.acts.extend(["T", "E", "S"].map(|c| Act::Type(c.to_string())));
+        act(&mut app, &egui::Context::default());
+        assert_eq!(app.ui.sheet.edit.as_ref().map(|e| e.text.as_str()), Some("TES"));
     }
 
     #[test]
