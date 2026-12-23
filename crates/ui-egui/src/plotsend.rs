@@ -110,8 +110,9 @@ pub(crate) struct Piece {
 }
 
 impl Piece {
-    /// The chart's PNG (base64) and size.
-    fn png(&self, app: &mut RustGisApp) -> Result<Option<(String, u32, u32)>, String> {
+    /// The chart's PNG (base64) and size, drawn `w` × `h` points large: the smaller, the larger its
+    /// words beside it.
+    fn png(&self, app: &mut RustGisApp, (w, h): (u32, u32)) -> Result<Option<(String, u32, u32)>, String> {
         let Some(c) = &self.chart else { return Ok(None) };
         let mut c = c.clone();
         if c.get("table").is_none_or(Value::is_null) {
@@ -120,6 +121,7 @@ impl Piece {
                 From::Layer(n) | From::Table(n) => c["layer"] = json!(n),
             }
         }
+        (c["width"], c["height"], c["scale"]) = (json!(w), json!(h), json!(4));
         let out = app.run("chart.plot", c)?;
         let side = |k: &str| out[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
         Ok(out["png"].as_str().map(|p| (p.to_string(), side("width"), side("height"))))
@@ -127,7 +129,7 @@ impl Piece {
 }
 
 /// Where a chart `ratio` as high as it is wide goes on a page: whole, and over as little as can be
-/// of what is there. Paper is best, a map frame's corner next, words and legends last.
+/// of what is there. Paper is best, the foot of a legend's box next, then a map's corner.
 fn room(l: &rustgis_engine::map::layout::Layout, ratio: f64) -> [f64; 4] {
     use rustgis_engine::map::layout::ElementKind;
     let gap = 4.0;
@@ -143,7 +145,9 @@ fn room(l: &rustgis_engine::map::layout::Layout, ratio: f64) -> [f64; 4] {
                     let wide = ((x + w).min(e.x + e.w) - x.max(e.x)).max(0.0);
                     let high = ((y + h).min(e.y + e.h) - y.max(e.y)).max(0.0);
                     let weight = match e.kind {
-                        ElementKind::MapFrame { .. } => 0.3,
+                        ElementKind::MapFrame { .. } => 1.5,
+                        // Its box is mostly larger than its rows, which are at the top.
+                        ElementKind::Legend { .. } => 0.6,
                         // A neatline round the page.
                         _ if e.w > l.width * 0.8 && e.h > l.height * 0.8 => 0.0,
                         _ => 4.0,
@@ -163,7 +167,7 @@ fn room(l: &rustgis_engine::map::layout::Layout, ratio: f64) -> [f64; 4] {
 }
 
 fn to_layout(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
-    let png = piece.png(app)?;
+    let png = piece.png(app, (400, 270))?;
     if app.session.active_layout.is_none() {
         if app.session.project.layouts.is_empty() {
             app.run("layout.new", json!({}))?;
@@ -217,7 +221,7 @@ fn to_sheet(app: &mut RustGisApp, piece: &Piece) -> (String, Vec<String>) {
 }
 
 fn to_document(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
-    let png = piece.png(app)?;
+    let png = piece.png(app, (560, 370))?;
     let mut blocks = vec![Block { text: piece.title.clone(), level: 2, ..Block::new(DocKind::Heading) }];
     if !piece.caption.is_empty() {
         blocks.push(Block { text: piece.caption.clone(), ..Block::new(DocKind::Text) });
@@ -238,7 +242,7 @@ fn to_document(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
 }
 
 fn to_slide(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
-    let png = piece.png(app)?;
+    let png = piece.png(app, (500, 230))?;
     if app.session.project.presentations.is_empty() {
         app.run("presentation.new", json!({}))?;
     }
@@ -304,7 +308,7 @@ pub(crate) fn buttons(app: &mut RustGisApp, ui: &mut Ui, piece: &dyn Fn() -> Pie
 
 /// Saves a chart as a PNG.
 pub(crate) fn save(app: &mut RustGisApp, piece: &Piece) {
-    let bytes = match piece.png(app) {
+    let bytes = match piece.png(app, (560, 370)) {
         Ok(Some((png, _, _))) => base64::engine::general_purpose::STANDARD.decode(png).unwrap_or_default(),
         Ok(None) => return,
         Err(e) => return app.session.notify(e, true),

@@ -1013,10 +1013,11 @@ pub fn index(s: &Session, p: &Value) -> Result<usize, String> {
 
 /// A caption broken into lines that fit `w` millimetres, four at most, and how many they are.
 fn caption_lines(caption: &str, w: f64) -> (String, usize) {
+    // The measure is of pixels, a third more than points; a little is kept back.
     let mut lines: Vec<String> = caption
         .trim()
         .lines()
-        .flat_map(|l| rustgis_render::wrap_text(l, 15.0, false, 0.0, (w * 0.92 / 0.3528) as f32))
+        .flat_map(|l| rustgis_render::wrap_text(l, 15.0, false, 0.0, (w * 1.25 / 0.3528) as f32))
         .filter(|l| !l.trim().is_empty())
         .collect();
     if lines.len() > 4 {
