@@ -65,6 +65,49 @@ struct Drape {
     built: f64,
     /// Each picture: its longitude/latitude box, its Web Mercator box and its texture.
     patches: Vec<(Extent, Extent, TextureHandle)>,
+    /// Each picture's ground, where it stands up.
+    relief: Option<Vec<Relief>>,
+}
+
+/// The cells across and down of a picture's ground.
+const RELIEF: usize = 176;
+
+/// The ground under a picture of a drape, on a grid of [`RELIEF`] cells each way.
+struct Relief {
+    /// Heights in Earth radii, by rows from the north-west.
+    up: Vec<f64>,
+    /// How light each place is, lit from the north-west.
+    light: Vec<u8>,
+}
+
+impl Relief {
+    fn read(ground: &render::terrain::Ground, merc: &Extent) -> Relief {
+        let n = RELIEF;
+        let at = |i: usize, j: usize| {
+            Coord::new(merc.min_x + merc.width() * i as f64 / n as f64, merc.max_y - merc.height() * j as f64 / n as f64)
+        };
+        // The sea is flat: its floor isn't shown.
+        let metres: Vec<f64> =
+            (0..=n).flat_map(|j| (0..=n).map(move |i| (i, j))).map(|(i, j)| ground.height(at(i, j)).unwrap_or(0.0).max(0.0)).collect();
+        let height = |i: usize, j: usize| metres[j.min(n) * (n + 1) + i.min(n)];
+        let mut light = Vec::with_capacity(metres.len());
+        for j in 0..=n {
+            let across = merc.width() / n as f64 * ground.per_unit(at(0, j));
+            let down = merc.height() / n as f64 * ground.per_unit(at(0, j));
+            for i in 0..=n {
+                let (w, e) = (i.saturating_sub(1), (i + 1).min(n));
+                let (u, d) = (j.saturating_sub(1), (j + 1).min(n));
+                let east = (height(e, j) - height(w, j)) / ((e - w) as f64 * across).max(1e-9);
+                let south = (height(i, d) - height(i, u)) / ((d - u) as f64 * down).max(1e-9);
+                // The slope's normal against light from the north-west, 45 degrees up.
+                let lit = (1.0 + (east + south) / std::f64::consts::SQRT_2) / (1.0 + east * east + south * south).sqrt();
+                // Level ground keeps the picture as it is; a slope away from the light darkens it.
+                light.push((lit.clamp(0.42, 1.0) * 255.0) as u8);
+            }
+        }
+        let up = metres.iter().map(|m| m / rustgis_engine::geom::MERCATOR_R).collect();
+        Relief { up, light }
+    }
 }
 
 struct Sprites {
@@ -106,11 +149,14 @@ impl GlobeDrape {
         let g = Globe::new(&map.camera, w, h);
         // A screen's worth of detail: at most one point per pixel, so a dense screen keeps the
         // drawing cheap (the settled frame is sharp).
-        let drape_ppp = ppp.min(1.0);
+        // A globe whose ground stands up is shown so at rest too, so sharper.
+        let raised = render::terrain::Ground::on_globe(map, &map.camera).is_some();
+        let drape_ppp = ppp.min(if raised { 1.5 } else { 1.0 });
         let res = map.camera.res;
         let fresh = self.drape.as_ref().is_some_and(|d| {
             let boxes: Vec<Extent> = d.patches.iter().map(|p| p.0).collect();
             d.key == key
+                && d.relief.is_some() == raised
                 && d.ppp == drape_ppp
                 && res * MAX_ZOOM_IN >= d.res
                 && (d.tiles == tiles || time - d.built < TILE_REFRESH)
@@ -149,8 +195,14 @@ impl GlobeDrape {
                     );
                     (ll, p.merc, tex)
                 })
-                .collect();
-            self.drape = Some(Drape { key, ppp: drape_ppp, res: detail, cam_res: res, tiles, built: time, patches });
+                .collect::<Vec<(Extent, Extent, TextureHandle)>>();
+            let relief = render::terrain::Ground::on_globe(map, &map.camera)
+                .map(|g| patches.iter().map(|(_, merc, _)| Relief::read(&g, merc)).collect());
+            self.drape = Some(Drape { key, ppp: drape_ppp, res: detail, cam_res: res, tiles, built: time, patches, relief });
+        }
+        // Tiles that came since are drawn once their turn comes.
+        if raised && self.drape.as_ref().is_some_and(|d| d.tiles != tiles) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(TILE_REFRESH));
         }
         // The models standing on it, found again when the map changes.
         if self.models.as_ref().is_none_or(|(k, ..)| *k != key) {
@@ -194,6 +246,20 @@ impl GlobeDrape {
             self.sprites = Some(Sprites { key: skey, under: tex("globe_under", &under), over: tex("globe_over", &over) });
         }
         true
+    }
+
+    /// How high the drawn ground stands at a longitude/latitude, in Earth radii.
+    pub fn height(&self, c: Coord) -> f64 {
+        let Some((d, relief)) = self.drape.as_ref().and_then(|d| Some((d, d.relief.as_ref()?))) else { return 0.0 };
+        let m = rustgis_engine::geom::lonlat_to_merc(c);
+        let n = RELIEF as f64;
+        for ((_, b, _), r) in d.patches.iter().zip(relief) {
+            let (x, y) = ((m.x - b.min_x) / b.width() * n, (b.max_y - m.y) / b.height() * n);
+            if (0.0..=n).contains(&x) && (0.0..=n).contains(&y) {
+                return r.up.get(y.round() as usize * (RELIEF + 1) + x.round() as usize).copied().unwrap_or(0.0);
+            }
+        }
+        0.0
     }
 
     /// Paints the space around the globe in `rect`: the live night sky, through the globe's
@@ -277,8 +343,22 @@ impl GlobeDrape {
         let Some(d) = &self.drape else { return Vec::new() };
         d.patches
             .iter()
-            .filter_map(|(_, merc, tex)| {
-                let m = g.drape_mesh(merc);
+            .enumerate()
+            .filter_map(|(k, (_, merc, tex))| {
+                let relief = d.relief.as_ref().and_then(|r| r.get(k));
+                let m = g.drape_mesh_over(merc, relief.map(|r| (RELIEF, RELIEF, r.up.as_slice())));
+                // (A pole's row, before the grid's, is lit as the first.)
+                let extra =
+                    if relief.is_some() && m.pos.len() > (RELIEF + 1) * (RELIEF + 1) && m.uv.get(RELIEF + 1).is_some_and(|uv| uv[1] == 0.0)
+                    {
+                        RELIEF + 1
+                    } else {
+                        0
+                    };
+                let light = |i: usize| match relief {
+                    Some(r) => Color32::from_gray(r.light.get(i.saturating_sub(extra)).copied().unwrap_or(255)),
+                    None => Color32::WHITE,
+                };
                 if m.indices.is_empty() || !m.pos.iter().flatten().all(|v| v.is_finite()) {
                     return None;
                 }
@@ -287,11 +367,8 @@ impl GlobeDrape {
                     .pos
                     .iter()
                     .zip(&m.uv)
-                    .map(|(p, uv)| Vertex {
-                        pos: pos2(rect.min.x + p[0], rect.min.y + p[1]),
-                        uv: pos2(uv[0], uv[1]),
-                        color: Color32::WHITE,
-                    })
+                    .enumerate()
+                    .map(|(i, (p, uv))| Vertex { pos: pos2(rect.min.x + p[0], rect.min.y + p[1]), uv: pos2(uv[0], uv[1]), color: light(i) })
                     .collect();
                 mesh.indices = m.indices;
                 Some(mesh)
@@ -328,6 +405,42 @@ mod tests {
         let meshes = d.meshes(rect, &Globe::new(&m.camera, 800.0, 600.0));
         assert_eq!(meshes.len(), 1);
         assert!(meshes.iter().all(|mesh| !mesh.indices.is_empty() && mesh.is_valid()));
+    }
+
+    #[test]
+    fn the_ground_stands_up_where_the_look_asks_for_it() {
+        use rustgis_engine::data::raster::{ColorHint, Crs, GeoTransform, Raster};
+        use rustgis_engine::map::view::{EarthLook, Terrain, TerrainSource};
+        let ctx = egui::Context::default();
+        // A 4000 m hill around (10°, 0°).
+        let n = 32usize;
+        let heights: Vec<f32> = (0..n * n)
+            .map(|i| {
+                let (x, y) = ((i % n) as f32 / n as f32 - 0.5, (i / n) as f32 / n as f32 - 0.5);
+                4000.0 * (-(x * x + y * y) * 20.0).exp()
+            })
+            .collect();
+        let gt = GeoTransform { origin_x: 9.0, origin_y: 1.0, pixel_width: 2.0 / n as f64, pixel_height: -2.0 / n as f64 };
+        let dem = Raster::new("dem", n as u32, n as u32, vec![heights], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        let mut m = globe(10.0, 300.0);
+        m.camera.pitch = 60.0;
+        m.add_raster("dem", rustgis_engine::map::RasterLayer::from_path(dem, "dem.tif"));
+        m.view.terrain = Some(Terrain { source: TerrainSource::Layer("dem".into()), exaggeration: 5.0, block: None, water: None });
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        let mut d = GlobeDrape::default();
+        let top = |d: &GlobeDrape, m: &Map| {
+            let meshes = d.meshes(rect, &Globe::new(&m.camera, 800.0, 600.0));
+            assert!(!meshes.is_empty() && meshes.iter().all(Mesh::is_valid));
+            meshes[0].vertices.iter().filter(|v| v.color != Color32::WHITE).count()
+        };
+        // Terrain alone (Orbit's) leaves the globe smooth.
+        assert!(d.prepare(&ctx, &mut m, DrapeKey { rev: 0, sources: 0 }, 0, 800.0, 600.0, 1.0, 0.0));
+        assert_eq!((d.height(Coord::new(10.0, 0.0)), top(&d, &m)), (0.0, 0));
+        m.view.earth = Some(EarthLook { relief: true, ..EarthLook::default() });
+        assert!(d.prepare(&ctx, &mut m, DrapeKey { rev: 0, sources: 0 }, 0, 800.0, 600.0, 1.0, 0.0));
+        let high = d.height(Coord::new(10.0, 0.0)) * rustgis_engine::geom::MERCATOR_R;
+        assert!((17_000.0..=20_000.0).contains(&high), "{high}");
+        assert!(top(&d, &m) > 1000, "its slopes are shaded");
     }
 
     #[test]

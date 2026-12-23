@@ -401,8 +401,8 @@ fn contour(grid: &[Option<f64>], n: usize, level: f64) -> Vec<((f64, f64), (f64,
                     cut.push((between(a.0, b.0), between(a.1, b.1)));
                 }
             }
-            for pair in cut.chunks_exact(2) {
-                out.push((pair[0], pair[1]));
+            for [a, b] in cut.as_chunks::<2>().0 {
+                out.push((*a, *b));
             }
         }
     }

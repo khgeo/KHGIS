@@ -220,6 +220,9 @@ pub(crate) fn panel(app: &mut RustGisApp, ui: &mut Ui) {
             }
         });
     }
+    if globe {
+        terrain(app, ui, l.relief, &look);
+    }
     sunlight(app, ui, fx.sun_time);
     ui.separator();
     row(ui, "Overview", |ui| {
@@ -267,6 +270,30 @@ pub(crate) fn panel(app: &mut RustGisApp, ui: &mut Ui) {
         }
         if ui.small_button(tl!("North Up")).on_hover_text(tl!("Faces north and looks straight down")).clicked() {
             run(app, "map.resetNorth", json!({}));
+        }
+    });
+}
+
+/// The ground standing up, and how much higher than it is.
+fn terrain(app: &mut RustGisApp, ui: &mut Ui, on: bool, look: &dyn Fn(&mut RustGisApp, Value)) {
+    row(ui, "Terrain", |ui| {
+        if let Some(to) = tick(ui, on, "3D") {
+            if to && app.session.map().view.terrain.is_none() {
+                let tiles = crate::mapview::TERRAIN_TILES;
+                run(app, "map.terrain", json!({"tiles": tiles, "encoding": "terrarium", "exaggeration": 5}));
+            }
+            look(app, json!({"relief": to}));
+            // Hills show best from the side.
+            if to && app.session.map().camera.pitch < 1.0 {
+                crate::mapview::tilt_by(app, 50.0);
+            }
+        }
+        if !on {
+            return;
+        }
+        let high = app.session.map().view.terrain.as_ref().map_or(1.0, |t| t.exaggeration);
+        if let Some(to) = pick(ui, high, &[(1.0, "1×"), (3.0, "3×"), (5.0, "5×"), (10.0, "10×"), (20.0, "20×")]) {
+            run(app, "map.terrain", json!({"exaggeration": to}));
         }
     });
 }

@@ -82,6 +82,8 @@ pub struct EarthLook {
     /// Their names in Khmer.
     pub khmer: bool,
     pub atmosphere: Atmosphere,
+    /// The interactive globe's ground stands up by the map's terrain ([`Terrain`]).
+    pub relief: bool,
 }
 
 impl Default for EarthLook {
@@ -96,6 +98,7 @@ impl Default for EarthLook {
             meridians: false,
             khmer: false,
             atmosphere: Atmosphere::Bright,
+            relief: false,
         }
     }
 }

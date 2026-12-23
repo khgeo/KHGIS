@@ -1664,6 +1664,13 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         app.map.tilt_fade = None;
     }
     app.map.drape_painted = tilt_draped;
+    // A globe whose ground stands up is always the drape: the exact frame is of a smooth one (its
+    // labels are used all the same).
+    let raised = globe_view && rustgis_engine::render::terrain::Ground::on_globe(app.session.map(), &cam).is_some();
+    if raised && !draped {
+        let (drape_key, tiles) = drape_state(app);
+        draped = app.map.drape.prepare(ui.ctx(), app.session.map_mut(), drape_key, tiles, w, h, ppp, time);
+    }
     if draped {
         app.map.drape.paint(ui.ctx(), &painter, rect, app.session.map(), ppp);
     } else if globe_view {
@@ -1764,9 +1771,12 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     // spreading apart or closing up as it zooms; on the globe each follows its place on the
     // Earth, and those turned behind the horizon drop out.
     let placed = app.map.label_camera;
-    if globe_view && (placed.center != cam.center || placed.res != cam.res) {
+    if globe_view && (raised || placed.center != cam.center || placed.res != cam.res) {
         let g = Globe::new(&cam, w, h);
-        let screen = |c: &Option<Coord>| c.and_then(|c| g.forward(c)).map(|(x, y)| rect.min + vec2(x as f32, y as f32));
+        let screen = |c: &Option<Coord>| {
+            c.and_then(|c| g.forward_up(c, if raised { app.map.drape.height(c) } else { 0.0 }))
+                .map(|(x, y)| rect.min + vec2(x as f32, y as f32))
+        };
         for (i, (l, c)) in app.map.labels.iter().zip(&app.map.label_lonlat).enumerate() {
             if let Some(at) = screen(c) {
                 let feature = app.map.callout_lonlat.get(i).and_then(screen);
@@ -2608,7 +2618,7 @@ fn turn_by(app: &mut RustGisApp, degrees: f64) {
 }
 
 /// Tilts the map or the globe by `degrees`.
-fn tilt_by(app: &mut RustGisApp, degrees: f64) {
+pub(crate) fn tilt_by(app: &mut RustGisApp, degrees: f64) {
     if degrees != 0.0 {
         let cam = &mut app.session.map_mut().camera;
         let pitch = cam.pitch + degrees;

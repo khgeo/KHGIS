@@ -1040,6 +1040,10 @@ a virtual globe shows (`map.earthLook`):
 - how places are written on the grid and in the status bar: decimal degrees, degrees, minutes and
   seconds, degrees and decimal minutes, UTM or MGRS;
 - the atmosphere and the stars, and the sunlight now or at an hour and a season you choose;
+- **Terrain: 3D**, the ground standing up from 1 to 20 times its height, with slopes shaded, by the
+  map's terrain (elevation tiles from the web when it has none). Tilt and zoom in to a region to see
+  it: from far away even the Himalaya is thin beside the Earth. It shows on the map view, not in
+  exports, and a click on a high slope reads the place below it;
 - an overview map (click it to move there), the eye's altitude, and a slow spin.
 
 The grid's numbers and circles are drawn on a flat map, in exports and in layouts too.

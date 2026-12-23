@@ -15,7 +15,7 @@ pub fn commands() -> Vec<C> {
             r#"{"sunTime"?: seconds since 1970|"now"|null (illumination), "weather"?: "none"|"haze"|"fog"|"rain"|"snow", "vignette"?, "edges"?, "stars"?: bool (visual effects; stars around the globe), "tiltShift"?, "grain"?: bool (camera effects), "brightness"?, "contrast"?, "saturation"?: -100..100, "sepia"?: 0..100 (post-processing), "reset"?: bool}"#,
         ),
         C::new("map.earthLook", "Grid Labels and Globe Look", "View › Globe", earth_look).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"labels"?: bool (the grid's lines numbered: N10°, E104°30′), "format"?: "decimal"|"dms"|"minutes" (how), "size"?: 7 to 24 points, "step"?: degrees between the grid's lines (null: what suits the view), "width"?: 0.3 to 4 points (the lines'), "circles"?: bool (the Equator, the tropics and the polar circles, named), "meridians"?: bool (the prime meridian and the 180th, named), "khmer"?: bool (their names in Khmer), "atmosphere"?: "none"|"thin"|"bright" (the globe's), "reset"?: bool (the plain grid and globe; map.graticule shows, hides and colours the grid, map.effects the stars and the sunlight)}"#,
+            r#"{"labels"?: bool (the grid's lines numbered: N10°, E104°30′), "format"?: "decimal"|"dms"|"minutes" (how), "size"?: 7 to 24 points, "step"?: degrees between the grid's lines (null: what suits the view), "width"?: 0.3 to 4 points (the lines'), "circles"?: bool (the Equator, the tropics and the polar circles, named), "meridians"?: bool (the prime meridian and the 180th, named), "khmer"?: bool (their names in Khmer), "atmosphere"?: "none"|"thin"|"bright" (the globe's), "relief"?: bool (the interactive globe's ground stands up by map.terrain's heights and exaggeration), "reset"?: bool (the plain grid and globe; map.graticule shows, hides and colours the grid, map.effects the stars and the sunlight)}"#,
         ),
         C::new("map.isometricStyle", "Isometric Map", "View › Effects", isometric_style).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"corner"?: "ne"|"se"|"sw"|"nw" (the corner the view looks from; null: south-west), "labels"?: bool (labelled layers' labels in small dark boxes, white text, as a printed visitor map; true when left out), "edges"?: bool (outlines on buildings and shapes, a paler, softer map; true when left out)}"#,
@@ -161,12 +161,15 @@ fn earth_look(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(v) = b(p, "khmer") {
         l.khmer = v;
     }
+    if let Some(v) = b(p, "relief") {
+        l.relief = v;
+    }
     if let Some(a) = ps(p, "atmosphere") {
         l.atmosphere = Atmosphere::from_code(a).ok_or_else(|| format!("atmosphere must be none, thin or bright, not \"{a}\""))?;
     }
     let out = json!({
         "labels": l.labels, "format": l.format.code(), "size": l.size, "step": l.step, "width": l.width, "circles": l.circles,
-        "meridians": l.meridians, "khmer": l.khmer, "atmosphere": l.atmosphere.code(),
+        "meridians": l.meridians, "khmer": l.khmer, "atmosphere": l.atmosphere.code(), "relief": l.relief,
     });
     s.map_mut().view.earth = Some(l);
     Ok(out)

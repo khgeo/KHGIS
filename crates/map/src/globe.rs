@@ -601,11 +601,25 @@ impl Globe {
         })
     }
 
+    /// Screen position of a longitude/latitude point `up` Earth radii over the ground, or `None`
+    /// behind the horizon.
+    pub fn forward_up(&self, c: Coord, up: f64) -> Option<(f64, f64)> {
+        let v = self.to_view(c);
+        (v[2] > self.horizon() && c.is_finite()).then(|| self.project(scale(v, 1.0 + up)))
+    }
+
     /// The mesh laying a picture of the Web Mercator box `merc` over the globe. Vertices behind
     /// the horizon are pulled onto it, and triangles wholly behind it are left out. A box
     /// reaching the Web Mercator latitude limit is stretched on to the pole, as the globe's
     /// tiles are.
     pub fn drape_mesh(&self, merc: &Extent) -> DrapeMesh {
+        self.drape_mesh_over(merc, None)
+    }
+
+    /// [`Globe::drape_mesh`] with its ground standing up: the heights (Earth radii) of a grid of
+    /// so many cells across and down over the box, by rows from its north-west corner. The cells
+    /// come farthest first, so a hill hides what is behind it.
+    pub fn drape_mesh_over(&self, merc: &Extent, relief: Option<(usize, usize, &[f64])>) -> DrapeMesh {
         use rustgis_geom::merc_to_lonlat;
         let mut out = DrapeMesh::default();
         if !(!merc.is_empty() && merc.width() > 0.0 && merc.height() > 0.0 && merc.width().is_finite() && merc.height().is_finite()) {
@@ -616,6 +630,9 @@ impl Globe {
         // About 2° cells, at least 16 a side (curvature), at most 192 (vertex count).
         let cols = ((ll.width() / 2.0).ceil() as usize).clamp(16, 192);
         let rows = ((ll.height() / 2.0).ceil() as usize).clamp(16, 192);
+        let relief = relief.filter(|(c, r, up)| *c > 0 && *r > 0 && up.len() == (c + 1) * (r + 1));
+        let (cols, rows) = relief.map_or((cols, rows), |(c, r, _)| (c, r));
+        let first_row = usize::from(merc.max_y >= std::f64::consts::PI * MERCATOR_R * 0.9999);
         // (latitude, v) of each row of vertices, top first.
         let edge = std::f64::consts::PI * MERCATOR_R * 0.9999;
         let mut lats: Vec<(f64, f32)> = Vec::with_capacity(rows + 3);
@@ -646,15 +663,19 @@ impl Globe {
                 (c, s, t as f32)
             })
             .collect();
-        for &(lat, v) in &lats {
+        for (j, &(lat, v)) in lats.iter().enumerate() {
             let (slat, clat) = lat.to_radians().sin_cos();
-            for &(clon, slon, t) in &lons {
+            for (i, &(clon, slon, t)) in lons.iter().enumerate() {
                 let e = [clat * clon, clat * slon, slat];
                 let mut p = [dot(e, self.x), dot(e, self.y), dot(e, self.z)];
                 let behind = p[2] <= h;
                 if behind {
                     let xy = (p[0] * p[0] + p[1] * p[1]).sqrt().max(1e-12);
                     p = [p[0] / xy * r, p[1] / xy * r, h];
+                } else if let Some((_, _, up)) = relief {
+                    // (A pole's row stands as the one beside it.)
+                    let row = j.saturating_sub(first_row).min(rows);
+                    p = scale(p, 1.0 + up.get(row * (cols + 1) + i).copied().unwrap_or(0.0));
                 }
                 let (x, y) = self.project(p);
                 out.pos.push([x as f32, y as f32]);
@@ -663,8 +684,16 @@ impl Globe {
             }
         }
         let stride = cols + 1;
-        for j in 0..lats.len().saturating_sub(1) {
+        let bands = lats.len().saturating_sub(1);
+        // Which way is away from the eye, on the ground at the centre of view.
+        let away = add(add(scale(self.x, self.forward[0]), scale(self.y, self.forward[1])), scale(self.z, self.forward[2]));
+        let [tx, ty, tz] = self.target;
+        let (east, north) = ([-ty, tx, 0.0], [-tz * tx, -tz * ty, tx * tx + ty * ty]);
+        let (from_south, from_east) = (relief.is_some() && dot(away, north) < 0.0, relief.is_some() && dot(away, east) > 0.0);
+        for j in 0..bands {
+            let j = if from_south { bands - 1 - j } else { j };
             for i in 0..cols {
+                let i = if from_east { cols - 1 - i } else { i };
                 let (a, b) = (j * stride + i, j * stride + i + 1);
                 let (c, d) = (a + stride, b + stride);
                 for tri in [[a, b, c], [b, d, c]] {
@@ -699,6 +728,36 @@ mod tests {
     use rustgis_geom::lonlat_to_merc;
 
     use super::*;
+
+    /// A hill on a tilted globe stands up the screen, and is drawn after what is behind it.
+    #[test]
+    fn a_raised_drape_stands_up_and_is_drawn_from_the_back() {
+        let camera = |bearing: f64| Camera {
+            center: rustgis_geom::lonlat_to_merc(Coord::new(105.0, 12.0)),
+            res: 500.0,
+            bearing,
+            pitch: 60.0,
+            isometric: false,
+        };
+        let g = Globe::new(&camera(0.0), 800.0, 600.0);
+        let c = Coord::new(105.0, 12.0);
+        let (flat, high) = (g.forward(c).unwrap(), g.forward_up(c, 0.01).unwrap());
+        assert!(high.1 < flat.1 - 10.0 && (high.0 - flat.0).abs() < 0.5, "{flat:?} {high:?}");
+        let m = camera(0.0).center;
+        let b = Extent { min_x: m.x - 2e5, min_y: m.y - 2e5, max_x: m.x + 2e5, max_y: m.y + 2e5 };
+        let mut up = vec![0.0; 25];
+        up[12] = 0.01;
+        let (level, hill) = (g.drape_mesh(&b), g.drape_mesh_over(&b, Some((4, 4, &up))));
+        assert_eq!((hill.pos.len(), hill.uv.len(), hill.indices.len()), (25, 25, 96));
+        assert!(!level.indices.is_empty());
+        assert!(f64::from(hill.pos[12][1]) < flat.1 - 10.0);
+        // Facing north the north is far; facing south the south.
+        assert!(hill.indices[0] < 10, "{:?}", &hill.indices[..3]);
+        let south = Globe::new(&camera(180.0), 800.0, 600.0).drape_mesh_over(&b, Some((4, 4, &up)));
+        assert!(south.indices[0] >= 15, "{:?}", &south.indices[..3]);
+        // Heights that don't fit the grid are left out.
+        assert_eq!(g.drape_mesh_over(&b, Some((4, 4, &up[1..]))).pos, level.pos);
+    }
 
     fn at(lon: f64, lat: f64, res: f64) -> Globe {
         Globe::new(&Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0, isometric: false }, 800.0, 600.0)

@@ -408,7 +408,7 @@ map.convertPosition lon x lat y crs? position? digits?
 map.displayType mode
 map.drawingMode mode
 map.duplicate map? name?
-map.earthLook labels? format? size? step? width? circles? meridians? khmer? atmosphere? reset?
+map.earthLook labels? format? size? step? width? circles? meridians? khmer? atmosphere? relief? reset?
 map.effects sunTime? weather? vignette? edges? stars? tiltShift? grain? brightness? contrast? saturation? sepia? reset?
 map.expandTiles name? index? id? on?
 map.exportBlock path texture?

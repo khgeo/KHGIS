@@ -239,10 +239,22 @@ impl Ground {
 
     /// [`Ground::of`] without its water.
     fn heights_of(map: &Map, camera: &Camera) -> Option<Ground> {
-        let t = map.view.terrain.as_ref()?;
         if map.projection != rustgis_map::Projection::WebMercator {
             return None;
         }
+        Ground::read(map, camera)
+    }
+
+    /// The ground the interactive globe stands up by: `map`'s terrain, without its water, where
+    /// the map is a globe whose look asks for it. Places are Web Mercator points, as elsewhere.
+    pub fn on_globe(map: &Map, camera: &Camera) -> Option<Ground> {
+        let asked = map.projection.is_globe() && map.view.earth.as_ref().is_some_and(|l| l.relief);
+        if asked { Ground::read(map, camera) } else { None }
+    }
+
+    /// `map`'s terrain's heights, whatever its projection.
+    fn read(map: &Map, camera: &Camera) -> Option<Ground> {
+        let t = map.view.terrain.as_ref()?;
         let exaggeration = if t.exaggeration.is_finite() { t.exaggeration.clamp(0.0, rustgis_map::view::MAX_EXAGGERATION) } else { 1.0 };
         let heights = match &t.source {
             TerrainSource::Layer(name) => {
