@@ -137,6 +137,18 @@ pub(crate) fn level(n: usize) -> Option<&'static Level> {
     Some(slot.get_or_init(|| Level { places, by }))
 }
 
+/// The Tonle Sap, which the provinces' boundaries go round: drawn under them, so the country is
+/// whole.
+pub(crate) fn lake() -> &'static [Shape] {
+    static LAKE: OnceLock<Vec<Shape>> = OnceLock::new();
+    LAKE.get_or_init(|| {
+        let v: Value = serde_json::from_str(sample::CAMBODIA_TONLESAP).unwrap_or(Value::Null);
+        v["features"].as_array().into_iter().flatten().map(Shape::of_feature).collect()
+    })
+}
+
+pub(crate) const WATER: egui::Color32 = egui::Color32::from_rgb(168, 208, 230);
+
 /// Words before or after a place's name that aren't part of it.
 const KINDS: [&str; 26] = [
     "រាជធានី",

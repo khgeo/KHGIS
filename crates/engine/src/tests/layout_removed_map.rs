@@ -49,6 +49,7 @@ fn file_showing(maps: &[&str]) -> Value {
             kind: PageKind::Map { map: (*map).into(), center: rustgis_geom::Coord::new(0.0, 0.0), width_m: 1000.0 },
             notes: String::new(),
             seconds: 5.0,
+            show: None,
         })
         .collect();
     let pres = Presentation { name: "Filed".into(), pages, ..Presentation::default() };

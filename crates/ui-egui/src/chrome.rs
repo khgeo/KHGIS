@@ -1507,6 +1507,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),
     ("ui.pane.sitePlanner", "Site Planner: Land Lots and Car Parks", "Vector › Site Planner"),
     ("ui.pane.console", "Console (Results and Charts)", "View › Panes"),
+    ("ui.present", "Present Full Screen", "Publish › Presentation"),
     ("ui.motionStudio", "Motion Studio (After Effects Style)", "View › Animation"),
     ("ui.pane.motion", "Motion Studio Properties", "View › Panes"),
     ("ui.motionRender", "Render Motion", "View › Animation"),

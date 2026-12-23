@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use crate::RustGisApp;
 use crate::theme::{Tokens, semibold};
 use rustgis_engine::cmd::notebook::{Cell, CellKind};
+use rustgis_engine::cmd::slides;
+use rustgis_engine::map::presentation::{Change, Show};
 
 /// A notebook cell's image output in the pane.
 pub enum NotebookImage {
@@ -48,6 +50,12 @@ pub struct DocState {
     pub body: String,
     pub notes: String,
     pub seconds: f64,
+    /// The step shown of a page that changes.
+    pub step: usize,
+    /// The page last read again from what it is linked to, and the state of that then.
+    pub linked: Option<String>,
+    /// The presentation shown full screen.
+    pub show: Option<crate::slideshow::Playing>,
 }
 
 fn heading(ui: &mut Ui, text: &str) {
@@ -112,10 +120,14 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     // Playback: each page shows for its duration.
     if let Some(start) = app.docs.playing {
         let now = ui.input(|i| i.time);
-        let secs = app.session.project.presentations.get(i).and_then(|p| p.pages.get(app.docs.page)).map_or(5.0, |p| p.seconds);
+        let page = app.session.project.presentations.get(i).and_then(|p| p.pages.get(app.docs.page));
+        let secs = page.map_or(5.0, |p| p.seconds);
+        let steps = page.and_then(|p| p.show.as_ref()).map_or(1, Show::steps);
+        app.docs.step = (((now - start) / secs * steps as f64).max(0.0) as usize).min(steps - 1);
         if now - start >= secs {
             if app.docs.page + 1 < n {
                 app.docs.page += 1;
+                app.docs.step = 0;
                 app.docs.playing = Some(now);
             } else {
                 app.docs.playing = None;
@@ -128,21 +140,31 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.horizontal(|ui| {
             if ui.add_enabled(app.docs.page > 0, egui::Button::new("◀")).clicked() {
                 app.docs.page -= 1;
+                app.docs.step = 0;
             }
             ui.label(crate::i18n::fmt("Page {n} of {total}", &[("n", &(app.docs.page + 1).to_string()), ("total", &n.to_string())]));
             if ui.add_enabled(app.docs.page + 1 < n, egui::Button::new("▶")).clicked() {
                 app.docs.page += 1;
+                app.docs.step = 0;
             }
             let playing = app.docs.playing.is_some();
+            if ui
+                .add(egui::Button::new(egui::RichText::new(tl!("▶ Present")).color(t.on_accent)).fill(t.accent))
+                .on_hover_text(tl!("Full screen, from this page. Keys: ← → pages, ↑ ↓ steps, P plays all, N notes, Esc ends"))
+                .clicked()
+            {
+                let _ = app.run("ui.present", json!({"page": app.docs.page}));
+            }
             if ui.button(if playing { tl!("Stop") } else { tl!("Play") }).clicked() {
                 app.docs.playing = if playing { None } else { Some(ui.input(|i| i.time)) };
             }
         });
+        changes(app, ui, i);
     }
     // The current page's text only, without its picture.
     let current = app.session.project.presentations.get(i).and_then(|p| p.pages.get(app.docs.page)).map(|p| {
         let body = match &p.kind {
-            rustgis_engine::map::presentation::PageKind::Blank { text, .. } => Some(text.clone()),
+            rustgis_engine::map::presentation::PageKind::Blank { text, .. } if p.show.is_none() => Some(text.clone()),
             _ => None,
         };
         (p.title.clone(), p.notes.clone(), p.seconds, body)
@@ -232,6 +254,7 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         {
             app.docs.page = at;
         }
+        more_pages(app, ui, i, at);
         if ui.button(tl!("Blank")).clicked()
             && run(app, "presentation.blankPage", json!({"presentation": i, "at": at, "title": "Title"})).is_some()
         {
@@ -266,6 +289,152 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     });
 }
 
+/// Reads a charts page again (`page`, or every one) from the Dashboard's cards it was made of.
+/// Not a change to undo: the page only says what its data does.
+pub(crate) fn refresh(app: &mut RustGisApp, i: usize, page: Option<usize>) {
+    let n = app.session.project.presentations.get(i).map_or(0, |p| p.pages.len());
+    for k in (0..n).filter(|k| page.is_none_or(|p| p == *k)) {
+        let show = |app: &RustGisApp| app.session.project.presentations.get(i).and_then(|p| p.pages.get(k)).and_then(|p| p.show.clone());
+        let Some(Show::Cards { link, cards, steps }) = show(app) else { continue };
+        if link.is_null() {
+            continue;
+        }
+        if let Some((c, s)) = crate::dashboard::read_again(app, &link)
+            && (c != cards || s != steps)
+            && let Some(p) = app.session.project.presentations.get_mut(i).and_then(|p| p.pages.get_mut(k))
+        {
+            p.show = Some(Show::Cards { cards: c, steps: s, link });
+        }
+    }
+}
+
+/// [`refresh`] of a page when something changed since it was last read.
+pub(crate) fn follow(app: &mut RustGisApp, i: usize, page: usize) {
+    let key = format!("{i}#{page}#{}#{}#{}", app.session.revision, app.ui.sheet.book.generation, crate::i18n::current().code());
+    if app.docs.linked.as_ref() != Some(&key) {
+        app.docs.linked = Some(key);
+        refresh(app, i, Some(page));
+    }
+}
+
+/// What can be put on a page beside the view: a change over time, charts, a layout.
+fn more_pages(app: &mut RustGisApp, ui: &mut Ui, i: usize, at: usize) {
+    let mut add: Option<(&str, Value)> = None;
+    let mut card = None;
+    ui.menu_button(tl!("Change over Time ▾"), |ui| {
+        let map = app.session.map();
+        let mut any = false;
+        for s in slides::series(&slides::layer_names(map)) {
+            let (from, to) = (s.layers.first().map_or("", |l| &l.0), s.layers.last().map_or("", |l| &l.0));
+            any = true;
+            if ui.button(format!("{} {from} – {to} ({})", s.name, s.layers.len())).clicked() {
+                add = Some(("presentation.framesPage", json!({"presentation": i, "at": at, "series": s.name})));
+                ui.close();
+            }
+        }
+        if map.time.is_some() {
+            any = true;
+            if ui.button(tl!("The time slider's steps")).clicked() {
+                add = Some(("presentation.framesPage", json!({"presentation": i, "at": at, "series": "time"})));
+                ui.close();
+            }
+        }
+        // Those shown now, the lowest first.
+        let on: Vec<String> = map.layers.iter().filter(|l| l.visible).map(|l| l.name.clone()).collect();
+        if on.len() > 1 && ui.button(tl!("The layers shown, one by one")).clicked() {
+            add = Some(("presentation.framesPage", json!({"presentation": i, "at": at, "layers": on})));
+            ui.close();
+        }
+        if !any {
+            ui.label(egui::RichText::new(tl!("Layers named by year play in order: LULC 2015, LULC 2020")).small().weak());
+        }
+    })
+    .response
+    .on_hover_text(tl!("The map year by year, with the year over it"));
+    ui.menu_button(tl!("Charts ▾"), |ui| {
+        let all = crate::dashboard::offers(app);
+        if all.is_empty() {
+            ui.label(egui::RichText::new(tl!("Open a sheet in the Spreadsheet, or make a Dashboard, first.")).small().weak());
+        }
+        for o in all {
+            if ui.button(&o.name).clicked() {
+                card = Some(o);
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text(tl!("The Dashboard, one of its cards, or a sheet: the page follows the data"));
+    let layouts: Vec<String> = app.session.project.layouts.iter().map(|l| l.name.clone()).collect();
+    ui.add_enabled_ui(!layouts.is_empty(), |ui| {
+        ui.menu_button(tl!("Map Layout ▾"), |ui| {
+            for l in layouts {
+                if ui.button(&l).clicked() {
+                    add = Some(("presentation.layoutPage", json!({"presentation": i, "at": at, "layout": l})));
+                    ui.close();
+                }
+            }
+        });
+    });
+    let done = match (add, card) {
+        (Some((id, p)), _) => run(app, id, p).is_some(),
+        (_, Some(o)) => {
+            let title = match o.cards.as_slice() {
+                [one] => one.heading(),
+                _ if app.ui.dash.cards.is_empty() => o.name.clone(),
+                _ => app.ui.dash.title.clone(),
+            };
+            match crate::dashboard::to_slide(app, &o, &title, Some(at)) {
+                Ok(()) => true,
+                Err(e) => {
+                    app.docs.message = Some((e, true));
+                    false
+                }
+            }
+        }
+        _ => false,
+    };
+    if done {
+        (app.docs.page, app.docs.step) = (at, 0);
+    }
+}
+
+/// How a page changes: its step shown, how one gives way to the next, its legend.
+fn changes(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
+    let k = app.docs.page;
+    let Some(show) = app.session.project.presentations.get(i).and_then(|p| p.pages.get(k)).and_then(|p| p.show.as_ref()) else { return };
+    let n = show.steps();
+    let labels: Vec<String> = match show {
+        Show::Frames { frames, .. } => frames.iter().map(|f| f.label.clone()).collect(),
+        Show::Cards { steps, .. } => steps.iter().map(|s| s.label.clone()).collect(),
+        Show::Layout { .. } => return,
+    };
+    let look = match show {
+        Show::Frames { style, legend, layers, .. } => Some((*style, *legend, !layers.is_empty())),
+        _ => None,
+    };
+    ui.horizontal_wrapped(|ui| {
+        if n > 1 {
+            app.docs.step = app.docs.step.min(n - 1);
+            let r = ui.add(egui::Slider::new(&mut app.docs.step, 0..=n - 1).show_value(false));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tl!("Step")));
+            ui.label(egui::RichText::new(labels.get(app.docs.step).map_or("", |l| l)).strong());
+        }
+        let Some((style, mut legend, layers)) = look else { return };
+        let r = egui::ComboBox::from_id_salt("pres_change")
+            .width(70.0)
+            .selected_text(tl!(style.label()))
+            .show_ui(ui, |ui| Change::ALL.into_iter().find(|c| ui.selectable_label(*c == style, tl!(c.label())).clicked()));
+        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Change")));
+        if let Some(c) = r.inner.flatten() {
+            run(app, "presentation.updatePage", json!({"presentation": i, "page": k, "style": c.code()}));
+        }
+        if layers && ui.checkbox(&mut legend, tl!("Legend")).changed() {
+            run(app, "presentation.updatePage", json!({"presentation": i, "page": k, "legend": legend}));
+        }
+    });
+}
+
 /// The current page's fields shown in the pane.
 struct PageText {
     title: String,
@@ -273,32 +442,67 @@ struct PageText {
     seconds: f64,
 }
 
+/// Draws a step of a page as a texture.
+pub(crate) fn drawn(
+    app: &mut RustGisApp,
+    ctx: &egui::Context,
+    (i, k, step): (usize, usize, usize),
+    dpi: f64,
+) -> (String, Result<egui::TextureHandle, String>) {
+    let s = &mut app.session;
+    let drawn_at = rustgis_engine::render::rustgis_tiles::cache::generation();
+    let (drawn, said) = rustgis_engine::render::shadows_said(|| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rustgis_engine::cmd::presentation::draw_step(s, i, k, step, dpi)))
+            .unwrap_or_else(|payload| Err(crate::bug("the preview", payload.as_ref())))
+    });
+    crate::layoutview::say_frame_shadows(app, &said);
+    // A bug's failure, said once as it's made (the pane draws it each frame), so Messages
+    // keeps its details.
+    if let Err(e) = &drawn
+        && rustgis_engine::data::incident::named(e).is_some()
+    {
+        app.session.notify(e.clone(), true);
+    }
+    let tex = drawn.map(|pm| {
+        let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
+        ctx.load_texture("presentation_preview", img, egui::TextureOptions::LINEAR)
+    });
+    (crate::layoutview::preview_key("", &said, drawn_at), tex)
+}
+
 fn preview(app: &mut RustGisApp, ui: &mut Ui, i: usize, t: &Tokens) {
     // In a tab of its own the page shows large: as wide as the tab allows, within half its
     // height, drawn sharp enough for it.
     let wide = ui.available_width() > 520.0;
+    let fit = |ui: &Ui, aspect: f32| {
+        let w = if wide {
+            let room_h = (ui.ctx().content_rect().height() * 0.5).max(200.0);
+            ui.available_width().min(960.0).min(room_h / aspect.max(0.01))
+        } else {
+            ui.available_width().min(320.0)
+        };
+        vec2(w, w * aspect)
+    };
+    let (page, step) = (app.docs.page, app.docs.step);
+    follow(app, i, page);
+    // Charts are drawn as they are, sharp at any size.
+    if let Some(p) = app.session.project.presentations.get(i)
+        && let Some(of) = p.pages.get(page)
+        && let Some(Show::Cards { cards, steps, .. }) = &of.show
+    {
+        let size = fit(ui, (p.height / p.width.max(1.0)) as f32);
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let at = steps.get(step);
+        let cards = at.map_or(cards, |s| &s.cards);
+        crate::slideshow::charts_page(&ui.painter_at(rect), rect, (p.width, p.height), &of.title, at.map_or("", |s| &s.label), cards);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        return;
+    }
     let dpi = if wide { 96.0 } else { 30.0 };
-    let key = format!("{i}#{}#{}#{dpi}", app.docs.page, app.session.revision);
+    let key = format!("{i}#{page}#{step}#{}#{dpi}", app.session.revision);
     if app.docs.preview.as_ref().is_none_or(|p| !crate::layoutview::preview_current(&p.0, &key)) {
-        let (s, page) = (&mut app.session, app.docs.page);
-        let drawn_at = rustgis_engine::render::rustgis_tiles::cache::generation();
-        let (drawn, said) = rustgis_engine::render::shadows_said(|| {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rustgis_engine::cmd::presentation::draw_page(s, i, page, dpi)))
-                .unwrap_or_else(|payload| Err(crate::bug("the preview", payload.as_ref())))
-        });
-        crate::layoutview::say_frame_shadows(app, &said);
-        // A bug's failure, said once as it's made (the pane draws it each frame), so Messages
-        // keeps its details.
-        if let Err(e) = &drawn
-            && rustgis_engine::data::incident::named(e).is_some()
-        {
-            app.session.notify(e.clone(), true);
-        }
-        let tex = drawn.map(|pm| {
-            let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
-            ui.ctx().load_texture("presentation_preview", img, egui::TextureOptions::LINEAR)
-        });
-        app.docs.preview = Some((crate::layoutview::preview_key(&key, &said, drawn_at), tex));
+        let (suffix, tex) = drawn(app, ui.ctx(), (i, page, step), dpi);
+        app.docs.preview = Some((key + &suffix, tex));
     }
     if app.docs.preview.as_ref().is_some_and(|p| crate::layoutview::preview_waits(&p.0)) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
@@ -312,17 +516,10 @@ fn preview(app: &mut RustGisApp, ui: &mut Ui, i: usize, t: &Tokens) {
         None => return,
     };
     let size = tex.size_vec2();
-    let aspect = size.y / size.x.max(1.0);
-    let w = if wide {
-        let room_h = (ui.ctx().content_rect().height() * 0.5).max(200.0);
-        ui.available_width().min(960.0).min(room_h / aspect.max(0.01))
-    } else {
-        ui.available_width().min(320.0)
-    };
-    let h = w * aspect;
+    let size = fit(ui, size.y / size.x.max(1.0));
     let id = tex.id();
     egui::Frame::NONE.stroke(egui::Stroke::new(1.0, t.border)).show(ui, |ui| {
-        ui.image((id, vec2(w, h)));
+        ui.image((id, size));
     });
 }
 

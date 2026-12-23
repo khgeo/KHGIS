@@ -241,6 +241,7 @@ fn marked() -> Session {
             kind: PageKind::Video { source: url, poster: None, caption: DATA.into() },
             notes: DATA.into(),
             seconds: 5.0,
+            show: None,
         }],
         ..Default::default()
     });
@@ -737,6 +738,7 @@ fn peer_video_credential_losses_are_counted() {
                 kind: PageKind::Video { source: source.into(), poster: None, caption: String::new() },
                 notes: String::new(),
                 seconds: 5.0,
+                show: None,
             }],
             ..Default::default()
         });

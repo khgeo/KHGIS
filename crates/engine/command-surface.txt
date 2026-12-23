@@ -531,15 +531,18 @@ portal.files dataset portal? url?
 portal.search query? portal? url? org? type? dataset? bbox? view? limit?
 presentation.activate presentation
 presentation.blankPage presentation? title? text? background? at?
+presentation.cardsPage presentation? cards steps? link? title? at?
 presentation.export presentation? path dpi?
+presentation.framesPage presentation? map? layers? series? style? legend? seconds? lon? lat? widthM? title? at?
 presentation.imagePage presentation? path? image? data? title? caption? at?
 presentation.import path? text? data?
+presentation.layoutPage presentation? layout title? at?
 presentation.mapPage presentation? map? lon? lat? widthM? title? at?
 presentation.new name? title?
 presentation.remove presentation?
 presentation.removePage presentation? page
 presentation.save presentation? path
-presentation.updatePage presentation? page title? text? caption? notes? seconds? background? moveTo?
+presentation.updatePage presentation? page title? text? caption? notes? seconds? background? moveTo? style? legend? cards? steps?
 presentation.videoPage presentation? source poster? posterImage? title? caption? at?
 profile.alongLine layer samples? lines row?
 profile.alongSelected layer samples? lines

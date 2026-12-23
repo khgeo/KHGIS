@@ -84,6 +84,7 @@ pub mod share;
 pub mod sharing;
 mod similar;
 pub mod siteplan;
+pub mod slides;
 pub mod sources;
 pub mod speclib;
 pub mod sql;

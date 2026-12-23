@@ -5658,3 +5658,32 @@ Totals, a map and charts of this sheet, which all follow a click on any of them	
 Map of Provinces	ផែនទីខេត្ត
 No column of this sheet names Cambodia's provinces, districts or communes.	គ្មានជួរឈរណាមានឈ្មោះខេត្ត ស្រុក ឬឃុំទេ។
 Column	ជួរឈរ
+To Slide ▾	ទៅស្លាយ ▾
+A page of the presentation that follows this data	ទំព័រមួយក្នុងបទបង្ហាញ ដែលប្រែតាមទិន្នន័យនេះ
+Every card year by year	កាតទាំងអស់ ម្ដងមួយឆ្នាំៗ
+{name}, {from} to {to}	{name} ពី {from} ដល់ {to}
+year by year	ម្ដងមួយឆ្នាំៗ
+Change over Time ▾	បម្រែបម្រួលតាមពេល ▾
+Change over Time	បម្រែបម្រួលតាមពេល
+The time slider's steps	ជំហាននៃរបារពេលវេលា
+The layers shown, one by one	ស្រទាប់ដែលបង្ហាញ ម្ដងមួយៗ
+Layers named by year play in order: LULC 2015, LULC 2020	ស្រទាប់ដែលមានឆ្នាំក្នុងឈ្មោះ ចាក់តាមលំដាប់៖ LULC 2015, LULC 2020
+The map year by year, with the year over it	ផែនទីម្ដងមួយឆ្នាំៗ មានឆ្នាំបង្ហាញលើវា
+Charts ▾	គំនូសតាង ▾
+Open a sheet in the Spreadsheet, or make a Dashboard, first.	សូមបើកសន្លឹកក្នុង Spreadsheet ឬបង្កើត Dashboard ជាមុនសិន។
+The Dashboard, one of its cards, or a sheet: the page follows the data	Dashboard កាតមួយរបស់វា ឬសន្លឹកមួយ៖ ទំព័រប្រែតាមទិន្នន័យ
+Map Layout ▾	ប្លង់ផែនទី ▾
+Step	ជំហាន
+Fade	រលាយចូល
+▶ Present	▶ បង្ហាញ
+Full screen, from this page. Keys: ← → pages, ↑ ↓ steps, P plays all, N notes, Esc ends	ពេញអេក្រង់ ចាប់ពីទំព័រនេះ។ គ្រាប់ចុច៖ ← → ទំព័រ, ↑ ↓ ជំហាន, P ចាក់ទាំងអស់, N កំណត់ចំណាំ, Esc បញ្ចប់
+This presentation has no pages yet.	បទបង្ហាញនេះមិនទាន់មានទំព័រទេ។
+Drawing…	កំពុងគូរ…
+Page before	ទំព័រមុន
+Next page	ទំព័របន្ទាប់
+Play all	ចាក់ទាំងអស់
+The pages turn by themselves (P)	ទំព័រប្ដូរដោយខ្លួនឯង (P)
+The speaker notes under the page (N)	កំណត់ចំណាំអ្នកនិយាយ នៅក្រោមទំព័រ (N)
+End	បញ្ចប់
+Drawing {n} of {total}	កំពុងគូរ {n} ក្នុង {total}
+Present Full Screen	បង្ហាញពេញអេក្រង់

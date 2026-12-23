@@ -104,7 +104,7 @@ pub(crate) fn preview_waits(kept: &str) -> bool {
 /// What has landed so far: the tile cache's generation (tiles, styles, legend pictures, a raster's
 /// parts read in place) and the background reads' (a streamed layer's features, a source or
 /// raster opened by its address). Each goes up as something lands.
-fn landings() -> (u64, u64) {
+pub(crate) fn landings() -> (u64, u64) {
     (rustgis_engine::render::rustgis_tiles::cache::generation(), rustgis_engine::map::source::generation())
 }
 

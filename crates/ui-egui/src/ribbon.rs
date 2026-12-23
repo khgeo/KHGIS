@@ -1639,6 +1639,7 @@ fn presentation_group(app: &mut RustGisApp, ui: &mut Ui) {
         col(ui, |ui| {
             small_menu(ui, app, "new_layout", "Page", "Add a page to the presentation.", |ui, app| {
                 menu_item(ui, app, "web_map", "Map (the current view)", "presentation.mapPage", Value::Null);
+                menu_item(ui, app, "web_map", "Change over Time", "presentation.framesPage", Value::Null);
                 menu_item(ui, app, "new_layout", "Blank", "presentation.blankPage", json!({"title": "Title"}));
                 menu_item(ui, app, "picture", "Image…", "ui.presentationPicture", Value::Null);
                 menu_item(ui, app, "export_map", "Video…", "ui.presentationVideo", Value::Null);

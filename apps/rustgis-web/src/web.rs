@@ -1425,6 +1425,15 @@ fn services(
                 });
             }
         })),
+        full_screen: Some(Box::new(|on| {
+            let Some(d) = web_sys::window().and_then(|w| w.document()) else { return };
+            if !on {
+                d.exit_fullscreen();
+            } else if let Some(e) = d.document_element() {
+                // Refused by a browser without it (an iPhone's): the show fills the page.
+                let _ = e.request_fullscreen();
+            }
+        })),
         pick_image: Some(Box::new({
             let ctx = ctx.clone();
             move |slot| {

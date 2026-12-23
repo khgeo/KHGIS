@@ -4,7 +4,9 @@
 use rustgis_geom::Coord;
 use rustgis_map::Rgba;
 use rustgis_map::layout::{ElementKind, FrameShape, Layout};
-use rustgis_map::presentation::{MAX_CAPTION, MAX_PAGES, MAX_SOURCE, MAX_TEXT, MAX_TITLE, Page, PageKind, Presentation};
+use rustgis_map::presentation::{
+    Change, Chart, MAX_CAPTION, MAX_PAGES, MAX_SOURCE, MAX_TEXT, MAX_TITLE, Page, PageKind, Presentation, Show, Step,
+};
 use serde_json::{Value, json};
 
 use super::{f, ps};
@@ -33,6 +35,7 @@ pub fn commands() -> Vec<C> {
                 kind: PageKind::Blank { text: String::new(), background: Rgba::rgb(0x1F, 0x3A, 0x5F) },
                 notes: String::new(),
                 seconds: 5.0,
+                show: None,
             });
             if s.project.presentations.len() >= crate::project::MAX_ITEMS {
                 return Err(format!("a project holds at most {} presentations", crate::project::MAX_ITEMS));
@@ -115,6 +118,59 @@ pub fn commands() -> Vec<C> {
         }).inputs(map_page_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_presentation)
         .params(r#"{"presentation"?, "map"?: name (default: the active map, at its current view), "lon"?, "lat"?, "widthM"?: ground width shown (m), "title"? (a layer's figure may be written in it: {count:Layer}, {sum:Layer:field}, {mean:…}, {min:…}, {max:…}, filled in when the page is drawn; one with no figure is drawn as written, with a warning), "at"?: page index}"#),
+        C::new("presentation.framesPage", "Change over Time Page", "Publish › Page", |s, p| {
+            let map = map_page_source(s, p)?;
+            let (layers, frames, name) = super::slides::frames(map, p.get("layers").and_then(Value::as_array), ps(p, "series"))?;
+            let of = map.name.clone();
+            let c = map.center_lonlat();
+            let center = Coord::new(f(p, "lon").unwrap_or(c.x).clamp(-180.0, 180.0), f(p, "lat").unwrap_or(c.y).clamp(-85.0, 85.0));
+            let width_m = f(p, "widthM").unwrap_or(s.view_size.0 * map.ground_res()).clamp(10.0, 4e7);
+            let style = match ps(p, "style") {
+                Some(c) => Change::from_code(c).ok_or("style is \"fade\", \"swipe\" or \"cut\"")?,
+                None => Change::Fade,
+            };
+            let legend = super::b(p, "legend").unwrap_or(true) && !layers.is_empty();
+            let span = match (frames.first(), frames.last()) {
+                (Some(a), Some(b)) => format!("{name} {} – {}", a.label, b.label),
+                _ => name,
+            };
+            let title = page_title(ps(p, "title").unwrap_or(span.trim()))?;
+            let n = frames.len();
+            // Two seconds a step, unless told.
+            let seconds = f(p, "seconds").unwrap_or(n as f64 * 2.0).clamp(0.5, 3600.0);
+            let mut added = add_page(s, p, title, PageKind::Map { map: of, center, width_m })?;
+            showing(s, &added, Show::Frames { layers, frames, style, legend }, Some(seconds))?;
+            added["frames"] = json!(n);
+            Ok(added)
+        }).inputs(map_page_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+        .when(need_presentation)
+        .params(r#"{"presentation"?, "map"?: name (default: the active map, at its current view), "layers"?: [names] (shown one after another, in this order), "series"?: the name layers share but for a year (LULC of "LULC 2015" and "LULC 2020"; default the longest there is, else the map's time slider), "style"?: "fade"|"swipe"|"cut", "legend"?: bool (default true), "seconds"?: for them all (default two each), "lon"?, "lat"?, "widthM"?, "title"?, "at"?: page index} → the page and how many frames"#),
+        C::new("presentation.cardsPage", "Charts Page", "Publish › Page", |s, p| {
+            let (cards, steps) = charts_given(p)?;
+            if cards.is_empty() && steps.is_empty() {
+                return Err("cards is required: the charts' values".into());
+            }
+            let title = page_title(ps(p, "title").unwrap_or(""))?;
+            let n = steps.len();
+            let link = p.get("link").cloned().unwrap_or(Value::Null);
+            let kind = PageKind::Blank { text: String::new(), background: Rgba::rgb(0xFF, 0xFF, 0xFF) };
+            let added = add_page(s, p, title, kind)?;
+            showing(s, &added, Show::Cards { cards, steps, link }, (n > 1).then_some((n as f64 * 2.0).min(3600.0)))?;
+            Ok(added)
+        }).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+        .when(need_presentation)
+        .params(r#"{"presentation"?, "cards": [{"kind": "number"|"bar"|"pie"|"line"|"table"|"map", "title", "number"?, "items"?: [[name, value]] (a map's: [a province's, district's or commune's code, value]), "span": 1 to 4 columns, "tall": bool, "scale"?: [least, greatest]}], "steps"?: [{"label", "cards"}] (shown one after another), "link"?: the Dashboard's cards they are read from, "title"?, "at"?}"#),
+        C::new("presentation.layoutPage", "Layout Page", "Publish › Page", |s, p| {
+            let name = ps(p, "layout").ok_or("layout is required")?;
+            let layout = s.project.layouts.iter().find(|l| l.name.eq_ignore_ascii_case(name)).map(|l| l.name.clone()).ok_or_else(|| format!("no layout '{name}'"))?;
+            let title = page_title(ps(p, "title").unwrap_or(&layout))?;
+            let kind = PageKind::Blank { text: layout.clone(), background: Rgba::rgb(0xFF, 0xFF, 0xFF) };
+            let added = add_page(s, p, title, kind)?;
+            showing(s, &added, Show::Layout { layout }, None)?;
+            Ok(added)
+        }).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+        .when(need_presentation)
+        .params(r#"{"presentation"?, "layout": a map layout's name (drawn as it is when the page shows), "title"?, "at"?}"#),
         C::new("presentation.blankPage", "Blank Page", "Publish › Page", |s, p| {
             let background = super::layout::color(p, "background", Rgba::rgb(0xFF, 0xFF, 0xFF))?;
             let text = super::within("text", "a page's text", ps(p, "text").unwrap_or(""), MAX_TEXT)?;
@@ -154,7 +210,7 @@ pub fn commands() -> Vec<C> {
         .when(need_presentation)
         .params(r#"{"presentation"?, "source": video file or URL, "poster"?: PNG/JPEG file, "posterImage"?: base64, "title"?, "caption"?, "at"?}"#),
         C::new("presentation.updatePage", "Page Properties", "Presentation", update_page).inputs(page_inputs).roles(&[]).effects(crate::policy::Effects::NONE).when(need_presentation).params(
-            r##"{"presentation"?, "page": index, "title"? (a map page's title may hold a layer's figure, as mapPage's), "text"?, "caption"?, "notes"?, "seconds"?, "background"?: "#RRGGBB"|"#RRGGBBAA", "moveTo"?: index}"##,
+            r##"{"presentation"?, "page": index, "title"? (a map page's title may hold a layer's figure, as mapPage's), "text"?, "caption"?, "notes"?, "seconds"?, "background"?: "#RRGGBB"|"#RRGGBBAA", "moveTo"?: index, "style"?: "fade"|"swipe"|"cut" (a change over time), "legend"?: bool (the same), "cards"?: a charts page's values (as cardsPage's), "steps"?: the same}"##,
         ),
         C::new("presentation.removePage", "Delete Page", "Presentation", |s, p| {
             let (i, k) = page_of(s, p)?;
@@ -195,7 +251,7 @@ pub fn commands() -> Vec<C> {
         }).inputs(export_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
         .view()
         .when(need_presentation)
-        .params(r#"{"presentation"?, "path": "*.pdf|*.html (a self-contained slideshow, videos playable)|*.png (the first page)", "dpi"?: 48..300}"#),
+        .params(r#"{"presentation"?, "path": "*.pdf (a page for each step of one that changes)|*.html (a self-contained slideshow, its changes and videos played)|*.png (the first page)", "dpi"?: 48..300}"#),
     ]
 }
 
@@ -269,6 +325,29 @@ fn page_title(title: &str) -> Result<String, String> {
     super::within("title", "a page's title", title, MAX_TITLE)
 }
 
+/// Sets what the page just added shows, and how long.
+fn showing(s: &mut Session, added: &Value, show: Show, seconds: Option<f64>) -> Result<(), String> {
+    let at = |k: &str| added[k].as_u64().and_then(|n| usize::try_from(n).ok());
+    let page =
+        at("presentation").and_then(|i| s.project.presentations.get_mut(i)).and_then(|p| p.pages.get_mut(at("page")?)).ok_or("no page")?;
+    page.show = Some(show);
+    if let Some(n) = seconds {
+        page.seconds = n;
+    }
+    // Within what a page holds, whatever was given.
+    s.project.presentations.iter_mut().for_each(|p| {
+        p.clamp();
+    });
+    Ok(())
+}
+
+fn charts_given(p: &Value) -> Result<(Vec<Chart>, Vec<Step>), String> {
+    let read = |k: &str| p.get(k).cloned().filter(|v| !v.is_null()).unwrap_or_else(|| json!([]));
+    let cards = serde_json::from_value(read("cards")).map_err(|e| format!("cards: {e}"))?;
+    let steps = serde_json::from_value(read("steps")).map_err(|e| format!("steps: {e}"))?;
+    Ok((cards, steps))
+}
+
 /// Adds a page titled `title`. The caller has checked it against [`MAX_TITLE`].
 fn add_page(s: &mut Session, p: &Value, title: String, kind: PageKind) -> CmdResult {
     let i = index(s, p)?;
@@ -277,7 +356,7 @@ fn add_page(s: &mut Session, p: &Value, title: String, kind: PageKind) -> CmdRes
         return Err(format!("presentations hold at most {MAX_PAGES} pages"));
     }
     let at = p.get("at").and_then(Value::as_u64).and_then(|k| usize::try_from(k).ok()).unwrap_or(pres.pages.len()).min(pres.pages.len());
-    pres.pages.insert(at, Page { title, kind, notes: String::new(), seconds: 5.0 });
+    pres.pages.insert(at, Page { title, kind, notes: String::new(), seconds: 5.0, show: None });
     Ok(json!({"presentation": i, "page": at, "pages": pres.pages.len()}))
 }
 
@@ -294,6 +373,8 @@ fn update_page(s: &mut Session, p: &Value) -> CmdResult {
     let new_text = checked("text", "a page's text", MAX_TEXT)?;
     let new_caption = checked("caption", "a page's caption", MAX_CAPTION)?;
     let titled = new_title.is_some();
+    let style = ps(p, "style").map(|c| Change::from_code(c).ok_or("style is \"fade\", \"swipe\" or \"cut\"")).transpose()?;
+    let charts = if p.get("cards").is_some() { Some(charts_given(p)?) } else { None };
     let pres = s.project.presentations.get_mut(i).ok_or("no presentation")?;
     let n = pres.pages.len();
     let page = pres.pages.get_mut(k).ok_or("no page")?;
@@ -321,6 +402,18 @@ fn update_page(s: &mut Session, p: &Value) -> CmdResult {
             }
         }
         PageKind::Map { .. } => {}
+    }
+    match &mut page.show {
+        Some(Show::Frames { style: now, legend, .. }) => {
+            *now = style.unwrap_or(*now);
+            *legend = super::b(p, "legend").unwrap_or(*legend);
+        }
+        Some(Show::Cards { cards, steps, .. }) => {
+            if let Some((c, s)) = charts {
+                (*cards, *steps) = (c, s);
+            }
+        }
+        _ => {}
     }
     let mut at = k;
     if let Some(to) = p.get("moveTo").and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok()) {
@@ -366,7 +459,30 @@ pub(super) fn presentation_within(s: &mut Session, i: usize, out: super::exports
 
 /// A page drawn as a page layout: its title across the top and its content below.
 pub fn page_layout(s: &Session, pres: &Presentation, page: &Page) -> Layout {
+    step_layout(s, pres, page, usize::MAX)
+}
+
+/// [`page_layout`] of a page that changes, at one of its steps (past the last: the last).
+fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> Layout {
     let (w, h) = (pres.width, pres.height);
+    match &page.show {
+        Some(Show::Layout { layout }) => {
+            if let Some(l) = s.project.layouts.iter().find(|l| l.name.eq_ignore_ascii_case(layout)) {
+                return l.clone();
+            }
+            let mut l = Layout::new(page.title.clone(), w, h);
+            let gone = format!("The layout '{layout}' is no longer in the project");
+            l.add("Text", (w * 0.1, h * 0.45, w * 0.8, h * 0.2), ElementKind::text(gone, 18.0, Rgba::rgb(0x6B, 0x72, 0x80), false));
+            return l;
+        }
+        Some(Show::Cards { cards, steps, .. }) => {
+            let mut l = Layout::new(page.title.clone(), w, h);
+            let at = steps.get(step.min(steps.len().saturating_sub(1)));
+            super::slides::cards_on(&mut l, &page.title, at.map_or("", |s| &s.label), at.map_or(cards, |s| &s.cards));
+            return l;
+        }
+        _ => {}
+    }
     let mut l = Layout::new(page.title.clone(), w, h);
     let m = w * 0.04;
     let dark = Rgba::rgb(0x1F, 0x29, 0x37);
@@ -398,9 +514,10 @@ pub fn page_layout(s: &Session, pres: &Presentation, page: &Page) -> Layout {
                 l.add("Title", (m, m, w - 2.0 * m, h * 0.12), text(&page.title, 30.0, dark, true));
             }
             let (fw, fh) = (w - 2.0 * m, h - top - m);
+            let others = super::slides::layer_names(page_map(s, map));
             let map = page_map(s, map).name.clone();
             let scale = (width_m / (fw / 1000.0)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
-            l.add(
+            let frame = l.add(
                 "Map",
                 (m, top, fw, fh),
                 ElementKind::MapFrame {
@@ -419,6 +536,14 @@ pub fn page_layout(s: &Session, pres: &Presentation, page: &Page) -> Layout {
                     pitch: 0.0,
                 },
             );
+            if let Some(Show::Frames { frames, legend, .. }) = &page.show
+                && let Some(f) = frames.get(step.min(frames.len().saturating_sub(1)))
+            {
+                super::slides::label_on(&mut l, &f.label, [m, top, fw, fh]);
+                if *legend {
+                    super::slides::legend_on(&mut l, frame, &f.show, &others, [m, top, fw, fh]);
+                }
+            }
         }
         PageKind::Image { image, caption } | PageKind::Video { poster: Some(image), caption, .. } => {
             if has_title {
@@ -466,32 +591,48 @@ pub fn page_layout(s: &Session, pres: &Presentation, page: &Page) -> Layout {
     l
 }
 
-/// Draws page `k` at `dpi`.
+/// Draws page `k` at `dpi`, one that changes at its last step.
 pub fn draw_page(s: &mut Session, i: usize, k: usize, dpi: f64) -> Result<rustgis_render::Pixmap, String> {
-    let pres = s.project.presentations.get(i).ok_or("no presentation")?;
-    let n = pres.pages.len();
-    let page = pres.pages.get(k).ok_or_else(|| format!("no page {k}"))?;
-    let layout = page_layout(s, pres, page);
-    let info = rustgis_render::layout::PageInfo { page: k + 1, pages: n, page_name: page.title.clone() };
-    rustgis_render::layout::render(&layout, &mut s.project.maps, dpi, &info)
+    draw_step(s, i, k, usize::MAX, dpi)
 }
 
-/// Page `k` of presentation `i` as a vector PDF page at `dpi` (see
-/// [`rustgis_render::layout::render_drawing`]), and the frames on it drawn as pictures.
-fn pdf_page(
+/// Draws a step of page `k` at `dpi`.
+pub fn draw_step(s: &mut Session, i: usize, k: usize, step: usize, dpi: f64) -> Result<rustgis_render::Pixmap, String> {
+    on_step(s, i, k, step, |s, layout, info| rustgis_render::layout::render(layout, &mut s.project.maps, dpi, info))
+}
+
+/// How many steps page `k` shows, one after another.
+fn steps_of(s: &Session, i: usize, k: usize) -> usize {
+    s.project.presentations.get(i).and_then(|p| p.pages.get(k)).and_then(|p| p.show.as_ref()).map_or(1, Show::steps)
+}
+
+/// Runs `f` on a step of page `k` laid out, its map showing what the step does.
+fn on_step<T>(
     s: &mut Session,
     i: usize,
     k: usize,
-    dpi: f64,
-    (width, height): (f64, f64),
-) -> Result<(rustgis_render::pdf::Page, Vec<(u32, String)>), String> {
+    step: usize,
+    f: impl FnOnce(&mut Session, &Layout, &rustgis_render::layout::PageInfo) -> Result<T, String>,
+) -> Result<T, String> {
     let pres = s.project.presentations.get(i).ok_or("no presentation")?;
     let n = pres.pages.len();
     let page = pres.pages.get(k).ok_or_else(|| format!("no page {k}"))?;
-    let layout = page_layout(s, pres, page);
+    let layout = step_layout(s, pres, page, step);
     let info = rustgis_render::layout::PageInfo { page: k + 1, pages: n, page_name: page.title.clone() };
-    let (drawing, pictured) = rustgis_render::layout::render_drawing(&layout, &mut s.project.maps, dpi, &info)?;
-    Ok((rustgis_render::pdf::Page::drawing(drawing, width, height), pictured))
+    let (map, show) = match &page.kind {
+        PageKind::Map { map, .. } => (map.clone(), page.show.clone()),
+        _ => (String::new(), None),
+    };
+    super::slides::with_step(s, &map, show.as_ref(), step, |s| f(s, &layout, &info))
+}
+
+/// A step of page `k` of presentation `i` as a vector PDF page at `dpi` (see
+/// [`rustgis_render::layout::render_drawing`]), and the frames on it drawn as pictures.
+fn pdf_page(s: &mut Session, i: usize, k: usize, step: usize, dpi: f64) -> Result<(rustgis_render::pdf::Page, Vec<(u32, String)>), String> {
+    on_step(s, i, k, step, |s, layout, info| {
+        let (drawing, pictured) = rustgis_render::layout::render_drawing(layout, &mut s.project.maps, dpi, info)?;
+        Ok((rustgis_render::pdf::Page::drawing(drawing, layout.width, layout.height), pictured))
+    })
 }
 
 fn html_escape(t: &str) -> String {
@@ -560,16 +701,64 @@ fn export_bytes_inner(
     let (mut frames_pictured, mut pages_pictured) = (Vec::new(), Vec::new());
     for k in 0..n {
         if format == "pdf" {
-            let (page, pictured) = pdf_page(s, i, k, dpi, (width, height))?;
-            if page.overflowed() {
-                // Too large for vectors all the same: the page as one picture.
-                pages_pictured.push(k + 1);
-                pdf_pages.push(rustgis_render::pdf::Page::new(&draw_page(s, i, k, dpi)?, width, height));
-            } else {
-                frames_pictured.extend(pictured);
-                pdf_pages.push(page);
+            // A page for each step of one that changes.
+            for step in 0..steps_of(s, i, k) {
+                let (page, pictured) = pdf_page(s, i, k, step, dpi)?;
+                if page.overflowed() {
+                    // Too large for vectors all the same: the page as one picture.
+                    pages_pictured.push(k + 1);
+                    pdf_pages.push(rustgis_render::pdf::Page::new(&draw_step(s, i, k, step, dpi)?, width, height));
+                } else {
+                    frames_pictured.extend(pictured);
+                    pdf_pages.push(page);
+                }
+                held += pdf_pages.last().map_or(0, rustgis_render::pdf::Page::len);
+                if held > BUDGET {
+                    return Err(format!("the export passed {} MB at page {}; export at a lower dpi", BUDGET >> 20, k + 1));
+                }
             }
-            held += pdf_pages.last().map_or(0, rustgis_render::pdf::Page::len);
+        } else if let Some(show) = s
+            .project
+            .presentations
+            .get(i)
+            .and_then(|p| p.pages.get(k))
+            .and_then(|p| p.show.clone())
+            .filter(|x| !matches!(x, Show::Layout { .. }))
+        {
+            let n = show.steps();
+            let mut body = String::new();
+            let page = s.project.presentations.get(i).and_then(|p| p.pages.get(k)).ok_or("no page")?;
+            let (title, notes, seconds) = (page.title.clone(), page.notes.clone(), page.seconds);
+            let style = if let Show::Frames { style, .. } = &show { style.code() } else { "fade" };
+            for step in 0..n {
+                let one = match &show {
+                    Show::Cards { cards, steps, .. } => {
+                        let at = steps.get(step);
+                        super::slides::cards_svg(
+                            &title,
+                            at.map_or("", |s| &s.label),
+                            at.map_or(cards, |s| &s.cards),
+                            (width, height),
+                            step == 0,
+                        )
+                    }
+                    _ => {
+                        let img = draw_step(s, i, k, step, dpi)?;
+                        let png = out.held_to(|limit| rustgis_render::png::base64_within(&img, limit, slides.len() + body.len()))?;
+                        format!("<img alt=\"{}\" src=\"data:image/png;base64,{png}\">", html_escape(&title))
+                    }
+                };
+                body.push_str(&format!("<div class=\"step\">{one}</div>"));
+                held += one.len();
+                out.check(slides.len() + body.len())?;
+                if held > BUDGET {
+                    return Err(format!("the export passed {} MB at page {}; export at a lower dpi", BUDGET >> 20, k + 1));
+                }
+            }
+            let notes = if notes.is_empty() { String::new() } else { format!("<aside>{}</aside>", html_escape(&notes)) };
+            slides.push_str(&format!(
+                "<section data-seconds=\"{seconds}\"><div class=\"steps\" data-style=\"{style}\">{body}</div>{notes}</section>\n"
+            ));
         } else {
             let img = draw_page(s, i, k, dpi)?;
             let page = s.project.presentations.get(i).and_then(|p| p.pages.get(k)).ok_or("no page")?;
@@ -611,6 +800,7 @@ fn export_bytes_inner(
     crate::durable::notify(s, &output_report);
     if format == "pdf" {
         super::layout::pictured_notices(s, &frames_pictured, &pages_pictured);
+        let n = pdf_pages.len();
         return Ok((out.held_to(|limit| rustgis_render::pdf::write_within(&pdf_pages, &name, limit))?, n));
     }
     let html = format!(
@@ -623,11 +813,19 @@ section.on{{display:flex}}
 section img,section video{{max-width:100%;max-height:86vh;object-fit:contain;background:#fff}}
 aside{{display:none}} body.notes aside{{display:block;max-width:80ch;opacity:.8}}
 nav{{position:fixed;bottom:1vh;right:2vw;opacity:.6;font-size:14px}}
+.steps{{position:relative;height:88vh;aspect-ratio:{width}/{height};max-width:96vw;background:#fff;overflow:hidden}}
+.step{{position:absolute;inset:0;opacity:0}} .step.past,.step.at{{opacity:1}} .step>*{{width:100%;height:100%;max-height:none!important;object-fit:contain}}
+.steps[data-style=fade] .step.at{{animation:fade .9s}} .steps[data-style=swipe] .step.at{{animation:swipe 1.2s ease-in-out;border-right:3px solid #fff}}
+.first .grow{{transform-box:fill-box;transform-origin:left;animation:grow .9s ease-out}} .draw{{stroke-dasharray:1;animation:draw 1.2s ease-out}}
+@keyframes fade{{from{{opacity:0}}}} @keyframes swipe{{from{{clip-path:inset(0 100% 0 0)}}to{{clip-path:inset(0)}}}}
+@keyframes grow{{from{{transform:scaleX(0)}}}} @keyframes draw{{from{{stroke-dashoffset:1}}to{{stroke-dashoffset:0}}}}
 </style></head><body>
-{slides}<nav><span id="n"></span> · ←/→ pages · N notes · P play</nav>
+{slides}<nav><span id="n"></span>&emsp;←/→ pages, N notes, P play</nav>
 <script>
-const s=[...document.querySelectorAll('section')];let i=0,t=null;
-function go(k){{i=Math.max(0,Math.min(s.length-1,k));s.forEach((x,j)=>x.classList.toggle('on',j===i));document.getElementById('n').textContent=(i+1)+' / '+s.length;}}
+const s=[...document.querySelectorAll('section')];let i=0,t=null,u=null;
+function run(){{clearInterval(u);const p=[...s[i].querySelectorAll('.step')];if(!p.length)return;let k=0;const at=n=>p.forEach((x,j)=>x.className='step'+(j<n?' past':j===n?' at':''));at(0);
+if(p.length>1)u=setInterval(()=>{{if(++k<p.length)at(k);else clearInterval(u)}},1000*s[i].dataset.seconds/p.length)}}
+function go(k){{i=Math.max(0,Math.min(s.length-1,k));s.forEach((x,j)=>x.classList.toggle('on',j===i));document.getElementById('n').textContent=(i+1)+' / '+s.length;run()}}
 function play(){{if(t){{clearTimeout(t);t=null;return}}const next=()=>{{if(i<s.length-1){{go(i+1);t=setTimeout(next,1000*s[i].dataset.seconds)}}else t=null}};t=setTimeout(next,1000*s[i].dataset.seconds)}}
 document.addEventListener('keydown',e=>{{if(e.key==='ArrowRight'||e.key===' ')go(i+1);else if(e.key==='ArrowLeft')go(i-1);else if(e.key==='n'||e.key==='N')document.body.classList.toggle('notes');else if(e.key==='p'||e.key==='P')play()}});
 document.addEventListener('click',e=>{{if(e.target.tagName!=='VIDEO')go(i+1)}});go(0);

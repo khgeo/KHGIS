@@ -918,7 +918,7 @@ impl Durable for rustgis_map::presentation::Presentation {
     fn prepare(&self, p: &mut Prepare<'_>) {
         use rustgis_map::presentation::{Page, PageKind};
         let Self { name: _, width: _, height: _, pages } = self;
-        for (i, Page { title: _, kind, notes: _, seconds: _ }) in pages.iter().enumerate() {
+        for (i, Page { title: _, kind, notes: _, seconds: _, show: _ }) in pages.iter().enumerate() {
             match kind {
                 PageKind::Video { source, poster: _, caption: _ } => p.string(Leaf::Video(i), source, true, false),
                 PageKind::Map { map: _, center: _, width_m: _ }

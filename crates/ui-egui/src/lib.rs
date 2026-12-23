@@ -139,6 +139,7 @@ mod rssignal;
 mod rstemporal;
 mod rstools;
 mod siteplan;
+mod slideshow;
 mod speclibui;
 #[cfg(not(target_arch = "wasm32"))]
 mod syncmark;
@@ -725,6 +726,8 @@ pub struct Services {
     /// JPEG: kept as chosen (a logo's transparency with it) up to some 4 MB, else made a PNG of
     /// at most 1,200 pixels across.
     pub pick_image: Option<Box<dyn Fn(Slot<Result<String, String>>)>>,
+    /// The page fills the screen, or no longer (the web app; the desktop's window does it itself).
+    pub full_screen: Option<Box<dyn Fn(bool)>>,
     /// Offers bytes as a download named `file_name`; success means submission to the host's
     /// download mechanism. Browsers do not expose confirmation that the file was saved. The bytes
     /// may be shared with what the session holds (a raster layer's file), so they aren't copied
@@ -6556,8 +6559,10 @@ impl RustGisApp {
                     return self.run("presentation.videoPage", json!({"source": path}));
                 }
             }
+            "ui.present" => slideshow::start(self, p)?,
             "ui.exportPresentation" => {
                 let i = rustgis_engine::cmd::presentation::index(&self.session, p)?;
+                docpanes::refresh(self, i, None);
                 let name = self.session.project.presentations.get(i).map(|r| r.name.clone()).unwrap_or_default();
                 if self.services.download.is_some() {
                     return self.run_offering("presentation.export", &format!("{name}.html"), json!({"presentation": i, "dpi": 110}), None);
@@ -8720,6 +8725,9 @@ impl RustGisApp {
         fieldmenu::play(self, &ctx);
         // Before the shortcuts: a key acts on the pane this frame's press is in.
         inuse::follow(self, &ctx);
+        if slideshow::show(self, ui) {
+            return;
+        }
         motionstudio::keys(self, &ctx);
         chrome::shortcuts(self, &ctx);
         panes::follow_layer_filter(self);

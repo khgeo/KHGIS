@@ -1274,7 +1274,16 @@ previews, edits and plays it.
 - A **Map** page follows its map by name. While the project has no map of that name, the page is
   drawn over the active map; deleting the map (or the offline area that goes with it),
   importing a presentation that names it, or opening a project with such a page says which pages.
-- **Publish › Output › Presentation › Export Presentation** writes an HTML slideshow (arrow
+- **Change over Time ▾** makes a page whose map changes step by step: layers whose names differ only by
+  a year (`LULC 2015`, `LULC 2020`) are found by themselves; the time slider's steps, or the layers shown
+  one by one, play too. The year stands over the map, and each step fades, swipes or cuts to the next.
+- **Charts ▾** puts the whole Dashboard on a page, one of its cards, or a sheet's cards; where the data has a
+  year column, year by year, its bars growing and changing places. The page is linked: it is read again
+  when the sheet, the layer or the Dashboard's data changes. **To Slide ▾** on the Dashboard does the same.
+- **Map Layout ▾** shows a layout as a page, as it is at that moment.
+- **▶ Present** shows the pages full screen: `←` `→` or a tap turns them, `↑` `↓` step through a change,
+  `P` lets the pages turn by themselves, `N` shows the notes and `Esc` ends.
+- **Publish › Output › Presentation › Export Presentation** writes an HTML slideshow (its changes play in it; arrow
   keys, `N` for notes, `P` to play; videos play in place), a PDF (kept as vectors as a layout's
   is), or the first page as PNG.
   Video sources remain file paths or URLs, so keep them accessible beside the exported slideshow.

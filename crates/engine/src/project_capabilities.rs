@@ -524,7 +524,7 @@ fn command_uses_text_statistics(id: &str, params: &Value) -> bool {
         }
         // A map page's title, which the page draws over its map frame; `updatePage` doesn't say the
         // kind of the page it changes, so a title with a token counts.
-        "presentation.mapPage" | "presentation.updatePage" => params.get("title").is_some_and(holds_statistic),
+        "presentation.mapPage" | "presentation.framesPage" | "presentation.updatePage" => params.get("title").is_some_and(holds_statistic),
         // A layout file, read as `layout.import` reads it, which `report.existingTemplate` also does.
         "layout.import" | "report.existingTemplate" => imported_layout_uses(params, &STATISTIC_KEYS, text_statistics),
         "presentation.import" => crate::cmd::items::inline_text(params)

@@ -18,6 +18,7 @@ use crate::placemap::{self, Shape};
 use crate::sheet::{self, Fmt, V};
 use crate::theme::Tokens;
 use rustgis_engine::cmd::fromtable::{self, Rows};
+use rustgis_engine::map::presentation::{Chart, Step};
 
 /// What a card shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,12 +192,16 @@ struct Answer {
     lost: (usize, String),
     /// The groups' names are places' or a column's values: a click on one picks it for every card.
     named: bool,
+    /// The least and greatest of its scale while years are played: one scale for them all.
+    scale: Option<(f64, f64)>,
 }
 
 /// An area a Map card fills by its value (none: no data).
 #[derive(Clone, Debug)]
 struct Fill {
     name: String,
+    /// A place's code; empty for a layer's own polygon.
+    code: String,
     value: Option<f64>,
     shape: std::sync::Arc<Shape>,
     keys: Vec<String>,
@@ -210,9 +215,15 @@ pub(crate) struct Pick {
     shown: String,
     /// It as [`placemap::key`] writes it: a place's names in both languages, and its code.
     keys: Vec<String>,
+    /// Only in this column: a year played, which a number elsewhere may equal.
+    within: Option<String>,
 }
 
 impl Pick {
+    fn year(column: &str, value: &str) -> Pick {
+        Pick { shown: value.to_string(), keys: vec![placemap::key(value)], within: Some(column.to_string()) }
+    }
+
     fn of(name: &str) -> Pick {
         let mut keys = vec![placemap::key(name)];
         // A place under its other names too.
@@ -222,7 +233,7 @@ impl Pick {
             keys.extend(p.keys());
         }
         keys.retain(|k| !k.is_empty());
-        Pick { shown: name.to_string(), keys }
+        Pick { shown: name.to_string(), keys, within: None }
     }
 
     fn has(&self, name: &str) -> bool {
@@ -243,11 +254,31 @@ pub struct State {
     /// Answers, with what they were worked out from and when, refreshed each second.
     cache: HashMap<usize, (String, f64, Answer)>,
     pick: Option<Pick>,
+    /// The years being played, and the column that has them, with what it was found for.
+    play: Option<Play>,
+    years: Option<(String, Option<Years>)>,
     /// A sheet's rows, by its name and the workbook's state.
     table: Option<((String, u64), std::rc::Rc<Rows>)>,
     /// A layer's polygons, by the layer and the state of its shapes.
     shapes: Option<((String, u64, usize), std::rc::Rc<LayerShapes>)>,
 }
+
+/// A column's years (or months, or days), in order.
+type Years = (String, Vec<String>);
+
+/// The cards shown year by year.
+struct Play {
+    values: Vec<String>,
+    column: String,
+    at: usize,
+    /// When this one came, while it runs.
+    since: Option<f64>,
+    /// Each card's scale over them all.
+    scales: Vec<Option<(f64, f64)>>,
+}
+
+/// Seconds a year stays.
+const YEAR_S: f64 = 1.8;
 
 /// The shapes of a layer's rows, none for a row without a polygon.
 type LayerShapes = Vec<Option<std::sync::Arc<Shape>>>;
@@ -294,7 +325,8 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
 /// The rows of `ds` with a value that is `pick`, in the first text field that has it; none where
 /// no field has.
 fn rows_of(ds: &rustgis_engine::data::Dataset, pick: &Pick) -> Option<std::collections::HashSet<usize>> {
-    (0..ds.fields.len()).filter(|i| ds.fields.get(*i).is_some_and(|f| !f.ty.is_numeric())).find_map(|i| {
+    let of = |i: &usize| ds.fields.get(*i).is_some_and(|f| pick.within.as_ref().map_or(!f.ty.is_numeric(), |w| *w == f.name));
+    (0..ds.fields.len()).filter(of).find_map(|i| {
         let mut known: HashMap<String, bool> = HashMap::new();
         let mut out = std::collections::HashSet::new();
         for (r, v) in ds.features.column(i).enumerate() {
@@ -433,11 +465,12 @@ fn work(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Option<&Pi
                     g.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
                     let top = card.top.clamp(2, 50);
                     if g.len() > top {
-                        let rest = g.split_off(top - 1);
+                        let rest = g.split_off(if card.kind == Kind::Pie { top - 1 } else { top });
                         let sum = rest.iter().map(|x| x.1).sum::<f64>();
                         let rs = rest.into_iter().flat_map(|x| x.2).collect();
                         let other = if matches!(card.stat, Stat::Count | Stat::Sum) { sum } else { f64::NAN };
-                        if other.is_finite() {
+                        // In a pie, the rest make it whole; as a bar they would hide the others.
+                        if other.is_finite() && card.kind == Kind::Pie {
                             g.push((tl!("Other").to_string(), other, rs));
                         }
                     }
@@ -612,10 +645,13 @@ fn sheet_answer(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Op
             groups.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
             let top = card.top.clamp(2, 50);
             if groups.len() > top {
-                let rest = groups.split_off(top - 1);
-                let sum = rest.iter().map(|x| x.1).sum::<f64>();
-                let rs = rest.into_iter().flat_map(|x| x.2).collect();
-                groups.push((tl!("Other").to_string(), sum, rs));
+                let pie = card.kind == Kind::Pie;
+                let rest = groups.split_off(if pie { top - 1 } else { top });
+                if pie {
+                    let sum = rest.iter().map(|x| x.1).sum::<f64>();
+                    let rs = rest.into_iter().flat_map(|x| x.2).collect();
+                    groups.push((tl!("Other").to_string(), sum, rs));
+                }
             }
             a.groups = groups;
         }
@@ -663,7 +699,13 @@ fn table_answer(card: &Card, t: &Rows, pick: Option<&Pick>) -> Answer {
     let cell = |r: usize, c: usize| t.rows.get(r).and_then(|r| r.get(c)).map_or("", |c| c.trim());
     let mut rows: Vec<usize> = (0..t.rows.len()).collect();
     if let Some(p) = pick {
-        rows.retain(|r| t.rows.get(*r).is_some_and(|r| r.iter().any(|c| p.has(c))));
+        let only = p.within.as_ref().map(|w| column_of(t, w));
+        rows.retain(|r| {
+            t.rows.get(*r).is_some_and(|r| match only {
+                Some(c) => c.and_then(|c| r.get(c)).is_some_and(|c| p.has(c)),
+                None => r.iter().any(|c| p.has(c)),
+            })
+        });
         if rows.is_empty() {
             a.error = Some(String::new());
             return a;
@@ -753,8 +795,8 @@ fn table_answer(card: &Card, t: &Rows, pick: Option<&Pick>) -> Answer {
         g.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let top = card.top.clamp(2, 100);
         if g.len() > top {
-            let rest = g.split_off(if card.kind == Kind::Table { top } else { top - 1 });
-            if card.kind != Kind::Table && (count || card.stat == Stat::Sum) {
+            let rest = g.split_off(if card.kind == Kind::Pie { top - 1 } else { top });
+            if card.kind == Kind::Pie && (count || card.stat == Stat::Sum) {
                 g.push((tl!("Other").to_string(), rest.iter().map(|x| x.1).sum(), Vec::new()));
             }
         }
@@ -794,7 +836,7 @@ fn fill_places(a: &mut Answer, names: &[String], within: &[String], items: Vec<(
         }
         let (mut v, rows) = found.unwrap_or_default();
         let value = if v.is_empty() { None } else { stat.of(&mut v, 0) };
-        a.fills.push(Fill { name: p.name().to_string(), value, shape: p.shape(), keys: p.keys().to_vec(), rows });
+        a.fills.push(Fill { name: p.name().to_string(), code: p.code.clone(), value, shape: p.shape(), keys: p.keys().to_vec(), rows });
     }
     extent_of(a);
 }
@@ -864,7 +906,7 @@ fn layer_fills(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Opt
         let Some(shape) = shapes.get(r).cloned().flatten() else { continue };
         let name =
             names.map_or_else(|| crate::i18n::fmt("Row {n}", &[("n", &(r + 1).to_string())]), |n| ds.features.value(r, n).to_string());
-        a.fills.push(Fill { keys: vec![placemap::key(&name)], name, value: num(r), shape, rows: vec![r] });
+        a.fills.push(Fill { keys: vec![placemap::key(&name)], name, code: String::new(), value: num(r), shape, rows: vec![r] });
     }
     app.ui.dash.shapes = Some((key, shapes));
     if a.fills.is_empty() {
@@ -973,6 +1015,7 @@ fn clicked(app: &mut RustGisApp, a: &Answer, name: &str, rows: &[usize]) {
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let now = ui.input(|i| i.time);
+    tick(app, ui.ctx(), now);
     egui::Frame::NONE.fill(t.canvas).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| header(app, ui, &t));
@@ -1066,7 +1109,56 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let _ = app.run("select.clear", json!({}));
             app.ui.dash.pick = None;
         }
+        if !app.ui.dash.cards.is_empty() {
+            let mut add = None;
+            ui.menu_button(tl!("To Slide ▾"), |ui| {
+                for o in offers(app) {
+                    if ui.button(&o.name).clicked() {
+                        add = Some(o);
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tl!("A page of the presentation that follows this data"));
+            if let Some(o) = add {
+                let title = match o.cards.as_slice() {
+                    [one] => one.heading(),
+                    _ => app.ui.dash.title.clone(),
+                };
+                match to_slide(app, &o, &title, None) {
+                    Ok(()) => crate::doctabs::open(app, crate::doctabs::Doc::Presentation),
+                    Err(e) => app.session.notify(e, true),
+                }
+            }
+        }
+        if years(app).is_some() {
+            let now = ui.input(|i| i.time);
+            let going = app.ui.dash.play.as_ref().is_some_and(|p| p.since.is_some());
+            let label = if going { format!("⏸ {}", tl!("Pause")) } else { format!("▶ {}", tl!("Years")) };
+            if ui.button(label).on_hover_text(tl!("Every card year by year")).clicked() {
+                play(app, now);
+            }
+            if let Some(p) = &mut app.ui.dash.play {
+                let shown = p.values.get(p.at).cloned().unwrap_or_default();
+                ui.label(egui::RichText::new(shown).size(20.0).strong().color(t.accent));
+                let last = p.values.len().saturating_sub(1);
+                let r = ui.add(egui::Slider::new(&mut p.at, 0..=last).show_value(false));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tl!("Year")));
+                if r.changed() {
+                    p.since = None;
+                    follow_play(app);
+                }
+                if ui.button("✕").on_hover_text(tl!("Show all again")).clicked() {
+                    app.ui.dash.play = None;
+                    app.ui.dash.pick = None;
+                }
+            }
+        } else if app.ui.dash.play.is_some() {
+            app.ui.dash.play = None;
+        }
         if let Some(p) = &app.ui.dash.pick
+            && app.ui.dash.play.is_none()
             && ui
                 .button(egui::RichText::new(format!("{}  ✕", p.shown)).strong().color(t.accent))
                 .on_hover_text(tl!("Show all again"))
@@ -1113,7 +1205,8 @@ fn cards(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: f64) {
     let mut action: Option<(usize, i32)> = None;
     for (i, r) in rects.into_iter().enumerate() {
         let card = app.ui.dash.cards[i].clone();
-        let a = cached(app, i, &card, now);
+        let mut a = cached(app, i, &card, now);
+        a.scale = app.ui.dash.play.as_ref().and_then(|p| p.scales.get(i).copied().flatten());
         card_ui(app, ui, t, i, &card, &a, r, &mut action);
     }
     // ◀ ▶ moves, ✕ removes, sizes: after drawing, so the cards drawn keep their places this frame.
@@ -1152,7 +1245,7 @@ fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card,
             Kind::Number => number(&p, t, card, a, body),
             Kind::Bar => bars(app, ui, &p, t, card, a, body),
             Kind::Pie => pie(app, ui, &p, t, card, a, body),
-            Kind::Line => line(ui, &p, t, a, body),
+            Kind::Line => line(app, ui, &p, t, a, body),
             Kind::Table => table(app, ui, &p, t, card, a, body),
             Kind::Map if !a.fills.is_empty() => filled(app, ui, &p, t, a, body),
             Kind::Map => map(&p, a, body),
@@ -1190,6 +1283,9 @@ fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card,
 fn number(p: &egui::Painter, t: &Tokens, card: &Card, a: &Answer, body: Rect) {
     let text = a.number.map_or_else(|| "–".to_string(), nice);
     let size = (body.height() * 0.42).clamp(20.0, 54.0);
+    // Smaller where the card is too narrow for it.
+    let wide = p.layout_no_wrap(text.clone(), crate::theme::semibold(size), t.accent).size().x;
+    let size = if wide > body.width() { (size * body.width() / wide * 0.98).max(11.0) } else { size };
     p.text(pos2(body.min.x, body.center().y - 4.0), Align2::LEFT_CENTER, text, crate::theme::semibold(size), t.accent);
     if !card.layer.is_empty() {
         let n = nice(a.rows as f64);
@@ -1201,15 +1297,24 @@ fn number(p: &egui::Painter, t: &Tokens, card: &Card, a: &Answer, body: Rect) {
 /// Bars, longest first: a click selects their features.
 fn bars(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &Card, a: &Answer, body: Rect) {
     let n = a.groups.len().max(1);
-    let max = a.groups.iter().map(|g| g.1).fold(0.0f64, f64::max).max(f64::MIN_POSITIVE);
-    let label_w = (body.width() * 0.32).min(140.0);
+    let max = a.scale.map_or_else(|| a.groups.iter().map(|g| g.1).fold(0.0f64, f64::max), |s| s.1).max(f64::MIN_POSITIVE);
+    // As wide as the longest name, within reason.
+    let longest = a.groups.iter().map(|g| p.layout_no_wrap(g.0.clone(), FontId::proportional(11.5), t.text).size().x).fold(0.0, f32::max);
+    let label_w = (longest + 10.0).min(body.width() * 0.42);
     let row = (body.height() / n as f32).min(24.0);
     let pointer = ui.input(|i| i.pointer.hover_pos());
     for (k, (name, v, rows)) in a.groups.iter().enumerate() {
-        let y = body.min.y + k as f32 * row;
+        // It slides to its new place and length when the values change.
+        let me = |what: &str| egui::Id::unique(("dash_move", what, &card.layer, &card.sheet, &card.field, &card.group, name));
+        let ctx = ui.ctx();
+        let y = body.min.y + ctx.animate_value_with_time(me("row"), k as f32, 0.6) * row;
+        if y + row > body.max.y + 1.0 {
+            continue;
+        }
+        let share = ctx.animate_value_with_time(me("long"), (v / max).max(0.0) as f32, 0.6);
         let lr = Rect::from_min_size(pos2(body.min.x, y), vec2(label_w - 6.0, row));
         p.with_clip_rect(lr).text(pos2(lr.max.x, lr.center().y), Align2::RIGHT_CENTER, name, FontId::proportional(11.5), t.text_dim);
-        let w = ((v / max).max(0.0) as f32) * (body.width() - label_w - 60.0);
+        let w = share * (body.width() - label_w - 60.0);
         let br = Rect::from_min_size(pos2(body.min.x + label_w, y + row * 0.15), vec2(w.max(1.0), row * 0.7));
         let hot = pointer.is_some_and(|pp| Rect::from_min_max(pos2(body.min.x, y), pos2(body.max.x, y + row)).contains(pp));
         let color = if lit(app, a, name) == Some(false) { COLORS[0].gamma_multiply(0.3) } else { COLORS[0] };
@@ -1290,7 +1395,7 @@ fn pie(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &
 }
 
 /// Points joined in the group's order, with the axis's lowest and highest values.
-fn line(ui: &Ui, p: &egui::Painter, t: &Tokens, a: &Answer, body: Rect) {
+fn line(app: &RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, a: &Answer, body: Rect) {
     let n = a.groups.len();
     if n == 0 {
         return;
@@ -1310,7 +1415,8 @@ fn line(ui: &Ui, p: &egui::Painter, t: &Tokens, a: &Answer, body: Rect) {
     let pointer = ui.input(|i| i.pointer.hover_pos());
     let step = (n / 6).max(1);
     for (k, (pt, g)) in pts.iter().zip(&a.groups).enumerate() {
-        p.circle_filled(*pt, 3.0, COLORS[0]);
+        let on = lit(app, a, &g.0) == Some(true);
+        p.circle_filled(*pt, if on { 6.0 } else { 3.0 }, if on { COLORS[1] } else { COLORS[0] });
         if k % step == 0 || k + 1 == n {
             p.text(pos2(pt.x, plot.max.y + 3.0), Align2::CENTER_TOP, &g.0, FontId::proportional(10.5), t.text_dim);
         }
@@ -1371,7 +1477,7 @@ fn filled(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, a: &
     let (x0, y0) = (f64::from(map.center().x) - w * s / 2.0, f64::from(map.center().y) + h * s / 2.0);
     let to = |c: &[f64; 2]| pos2((x0 + (c[0] - e[0]) * across * s) as f32, (y0 - (c[1] - e[1]) * s) as f32);
     let values = a.fills.iter().filter_map(|f| f.value);
-    let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    let (lo, hi) = a.scale.unwrap_or_else(|| values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v))));
     let (pale, deep) = (between(t.pane, COLORS[0], 0.22), Color32::from_rgb(24, 66, 118));
     let red = Color32::from_rgb(190, 60, 50);
     let color = |v: f64| {
@@ -1393,6 +1499,12 @@ fn filled(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, a: &
     let any = a.fills.iter().any(is);
     let clip = p.with_clip_rect(map.expand(2.0));
     let mut mesh = egui::Mesh::default();
+    let water = a.fills.iter().any(|f| !f.code.is_empty()).then(placemap::lake).unwrap_or_default();
+    for s in water.iter().filter(|s| s.bbox[0] > e[0] && s.bbox[1] > e[1] && s.bbox[2] < e[2] && s.bbox[3] < e[3]) {
+        let start = mesh.vertices.len() as u32;
+        s.pts.iter().for_each(|q| mesh.colored_vertex(to(q), placemap::WATER));
+        s.tris.iter().for_each(|v| mesh.add_triangle(start + v[0], start + v[1], start + v[2]));
+    }
     for f in &a.fills {
         let c = f.value.map_or(none, &color);
         let c = if any && !is(f) { between(t.pane, c, 0.3) } else { c };
@@ -1682,9 +1794,22 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
 /// Cards for the active layer: its feature count, the sum of its first number field, bars of its
 /// first text field, a map, and its top rows.
 fn auto(app: &mut RustGisApp) {
-    let Some(l) = app.session.active_layer.and_then(|id| app.session.map().layer(id)) else {
+    let name = app.session.active_layer.and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone());
+    let Some(name) = name else {
         return app.session.notify(tl!("Select a layer in the Layers pane first.").to_string(), true);
     };
+    let cards = layer_cards(app, &name);
+    let d = &mut app.ui.dash;
+    if d.title.trim().is_empty() {
+        d.title = name;
+    }
+    d.cards.extend(cards);
+    d.cache.clear();
+}
+
+/// The cards made for a layer.
+fn layer_cards(app: &RustGisApp, name: &str) -> Vec<Card> {
+    let Some(l) = layer_named(app, name) else { return Vec::new() };
     let name = l.name.clone();
     let num = l
         .dataset
@@ -1713,12 +1838,7 @@ fn auto(app: &mut RustGisApp) {
             cards.push(Card { field: f.clone(), ..Card::new(Kind::Bar, &name) });
         }
     }
-    let d = &mut app.ui.dash;
-    if d.title.trim().is_empty() {
-        d.title = name;
-    }
-    d.cards.extend(cards);
-    d.cache.clear();
+    cards
 }
 
 /// What the columns of a sheet are, for the cards made for it.
@@ -1812,9 +1932,23 @@ fn told(t: &Rows, percent: &dyn Fn(&str) -> bool) -> Told {
 /// Cards for a sheet of the Spreadsheet: its totals, a map where it names places, and charts by
 /// its columns, all of which follow a click on any of them.
 pub(crate) fn auto_sheet(app: &mut RustGisApp, name: &str) {
-    let Some(t) = sheet_table(app, name).filter(|t| !t.rows.is_empty()) else {
+    let cards = sheet_cards(app, name);
+    if cards.is_empty() {
         return app.session.notify(tl!("This sheet is empty.").to_string(), true);
-    };
+    }
+    let d = &mut app.ui.dash;
+    if d.title.trim().is_empty() {
+        d.title = name.to_string();
+    }
+    d.cards.extend(cards);
+    d.cache.clear();
+    d.pick = None;
+    crate::doctabs::open(app, crate::doctabs::Doc::Dashboard);
+}
+
+/// The cards made for a sheet, none for an empty one.
+fn sheet_cards(app: &mut RustGisApp, name: &str) -> Vec<Card> {
+    let Some(t) = sheet_table(app, name).filter(|t| !t.rows.is_empty()) else { return Vec::new() };
     let percents: std::collections::HashSet<u32> = {
         let book = &app.ui.sheet.book;
         let sh = crate::pivot::sheet_index(book, name).and_then(|i| book.sheets.get(i));
@@ -1844,7 +1978,7 @@ pub(crate) fn auto_sheet(app: &mut RustGisApp, name: &str) {
         cards.push(new(Kind::Map, &field, p, stat));
     }
     if let Some(n) = &names {
-        cards.push(Card { tall: w.place.is_some() && w.kinds.is_empty() && w.time.is_none(), ..new(Kind::Bar, &field, n, stat) });
+        cards.push(Card { tall: w.place.is_some(), ..new(Kind::Bar, &field, n, stat) });
     }
     if let Some(d) = &w.time {
         cards.push(new(Kind::Line, &field, d, stat));
@@ -1855,14 +1989,7 @@ pub(crate) fn auto_sheet(app: &mut RustGisApp, name: &str) {
     if let (Some((f, s)), Some(n)) = (w.numbers.get(1), &names) {
         cards.push(new(Kind::Table, f, n, *s));
     }
-    let d = &mut app.ui.dash;
-    if d.title.trim().is_empty() {
-        d.title = name.to_string();
-    }
-    d.cards.extend(cards);
-    d.cache.clear();
-    d.pick = None;
-    crate::doctabs::open(app, crate::doctabs::Doc::Dashboard);
+    cards
 }
 
 /// A Map card of a sheet's places, coloured by the column `field` (else its first number); whether
@@ -1877,6 +2004,261 @@ pub(crate) fn map_sheet(app: &mut RustGisApp, name: &str, field: &str) -> bool {
     app.ui.dash.cache.clear();
     crate::doctabs::open(app, crate::doctabs::Doc::Dashboard);
     true
+}
+
+/// The column of years (or months, or days) of what the cards read, with its values in order; none
+/// with fewer than two of them, or too many to play.
+fn years_of(app: &mut RustGisApp, cards: &[Card]) -> Option<Years> {
+    let fits = |all: std::collections::BTreeSet<String>| (2..=120).contains(&all.len()).then(|| all.into_iter().collect::<Vec<_>>());
+    for c in cards.iter().filter(|c| c.kind != Kind::Text) {
+        if !c.sheet.is_empty() {
+            let Some(t) = sheet_table(app, c.sheet.trim()) else { continue };
+            let Some(col) = told(&t, &|_| false).time else { continue };
+            let i = column_of(&t, &col)?;
+            let all = t.rows.iter().filter_map(|r| r.get(i)).map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
+            if let Some(all) = fits(all) {
+                return Some((col, all));
+            }
+        } else if let Some(l) = layer_named(app, &c.layer) {
+            let ds = &l.dataset;
+            for (i, f) in ds.fields.iter().enumerate() {
+                let low = f.name.to_lowercase();
+                if !(low.contains("year") || low.contains("ឆ្នាំ") || low == "date" || low == "month") {
+                    continue;
+                }
+                let all = ds.features.column(i).filter(|v| !v.is_null()).map(|v| v.to_string()).collect();
+                if let Some(all) = fits(all) {
+                    return Some((f.name.clone(), all));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The Dashboard's years, found again when what its cards read changes.
+fn years(app: &mut RustGisApp) -> Option<Years> {
+    let cards = app.ui.dash.cards.clone();
+    let sources: Vec<(&str, &str, usize)> = cards
+        .iter()
+        .map(|c| (c.sheet.as_str(), c.layer.as_str(), layer_named(app, &c.layer).map_or(0, |l| l.dataset.features.len())))
+        .collect();
+    let key = format!("{sources:?}{}", app.ui.sheet.book.generation);
+    if app.ui.dash.years.as_ref().is_none_or(|y| y.0 != key) {
+        let found = years_of(app, &cards);
+        app.ui.dash.years = Some((key, found));
+    }
+    app.ui.dash.years.as_ref().and_then(|y| y.1.clone())
+}
+
+/// Whether a slide can show it: not a map of a layer's shapes, which a map page shows.
+fn slidable(c: &Card) -> bool {
+    match c.kind {
+        Kind::Text => false,
+        Kind::Map => !(c.sheet.is_empty() && c.field.is_empty() && c.group.is_empty()),
+        _ => true,
+    }
+}
+
+/// A card as a slide's chart, showing only what is of `pick`.
+fn chart(app: &mut RustGisApp, card: &Card, pick: Option<Pick>) -> Option<Chart> {
+    if !slidable(card) {
+        return None;
+    }
+    let was = std::mem::replace(&mut app.ui.dash.pick, pick);
+    let a = picked_answer(app, card, false);
+    let pick = std::mem::replace(&mut app.ui.dash.pick, was);
+    let mut c = Chart { title: card.heading(), number: a.number, span: card.span, tall: card.tall, ..Chart::default() };
+    c.items = a.groups.iter().map(|g| (g.0.clone(), g.1)).collect();
+    c.kind = match card.kind {
+        Kind::Number => "number",
+        Kind::Bar => "bar",
+        Kind::Pie => "pie",
+        Kind::Line => "line",
+        Kind::Table => "table",
+        Kind::Map if a.fills.iter().all(|f| !f.code.is_empty()) => {
+            c.items = a.fills.iter().filter_map(|f| Some((f.code.clone(), f.value?))).collect();
+            "map"
+        }
+        Kind::Map => {
+            // A layer's own polygons: its greatest, as bars.
+            c.items = a.fills.iter().filter_map(|f| Some((f.name.clone(), f.value?))).collect();
+            c.items.sort_by(|a, b| b.1.total_cmp(&a.1));
+            c.items.truncate(15);
+            "bar"
+        }
+        Kind::Text => return None,
+    }
+    .to_string();
+    if let Some(p) = pick.filter(|_| card.kind == Kind::Line) {
+        c.mark = c.items.iter().find(|i| p.has(&i.0)).map(|i| i.0.clone());
+    }
+    Some(c)
+}
+
+/// The least and greatest of each chart over all the years, so a colour or a length says the same
+/// in each.
+fn one_scale(steps: &mut [Step]) -> Vec<Option<(f64, f64)>> {
+    let n = steps.iter().map(|s| s.cards.len()).max().unwrap_or(0);
+    let scales: Vec<Option<(f64, f64)>> = (0..n)
+        .map(|k| {
+            let all = || steps.iter().filter_map(|s| s.cards.get(k));
+            let kind = all().next().map_or("", |c| c.kind.as_str());
+            if !matches!(kind, "map" | "bar" | "table") {
+                return None;
+            }
+            let from = if kind == "map" { f64::INFINITY } else { 0.0 };
+            let s = all().flat_map(|c| &c.items).fold((from, f64::NEG_INFINITY), |a, i| (a.0.min(i.1), a.1.max(i.1)));
+            (s.1.is_finite() && s.1 > s.0).then_some(s)
+        })
+        .collect();
+    for s in steps {
+        s.cards.iter_mut().zip(&scales).for_each(|(c, k)| c.scale = *k);
+    }
+    scales
+}
+
+/// `cards` as a slide's charts, and year by year where `by` is a column of theirs.
+pub(crate) fn slides(app: &mut RustGisApp, cards: &[Card], by: Option<&Years>) -> (Vec<Chart>, Vec<Step>) {
+    let all: Vec<Chart> = cards.iter().filter_map(|c| chart(app, c, None)).collect();
+    let Some((column, values)) = by else { return (all, Vec::new()) };
+    let mut steps: Vec<Step> = values
+        .iter()
+        .map(|v| Step { label: v.clone(), cards: cards.iter().filter_map(|c| chart(app, c, Some(Pick::year(column, v)))).collect() })
+        .collect();
+    one_scale(&mut steps);
+    (all, steps)
+}
+
+/// The cards kept in a slide's link read again: none where they no longer answer.
+pub(crate) fn read_again(app: &mut RustGisApp, link: &serde_json::Value) -> Option<(Vec<Chart>, Vec<Step>)> {
+    let cards: Vec<Card> = serde_json::from_value(link["cards"].clone()).ok()?;
+    let by = if link["years"] == true { years_of(app, &cards) } else { None };
+    let (all, steps) = slides(app, &cards, by.as_ref());
+    // A sheet or a layer that is gone leaves what they last said.
+    all.iter().any(|c| c.number.is_some() || !c.items.is_empty()).then_some((all, steps))
+}
+
+/// Something to put on a slide: its name, its cards, and whether year by year.
+pub(crate) struct Offer {
+    pub name: String,
+    pub cards: Vec<Card>,
+    pub years: bool,
+}
+
+/// What the Dashboard has for a slide: all of it, all of it year by year, and each card; then each
+/// sheet, as the cards it would have.
+pub(crate) fn offers(app: &mut RustGisApp) -> Vec<Offer> {
+    let cards = app.ui.dash.cards.clone();
+    let mut out = Vec::new();
+    if !cards.is_empty() {
+        let whole = tl!("Whole Dashboard").to_string();
+        if let Some((_, v)) = years(app)
+            && let (Some(a), Some(b)) = (v.first(), v.last())
+        {
+            let name = crate::i18n::fmt("{name}, {from} to {to}", &[("name", &whole), ("from", a), ("to", b)]);
+            out.push(Offer { name, cards: cards.clone(), years: true });
+        }
+        out.push(Offer { name: whole, cards: cards.clone(), years: false });
+        for c in cards.into_iter().filter(slidable) {
+            out.push(Offer { name: format!("{}: {}", tl!(c.kind.label()), c.heading()), cards: vec![Card { span: 4, ..c }], years: false });
+        }
+        return out;
+    }
+    let sheets: Vec<String> =
+        app.ui.sheet.book.sheets.iter().filter(|s| s.pivot.is_none() && !s.cells.is_empty()).map(|s| s.name.clone()).collect();
+    for n in sheets {
+        let cards = sheet_cards(app, &n);
+        if cards.is_empty() {
+            continue;
+        }
+        let name = crate::i18n::fmt("Sheet: {name}", &[("name", &n)]);
+        if years_of(app, &cards).is_some() {
+            out.push(Offer { name: format!("{name}, {}", tl!("year by year")), cards: cards.clone(), years: true });
+        }
+        out.push(Offer { name, cards, years: false });
+    }
+    if let Some(n) = app.session.active_layer.and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone()) {
+        let cards = layer_cards(app, &n);
+        out.push(Offer { name: crate::i18n::fmt("Layer: {name}", &[("name", &n)]), cards, years: false });
+    }
+    out
+}
+
+/// Adds a slide of `offer` to the presentation (a new one where there is none).
+pub(crate) fn to_slide(app: &mut RustGisApp, offer: &Offer, title: &str, at: Option<usize>) -> Result<(), String> {
+    if app.session.project.presentations.is_empty() {
+        app.run("presentation.new", json!({}))?;
+    }
+    let by = if offer.years { years_of(app, &offer.cards) } else { None };
+    let (cards, steps) = slides(app, &offer.cards, by.as_ref());
+    let link = json!({"cards": offer.cards, "years": offer.years});
+    let mut p = json!({"title": title, "cards": cards, "steps": steps, "link": link});
+    if let Some(at) = at {
+        p["at"] = json!(at);
+    }
+    app.run("presentation.cardsPage", p).map(|_| ())
+}
+
+/// Plays the years, from where it is or from the first.
+fn play(app: &mut RustGisApp, now: f64) {
+    if let Some(p) = &mut app.ui.dash.play {
+        if p.since.is_some() {
+            p.since = None;
+            return;
+        }
+        if p.at + 1 >= p.values.len() {
+            p.at = 0;
+        }
+        p.since = Some(now);
+    } else if let Some((column, values)) = years(app) {
+        let cards = app.ui.dash.cards.clone();
+        let mut scales = vec![None; cards.len()];
+        // Each card on its own, so one without an answer doesn't move the others' scales.
+        for (i, c) in cards.iter().enumerate() {
+            let one = |app: &mut RustGisApp, v: &String| Step {
+                label: String::new(),
+                cards: chart(app, c, Some(Pick::year(&column, v))).into_iter().collect(),
+            };
+            let mut steps: Vec<Step> = values.iter().map(|v| one(app, v)).filter(|s| !s.cards.is_empty()).collect();
+            if let (Some(to), Some(s)) = (scales.get_mut(i), one_scale(&mut steps).first()) {
+                *to = *s;
+            }
+        }
+        app.ui.dash.play = Some(Play { values, column, at: 0, since: Some(now), scales });
+    }
+    follow_play(app);
+}
+
+/// The year played is what the cards show.
+fn follow_play(app: &mut RustGisApp) {
+    let d = &mut app.ui.dash;
+    if let Some(p) = &d.play
+        && let Some(v) = p.values.get(p.at)
+    {
+        d.pick = Some(Pick::year(&p.column, v));
+    }
+}
+
+/// The next year when this one's time is up; the years end when something else is picked.
+fn tick(app: &mut RustGisApp, ctx: &egui::Context, now: f64) {
+    let d = &mut app.ui.dash;
+    let Some(p) = &mut d.play else { return };
+    if d.pick.as_ref().is_none_or(|k| k.within.as_ref() != Some(&p.column)) || p.scales.len() != d.cards.len() {
+        d.play = None;
+        return;
+    }
+    let Some(since) = p.since else { return };
+    if now - since >= YEAR_S {
+        if p.at + 1 < p.values.len() {
+            p.at += 1;
+            p.since = Some(now);
+        } else {
+            p.since = None;
+        }
+        follow_play(app);
+    }
+    ctx.request_repaint_after(web_time::Duration::from_millis(100));
 }
 
 /// The layer named `name`: in the map shown, else in another map of the project (a Dashboard or
@@ -2030,6 +2412,25 @@ mod tests {
             bars.iter().map(|b| (b.0.as_str(), b.1)).collect::<Vec<_>>(),
             [("Takeo", 300.0), ("Siemreap", 200.0), ("Kandal", 150.0), ("Atlantis", 1.0)]
         );
+        // Year by year, on one scale; as slides, read again as the sheet changes.
+        assert_eq!(years(&mut app), Some(("Year".to_string(), vec!["2023".to_string(), "2024".to_string()])));
+        play(&mut app, 0.0);
+        assert_eq!(total(&mut app), Some(400.0));
+        let map_at = cards.iter().position(|c| c.kind == Kind::Map).unwrap();
+        assert_eq!(app.ui.dash.play.as_ref().unwrap().scales[map_at], Some((50.0, 300.0)));
+        let ctx = egui::Context::default();
+        tick(&mut app, &ctx, YEAR_S);
+        assert_eq!(total(&mut app), Some(251.0));
+        app.ui.dash.pick = None;
+        tick(&mut app, &ctx, YEAR_S + 0.1);
+        assert!(app.ui.dash.play.is_none());
+        let all = offers(&mut app);
+        assert!(all[0].years && all.len() == cards.len() + 2);
+        to_slide(&mut app, &all[0], "Farms", None).unwrap();
+        let link = json!({"cards": cards, "years": true});
+        let (_, steps) = read_again(&mut app, &link).unwrap();
+        assert_eq!((steps.len(), steps[0].cards[0].number, steps[1].label.as_str()), (2, Some(400.0), "2024"));
+        assert_eq!(steps[0].cards[map_at].items, vec![("08".to_string(), 100.0), ("21".to_string(), 300.0)]);
         // A range of names and numbers, and it all draws (the tests' fonts have no Khmer).
         app.ui.sheet.book.set(vec![((0, 2), "Kandal".into())]);
         add_sheet_card(&mut app, Kind::Map, "farms!A2:D5".into(), String::new());
