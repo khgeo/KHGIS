@@ -686,7 +686,7 @@ fn sheet_table(app: &mut RustGisApp, name: &str) -> Option<std::rc::Rc<Rows>> {
     Some(t)
 }
 
-fn is_total(c: &str) -> bool {
+pub(crate) fn is_total(c: &str) -> bool {
     matches!(
         c.trim().trim_end_matches([':', '៖']).trim().to_lowercase().as_str(),
         "total" | "grand total" | "sum" | "សរុប" | "សរុបរួម" | "ជាសរុប"

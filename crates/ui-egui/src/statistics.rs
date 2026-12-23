@@ -50,6 +50,8 @@ pub struct State {
     method: &'static str,
     selected: bool,
     columns: Vec<Column>,
+    /// The sheet's rows of totals, left out.
+    totals: usize,
     /// The data the columns were read from.
     at: String,
     answers: Vec<Answer>,
@@ -73,6 +75,7 @@ impl Default for State {
             method: "pearson",
             selected: false,
             columns: Vec::new(),
+            totals: 0,
             at: String::new(),
             answers: Vec::new(),
             error: None,
@@ -195,7 +198,7 @@ fn with_data(app: &mut RustGisApp, from: &From, p: &Value) -> Value {
     match from {
         From::Layer(n) | From::Table(n) => p["layer"] = json!(n),
         From::Sheet(n) => {
-            let r = crate::tablemap::rows(app, from);
+            let r = plotsend::counted(app, n).0;
             let asked: Vec<&str> = ["y", "by", "x"]
                 .iter()
                 .filter_map(|k| p[*k].as_str())
@@ -243,9 +246,19 @@ pub(crate) fn run(app: &mut RustGisApp) {
     }
 }
 
+/// A field's name, in a column of its own.
+fn caption(ui: &mut Ui, text: &str) -> egui::Response {
+    let left = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(vec2(96.0, 18.0), left, |ui| {
+        ui.set_min_width(96.0);
+        ui.add(egui::Label::new(tl!(text)).truncate())
+    })
+    .inner
+}
+
 fn combo(ui: &mut Ui, id: &str, label: &str, now: &mut String, names: &[String]) {
     ui.horizontal(|ui| {
-        ui.add_sized(vec2(96.0, 18.0), egui::Label::new(tl!(label)).truncate());
+        caption(ui, label);
         let r = egui::ComboBox::from_id_salt(id)
             .width(170.0)
             .selected_text(if now.is_empty() { tl!("(pick a column)") } else { now.as_str() })
@@ -276,7 +289,7 @@ fn ask(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         From::Layer(n) | From::Table(n) => crate::i18n::fmt("Layer: {name}", &[("name", n)]),
     };
     ui.horizontal(|ui| {
-        ui.add_sized(vec2(96.0, 18.0), egui::Label::new(tl!("Data")));
+        caption(ui, "Data");
         let r = egui::ComboBox::from_id_salt("stats_from").width(170.0).selected_text(name(&from)).show_ui(ui, |ui| {
             for s in &sources {
                 if ui.selectable_label(*s == from, name(s)).clicked() {
@@ -290,11 +303,19 @@ fn ask(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let at = format!("{from:?}#{}#{}", app.session.revision, app.ui.sheet.book.generation);
     if app.ui.stats.at != at {
         let c = columns(app, &from);
+        let totals = if let From::Sheet(n) = &from { plotsend::counted(app, n).1 } else { 0 };
         let st = &mut app.ui.stats;
-        (st.columns, st.at) = (c, at);
+        (st.columns, st.at, st.totals) = (c, at, totals);
         fill(st);
     }
     let st = &mut app.ui.stats;
+    if st.totals > 0 {
+        let n = st.totals.to_string();
+        ui.label(RichText::new(crate::i18n::fmt("Rows of totals left out: {n}", &[("n", &n)])).small().color(t.text_dim));
+    }
+    ui.spacing_mut().button_padding = vec2(6.0, 1.0);
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.spacing_mut().interact_size.y = 18.0;
     // The questions, by what they are for.
     let mut group = "";
     let on_map = matches!(from, From::Layer(_));
@@ -345,10 +366,7 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             },
             Need::Fields => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.add_sized(
-                        vec2(96.0, 18.0),
-                        egui::Label::new(tl!(if matches!(st.test, "linear" | "logistic") { "By" } else { "Columns" })),
-                    );
+                    caption(ui, if matches!(st.test, "linear" | "logistic") { "By" } else { "Columns" });
                     for n in numbers.iter().filter(|n| !(test.needs.contains(&Need::Y) && **n == st.y)) {
                         let mut on = st.fields.contains(n);
                         if ui.toggle_value(&mut on, n).changed() {
@@ -363,19 +381,19 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
             Need::Mu => {
                 ui.horizontal(|ui| {
-                    let l = ui.add_sized(vec2(96.0, 18.0), egui::Label::new(tl!("Against")));
+                    let l = caption(ui, "Against");
                     ui.add(egui::DragValue::new(&mut st.mu).speed(0.1)).labelled_by(l.id);
                 });
             }
             Need::K => {
                 ui.horizontal(|ui| {
-                    let l = ui.add_sized(vec2(96.0, 18.0), egui::Label::new(tl!("How many groups")));
+                    let l = caption(ui, "How many groups");
                     ui.add(egui::DragValue::new(&mut st.k).range(2..=12)).labelled_by(l.id);
                 });
             }
             Need::Near => {
                 ui.horizontal(|ui| {
-                    ui.add_sized(vec2(96.0, 18.0), egui::Label::new(tl!("Neighbours")));
+                    caption(ui, "Neighbours");
                     let now = NEAR.iter().find(|n| n.0 == st.near).map_or("Automatic", |n| n.1);
                     let r = egui::ComboBox::from_id_salt("stats_near").width(140.0).selected_text(tl!(now)).show_ui(ui, |ui| {
                         for (id, name) in NEAR {
@@ -397,14 +415,16 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     }
     if st.test == "correlation" {
         ui.horizontal(|ui| {
-            ui.add_sized(vec2(96.0, 18.0), egui::Label::new(tl!("Method")));
+            caption(ui, "Method");
             for (id, name) in METHODS {
                 ui.selectable_value(&mut st.method, id, tl!(name));
             }
         });
     }
-    if matches!(from, From::Layer(_)) {
-        ui.checkbox(&mut st.selected, tl!("Selected only"));
+    if let From::Layer(n) = &from {
+        let any = app.session.map().layers.iter().any(|l| l.name == *n && !l.selection.is_empty());
+        st.selected &= any;
+        ui.add_enabled(any, egui::Checkbox::new(&mut st.selected, tl!("Selected only")));
     } else {
         st.selected = false;
     }

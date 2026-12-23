@@ -4,6 +4,7 @@
 
 use base64::Engine as _;
 use egui::Ui;
+use rustgis_engine::cmd::fromtable::Rows;
 use rustgis_engine::map::Layer;
 use rustgis_engine::render::plots;
 use serde_json::{Value, json};
@@ -28,9 +29,36 @@ pub(crate) fn sources(app: &RustGisApp) -> Vec<From> {
     layers.into_iter().map(|l| From::Layer(l.name.clone())).chain(sheets).collect()
 }
 
+/// A sheet's rows as they are to be counted, and how many of totals were left out, which would
+/// count everything twice; a province, district or commune spelt in several ways is one.
+pub(crate) fn counted(app: &mut RustGisApp, name: &str) -> (Rows, usize) {
+    let mut r = crate::tablemap::rows(app, &From::Sheet(name.to_string()));
+    let all = r.rows.len();
+    r.rows.retain(|r| !r.iter().take(3).any(|c| dashboard::is_total(c)));
+    let totals = all - r.rows.len();
+    for c in 0..r.heads.len() {
+        let kinds: std::collections::BTreeSet<String> =
+            r.rows.iter().filter_map(|r| r.get(c)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+        if kinds.is_empty() || kinds.iter().all(|k| rustgis_engine::cmd::fromtable::number(k).is_some()) {
+            continue;
+        }
+        let kinds: Vec<String> = kinds.into_iter().collect();
+        let Some((n, at)) = crate::placemap::places(&kinds, &[]) else { continue };
+        let Some(level) = crate::placemap::level(n) else { continue };
+        let one: std::collections::HashMap<&str, &str> =
+            kinds.iter().zip(at).filter_map(|(k, i)| Some((k.as_str(), level.places.get(i?)?.name()))).collect();
+        for cell in r.rows.iter_mut().filter_map(|r| r.get_mut(c)) {
+            if let Some(name) = one.get(cell.trim()) {
+                *cell = (*name).to_string();
+            }
+        }
+    }
+    (r, totals)
+}
+
 /// `{name, heads, rows}` of a sheet, as commands take a table.
 pub(crate) fn table_of(app: &mut RustGisApp, name: &str) -> Value {
-    let r = crate::tablemap::rows(app, &From::Sheet(name.to_string()));
+    let r = counted(app, name).0;
     json!({"name": r.name, "heads": r.heads, "rows": r.rows})
 }
 
@@ -98,6 +126,42 @@ impl Piece {
     }
 }
 
+/// Where a chart `ratio` as high as it is wide goes on a page: whole, and over as little as can be
+/// of what is there. Paper is best, a map frame's corner next, words and legends last.
+fn room(l: &rustgis_engine::map::layout::Layout, ratio: f64) -> [f64; 4] {
+    use rustgis_engine::map::layout::ElementKind;
+    let gap = 4.0;
+    let mut best = (f64::MAX, [gap, gap, l.width * 0.3, l.width * 0.3 * ratio]);
+    for share in [0.4, 0.32, 0.25] {
+        let w = (l.width * share).min((l.height - 2.0 * gap) / ratio.max(0.01));
+        let h = w * ratio;
+        let (across, down) = (l.width - w - 2.0 * gap, l.height - h - 2.0 * gap);
+        for i in 0..=12 {
+            for j in 0..=12 {
+                let (x, y) = (gap + across * f64::from(i) / 12.0, gap + down * f64::from(j) / 12.0);
+                let over = l.elements.iter().filter(|e| e.visible).map(|e| {
+                    let wide = ((x + w).min(e.x + e.w) - x.max(e.x)).max(0.0);
+                    let high = ((y + h).min(e.y + e.h) - y.max(e.y)).max(0.0);
+                    let weight = match e.kind {
+                        ElementKind::MapFrame { .. } => 0.3,
+                        // A neatline round the page.
+                        _ if e.w > l.width * 0.8 && e.h > l.height * 0.8 => 0.0,
+                        _ => 4.0,
+                    };
+                    wide * high * weight
+                });
+                // A small one only where a larger covers clearly more.
+                let cost = over.sum::<f64>() / (w * h) + (0.4 - share);
+                // Of places as good, the lower and the further right.
+                if cost < best.0 - 1e-9 || (cost < best.0 + 1e-9 && (y, x) > (best.1[1], best.1[0])) {
+                    best = (cost, [x, y, w, h]);
+                }
+            }
+        }
+    }
+    best.1
+}
+
 fn to_layout(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
     let png = piece.png(app)?;
     if app.session.active_layout.is_none() {
@@ -108,8 +172,13 @@ fn to_layout(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
         }
     }
     if let Some((png, w, h)) = png {
-        let mm = 120.0;
-        app.run("layout.addElement", json!({"kind": "picture", "image": png, "w": mm, "h": mm * f64::from(h) / f64::from(w.max(1))}))?;
+        let ratio = f64::from(h) / f64::from(w.max(1));
+        let mut at = json!({"kind": "picture", "image": png});
+        if let Some(l) = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)) {
+            let [x, y, w, h] = room(l, ratio);
+            (at["x"], at["y"], at["w"], at["h"]) = (json!(x), json!(y), json!(w), json!(h));
+        }
+        app.run("layout.addElement", at)?;
     } else if let Some((title, rows)) = piece.tables.first() {
         app.run("layout.addCells", json!({"rows": rows, "title": title, "header": true}))?;
     }

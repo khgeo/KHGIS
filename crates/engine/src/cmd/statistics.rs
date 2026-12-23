@@ -1322,7 +1322,7 @@ fn hull_area(at: &[Coord]) -> f64 {
 }
 
 /// The colours of what a feature can be, where they mean something.
-const COLOURS: [(&str, &str); 12] = [
+const COLOURS: [(&str, &str); 11] = [
     ("High-High", "#D7191C"),
     ("Low-Low", "#2C7BB6"),
     ("High-Low", "#FDAE61"),
@@ -1334,7 +1334,6 @@ const COLOURS: [(&str, &str); 12] = [
     ("Cold spot 90%", "#D1E5F0"),
     ("Cold spot 95%", "#67A9CF"),
     ("Cold spot 99%", "#2166AC"),
-    ("", ""),
 ];
 
 fn to_layer(s: &mut Session, p: &Value) -> CmdResult {
@@ -1361,6 +1360,8 @@ fn to_layer(s: &mut Session, p: &Value) -> CmdResult {
     let mut ds = l.dataset.clone();
     ds.name = format!("{}: {title}", l.dataset.name);
     let mut color = None;
+    // The kinds the layer has, which are its classes.
+    let mut kinds = std::collections::BTreeSet::new();
     for (name, ty, values) in found.got {
         // Beside a column of that name, not over it.
         let mut own = name.clone();
@@ -1371,6 +1372,7 @@ fn to_layer(s: &mut Session, p: &Value) -> CmdResult {
         }
         if found.color == Some(name.as_str()) {
             color = Some((own.clone(), ty));
+            kinds.extend(values.iter().filter_map(|(_, v)| if let V::Text(t) = v { Some(t.to_string()) } else { None }));
         }
         let at = ds.fields.len();
         ds.fields.push(Field::new(own, ty));
@@ -1385,9 +1387,8 @@ fn to_layer(s: &mut Session, p: &Value) -> CmdResult {
     if let Some((c, ty)) = color {
         if ty == FieldType::Text {
             s.run("layer.symbology", &json!({"layer": made, "type": "unique", "field": c}))?;
-            for (v, hex) in COLOURS.iter().filter(|c| !c.0.is_empty()) {
-                // Only the kinds the layer has are classes.
-                let _ = s.run("layer.classStyle", &json!({"layer": made, "value": v, "color": hex}));
+            for (v, hex) in COLOURS.iter().filter(|c| kinds.contains(c.0)) {
+                s.run("layer.classStyle", &json!({"layer": made, "value": v, "color": hex}))?;
             }
         } else {
             s.run("layer.symbology", &json!({"layer": made, "type": "graduated", "field": c, "classes": 5}))?;

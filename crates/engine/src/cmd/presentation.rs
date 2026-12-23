@@ -560,7 +560,8 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
             if has_title {
                 l.add("Title", (m, m, w - 2.0 * m, h * 0.12), text(&page.title, 30.0, dark, true));
             }
-            let cap_h = if caption.trim().is_empty() { 0.0 } else { h * 0.08 };
+            let (caption, lines) = caption_lines(caption, w - 2.0 * m);
+            let cap_h = if lines == 0 { 0.0 } else { (h * 0.08).max(lines as f64 * 6.8) };
             let (bw, bh) = (w - 2.0 * m, h - top - m - cap_h);
             let (pw, ph) = rustgis_render::picture_size(image).map_or((bw, bh), |(iw, ih)| {
                 let k = (bw / iw.max(1) as f64).min(bh / ih.max(1) as f64);
@@ -579,7 +580,7 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
                 );
             }
             if cap_h > 0.0 {
-                l.add("Caption", (m, h - m - cap_h, w - 2.0 * m, cap_h), text(caption, 15.0, Rgba::rgb(0x55, 0x5B, 0x66), false));
+                l.add("Caption", (m, h - m - cap_h, w - 2.0 * m, cap_h), text(&caption, 15.0, Rgba::rgb(0x55, 0x5B, 0x66), false));
             }
         }
         PageKind::Video { source, poster: None, caption } => {
@@ -1008,4 +1009,36 @@ fn page_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inpu
 /// The presentation/report selected by the live session, using the same pure resolver as approval.
 pub fn index(s: &Session, p: &Value) -> Result<usize, String> {
     index_input(s, p)
+}
+
+/// A caption broken into lines that fit `w` millimetres, four at most, and how many they are.
+fn caption_lines(caption: &str, w: f64) -> (String, usize) {
+    let mut lines: Vec<String> = caption
+        .trim()
+        .lines()
+        .flat_map(|l| rustgis_render::wrap_text(l, 15.0, false, 0.0, (w * 0.92 / 0.3528) as f32))
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    if lines.len() > 4 {
+        lines.truncate(4);
+        if let Some(l) = lines.last_mut() {
+            l.push('…');
+        }
+    }
+    (lines.join("\n"), lines.len())
+}
+
+#[cfg(test)]
+mod caption_tests {
+    use super::caption_lines;
+
+    #[test]
+    fn a_long_caption_takes_the_lines_it_needs() {
+        assert_eq!(caption_lines("  ", 200.0), (String::new(), 0));
+        assert_eq!(caption_lines("Short", 200.0), ("Short".into(), 1));
+        let long = "33 places are in hot spots of poverty and 0 in cold spots. ".repeat(3);
+        let (t, n) = caption_lines(&long, 220.0);
+        assert!((2..=4).contains(&n) && t.lines().count() == n, "{n}: {t}");
+        assert_eq!(caption_lines(&long.repeat(9), 220.0).1, 4);
+    }
 }
