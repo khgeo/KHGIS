@@ -3964,11 +3964,18 @@ impl Map {
         (grey, grey, Rgba::new(0, 0, 0, 0), grat)
     }
 
-    /// The graticule's color: the one set for it, else the basemap palette's, or white over
-    /// pictures once the Earth's look was asked for.
+    /// The graticule's color: the one set for it, else the basemap palette's, or one that shows
+    /// once the Earth's look was asked for: white over pictures, grey on a blank map.
     pub fn graticule_rgba(&self) -> Rgba {
         self.graticule_color.unwrap_or_else(|| {
-            if self.view.earth.is_some() && self.dark_backdrop() { Rgba::new(255, 255, 255, 150) } else { self.palette().3 }
+            let own = self.palette().3;
+            match self.view.earth {
+                None => own,
+                Some(_) if self.dark_backdrop() => Rgba::new(255, 255, 255, 150),
+                // A blank basemap's own can't be seen.
+                Some(_) if own.a() < 60 => Rgba::new(0x4A, 0x5A, 0x68, 150),
+                Some(_) => own,
+            }
         })
     }
 

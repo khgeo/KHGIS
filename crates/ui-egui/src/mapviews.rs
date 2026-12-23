@@ -451,6 +451,9 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layers: Op
             crate::mapview::draw_label(&painter, l, pos2(rect.min.x + l.x, rect.min.y + l.y));
         }
     }
+    if let Some(m) = app.session.project.maps.get(other) {
+        crate::mapview::earth_names(m, &painter, rect, m.camera);
+    }
 }
 
 /// A red cross at longitude/latitude `c` on map `map` drawn in `rect` (linked cursors).

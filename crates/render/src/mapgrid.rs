@@ -755,6 +755,13 @@ mod tests {
         assert!(degree_lines(&look, &map, &view).len() > 50);
         let km = earth_labels(&EarthLook { khmer: true, labels: false, ..look }, &map, &view, true, |_| 60.0);
         assert!(km.iter().any(|l| l.0 == "អេក្វាទ័រ") && km.iter().all(|l| l.3));
+        // An export has them in the picture; the interactive view draws them itself.
+        map.view.earth = Some(EarthLook::default());
+        for sky in [true, false] {
+            let drawn = crate::render(&mut map, &View { sky, ..view }).unwrap();
+            assert_eq!(drawn.labels.iter().any(|l| l.text == "Equator"), !sky);
+        }
+        assert!(crate::earth_names(&map, &view).iter().any(|l| l.text == "Equator" && l.bold));
         // At street level only the lines about the view.
         let near = View { camera: rustgis_map::Camera { res: 1.0, ..map.camera }, ..view };
         let lines = degree_lines(&EarthLook::default(), &map, &near);

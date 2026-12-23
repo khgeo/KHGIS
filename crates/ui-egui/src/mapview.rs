@@ -1804,6 +1804,7 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             draw_label(&painter, &callout_from(l, at, feature), at);
         }
     }
+    earth_names(app.session.map(), &painter, rect, cam);
     if app.map.hide_overlays {
         return;
     }
@@ -1813,6 +1814,22 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     crate::pulse::paint(app, ui, &painter, rect);
     crate::pulse::paint_glow(app, ui, &painter, rect);
     popup(app, ui, rect);
+}
+
+/// The grid's numbers and the names of the Earth's circles, placed for this frame's camera.
+pub(crate) fn earth_names(map: &rustgis_engine::map::Map, painter: &egui::Painter, rect: Rect, camera: Camera) {
+    if map.view.earth.is_none() {
+        return;
+    }
+    let (width, height) = (f64::from(rect.width()), f64::from(rect.height()));
+    let view = View { width, height, pixels_per_point: 1.0, camera, sky: true };
+    // Not in a tilted flat map's sky.
+    let sky = if map.projection.is_globe() { None } else { camera.sky_y(height) };
+    for l in rustgis_engine::render::earth_names(map, &view) {
+        if sky.is_none_or(|sky| f64::from(l.y) > sky) {
+            draw_label(painter, &l, rect.min + vec2(l.x, l.y));
+        }
+    }
 }
 
 /// What a drape of the map shows besides the view (see `DrapeKey`), and the tiles come so far (0

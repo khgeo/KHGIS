@@ -8016,7 +8016,8 @@ fn render_frame(
             let found = mapgrid::labels(map, view, |t| text::measure(t, pt, bold));
             names.extend(found.into_iter().map(|(t, x, y)| (t, x, y, pt, color)));
         }
-        if let Some(l) = &map.view.earth {
+        // (The interactive view draws the Earth's own each frame, `earth_names`.)
+        if let Some(l) = map.view.earth.as_ref().filter(|_| !view.sky) {
             let of_circle = mapgrid::circle_colour(map);
             let found = mapgrid::earth_labels(l, map, view, grat.a() > 0, |t| text::measure(t, l.size, true));
             names.extend(found.into_iter().map(|(t, x, y, circle)| (t, x, y, l.size, if circle { of_circle } else { color })));
@@ -8036,27 +8037,7 @@ fn render_frame(
                 }
                 None => (x, y),
             };
-            labels.push(PlacedLabel {
-                text,
-                x,
-                y,
-                size: pt,
-                color,
-                halo: Some(halo_for(color)),
-                halo_width: None,
-                bold,
-                icon: None,
-                align: 0.0,
-                framed: false,
-                italic: false,
-                spacing: 0.0,
-                font: None,
-                line_align: TextAlign::Center,
-                angle: None,
-                collide: Default::default(),
-                glyphs: Vec::new(),
-                background: None,
-            });
+            labels.push(name_label(text, (x, y), pt, color, bold));
             if pm.is_recording() {
                 label_layers.push((u32::MAX, String::new()));
             }
@@ -8120,6 +8101,45 @@ fn render_frame(
             }))
         }
     }
+}
+
+/// A grid's or a circle's name, centred at a place in the view's points.
+fn name_label(text: String, (x, y): (f32, f32), size: f32, color: Rgba, bold: bool) -> PlacedLabel {
+    PlacedLabel {
+        text,
+        x,
+        y,
+        size,
+        color,
+        halo: Some(halo_for(color)),
+        halo_width: None,
+        bold,
+        icon: None,
+        align: 0.0,
+        framed: false,
+        italic: false,
+        spacing: 0.0,
+        font: None,
+        line_align: TextAlign::Center,
+        angle: None,
+        collide: Default::default(),
+        glyphs: Vec::new(),
+        background: None,
+    }
+}
+
+/// The numbers of the grid's latitudes and longitudes and the names of the Earth's circles, as the
+/// map's look asks for them ([`rustgis_map::view::EarthLook`]). A view with `sky` (the interactive
+/// one) leaves them to its caller, who draws these each frame, so they keep to the middle of the
+/// view while the globe turns.
+pub fn earth_names(map: &Map, view: &View) -> Vec<PlacedLabel> {
+    let Some(l) = &map.view.earth else { return Vec::new() };
+    let grat = map.graticule_rgba();
+    let (color, of_circle) = (Rgba::rgb(grat.r(), grat.g(), grat.b()), mapgrid::circle_colour(map));
+    mapgrid::earth_labels(l, map, view, grat.a() > 0, |t| text::measure(t, l.size, true))
+        .into_iter()
+        .map(|(t, x, y, circle)| name_label(t, (x, y), l.size, if circle { of_circle } else { color }, true))
+        .collect()
 }
 
 /// Draws an icon, scaled to its size in logical points.
