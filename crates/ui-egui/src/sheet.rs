@@ -1036,7 +1036,13 @@ pub fn shown(v: &V, f: Option<&Fmt>) -> String {
     }
     let n = if f.percent { n * 100.0 } else { *n };
     let mut s = match f.dp {
-        Some(d) => format!("{n:.*}", usize::from(d)),
+        Some(d) => {
+            // A half rounds away from nought, as spreadsheets round it: 0.25 is 0.3.
+            let scale = 10f64.powi(i32::from(d));
+            let up = (n.abs() * scale * (1.0 + 1e-15) + 0.5).floor() / scale;
+            let n = if n.abs() * scale < 1e15 { up.copysign(n) } else { n };
+            format!("{:.*}", usize::from(d), if n == 0.0 { 0.0 } else { n })
+        }
         None => show_num(n),
     };
     if f.thousands && !s.contains('e') {
@@ -1884,6 +1890,15 @@ mod tests {
 
     fn val(b: &mut Book, k: &str) -> String {
         b.value(parse_ref(k).map(|r| r.0).unwrap_or((0, 0))).show()
+    }
+
+    #[test]
+    fn a_half_rounds_as_in_excel() {
+        let of = |n: f64, dp: u8| shown(&V::Num(n), Some(&Fmt { dp: Some(dp), ..Fmt::default() }));
+        assert_eq!(
+            (of(99_500.25, 1), of(-2.5, 0), of(1.005, 2), of(-0.001, 2)),
+            ("99500.3".into(), "-3".into(), "1.01".into(), "0.00".into())
+        );
     }
 
     #[test]

@@ -532,12 +532,12 @@ fn to_shapes(s: &mut Session, p: &Json) -> CmdResult {
             Value::Text(title.clone()),
             Value::Int(v.len() as i64),
             Value::Float(round(m2, 2)),
-            Value::Float(round(m2 / 10_000.0, 4)),
+            Value::Float(round(m2, 0) / 10_000.0),
             Value::Float(round(around, 2)),
             Value::Int(i64::from(code)),
         ];
         areas.push(Some(Geometry::Polygon(vec![vec![ring]])), cells);
-        parcels.push(json!({"parcel": title, "points": v.len(), "area_ha": round(m2 / 10_000.0, 4), "perim_m": round(around, 2)}));
+        parcels.push(json!({"parcel": title, "points": v.len(), "area_ha": round(m2, 0) / 10_000.0, "perim_m": round(around, 2)}));
     }
     let mut fields = vec![Field::new("seq", FieldType::Integer)];
     let mut heads: Vec<(usize, FieldType)> = Vec::new();
@@ -584,6 +584,8 @@ fn to_shapes(s: &mut Session, p: &Json) -> CmdResult {
     }
     if make.contains(&"lines") {
         add(s, sides, "#C0392B", "\"dist_m\" || ' m'", json!({"size": 9, "color": "#C0392B", "halo": true}))?;
+        // Beside each side (the layer just added), not over its corner's number.
+        s.run_part("labels.placement", &json!({"position": "parallel", "lineOffset": 3, "otherPositions": true}))?;
     }
     if make.contains(&"points") {
         let field = id.and_then(|i| dots.fields.get(i + 1)).map_or_else(|| "seq".to_string(), |f| f.name.clone());

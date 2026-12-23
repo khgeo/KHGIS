@@ -821,10 +821,17 @@ fn pie(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &
             let rr = if hot { rad + 3.0 } else { rad };
             pts.push(c + vec2(ang.cos(), ang.sin()) * rr);
         }
-        // Drawn as a fan of triangles: the slice can be wider than half a circle.
-        for w in pts.windows(2).skip(1) {
-            p.add(egui::Shape::convex_polygon(vec![c, w[0], w[1]], color, Stroke::NONE));
+        // One fan of triangles, as the slice can be wider than half a circle: drawn one by one,
+        // each would show its edges. Its rim is smoothed by a line over it.
+        let mut fan = egui::Mesh::default();
+        for q in &pts {
+            fan.colored_vertex(*q, color);
         }
+        for i in 1..pts.len() as u32 - 1 {
+            fan.add_triangle(0, i, i + 1);
+        }
+        p.add(egui::Shape::mesh(fan));
+        p.add(egui::Shape::line(pts.split_off(1), Stroke::new(1.0, color)));
         if hot && ui.input(|i| i.pointer.primary_clicked()) {
             select(app, &a.select_on, rows);
         }

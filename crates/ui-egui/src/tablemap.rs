@@ -238,10 +238,8 @@ pub(crate) fn strip(app: &mut RustGisApp, ui: &mut Ui, from: &From) {
     });
 }
 
-fn close(app: &mut RustGisApp, ui: &mut Ui) {
-    if ui.small_button("✕").on_hover_text(tl!("Fold this away")).clicked() {
-        app.ui.table_map.open = None;
-    }
+fn close(ui: &mut Ui) -> bool {
+    ui.small_button("✕").on_hover_text(tl!("Fold this away")).clicked()
 }
 
 fn to_map(app: &mut RustGisApp, ui: &mut Ui, from: &From) {
@@ -281,7 +279,7 @@ fn to_map(app: &mut RustGisApp, ui: &mut Ui, from: &From) {
             .on_hover_text(tl!("Automatic: by number, else as the rows are, whichever boundary doesn't cross itself"))
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Connect")));
     });
-    let mut go = false;
+    let (mut go, mut shut) = (false, false);
     let ready = !st.told.x.is_empty() && !st.told.y.is_empty() && st.off != [true; 3];
     ui.horizontal_wrapped(|ui| {
         for (label, off) in [tl!("Points"), tl!("Sides (m)"), tl!("Polygons (ha)")].into_iter().zip(&mut st.off) {
@@ -294,13 +292,14 @@ fn to_map(app: &mut RustGisApp, ui: &mut Ui, from: &From) {
         let r = ui.add(egui::TextEdit::singleline(&mut st.name).desired_width(130.0));
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Name")));
         go = ui.add_enabled(ready, egui::Button::new(RichText::new(tl!("Make Layers")).strong())).clicked();
+        shut = close(ui);
     });
-    ui.horizontal(|ui| {
-        close(app, ui);
-        if !ready {
-            ui.label(RichText::new(tl!("Choose the two columns of coordinates.")).size(12.0));
-        }
-    });
+    if shut {
+        app.ui.table_map.open = None;
+    }
+    if !ready {
+        ui.label(RichText::new(tl!("Choose the two columns of coordinates.")).size(12.0));
+    }
     if go {
         make(app, from);
     }
@@ -431,7 +430,7 @@ fn join(app: &mut RustGisApp, ui: &mut Ui) {
             ui.label(RichText::new(tl!("No two columns match by themselves: choose both.")).size(12.0).color(t.amber));
         }
     }
-    let mut go = false;
+    let (mut go, mut shut) = (false, false);
     ui.horizontal_wrapped(|ui| {
         let cols: Vec<String> = st.their_heads.iter().filter(|h| **h != st.theirs).cloned().collect();
         let on = cols.iter().filter(|c| !st.leave.contains(*c)).count();
@@ -460,8 +459,11 @@ fn join(app: &mut RustGisApp, ui: &mut Ui) {
         ui.checkbox(&mut st.update, tl!("Update columns of the same name"))
             .on_hover_text(tl!("Into the columns it has already, instead of new ones: for a newer file"));
         go = ui.add_enabled(ready && on > 0, egui::Button::new(RichText::new(tl!("Join")).strong())).clicked();
+        shut = close(ui);
     });
-    ui.horizontal(|ui| close(app, ui));
+    if shut {
+        app.ui.table_map.open = None;
+    }
     if go {
         run_join(app);
     }
