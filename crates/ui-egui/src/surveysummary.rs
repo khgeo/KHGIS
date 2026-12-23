@@ -87,10 +87,19 @@ fn by_fields<'a>(form: &'a Form, ds: &Dataset) -> Vec<&'a FieldItem> {
 /// The first field that names a place, from the smallest; else the first picked from a list.
 fn usual_by(form: &Form, ds: &Dataset) -> String {
     let all = by_fields(form, ds);
-    let named = |w: &str| all.iter().find(|f| f.field.to_lowercase().contains(w)).map(|f| f.field.clone());
-    ["village", "phum", "commune", "khum", "district", "province"]
+    let is = |w: &str, whole: bool| {
+        all.iter()
+            .find(|f| {
+                [f.field.to_lowercase(), label_of(f).to_lowercase()].iter().any(|t| if whole { t.trim() == w } else { t.contains(w) })
+            })
+            .map(|f| f.field.clone())
+    };
+    let words = ["village", "phum", "ភូមិ", "commune", "khum", "ឃុំ", "district", "ស្រុក", "province", "ខេត្ត"];
+    // One called just that first: a district asked for each province is blank in the others.
+    words
         .iter()
-        .find_map(|w| named(w))
+        .find_map(|w| is(w, true))
+        .or_else(|| words.iter().find_map(|w| is(w, false)))
         .or_else(|| all.iter().find(|f| f.fill == Fill::Choices).or(all.first()).map(|f| f.field.clone()))
         .unwrap_or_default()
 }
@@ -144,6 +153,8 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
     let mut answers: Vec<Vec<Option<String>>> = vec![Vec::with_capacity(drafts.len()); asked.len()];
     let mut groups: HashMap<String, Group> = HashMap::new();
     let mut group_of: Vec<String> = Vec::with_capacity(drafts.len());
+    // Sent with nothing in them.
+    let mut blank = std::collections::BTreeSet::new();
     for (r, d) in drafts.iter().enumerate() {
         let ask = Asked::new(app, form, d, false);
         let group = match by_field {
@@ -161,6 +172,12 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
             if date > out.last {
                 out.last.clone_from(&date);
             }
+        }
+        let nothing = asked
+            .iter()
+            .all(|f| f.fill == Fill::Calculated || f.field.eq_ignore_ascii_case(&key) || formview::value(d, &f.field).trim().is_empty());
+        if nothing && (form.source.table || formview::place_of(app, &form.source, r).is_none()) {
+            blank.insert(r);
         }
         let g = groups.entry(group.clone()).or_insert_with(|| Group {
             name: if group.trim().is_empty() { tl!("(no answer)").to_string() } else { group.clone() },
@@ -225,7 +242,13 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
         places(app, form, &mut out, &drafts, &group_of, &name);
     }
     under(app, form, &mut out, &drafts, &name);
+    out.checks.retain(|c| !blank.contains(&c.row));
     out.checks.sort_by_key(|c| c.row);
+    // After what there is something to do about.
+    for r in &blank {
+        let Some(d) = drafts.get(*r) else { continue };
+        out.checks.push(Check { row: *r, key: name(*r, d), field: String::new(), what: tl!("Nothing was filled in").into() });
+    }
     for c in &out.checks {
         if let Some(g) = group_of.get(c.row).and_then(|g| groups.get_mut(g)) {
             g.checks += 1;
@@ -613,6 +636,13 @@ mod tests {
         add("HH-32", "Trapeang", 1.1, 104.50, 11.45);
         app.run("form.save", json!({"layer": "Households", "row": 0, "attributes": {"head_name": ""}})).unwrap();
         app.run("form.save", json!({"table": "Household members", "attributes": {"hh_id": "HH-99", "name": "Lost"}})).unwrap();
+        // One sent empty is said once, whatever it lacks.
+        let mut table = app.ui.forms.forms[1].clone();
+        table.items.retain(|i| matches!(i, Item::Field(f) if f.field != "hh_id"));
+        app.run("form.save", json!({"table": "Household members", "attributes": {"hh_id": "HH-001"}})).unwrap();
+        let empty: Vec<_> = sum_up(&app, &table, "").checks.into_iter().map(|c| c.what).collect();
+        assert_eq!(empty, ["Nothing was filled in"]);
+        app.run("edit.undo", json!({})).unwrap();
         let form = app.ui.forms.forms[0].clone();
         let ds = formview::data(&app, &form.source).unwrap();
         assert_eq!(usual_by(&form, ds), "village");

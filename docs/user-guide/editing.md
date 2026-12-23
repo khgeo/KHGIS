@@ -733,6 +733,10 @@ Data › Downloads, as XLS (with the repeated groups) or CSV, headed by names or
 keeps KoBo's own number (`K501`), so a later download adds only what is new. An answer edited in KoBo
 after it was added isn't changed here.
 
+With no form at hand, pick the answers themselves under **KoBo Form (XLSForm)…**: KHGIS makes the form
+from them (the lists from the answers given, the place, photos as links to KoBo) and puts them in it.
+When a question is asked isn't in the answers, so every question shows.
+
 The same rules work in any form, under **Design**: **Asked if** (`${age} >= 15`), **Allowed if**
 (`. >= 0 and . <= 120`, where `.` is the answer), and **Calculated** fields
 (`sum(${income}) div count(${member})`).

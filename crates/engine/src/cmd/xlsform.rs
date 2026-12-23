@@ -108,12 +108,14 @@ struct Records {
     fields: Vec<Field>,
     items: Vec<Json>,
     lists: BTreeSet<String>,
+    /// The lists asked with "or other": the language it is said in is the form's second too.
+    other: BTreeSet<String>,
     place: bool,
 }
 
 impl Records {
     fn new(title: String) -> Self {
-        Records { title, fields: Vec::new(), items: Vec::new(), lists: BTreeSet::new(), place: false }
+        Records { title, fields: Vec::new(), items: Vec::new(), lists: BTreeSet::new(), other: BTreeSet::new(), place: false }
     }
 }
 
@@ -200,10 +202,18 @@ fn import(s: &mut Session, p: &Json) -> CmdResult {
     let (survey, listed, settings) = if start.trim_ascii_start().starts_with(b"<") {
         let x = rustgis_data::xform::read(&String::from_utf8_lossy(start)).map_err(|e| e.to_string())?;
         (Sheet::of(x.survey), Sheet::of(x.choices), Sheet::of(x.settings))
-    } else {
+    } else if bytes.starts_with(b"PK") || bytes.starts_with(&[0xD0, 0xCF]) {
         (Sheet::read(&bytes, "survey")?, Sheet::read(&bytes, "choices")?, Sheet::read(&bytes, "settings")?)
+    } else {
+        (None, None, None)
     };
-    let survey = survey.filter(|s| s.at(&["type"]).is_some());
+    let mut survey = survey.filter(|s| s.at(&["type"]).is_some());
+    // Answers given for the form they were asked with: one is told from them.
+    let mut listed = listed;
+    let told = survey.is_none();
+    if told && let Some((asked, lists)) = super::answers::as_form(&bytes)? {
+        (survey, listed) = (Sheet::of(asked), Sheet::of(lists));
+    }
     let survey = survey.ok_or("this isn't a form: it has no 'survey' sheet with a 'type' column. In KoBoToolbox: Form, ⋮, Download XLS. For the answers: Share, Answers from KoBo")?;
     if survey.rows.len() > MAX_QUESTIONS {
         return Err(format!("the form has more than {MAX_QUESTIONS} questions"));
@@ -234,7 +244,12 @@ fn import(s: &mut Session, p: &Json) -> CmdResult {
     if r.main.fields.len() < 2 && r.repeats.is_empty() {
         return Err("the form asks no question that can be filled in here".into());
     }
-    make(s, r, &key, &choices)
+    if told {
+        r.note("Made from the answers: when a question is asked, and what it allows, is not in them".into());
+    }
+    let mut made = make(s, r, &key, &choices)?;
+    made["answers"] = json!(told);
+    Ok(made)
 }
 
 /// The two languages shown: the form's own first (else English, else the first), and another,
@@ -489,13 +504,24 @@ fn question(r: &mut Reading, sheet: &Sheet, row: &[String], key: &str, choices: 
     if !default.is_empty() {
         f["default"] = json!(default);
     }
+    let made_name = made.clone();
     let one = r.now();
     one.fields.push(Field {
         name: made,
         ty,
         alias: (!label.is_empty()).then(|| label.lines().next().unwrap_or_default().chars().take(120).collect()),
     });
+    let (field, asked) = (made_name, f["relevant"].as_str().unwrap_or_default().to_string());
     one.items.push(json!({"Field": f}));
+    // `or_other`: the last choice, and what it is.
+    if rest.split_whitespace().any(|w| w == "or_other") && one.lists.contains(&list) {
+        one.other.insert(list);
+        let name = field_name(&format!("{field}_other"), &one.fields);
+        let picked = format!("selected(${{{field}}}, 'other')");
+        let relevant = if asked.is_empty() { picked } else { format!("({asked}) and {picked}") };
+        one.fields.push(Field::new(&name, FieldType::Text));
+        one.items.push(json!({"Field": {"field": name, "label": "Specify other", "second": "សូមបញ្ជាក់", "relevant": relevant}}));
+    }
 }
 
 /// A name no layer or table has yet.
@@ -513,15 +539,22 @@ fn free_name(s: &Session, name: &str) -> String {
 /// The layer, the tables and the forms.
 fn make(s: &mut Session, r: Reading, key: &str, choices: &BTreeMap<String, Vec<Json>>) -> CmdResult {
     let Reading { main, repeats, notes, .. } = r;
-    let lists = |of: &BTreeSet<String>| -> Json {
-        of.iter().filter_map(|l| Some((l.clone(), json!(choices.get(l)?)))).collect::<serde_json::Map<_, _>>().into()
+    let lists = |of: &BTreeSet<String>, other: &BTreeSet<String>| -> Json {
+        let all = of.iter().filter_map(|l| {
+            let mut list = choices.get(l)?.clone();
+            if other.contains(l) && !list.iter().any(|c| c["name"] == "other") {
+                list.push(json!({"name": "other", "label": "Other", "second": "ផ្សេងៗ"}));
+            }
+            Some((l.clone(), json!(list)))
+        });
+        all.collect::<serde_json::Map<_, _>>().into()
     };
     let mut names = Vec::new();
     let mut forms = Vec::new();
     for one in &repeats {
         let name = free_name(s, &one.title.chars().take(90).collect::<String>());
         s.project.add_table(Dataset::new(name.clone(), GeometryType::None, one.fields.clone()));
-        forms.push(json!({"name": name, "source": {"name": name, "table": true}, "items": one.items, "two": true, "lists": lists(&one.lists), "imported": true}));
+        forms.push(json!({"name": name, "source": {"name": name, "table": true}, "items": one.items, "two": true, "lists": lists(&one.lists, &one.other), "imported": true}));
         names.push(name);
     }
     let name = free_name(s, &main.title);
@@ -550,7 +583,7 @@ fn make(s: &mut Session, r: Reading, key: &str, choices: &BTreeMap<String, Vec<J
     let count = main.fields.len() - 1 + repeats.iter().map(|r| r.fields.len() - 1).sum::<usize>();
     forms.insert(
         0,
-        json!({"name": name, "source": {"name": name, "table": !main.place}, "items": items, "two": true, "lists": lists(&main.lists), "place": place, "gps": gps, "imported": true}),
+        json!({"name": name, "source": {"name": name, "table": !main.place}, "items": items, "two": true, "lists": lists(&main.lists, &main.other), "place": place, "gps": gps, "imported": true}),
     );
     Ok(json!({"name": name, "layer": main.place, "tables": names, "key": key, "questions": count, "forms": forms, "notes": notes}))
 }
@@ -701,6 +734,26 @@ mod tests {
         assert_eq!((&f["items"][1]["Field"]["label"], &f["items"][1]["Field"]["list"]), (&json!("ប្រភេទ"), &json!("k")));
         assert_eq!(f["items"][2]["Field"]["relevant"], "${kind} = 'public'");
         assert_eq!(f["lists"]["k"][1], json!({"name": "private", "label": "ឯកជន"}));
+    }
+
+    #[test]
+    fn or_other_asks_what_it_is() {
+        let mut s = Session::new(Project::default());
+        let survey: &[&[&str]] = &[
+            &["type", "name", "label", "relevant"],
+            &["select_multiple roof or_other", "q", "Roof?", "${x} = 1"],
+            &["integer", "x", "X", ""],
+        ];
+        let r = s
+            .run("form.import", &given(&[("survey", survey), ("choices", &[&["list_name", "name", "label"], &["roof", "1", "Tin"]])]))
+            .unwrap();
+        let f = &r["forms"][0];
+        assert_eq!(f["lists"]["roof"][1]["name"], "other");
+        assert_eq!(
+            (&f["items"][2]["Field"]["field"], &f["items"][2]["Field"]["relevant"]),
+            (&json!("q_other"), &json!("(${x} = 1) and selected(${q}, 'other')"))
+        );
+        assert_eq!(r["answers"], false);
     }
 
     #[test]

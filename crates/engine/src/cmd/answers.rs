@@ -27,6 +27,8 @@ pub fn commands() -> Vec<C> {
     )]
 }
 
+type Table = rustgis_data::xform::Table;
+
 struct Sheet {
     name: String,
     heads: Vec<String>,
@@ -74,8 +76,134 @@ struct Question {
     choices: Option<HashMap<String, String>>,
     several: bool,
     column: Option<usize>,
+    /// Columns headed the same, from another version of the form: the first with an answer is it.
+    also: Vec<usize>,
+    photo: bool,
     /// A column for each choice of one that takes several (`work/farm`: 1 or 0).
     each: Vec<(usize, String)>,
+}
+
+/// Columns KoBo adds to every download.
+const MARKS: [&str; 5] = ["_id", "_uuid", "_submission_time", "_index", "__version__"];
+/// The most different answers a question picked from a list has, when its list is told from them.
+const MOST_CHOICES: usize = 40;
+
+/// The form a KoBo download was asked with, told from the answers alone, as the survey and choices
+/// sheets of an XLSForm; none for a file that isn't one. What the answers can't tell (when a
+/// question is asked, what it allows) is left out.
+pub(super) fn as_form(bytes: &[u8]) -> Result<Option<(Table, Table)>, String> {
+    let sheets = read(bytes)?;
+    let marked = |s: &Sheet| MARKS.iter().filter(|m| s.at(m).is_some()).count() >= 2;
+    let Some(main) = sheets.iter().find(|s| marked(s) && s.at("_parent_index").is_none()) else { return Ok(None) };
+    let (mut rows, mut choices) = (Vec::new(), Vec::new());
+    asked(main, true, &mut rows, &mut choices);
+    for s in sheets.iter().filter(|s| s.at("_parent_index").is_some()) {
+        let table = s.at("_parent_table_name").and_then(|i| s.rows.first()?.get(i)).map_or("", |t| t.trim());
+        if !table.is_empty() && !main.name.is_empty() && table != main.name {
+            continue;
+        }
+        rows.push(vec!["begin_repeat".into(), s.name.clone(), s.name.clone()]);
+        asked(s, false, &mut rows, &mut choices);
+        rows.push(vec!["end_repeat".into(), String::new(), String::new()]);
+    }
+    let heads = |h: [&str; 3]| h.map(str::to_string).to_vec();
+    Ok(Some(((heads(["type", "name", "label"]), rows), (heads(["list_name", "name", "label"]), choices))))
+}
+
+/// The questions of one sheet of answers.
+fn asked(sheet: &Sheet, main: bool, rows: &mut Vec<Vec<String>>, choices: &mut Vec<Vec<String>>) {
+    let has = |h: &str| sheet.heads.iter().any(|x| x == h);
+    let gps = sheet.heads.iter().find_map(|h| h.strip_suffix("_latitude")).map(|b| last_of(b).trim_start_matches('_').to_string());
+    let mut seen = BTreeSet::new();
+    let mut placed = !main;
+    for (i, h) in sheet.heads.iter().enumerate() {
+        let name = last_of(h);
+        if h.is_empty() || name.starts_with('_') || h.starts_with('_') || !seen.insert(h.clone()) {
+            continue;
+        }
+        if h.strip_suffix("_URL").is_some_and(has) {
+            continue;
+        }
+        // The columns headed so, one for each version of the form.
+        let same: Vec<usize> = sheet.heads.iter().enumerate().skip(i).filter(|(_, x)| *x == h).map(|(i, _)| i).collect();
+        let answers: Vec<&str> =
+            sheet.rows.iter().filter_map(|r| same.iter().filter_map(|i| r.get(*i)).map(|t| t.trim()).find(|t| !t.is_empty())).collect();
+        let ticks = |all: &[&str]| all.iter().all(|t| matches!(*t, "0" | "1" | "0.0" | "1.0"));
+        if h.rsplit_once('/').is_some_and(|(of, _)| has(of)) && ticks(&answers) {
+            continue;
+        }
+        let kept: String = name.chars().filter(|c| !matches!(c, '\u{200b}'..='\u{200d}' | '\u{feff}')).collect();
+        let kept: String = kept.chars().map(|c| if c.is_whitespace() || c == '/' { '_' } else { c }).take(60).collect();
+        let mut add = |kind: String| rows.push(vec![kind, kept.clone(), name.to_string()]);
+        if gps.as_deref() == Some(name) {
+            add("geopoint".into());
+            placed = true;
+            continue;
+        }
+        if answers.is_empty() {
+            continue;
+        }
+        if has(&format!("{h}_URL")) {
+            add("image".into());
+            continue;
+        }
+        let each: Vec<&str> = sheet.heads.iter().filter_map(|x| x.strip_prefix(h.as_str())?.strip_prefix('/')).collect();
+        if !each.is_empty() {
+            let list = format!("list_{}", rows.len() + 1);
+            for c in each {
+                // Kept one after another between spaces: none in a name.
+                choices.push(vec![list.clone(), c.split_whitespace().collect::<Vec<_>>().join("_"), c.to_string()]);
+            }
+            rows.push(vec![format!("select_multiple {list}"), kept.clone(), name.to_string()]);
+            continue;
+        }
+        let kind = kind_of(name, &answers);
+        let different: BTreeSet<&str> = answers.iter().copied().collect();
+        if kind == "text"
+            && different.len() <= MOST_CHOICES
+            && different.len() * 2 <= answers.len()
+            && different.iter().all(|t| t.chars().count() <= 120)
+        {
+            let list = format!("list_{}", rows.len() + 1);
+            // In the order they come, the most usual ones first.
+            let mut by: Vec<(usize, &str)> = different.iter().map(|d| (answers.iter().filter(|a| *a == d).count(), *d)).collect();
+            by.sort_by_key(|a| std::cmp::Reverse(a.0));
+            choices.extend(by.into_iter().map(|(_, c)| vec![list.clone(), c.to_string(), c.to_string()]));
+            rows.push(vec![format!("select_one {list}"), kept.clone(), name.to_string()]);
+        } else {
+            rows.push(vec![kind.to_string(), kept.clone(), name.to_string()]);
+        }
+    }
+    if let Some(g) = gps.filter(|_| !placed) {
+        rows.push(vec!["geopoint".into(), g.clone(), g]);
+    }
+}
+
+/// A heading without its groups' names, where it is of names: a label may have a `/` of its own.
+fn last_of(head: &str) -> &str {
+    if head.is_ascii() && !head.contains(' ') { last(head) } else { head.trim() }
+}
+
+/// The type of question `answers` are of.
+fn kind_of(name: &str, answers: &[&str]) -> &'static str {
+    if matches!(name, "start" | "end") {
+        return if name == "start" { "start" } else { "end" };
+    }
+    let all = |f: &dyn Fn(&str) -> bool| answers.iter().all(|t| f(t));
+    // A phone number or a code begins with a nought: text.
+    let plain = |t: &str| !(t.len() > 1 && t.starts_with('0') && !t.starts_with("0."));
+    let is = |t: &str, ty| typed(json!(t), ty).is_ok_and(|v| !v.is_null());
+    if all(&|t| plain(t) && t.parse::<i64>().is_ok()) {
+        "integer"
+    } else if all(&|t| plain(t) && t.parse::<f64>().is_ok_and(f64::is_finite)) {
+        "decimal"
+    } else if all(&|t| t.len() == 10 && is(t, FieldType::Date)) {
+        "date"
+    } else if all(&|t| t.len() > 10 && t.get(..19).is_some_and(|t| is(t, FieldType::DateTime))) {
+        "datetime"
+    } else {
+        "text"
+    }
 }
 
 /// `form`'s questions that `ds` has the fields of, but the record's number.
@@ -112,6 +240,8 @@ fn questions(form: &Json, ds: &Dataset, key: &str) -> Vec<Question> {
                 choices,
                 several: f["fill"] == "Multiple",
                 column: None,
+                also: Vec::new(),
+                photo: f["fill"] == "Photo",
                 each: Vec::new(),
             })
         })
@@ -138,6 +268,30 @@ fn columns(sheet: &Sheet, all: &mut [Question]) -> Vec<String> {
             }
         }
     }
+    for q in all.iter_mut() {
+        let Some(own) = q.column.and_then(|c| sheet.heads.get(c)) else { continue };
+        let url = format!("{own}_URL");
+        let mut links = Vec::new();
+        for (i, h) in sheet.heads.iter().enumerate() {
+            let link = q.photo && h.eq_ignore_ascii_case(&url);
+            if used.get(i) == Some(&false) && (h == own || link) {
+                if link {
+                    links.push(i)
+                } else {
+                    q.also.push(i)
+                }
+                if let Some(u) = used.get_mut(i) {
+                    *u = true;
+                }
+            }
+        }
+        // A photo is found by its address; its file's name alone shows nothing.
+        if !links.is_empty() {
+            q.also.extend(q.column.take());
+            links.append(&mut q.also);
+            q.also = links;
+        }
+    }
     for q in all.iter_mut().filter(|q| q.several) {
         let Some(choices) = &q.choices else { continue };
         for (i, h) in sheet.heads.iter().enumerate() {
@@ -158,7 +312,7 @@ fn columns(sheet: &Sheet, all: &mut [Question]) -> Vec<String> {
 /// `q`'s answer in `row`, as its field keeps it; what isn't in its list is kept as it is, and said.
 fn answer(q: &Question, row: &[String], odd: &mut BTreeSet<String>) -> Value {
     let cell = |i: usize| row.get(i).map_or("", |t| t.trim());
-    let text = q.column.map_or("", cell);
+    let text = q.column.iter().chain(&q.also).map(|i| cell(*i)).find(|t| !t.is_empty()).unwrap_or_default();
     let yes = |t: &str| matches!(t.to_lowercase().as_str(), "1" | "1.0" | "true" | "yes" | "ok");
     if let Some(choices) = &q.choices {
         if q.several {
@@ -313,7 +467,7 @@ fn add(s: &mut Session, p: &Json) -> CmdResult {
     let k = ds.field_index(&key).ok_or_else(|| format!("no field named '{key}'"))?;
     let mut all = questions(form, ds, &key);
     let mut left = columns(main, &mut all);
-    if all.iter().all(|q| q.column.is_none() && q.each.is_empty()) {
+    if all.iter().all(|q| q.column.is_none() && q.also.is_empty() && q.each.is_empty()) {
         return Err("none of this file's columns is a question of this form: choose the form it was asked with".into());
     }
     let spot = if matches!(to, Target::Layer(_)) { place_columns(main, form, &all) } else { None };
@@ -546,6 +700,88 @@ mod tests {
         // A record filled in here takes the next of its own numbers, not of KoBo's.
         let d = &s.map().layer_by_name("HF").unwrap().dataset;
         assert_eq!(next_like(d, "record_id", "R-001"), "R-001");
+    }
+
+    /// A download with no form: one is made from it, its columns repeated by a second version of the
+    /// form put together, its photos by their address.
+    #[test]
+    fn a_form_is_told_from_the_answers() {
+        let main: &[&[&str]] = &[
+            &[
+                "start",
+                "ទីតាំង GPS",
+                "_ទីតាំង GPS_latitude",
+                "_ទីតាំង GPS_longitude",
+                "ប្រភេទ/មូលដ្ឋាន",
+                "ឈ្មោះ",
+                "រូប 1",
+                "រូប 1_URL",
+                "ទូរសព្ទ",
+                "beds",
+                "ប្រភេទ/មូលដ្ឋាន",
+                "សេវា",
+                "សេវា/ពិនិត្យ ឈាម",
+                "សេវា/សម្រាល",
+                "ទទេ",
+                "_id",
+                "_uuid",
+                "_index",
+            ],
+            &[
+                "2024-02-25T15:33:47",
+                "12.9 104.5 2 8",
+                "12.9",
+                "104.5",
+                "សាធារណៈ",
+                "A",
+                "IMG_1.jpg",
+                "https://x.org/1.jpg",
+                "012794349x",
+                "4",
+                "",
+                "ពិនិត្យ ឈាម សម្រាល",
+                "1",
+                "1",
+                "",
+                "11",
+                "a",
+                "1",
+            ],
+            &["2024-02-26T15:33:47", "12.8 104.6 2 8", "12.8", "104.6", "ឯកជន", "B", "", "", "", "7", "", "", "", "", "", "12", "b", "2"],
+            &["2024-02-27T15:33:47", "", "", "", "", "C", "", "", "", "", "សាធារណៈ", "សម្រាល", "0", "1", "", "13", "c", "3"],
+            &["2024-02-27T15:33:47", "", "", "", "", "D", "", "", "", "", "ឯកជន", "", "", "", "", "14", "d", "4"],
+        ];
+        let staff: &[&[&str]] = &[&["Name", "_index", "_parent_table_name", "_parent_index"], &["Sok", "1", "HF", "3"]];
+        let file = coded(&[("HF", main), ("staff", staff)]);
+        let mut s = Session::new(Project::default());
+        let r = s.run("form.import", &json!({"data": file, "fileName": "Health_2024.xlsx"})).unwrap();
+        assert_eq!((&r["name"], &r["layer"], &r["answers"]), (&json!("Health 2024"), &json!(true), &json!(true)));
+        let l = s.map().layer_by_name("Health 2024").unwrap();
+        let fields: Vec<_> = l.dataset.fields.iter().map(|f| (f.name.as_str(), f.ty)).collect();
+        use FieldType::{DateTime, Integer, Text};
+        assert_eq!(
+            fields,
+            [
+                ("record_id", Text),
+                ("start", DateTime),
+                ("ប្រភេទ_មូលដ្ឋាន", Text),
+                ("ឈ្មោះ", Text),
+                ("រូប_1", Text),
+                ("ទូរសព្ទ", Text),
+                ("beds", Integer),
+                ("សេវា", Text)
+            ]
+        );
+        assert_eq!(r["notes"].as_array().unwrap().len(), 1, "{}", r["notes"]);
+        let f = &r["forms"];
+        let a = s.run("form.answers", &json!({"data": file, "form": f[0], "linked": [f[1]]})).unwrap();
+        assert_eq!((&a["added"], &a["linked"], &a["odd"], &a["left"]), (&json!(4), &json!(1), &json!([]), &json!(["ទទេ"])));
+        let d = &s.map().layer_by_name("Health 2024").unwrap().dataset;
+        let at = |r: usize, f: &str| d.features.value(r, d.field_index(f).unwrap()).to_string();
+        assert_eq!((0..4).map(|r| at(r, "ប្រភេទ_មូលដ្ឋាន")).collect::<Vec<_>>(), ["សាធារណៈ", "ឯកជន", "សាធារណៈ", "ឯកជន"]);
+        assert_eq!((at(0, "រូប_1"), at(0, "សេវា"), at(2, "សេវា")), ("https://x.org/1.jpg".into(), "ពិនិត្យ_ឈាម សម្រាល".into(), "សម្រាល".into()));
+        assert_eq!(s.project.tables[0].dataset.features.value(0, 0).to_string(), "K13");
+        assert!(d.features.geometry(1).is_some() && d.features.geometry(2).is_none());
     }
 
     #[test]

@@ -118,6 +118,10 @@ pub(crate) fn answers(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
             notes.extend(all("odd").into_iter().map(|h| fmt("Not an answer the form knows: {name}", &[("name", &h)])));
             app.ui.forms.notes = notes;
             app.ui.forms.open_summary();
+            if !form.source.table && r["added"].as_u64().unwrap_or(0) > 0 {
+                // Where they are; with none placed, the map stays as it is.
+                let _ = app.run("layer.zoomTo", json!({"layer": form.source.name}));
+            }
             app.session.notify(text, false);
         }
         Err(e) => app.ui.forms.failed = format!("{name}: {e}"),

@@ -937,6 +937,13 @@ pub(crate) fn import(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
             show_form(app, at);
             (app.ui.forms.design, app.ui.forms.summary) = (false, false);
             app.ui.forms.notes = r["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            if r["answers"] == true {
+                // The file is the answers: into the form made from them.
+                let notes = std::mem::take(&mut app.ui.forms.notes);
+                crate::surveyshare::answers(app, name, bytes);
+                app.ui.forms.notes.splice(0..0, notes);
+                return;
+            }
             let n = r["questions"].as_u64().unwrap_or(0).to_string();
             app.session.notify(
                 crate::i18n::fmt("{name}: {n} questions ready to fill in", &[("name", r["name"].as_str().unwrap_or_default()), ("n", &n)]),
@@ -1679,6 +1686,9 @@ fn photo(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: &mut String, field:
                 ui.label(RichText::new(e).color(t.amber));
             }
         }
+    } else if now.starts_with("https://") {
+        // KoBo's own copy, for who is signed in there.
+        ui.hyperlink_to(tl!("Open the photo in KoBo"), now.as_str());
     } else if !now.is_empty() {
         ui.label(RichText::new(now.as_str()).small());
     }
@@ -2379,6 +2389,15 @@ mod tests {
             |n: &str| form.items.iter().find_map(|i| if let Item::Field(f) = i { Some(f).filter(|f| f.field == n) } else { None }).unwrap();
         app.ui.forms.draft = Some(blank(&app, &form, false));
         assert_eq!((get(&app, "record_id").as_str(), get(&app, "day").len()), ("R-001", 10));
+        // Answers picked for a form are one, filled in and summed up.
+        let main: &[&[&str]] = &[&["kind", "_id", "_uuid"], &["a", "1", "x"], &["a", "2", "y"], &["b", "3", "z"], &["b", "4", "w"]];
+        let answers = rustgis_engine::data::sheets::xlsx(&[("Data", main)]);
+        app.open_picked(&format!("{}Data_2024.xlsx", crate::XLSFORM_PICK), &answers).unwrap();
+        assert_eq!((app.ui.forms.failed.as_str(), app.ui.forms.summary, app.ui.forms.forms.len()), ("", true, 3));
+        assert_eq!(data(&app, &app.ui.forms.forms[2].source).unwrap().features.len(), 4);
+        app.ui.forms.forms.pop();
+        (app.ui.forms.active, app.ui.forms.summary) = (0, false);
+        app.ui.forms.draft = Some(blank(&app, &form, false));
         // What isn't a form is said over the form, which stays.
         app.open_picked(&format!("{}x.xlsx", crate::XLSFORM_PICK), b"nothing").unwrap();
         assert!(app.ui.forms.failed.starts_with("x.xlsx: ") && app.ui.forms.forms.len() == 2);
