@@ -111,7 +111,7 @@ pub(crate) fn answers(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
             }
             let mut notes = Vec::new();
             if r["noPlace"].as_u64().unwrap_or(0) > 0 {
-                notes.push(fmt("{n} records have no place", &[("n", &n(&r["noPlace"]))]));
+                notes.push(fmt("Records with no place: {n}", &[("n", &n(&r["noPlace"]))]));
             }
             let all = |k: &str| r[k].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>();
             notes.extend(all("left").into_iter().map(|h| fmt("Column left out: {name}", &[("name", &h)])));

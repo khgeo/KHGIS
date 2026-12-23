@@ -222,7 +222,7 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
     }
     same_numbers(&mut out, &drafts, &key);
     if !form.source.table {
-        places(app, form, &mut out, &drafts, &name);
+        places(app, form, &mut out, &drafts, &group_of, &name);
     }
     under(app, form, &mut out, &drafts, &name);
     out.checks.sort_by_key(|c| c.row);
@@ -290,29 +290,63 @@ fn same_numbers(out: &mut Summary, drafts: &[Draft], key: &str) {
     }
 }
 
-/// Records with no place, on one spot, or far from all the others.
-fn places(app: &RustGisApp, form: &Form, out: &mut Summary, drafts: &[Draft], name: &dyn Fn(usize, &Draft) -> String) {
-    let at: Vec<Option<(f64, f64)>> = (0..drafts.len()).map(|r| formview::place_of(app, &form.source, r)).collect();
+/// The kilometres from a place to the middle of `all` past which it is far from the others; none
+/// where they are too few to tell.
+fn far_from(all: &[(f64, f64)]) -> Option<Near> {
     let middle = |mut v: Vec<f64>| {
         v.sort_by(f64::total_cmp);
         v.get(v.len() / 2).copied().unwrap_or_default()
     };
-    let (cx, cy) = (middle(at.iter().flatten().map(|p| p.0).collect()), middle(at.iter().flatten().map(|p| p.1).collect()));
-    // Near enough to tell the far ones: a degree is 111 km, less across by the latitude.
-    let far = |p: (f64, f64)| ((p.0 - cx) * cy.to_radians().cos()).hypot(p.1 - cy) * 111.2;
-    let most = usual(at.iter().flatten().map(|p| far(*p)).collect()).map(|r| r.1.max(5.0));
+    let (cx, cy) = (middle(all.iter().map(|p| p.0).collect()), middle(all.iter().map(|p| p.1).collect()));
+    let mut near = Near { middle: (cx, cy), most: 0.0 };
+    near.most = usual(all.iter().map(|p| near.km(*p)).collect())?.1.max(5.0);
+    Some(near)
+}
+
+/// The middle of some places, and how far from it they usually are.
+struct Near {
+    middle: (f64, f64),
+    most: f64,
+}
+
+impl Near {
+    /// Near enough to tell the far ones: a degree is 111 km, less across by the latitude.
+    fn km(&self, p: (f64, f64)) -> f64 {
+        let (cx, cy) = self.middle;
+        ((p.0 - cx) * cy.to_radians().cos()).hypot(p.1 - cy) * 111.2
+    }
+}
+
+/// Records with no place, on one spot, or far from all the others or from their own group's (a
+/// province's, in a survey of several).
+fn places(app: &RustGisApp, form: &Form, out: &mut Summary, drafts: &[Draft], group_of: &[String], name: &dyn Fn(usize, &Draft) -> String) {
+    let at: Vec<Option<(f64, f64)>> = (0..drafts.len()).map(|r| formview::place_of(app, &form.source, r)).collect();
+    let all = far_from(&at.iter().flatten().copied().collect::<Vec<_>>());
+    let mut by: HashMap<&str, Vec<(f64, f64)>> = HashMap::new();
+    for (p, g) in at.iter().zip(group_of) {
+        if let Some(p) = p {
+            by.entry(g).or_default().push(*p);
+        }
+    }
+    let by: HashMap<&str, Near> =
+        by.into_iter().filter(|(g, _)| !g.trim().is_empty()).filter_map(|(g, all)| Some((g, far_from(&all)?))).collect();
     let mut seen: HashMap<(i64, i64), usize> = HashMap::new();
-    for ((r, d), p) in drafts.iter().enumerate().zip(&at) {
+    for (((r, d), p), g) in drafts.iter().enumerate().zip(&at).zip(group_of) {
         let what = match p {
             None => tl!("It has no place on the map").to_string(),
             Some(p) => {
                 // To about a metre.
                 let spot = ((p.0 * 1e5).round() as i64, (p.1 * 1e5).round() as i64);
                 let other = seen.insert(spot, r).and_then(|o| Some(name(o, drafts.get(o)?)));
-                match other {
-                    Some(o) => fmt("On the same spot as {other}", &[("other", &o)]),
-                    None if most.is_some_and(|m| far(*p) > m) => fmt("{km} km from the others", &[("km", &short(far(*p).round()))]),
-                    None => continue,
+                let past = |f: &Near| Some(f.km(*p)).filter(|k| *k > f.most);
+                if let Some(o) = other {
+                    fmt("On the same spot as {other}", &[("other", &o)])
+                } else if let Some(k) = all.as_ref().and_then(past) {
+                    fmt("{km} km from the others", &[("km", &short(k.round()))])
+                } else if let Some(k) = by.get(g.as_str()).and_then(past) {
+                    fmt("{km} km from the others of {group}", &[("km", &short(k.round())), ("group", g)])
+                } else {
+                    continue;
                 }
             }
         };
@@ -540,6 +574,25 @@ fn answers(ui: &mut Ui, t: &Tokens, s: &Summary) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// In a survey of far-apart provinces, a place is far from those of its own.
+    #[test]
+    fn a_place_in_another_province_is_told() {
+        let mut app = RustGisApp::with_sample();
+        formview::sample_for_tests(&mut app);
+        for (g, x) in [("West", 103.0), ("East", 107.0)] {
+            for i in 0..9 {
+                let x = if g == "West" && i == 4 { 107.05 } else { x + f64::from(i) * 0.01 };
+                let a = json!({"hh_id": format!("{g}-{i}"), "head_name": "A", "commune": g});
+                let place = json!({"type": "Point", "coordinates": [x, 12.0 + f64::from(i) * 0.01]});
+                app.run("form.save", json!({"layer": "Households", "attributes": a, "geometry": place})).unwrap();
+            }
+        }
+        let form = app.ui.forms.forms[0].clone();
+        let far: Vec<_> = sum_up(&app, &form, "commune").checks.into_iter().filter(|c| c.what.contains("km from")).collect();
+        assert_eq!(far.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["West-4"]);
+        assert!(far[0].what.ends_with("of West"), "{}", far[0].what);
+    }
 
     #[test]
     fn a_survey_is_summed_up_and_checked() {

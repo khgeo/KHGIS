@@ -5510,6 +5510,7 @@ What was collected with this form in KoBoToolbox: Data, Downloads, XLS or CSV	�
 Open the form first (New Form, KoBo Form), then its answers.	សូមបើកទម្រង់សិន (ទម្រង់ថ្មី, ទម្រង់ KoBo) រួចចម្លើយរបស់វា។
 {added} records added, {already} were here already	បន្ថែម {added} កំណត់ត្រា, {already} មាននៅទីនេះរួចហើយ
 {n} linked records	កំណត់ត្រាភ្ជាប់ {n}
-{n} records have no place	កំណត់ត្រា {n} គ្មានទីតាំង
 Column left out: {name}	ជួរឈរមិនបានបញ្ចូល៖ {name}
 Not an answer the form knows: {name}	មិនមែនជាចម្លើយដែលទម្រង់ស្គាល់៖ {name}
+Records with no place: {n}	កំណត់ត្រាគ្មានទីតាំង៖ {n}
+{km} km from the others of {group}	ឆ្ងាយពីកន្លែងផ្សេងទៀតក្នុង {group} {km} គម

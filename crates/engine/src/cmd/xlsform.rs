@@ -316,7 +316,8 @@ fn question(r: &mut Reading, sheet: &Sheet, row: &[String], key: &str, choices: 
     let (word, rest) = kind.split_once(' ').unwrap_or((kind.as_str(), ""));
     let word = word.to_lowercase().replace("select1", "select_one");
     let (word, rest) = match (word.as_str(), rest.split_once(' ').unwrap_or((rest, ""))) {
-        ("begin" | "end", (what, _)) => (format!("{word}_{}", what.to_lowercase()), ""),
+        // `end group`; `end` alone is the time a record was finished.
+        ("begin" | "end", (what, _)) if !what.is_empty() => (format!("{word}_{}", what.to_lowercase()), ""),
         ("select", ("one", list)) => ("select_one".to_string(), list),
         ("select", ("multiple" | "all", list)) => ("select_multiple".to_string(), list),
         _ => (word.clone(), rest),
@@ -580,6 +581,7 @@ mod tests {
                 "calculation",
             ],
             &["start", "start", "", "", "", "", "", "", "", ""],
+            &["end", "end", "", "", "", "", "", "", "", ""],
             &["begin_group", "g1", "Place", "ទីកន្លែង", "", "", "", "", "", ""],
             &["select_one prov", "province", "**Province**", "ខេត្ត", "true", "", "", "", "", ""],
             &["select_one dist", "district", "District", "ស្រុក", "", "${province} != ''", "", "", "prov=${province}", ""],
@@ -614,7 +616,7 @@ mod tests {
         let l = s.map().layer_by_name("Farm Survey").unwrap();
         assert_eq!(l.geometry_type(), GeometryType::Point);
         let names: Vec<_> = l.dataset.fields.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["record_id", "start", "province", "district", "age", "crops", "total", "odd"]);
+        assert_eq!(names, ["record_id", "start", "end", "province", "district", "age", "crops", "total", "odd"]);
         assert_eq!(s.project.tables[0].dataset.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["record_id", "name", "m_age"]);
         let form = &r["forms"][0];
         let field = |n: &str| form["items"].as_array().unwrap().iter().map(|i| &i["Field"]).find(|f| f["field"] == n).unwrap().clone();
