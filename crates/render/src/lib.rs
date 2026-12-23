@@ -412,6 +412,7 @@ use rustgis_data::{Dataset, Geometry, GeometryType};
 use rustgis_geom::{Coord, Extent, extent_to_merc, lonlat_to_merc};
 use rustgis_map::globe::{V3, densify};
 use rustgis_map::layout::TextAlign;
+pub use rustgis_map::view::Atmosphere;
 use rustgis_map::{Camera, Globe, LabelPlacement, LineStroke, Map, Marker, Rgba, Symbol};
 pub use text::{covers_quietly, halo_reach, wrap as wrap_text};
 /// The image type pages and maps are drawn into.
@@ -5533,8 +5534,10 @@ fn render_frame(
     let grat = map.graticule_rgba();
     macro_rules! draw_graticule {
         () => {{
+            let look = map.view.earth.as_ref();
+            // The lines of each set, their colour and width.
+            let mut sets: Vec<(Vec<Vec<Coord>>, Rgba, f32)> = Vec::new();
             if map.graticule && grat.a() > 0 {
-                let p = paint(grat, 1.0);
                 // A measured, UTM or MGRS graticule's lines (#1042), else latitudes and longitudes; the
                 // MGRS grid's grid zone designations and 100 km lines (`major`) are drawn heavier.
                 let (major, grid) = match mapgrid::lines(map, view) {
@@ -5551,7 +5554,7 @@ fn render_frame(
                     1.0
                 };
                 let (lat_max, lat_min) = if globe.is_some() { (90.0, -90.0) } else { (85.0, -85.0) };
-                let lines = grid.unwrap_or_else(|| {
+                let degrees = || {
                     let mut lines = Vec::new();
                     let mut lon = -180.0;
                     while lon <= 180.0 {
@@ -5564,7 +5567,18 @@ fn render_frame(
                         lat += step;
                     }
                     lines
-                });
+                };
+                let lines = grid.unwrap_or_else(|| look.map_or_else(degrees, |l| mapgrid::degree_lines(l, map, view)));
+                // The minor lines, then the major ones over them.
+                let width = look.map_or(0.6, |l| l.width);
+                sets.push((lines, grat, width));
+                sets.push((major, grat, 2.0 * width));
+            }
+            if let Some(l) = look {
+                let c = mapgrid::circle_colour(map);
+                sets.push((mapgrid::circle_lines(l), c, 1.4));
+            }
+            if !sets.is_empty() {
                 let project = |lines: Vec<Vec<Coord>>| -> Vec<Vec<Coord>> {
                     if globe.is_some() {
                         lines
@@ -5578,10 +5592,11 @@ fn render_frame(
                         lines.into_iter().map(|l| l.into_iter().map(lonlat_to_merc).collect()).collect()
                     }
                 };
-                let (lines, major) = (project(lines), project(major));
-                // The minor lines, then the major ones over them. An empty set (an MGRS view
-                // zoomed out has only major lines) draws nothing: no CPU image in the GPU scene.
-                for (lines, width) in [(lines, 0.6f32), (major, 1.2)] {
+                // An empty set (an MGRS view zoomed out has only major lines) draws nothing: no CPU
+                // image in the GPU scene.
+                for (lines, colour, width) in sets {
+                    let lines = if lines.is_empty() { lines } else { project(lines) };
+                    let p = paint(colour, 1.0);
                     if lines.is_empty() {
                         continue;
                     }
@@ -5594,7 +5609,7 @@ fn render_frame(
                         }
                         flush_acc(pm.pixels(), &mut cmds, &mut cpu_dirty, &mut runs)?;
                         let tessellated =
-                            !e.is_empty() && mesh::collect_graticule(&mut cmds, &lines, &e, grat, width, ctx.ppp, map_per_px).is_ok();
+                            !e.is_empty() && mesh::collect_graticule(&mut cmds, &lines, &e, colour, width, ctx.ppp, map_per_px).is_ok();
                         if !tessellated {
                             ctx.line(&mut pm, &lines, &p, width);
                             cpu_dirty = true;
@@ -5607,7 +5622,8 @@ fn render_frame(
         }};
     }
     // Under the layers, it's in the picture a warm frame starts from (see `frame_cache`).
-    if cold && !map.graticule_on_top {
+    let grid_over = map.graticule_on_top || map.view.earth.is_some();
+    if cold && !grid_over {
         draw_graticule!();
     }
 
@@ -7857,7 +7873,7 @@ fn render_frame(
     if let Some(id) = below {
         draw_tiles!(Some(id));
     }
-    if map.graticule_on_top {
+    if grid_over {
         draw_graticule!();
         // The grid's lines left as a picture (Lyon refused them) spoil a turned or tilted
         // stand-in as a layer's would.
@@ -7991,16 +8007,28 @@ fn render_frame(
     // with no layer of their own in a recording, in the graticule's color made opaque. A tilted
     // view's bands draw none: their places would repeat from band to band. Paused labels pause
     // them too (and so drapes and tilt patches, drawn paused, leave them out).
-    if map.graticule && grat.a() > 0 && !map.label_display.paused && matches!(labels_to, Labels::Own | Labels::Turned(_)) {
+    if !map.label_display.paused && matches!(labels_to, Labels::Own | Labels::Turned(_)) {
         let color = Rgba::rgb(grat.r(), grat.g(), grat.b());
-        let measure = |t: &str| text::measure(t, mapgrid::LABEL_PT, false);
-        for (text, x, y) in mapgrid::labels(map, view, measure) {
+        let bold = map.view.earth.is_some();
+        let mut names: Vec<(String, f32, f32, f32, Rgba)> = Vec::new();
+        if map.graticule && grat.a() > 0 {
+            let pt = map.view.earth.as_ref().map_or(mapgrid::LABEL_PT, |l| l.size.max(mapgrid::LABEL_PT));
+            let found = mapgrid::labels(map, view, |t| text::measure(t, pt, bold));
+            names.extend(found.into_iter().map(|(t, x, y)| (t, x, y, pt, color)));
+        }
+        if let Some(l) = &map.view.earth {
+            let of_circle = mapgrid::circle_colour(map);
+            let found = mapgrid::earth_labels(l, map, view, grat.a() > 0, |t| text::measure(t, l.size, true));
+            names.extend(found.into_iter().map(|(t, x, y, circle)| (t, x, y, l.size, if circle { of_circle } else { color })));
+        }
+        let measure = |t: &str, pt: f32| text::measure(t, pt, bold);
+        for (text, x, y, pt, color) in names {
             // Into the turned view's screen, as the placed labels are, and only a name all of
             // which shows there: the north-up frame reaches past the turned view's edges.
             let (x, y) = match turned {
                 Some(to) => {
                     let (sx, sy) = to.to_screen(view.camera.to_map(f64::from(x), f64::from(y), view.width, view.height));
-                    let (hw, hh) = mapgrid::label_reach(measure(&text));
+                    let (hw, hh) = mapgrid::label_reach(measure(&text, pt));
                     if !(hw <= sx && sx <= to.width - hw && hh <= sy && sy <= to.height - hh) {
                         continue;
                     }
@@ -8012,11 +8040,11 @@ fn render_frame(
                 text,
                 x,
                 y,
-                size: mapgrid::LABEL_PT,
+                size: pt,
                 color,
                 halo: Some(halo_for(color)),
                 halo_width: None,
-                bold: false,
+                bold,
                 icon: None,
                 align: 0.0,
                 framed: false,
@@ -8446,7 +8474,7 @@ struct Space {
     dark: bool,
     stars: bool,
     /// The glow of an atmosphere around the disc: the Earth's (#223).
-    atmosphere: bool,
+    atmosphere: Atmosphere,
     /// A blank basemap's paper colour (#2532), which the light space takes, so a globe frame
     /// sits on the page's colour.
     paper: Option<Rgba>,
@@ -8457,7 +8485,15 @@ struct Space {
 fn space(view: &View, map: &Map) -> Space {
     let dark = view.sky || matches!(map.basemap, rustgis_map::Basemap::Midnight | rustgis_map::Basemap::Abyss);
     let paper = map.blank_paper().filter(|_| !dark);
-    Space { dark, stars: view.sky && map.view.effects.stars, atmosphere: map.body().is_earth(), paper }
+    Space { dark, stars: view.sky && map.view.effects.stars, atmosphere: atmosphere_of(map), paper }
+}
+
+/// The atmosphere drawn round a map's globe: the Earth's alone, thin unless another was asked for.
+pub fn atmosphere_of(map: &Map) -> Atmosphere {
+    if !map.body().is_earth() {
+        return Atmosphere::None;
+    }
+    map.view.earth.as_ref().map_or(Atmosphere::Thin, |l| l.atmosphere)
 }
 
 /// The globe's backdrop and lighting depend only on the view size, zoom, ocean and stars, not on
@@ -8493,7 +8529,7 @@ fn with_globe_layers(pm: &mut Pixmap, g: &Globe, water: Rgba, space: Space, ppp:
                 return;
             };
             draw_globe_backdrop(&mut backdrop, g, water, space, ppp);
-            draw_globe_shading(&mut shading, g, ppp);
+            draw_globe_shading(&mut shading, g, space, ppp);
             *cache = Some(GlobeLayers { key, backdrop, shading });
         }
         if let Some(c) = cache.as_ref() {
@@ -8592,7 +8628,7 @@ fn disc_path(pm: &Pixmap, cx: f32, cy: f32, r: f32, k: f32) -> Option<tiny_skia:
 
 /// The atmosphere glow (with `atmosphere`) and the ocean disc, for a disc of radius `r` pixels
 /// at (`cx`, `cy`), stretched `k` times up and down (a tilted globe's ellipse).
-fn draw_globe_disc(pm: &mut Pixmap, (cx, cy, r): (f32, f32, f32), k: f32, water: Rgba, dark: bool, atmosphere: bool) {
+fn draw_globe_disc(pm: &mut Pixmap, (cx, cy, r): (f32, f32, f32), k: f32, water: Rgba, dark: bool, atmosphere: Atmosphere) {
     if !(r.is_finite() && r > 0.5 && cx.is_finite() && cy.is_finite()) {
         return;
     }
@@ -8600,8 +8636,13 @@ fn draw_globe_disc(pm: &mut Pixmap, (cx, cy, r): (f32, f32, f32), k: f32, water:
     // Atmosphere: a glow fading out just beyond the limb.
     let glow_r = r * 1.07;
     // A softer, paler glow on light space.
-    let glow = if dark { (0x5A, 0x9B, 0xF0, 150) } else { (0x7F, 0xB4, 0xE8, 120) };
-    if atmosphere
+    let glow = match (atmosphere, dark) {
+        (Atmosphere::Bright, true) => (0x6E, 0xB4, 0xFF, 235),
+        (Atmosphere::Bright, false) => (0x6E, 0xB4, 0xFF, 190),
+        (_, true) => (0x5A, 0x9B, 0xF0, 150),
+        (_, false) => (0x7F, 0xB4, 0xE8, 120),
+    };
+    if atmosphere != Atmosphere::None
         && let Some(shader) = RadialGradient::new(
             Point::from_xy(cx, cy),
             0.0,
@@ -8626,13 +8667,13 @@ fn draw_globe_disc(pm: &mut Pixmap, (cx, cy, r): (f32, f32, f32), k: f32, water:
 }
 
 /// Light from the upper left: a soft highlight and a darker limb, so the globe reads as a sphere.
-fn draw_globe_shading(pm: &mut Pixmap, g: &Globe, ppp: f32) {
+fn draw_globe_shading(pm: &mut Pixmap, g: &Globe, space: Space, ppp: f32) {
     let (cx, cy) = g.center();
-    draw_globe_light(pm, cx as f32 * ppp, cy as f32 * ppp, g.disc_radius() as f32 * ppp, disc_stretch(g));
+    draw_globe_light(pm, cx as f32 * ppp, cy as f32 * ppp, g.disc_radius() as f32 * ppp, disc_stretch(g), space.atmosphere);
 }
 
 /// The lighting of a disc of radius `r` pixels at (`cx`, `cy`), stretched `k` times up and down.
-fn draw_globe_light(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, k: f32) {
+fn draw_globe_light(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, k: f32, atmosphere: Atmosphere) {
     if !(r.is_finite() && r > 0.5 && cx.is_finite() && cy.is_finite()) {
         return;
     }
@@ -8656,6 +8697,27 @@ fn draw_globe_light(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, k: f32) {
         let p = Paint { shader, anti_alias: true, ..Paint::default() };
         pm.fill_path(&path, &p, FillRule::Winding, t, None);
     }
+    // The air seen edge on, through more and more of it toward the rim.
+    if atmosphere == Atmosphere::Bright
+        && let Some(shader) = RadialGradient::new(
+            Point::from_xy(cx, cy),
+            0.0,
+            Point::from_xy(cx, cy),
+            r,
+            vec![
+                GradientStop::new(0.0, tiny_skia::Color::from_rgba8(0x6E, 0xB4, 0xFF, 0)),
+                GradientStop::new(0.82, tiny_skia::Color::from_rgba8(0x6E, 0xB4, 0xFF, 0)),
+                GradientStop::new(0.94, tiny_skia::Color::from_rgba8(0x6E, 0xB4, 0xFF, 70)),
+                GradientStop::new(1.0, tiny_skia::Color::from_rgba8(0xA8, 0xD4, 0xFF, 210)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )
+        && let Some(path) = disc_path(pm, cx, cy, r, k)
+    {
+        let p = Paint { shader, anti_alias: true, ..Paint::default() };
+        pm.fill_path(&path, &p, FillRule::Winding, t, None);
+    }
 }
 
 /// How far the atmosphere glow reaches, in disc radii.
@@ -8665,7 +8727,7 @@ pub const GLOBE_GLOW: f32 = 1.07;
 /// them (side `2 × GLOBE_GLOW × r`): the atmosphere (with `atmosphere`) and the `water` disc drawn
 /// under the map, and the lighting drawn over it. Neither changes as the globe turns, so a view
 /// can scale them while it moves instead of drawing them again.
-pub fn globe_sprites(water: Rgba, atmosphere: bool, r: f32) -> Option<(Pixmap, Pixmap)> {
+pub fn globe_sprites(water: Rgba, atmosphere: Atmosphere, r: f32) -> Option<(Pixmap, Pixmap)> {
     if !(r.is_finite() && r >= 1.0) {
         return None;
     }
@@ -8674,7 +8736,7 @@ pub fn globe_sprites(water: Rgba, atmosphere: bool, r: f32) -> Option<(Pixmap, P
     let (r, c) = (side / (2.0 * GLOBE_GLOW), side / 2.0);
     let (mut under, mut over) = (Pixmap::new(side as u32, side as u32)?, Pixmap::new(side as u32, side as u32)?);
     draw_globe_disc(&mut under, (c, c, r), 1.0, water, true, atmosphere);
-    draw_globe_light(&mut over, c, c, r, 1.0);
+    draw_globe_light(&mut over, c, c, r, 1.0, atmosphere);
     Some((under, over))
 }
 
@@ -11525,15 +11587,15 @@ mod tests {
         );
         assert!(render_globe_drape(&mut m, &view, &[Extent::EMPTY], 4096).is_empty());
         // The sprites: a square around the disc, or nothing for a junk radius.
-        let (under, over) = globe_sprites(rustgis_map::Basemap::Paper.palette().0, true, 100.0).unwrap();
+        let (under, over) = globe_sprites(rustgis_map::Basemap::Paper.palette().0, Atmosphere::Thin, 100.0).unwrap();
         assert_eq!((under.width(), over.height()), (214, 214));
         assert_eq!(under.pixel(107, 107).map(|c| c.alpha()), Some(255));
         // Off the Earth no atmosphere glows past the limb (#223).
         assert!(under.pixel(107 + 103, 107).is_some_and(|c| c.alpha() > 0));
-        let (airless, _) = globe_sprites(rustgis_map::Basemap::Paper.palette().0, false, 100.0).unwrap();
+        let (airless, _) = globe_sprites(rustgis_map::Basemap::Paper.palette().0, Atmosphere::None, 100.0).unwrap();
         assert_eq!(airless.pixel(107 + 103, 107).map(|c| c.alpha()), Some(0));
         assert_eq!(airless.pixel(107, 107).map(|c| c.alpha()), Some(255));
-        assert!(globe_sprites(rustgis_map::Basemap::Paper.palette().0, true, f32::NAN).is_none());
+        assert!(globe_sprites(rustgis_map::Basemap::Paper.palette().0, Atmosphere::Thin, f32::NAN).is_none());
     }
 
     /// A label moved by hand is drawn where it was put, on the flat map: its place is kept as
@@ -18754,18 +18816,18 @@ mod huge_disc_tests {
         let mut pm = Pixmap::new(200, 100).unwrap();
         // The horizon across the middle: the centre far below, its top edge at y = 50.
         let r = 5.0e6_f32;
-        draw_globe_disc(&mut pm, (100.0, 50.0 + r, r), 1.0, water, false, true);
-        draw_globe_light(&mut pm, 100.0, 50.0 + r, r, 1.0);
+        draw_globe_disc(&mut pm, (100.0, 50.0 + r, r), 1.0, water, false, Atmosphere::Thin);
+        draw_globe_light(&mut pm, 100.0, 50.0 + r, r, 1.0, Atmosphere::Thin);
         let at = |pm: &Pixmap, x: u32, y: u32| pm.pixel(x, y).unwrap().blue();
         assert!(at(&pm, 100, 90) > 150, "the ground is water-coloured");
         assert!(at(&pm, 100, 10) < 120, "above the horizon is not");
         // Covering the whole view, stretched as a tilted globe is: all of it.
         let mut all = Pixmap::new(200, 100).unwrap();
-        draw_globe_disc(&mut all, (100.0, 50.0, 1.0e7), 0.3, water, false, false);
+        draw_globe_disc(&mut all, (100.0, 50.0, 1.0e7), 0.3, water, false, Atmosphere::None);
         assert!(at(&all, 0, 0) > 150 && at(&all, 199, 99) > 150);
         // Far off the view: nothing, and no panic.
         let mut none = Pixmap::new(200, 100).unwrap();
-        draw_globe_disc(&mut none, (1.0e8, 1.0e8, 1.0e6), 1.0, water, false, true);
+        draw_globe_disc(&mut none, (1.0e8, 1.0e8, 1.0e6), 1.0, water, false, Atmosphere::Thin);
         assert_eq!(none.pixel(100, 50).unwrap().alpha(), 0);
     }
 }

@@ -336,6 +336,23 @@ const RECIPES: &[Recipe] = &[
         },
     },
     Recipe {
+        title: "The globe",
+        lesson: "Lesson 2",
+        what: "The Earth as a globe, with its latitudes and longitudes, the Equator and the tropics. Tap it again for the flat map.",
+        census: &[],
+        themes: &[],
+        dem: false,
+        make: |app, _| {
+            if app.session.map().projection.is_globe() {
+                run(app, "map.projection", json!({"type": "mercator"}))?;
+                return Ok(tl!("The flat map again.").to_string());
+            }
+            run(app, "map.graticule", json!({"on": true, "type": "degrees"}))?;
+            run(app, "map.viewMode", json!({"mode": "global"}))?;
+            Ok(tl!("The globe: drag to turn it, pinch to zoom.").to_string())
+        },
+    },
+    Recipe {
         title: "Grid and graticule",
         lesson: "Lesson 2",
         what: "Latitude and longitude lines over the map, then the UTM zone 48 grid: the two ways a place is given.",
@@ -924,6 +941,15 @@ const PRACTICE: &[Practice] = &[
                 (app.session.map().graticule, "A grid"),
             ]
         },
+    },
+    // Globe.
+    Practice {
+        steps: &[
+            ("Tap Show the Answer for the globe. Turn it and find Cambodia: between which latitudes and longitudes does it lie?", Go::Read),
+            ("Which of the tropics is nearest to Cambodia, and on which side of the Equator does it lie?", Go::Read),
+            ("Tap Show the Answer again for the flat map: which lands look larger than on the globe?", Go::Read),
+        ],
+        check: |app| vec![(app.session.map().projection.is_globe(), "The map as a globe")],
     },
     // Graticule.
     Practice {

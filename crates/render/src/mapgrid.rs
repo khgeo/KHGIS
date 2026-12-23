@@ -9,10 +9,11 @@ use rustgis_geom::utm::{
     UTM_MAX_LAT, UTM_MIN_LAT, band_latitudes, from_utm, latitude_band, square_letters, to_utm_in_zone, utm_zone, zone_longitudes,
 };
 use rustgis_geom::{Coord, Extent};
-use rustgis_map::Map;
 use rustgis_map::globe::Globe;
 use rustgis_map::graticule::GraticuleType;
 use rustgis_map::layout::{Grid, GridKind};
+use rustgis_map::view::{DegreeFormat, EarthLook};
+use rustgis_map::{Map, Rgba};
 
 use crate::View;
 use crate::layout::{measured_crs, measured_lines, nice_step};
@@ -262,7 +263,9 @@ fn zones(center: Coord, shown: &[Coord], around: &[Coord], mgrs: bool) -> GridLi
 /// too small isn't named. Nothing is named in the polar
 /// areas (UPS). `width` measures a text across in points at [`LABEL_PT`].
 pub(crate) fn labels(map: &Map, view: &View, width: impl Fn(&str) -> f32) -> Vec<(String, f32, f32)> {
-    if map.graticule_type != GraticuleType::Mgrs {
+    // The UTM zones are named too once the grid is numbered.
+    let zones_only = map.graticule_type == GraticuleType::Utm && map.view.earth.as_ref().is_some_and(|l| l.labels);
+    if map.graticule_type != GraticuleType::Mgrs && !zones_only {
         return Vec::new();
     }
     let globe = map.projection.is_globe().then(|| Globe::new(&view.camera, view.width, view.height));
@@ -298,7 +301,7 @@ pub(crate) fn labels(map: &Map, view: &View, width: impl Fn(&str) -> f32) -> Vec
         Some(side(from_utm(zone, north, e + 1000.0, n))?.min(side(from_utm(zone, north, e, n + 1000.0))?))
     });
     // Squares named once the 100 km lines are drawn and a square is three labels tall.
-    let squares = seen.len() <= MAX_GRIDDED_CELLS && square_pt.is_some_and(|s| s >= 3.0 * LABEL_H);
+    let squares = !zones_only && seen.len() <= MAX_GRIDDED_CELLS && square_pt.is_some_and(|s| s >= 3.0 * LABEL_H);
     // With more than one grid zone designation reaching into the view, a square's name carries
     // its own: every named square is in one of the `seen` cells.
     let one_gzd = seen.len() <= 1;
@@ -365,6 +368,204 @@ pub(crate) fn labels(map: &Map, view: &View, width: impl Fn(&str) -> f32) -> Vec
                 }
             }
         }
+    }
+    out
+}
+
+/// The spacings of latitudes and longitudes, in degrees, coarsest first.
+const WHOLE: [f64; 8] = [45.0, 30.0, 15.0, 10.0, 5.0, 2.0, 1.0, 0.5];
+/// Finer than those, for decimal degrees; and in minutes and seconds.
+const DECIMALS: [f64; 9] = [0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 0.0005];
+const SEXAGESIMAL: [f64; 11] = [
+    20.0 / 60.0,
+    10.0 / 60.0,
+    5.0 / 60.0,
+    2.0 / 60.0,
+    1.0 / 60.0,
+    30.0 / 3600.0,
+    20.0 / 3600.0,
+    10.0 / 3600.0,
+    5.0 / 3600.0,
+    2.0 / 3600.0,
+    1.0 / 3600.0,
+];
+/// The least points between two lines the view chooses, and between two asked for (closer ones
+/// would run together: every second, third and so on is drawn).
+const STEP_PT: f64 = 65.0;
+const CLOSEST_PT: f64 = 10.0;
+/// Below this step (degrees) only the lines about the view are drawn, this many each way.
+const LOCAL_STEP: f64 = 5.0;
+const LOCAL_LINES: i64 = 60;
+
+/// The Earth's named circles: latitude, English and Khmer names.
+const CIRCLES: [(f64, &str, &str); 5] = [
+    (0.0, "Equator", "អេក្វាទ័រ"),
+    (23.436, "Tropic of Cancer", "ត្រូពិចខាងជើង"),
+    (-23.436, "Tropic of Capricorn", "ត្រូពិចខាងត្បូង"),
+    (66.564, "Arctic Circle", "រង្វង់ប៉ូលខាងជើង"),
+    (-66.564, "Antarctic Circle", "រង្វង់ប៉ូលខាងត្បូង"),
+];
+
+/// Its named meridians.
+const MERIDIANS: [(f64, &str, &str); 2] = [(0.0, "Prime Meridian", "មេរីឌ្យានដើម"), (180.0, "180th Meridian", "មេរីឌ្យាន ១៨០°")];
+
+/// The degrees between the grid's lines at `res` map meters a point.
+fn degree_step(look: &EarthLook, res: f64) -> f64 {
+    let per_pt = res.max(1e-9) / 111_319.49;
+    if let Some(step) = look.step.filter(|s| s.is_finite() && *s > 0.0) {
+        let step = step.min(90.0);
+        return [1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 30.0, 60.0, 90.0, 180.0, 360.0, 900.0, 1800.0]
+            .into_iter()
+            .map(|k| step * k)
+            .find(|s| s / per_pt >= CLOSEST_PT)
+            .unwrap_or(90.0)
+            .min(90.0);
+    }
+    let fine: &[f64] = if look.format == DegreeFormat::Decimal { &DECIMALS } else { &SEXAGESIMAL };
+    let suits = |s: &f64| s / per_pt >= STEP_PT;
+    WHOLE.iter().chain(fine).copied().take_while(suits).last().unwrap_or(WHOLE[0])
+}
+
+/// The view's middle, or the camera's where that is off the Earth.
+fn middle_of(map: &Map, view: &View, globe: Option<&Globe>) -> Coord {
+    at(map, view, globe, view.width / 2.0, view.height / 2.0).filter(|c| c.is_finite()).unwrap_or_else(|| view.camera.center_lonlat())
+}
+
+/// The numbers of the lines `step` apart about `at`, within `lo..=hi`.
+fn numbers(at: f64, step: f64, lo: f64, hi: f64) -> std::ops::RangeInclusive<i64> {
+    let (first, last) = ((lo / step - 1e-6).ceil() as i64, (hi / step + 1e-6).floor() as i64);
+    if step >= LOCAL_STEP {
+        return first..=last;
+    }
+    let mid = (at / step).round() as i64;
+    first.max(mid - LOCAL_LINES)..=last.min(mid + LOCAL_LINES)
+}
+
+/// Latitudes and longitudes at the spacing `look` asks for or the view suits.
+pub(crate) fn degree_lines(look: &EarthLook, map: &Map, view: &View) -> Vec<Vec<Coord>> {
+    let globe = map.projection.is_globe().then(|| Globe::new(&view.camera, view.width, view.height));
+    let step = degree_step(look, view.camera.res);
+    let c = middle_of(map, view, globe.as_ref());
+    let top = if globe.is_some() { 90.0 } else { 85.0 };
+    let (lons, lats) = (numbers(c.x, step, -180.0, 180.0), numbers(c.y, step, -top, top));
+    let (west, east) = (*lons.start() as f64 * step, *lons.end() as f64 * step);
+    let (south, north) = if step >= LOCAL_STEP { (-top, top) } else { (*lats.start() as f64 * step, *lats.end() as f64 * step) };
+    let (west, east) = if step >= LOCAL_STEP { (-180.0, 180.0) } else { (west, east) };
+    let along = |a: f64, b: f64, f: &dyn Fn(f64) -> Coord| -> Vec<Coord> {
+        let n = ((b - a).abs() / 2.5).ceil().clamp(8.0, 144.0) as i64;
+        (0..=n).map(|i| f(a + (b - a) * i as f64 / n as f64)).collect()
+    };
+    if west >= east || south >= north {
+        return Vec::new();
+    }
+    let mut lines: Vec<Vec<Coord>> = lons.map(|i| along(south, north, &|v| Coord::new(i as f64 * step, v))).collect();
+    // (The poles are points.)
+    lines.extend(lats.map(|j| j as f64 * step).filter(|v| v.abs() < 90.0 - 1e-9).map(|lat| along(west, east, &|v| Coord::new(v, lat))));
+    lines
+}
+
+/// The named circles and meridians `look` draws.
+pub(crate) fn circle_lines(look: &EarthLook) -> Vec<Vec<Coord>> {
+    let mut lines = Vec::new();
+    if look.circles {
+        lines.extend(CIRCLES.iter().map(|c| (0..=144).map(|i| Coord::new(-180.0 + 2.5 * f64::from(i), c.0)).collect()));
+    }
+    if look.meridians {
+        lines.extend(MERIDIANS.iter().map(|m| (0..=68).map(|i| Coord::new(m.0, -85.0 + 2.5 * f64::from(i))).collect()));
+    }
+    lines
+}
+
+/// The named circles' colour: yellow over pictures, amber on a light map.
+pub(crate) fn circle_colour(map: &Map) -> Rgba {
+    if map.dark_backdrop() { Rgba::rgb(0xFF, 0xEE, 0x00) } else { Rgba::rgb(0xB8, 0x86, 0x00) }
+}
+
+/// A latitude or longitude as a grid's label: `N10°`, `E104.5°`, `E104°30′`.
+fn degree_label(v: f64, lat: bool, format: DegreeFormat) -> String {
+    let v = if lat || v.abs() <= 180.0 { v } else { (v + 180.0).rem_euclid(360.0) - 180.0 };
+    let tenths = (v.abs() * 36_000.0).round() as i64;
+    let letter = match (lat, v < 0.0) {
+        _ if tenths == 0 || (!lat && tenths == 180 * 36_000) => "",
+        (true, false) => "N",
+        (true, true) => "S",
+        (false, false) => "E",
+        (false, true) => "W",
+    };
+    let (d, rest) = (tenths / 36_000, tenths % 36_000);
+    let trim = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    match format {
+        DegreeFormat::Decimal => format!("{letter}{}°", trim(format!("{:.4}", v.abs()))),
+        _ if rest == 0 => format!("{letter}{d}°"),
+        DegreeFormat::Minutes => format!("{letter}{d}°{}′", trim(format!("{:.3}", rest as f64 / 600.0))),
+        DegreeFormat::Dms if rest % 600 == 0 => format!("{letter}{d}°{:02}′", rest / 600),
+        DegreeFormat::Dms => format!("{letter}{d}°{:02}′{}″", rest / 600, trim(format!("{:.1}", (rest % 600) as f64 / 10.0))),
+    }
+}
+
+/// The grid's numbers and the circles' names on `view`: text, centre (points), and whether it is a
+/// circle's. The latitudes stand along the meridian nearest the view's middle and the longitudes
+/// along the parallel nearest it, the names first; one that would cover another is left out.
+pub(crate) fn earth_labels(
+    look: &EarthLook,
+    map: &Map,
+    view: &View,
+    grid_shows: bool,
+    width: impl Fn(&str) -> f32,
+) -> Vec<(String, f32, f32, bool)> {
+    let globe = map.projection.is_globe().then(|| Globe::new(&view.camera, view.width, view.height));
+    let globe = globe.as_ref();
+    let project = |c: Coord| -> Option<(f64, f64)> {
+        let s = match globe {
+            Some(g) => g.forward(c)?,
+            None => view.to_screen(map.to_map(c)?),
+        };
+        (s.0.is_finite() && s.1.is_finite()).then_some(s)
+    };
+    let step = degree_step(look, view.camera.res);
+    let c = middle_of(map, view, globe);
+    let near = |v: f64| (v / step).round() * step;
+    let lon = near(c.x);
+    // Not the Equator, whose name stands there.
+    let lat = match near(c.y.clamp(-80.0, 80.0)) {
+        v if look.circles && v.abs() < 1e-9 => step.min(45.0) * if c.y < 0.0 { -1.0 } else { 1.0 },
+        v => v,
+    };
+    let mut wanted: Vec<(String, Coord, bool)> = Vec::new();
+    let name = |en: &str, km: &str| if look.khmer { km } else { en }.to_string();
+    if look.circles {
+        wanted.extend(CIRCLES.iter().map(|&(v, en, km)| (name(en, km), Coord::new(lon, v), true)));
+    }
+    if look.meridians {
+        wanted.extend(MERIDIANS.iter().map(|&(v, en, km)| (name(en, km), Coord::new(v, lat + step / 2.0), true)));
+    }
+    if look.labels && grid_shows && map.graticule && map.graticule_type == GraticuleType::Degrees {
+        let (lons, lats) = (numbers(c.x, step, -180.0, 180.0), numbers(c.y, step, -89.0, 89.0));
+        let row = lons.filter(|i| *i != -((180.0 / step).round() as i64) || (180.0 / step).fract() > 1e-6).map(|i| i as f64 * step);
+        // From the middle outwards, so those nearest it are kept.
+        let mut row: Vec<f64> = row.filter(|v| (v - lon).abs() > 1e-9).collect();
+        row.sort_by(|a, b| (a - lon).abs().total_cmp(&(b - lon).abs()));
+        let mut column: Vec<f64> = lats.map(|j| j as f64 * step).filter(|v| !(look.circles && v.abs() < 1e-9)).collect();
+        column.sort_by(|a, b| (a - lat).abs().total_cmp(&(b - lat).abs()));
+        wanted.extend(column.into_iter().map(|v| (degree_label(v, true, look.format), Coord::new(lon, v), false)));
+        wanted.extend(row.into_iter().map(|v| (degree_label(v, false, look.format), Coord::new(v, lat), false)));
+    }
+    let tall = f64::from(look.size) * 1.33 * 1.2;
+    let mut taken: Vec<[f64; 4]> = Vec::new();
+    let mut out = Vec::new();
+    for (text, at, circle) in wanted {
+        let Some((x, y)) = project(at) else { continue };
+        let (hw, hh) = (f64::from(width(&text)) / 2.0 + 3.0, tall / 2.0);
+        let b = [x - hw, y - hh, x + hw, y + hh];
+        // Whole on the view.
+        if b[0] < 0.0 || b[1] < 0.0 || b[2] > view.width || b[3] > view.height {
+            continue;
+        }
+        if taken.iter().any(|t| b[0] < t[2] && t[0] < b[2] && b[1] < t[3] && t[1] < b[3]) {
+            continue;
+        }
+        taken.push(b);
+        out.push((text, x as f32, y as f32, circle));
     }
     out
 }
@@ -502,6 +703,63 @@ fn clip_segment(p: Coord, q: Coord, b: &Extent) -> Option<(Coord, Coord)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_grids_numbers_read_in_each_format() {
+        use DegreeFormat::{Decimal, Dms, Minutes};
+        for (v, lat, f, want) in [
+            (10.0, true, Decimal, "N10°"),
+            (-12.5, true, Decimal, "S12.5°"),
+            (104.916_666, false, Dms, "E104°55′"),
+            (104.508_333_333, false, Dms, "E104°30′30″"),
+            (11.508_333_333, true, Minutes, "N11°30.5′"),
+            (0.0, true, Dms, "0°"),
+            (180.0, false, Decimal, "180°"),
+            (-70.0, false, Minutes, "W70°"),
+        ] {
+            assert_eq!(degree_label(v, lat, f), want);
+        }
+    }
+
+    #[test]
+    fn the_grids_step_suits_the_view_and_the_one_asked_for_is_kept() {
+        let mut l = EarthLook::default();
+        // The whole globe about 400 points in radius.
+        assert_eq!(degree_step(&l, 16_000.0), 10.0);
+        assert_eq!(degree_step(&l, 1_000.0), 1.0);
+        assert_eq!(degree_step(&l, 100.0), 0.1);
+        l.format = DegreeFormat::Dms;
+        assert!((degree_step(&l, 100.0) - 5.0 / 60.0).abs() < 1e-12);
+        l.step = Some(15.0);
+        assert_eq!(degree_step(&l, 100.0), 15.0);
+        // One too fine for the view is drawn coarser, at a whole number of it.
+        l.step = Some(0.5);
+        assert_eq!(degree_step(&l, 16_000.0), 1.5);
+    }
+
+    /// The globe over Southeast Asia: its circles named, its lines numbered, none over another.
+    #[test]
+    fn a_globe_names_its_circles_and_numbers_its_lines() {
+        let mut map = Map::new("Globe");
+        map.projection = rustgis_map::Projection::Globe;
+        map.camera.center = rustgis_geom::lonlat_to_merc(Coord::new(100.0, 12.0));
+        map.camera.res = 16_000.0;
+        let view = View { width: 1000.0, height: 900.0, pixels_per_point: 1.0, camera: map.camera, sky: true };
+        let look = EarthLook::default();
+        let said = earth_labels(&look, &map, &view, true, |t| t.chars().count() as f32 * 7.0);
+        let has = |t: &str| said.iter().any(|l| l.0 == t);
+        for t in ["Equator", "Tropic of Cancer", "Tropic of Capricorn", "N10°", "S10°", "E90°", "E110°"] {
+            assert!(has(t), "{t}: {said:?}");
+        }
+        assert!(!has("0°") && !has("W70°"), "{said:?}");
+        assert!(degree_lines(&look, &map, &view).len() > 50);
+        let km = earth_labels(&EarthLook { khmer: true, labels: false, ..look }, &map, &view, true, |_| 60.0);
+        assert!(km.iter().any(|l| l.0 == "អេក្វាទ័រ") && km.iter().all(|l| l.3));
+        // At street level only the lines about the view.
+        let near = View { camera: rustgis_map::Camera { res: 1.0, ..map.camera }, ..view };
+        let lines = degree_lines(&EarthLook::default(), &map, &near);
+        assert!((20..=300).contains(&lines.len()), "{}", lines.len());
+    }
 
     fn bx(w: f64, s: f64, e: f64, n: f64) -> Extent {
         Extent { min_x: w, min_y: s, max_x: e, max_y: n }

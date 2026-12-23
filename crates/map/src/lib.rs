@@ -3964,9 +3964,18 @@ impl Map {
         (grey, grey, Rgba::new(0, 0, 0, 0), grat)
     }
 
-    /// The graticule's color: the one set for it, else the basemap palette's.
+    /// The graticule's color: the one set for it, else the basemap palette's, or white over
+    /// pictures once the Earth's look was asked for.
     pub fn graticule_rgba(&self) -> Rgba {
-        self.graticule_color.unwrap_or(self.palette().3)
+        self.graticule_color.unwrap_or_else(|| {
+            if self.view.earth.is_some() && self.dark_backdrop() { Rgba::new(255, 255, 255, 150) } else { self.palette().3 }
+        })
+    }
+
+    /// Whether lines over the map are best light: its web tiles are drawn (mostly pictures), or
+    /// its basemap is dark.
+    pub fn dark_backdrop(&self) -> bool {
+        self.tiles.iter().any(|t| t.draws()) || matches!(self.basemap, Basemap::Midnight | Basemap::Abyss)
     }
 
     /// The blank basemap's paper colour, when the map is on the blank basemap and has one: always
@@ -4425,6 +4434,7 @@ impl Map {
             effects: _,
             color_vision: _,
             wireframe: _,
+            earth: _,
             clip_distance: _,
             terrain,
             fast: _,

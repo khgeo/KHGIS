@@ -1032,6 +1032,18 @@ tilt the view to see them from the side.
   <figcaption>Trees made in Rupa 3D, placed with the 3D Models pane and seen from the side.</figcaption>
 </figure>
 
+**Globe Options**, the globe button on the map's right or the entry in the View menu, holds what
+a virtual globe shows (`map.earthLook`):
+
+- the grid with its numbers, at a spacing that suits the view or one you pick, and the Equator, the
+  tropics and the polar circles by name, in English or Khmer;
+- how places are written on the grid and in the status bar: decimal degrees, degrees, minutes and
+  seconds, degrees and decimal minutes, UTM or MGRS;
+- the atmosphere and the stars, and the sunlight now or at an hour and a season you choose;
+- an overview map (click it to move there), the eye's altitude, and a slow spin.
+
+The grid's numbers and circles are drawn on a flat map, in exports and in layouts too.
+
 ## View effects
 
 <figure markdown="span">

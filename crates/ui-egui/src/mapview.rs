@@ -1057,6 +1057,7 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
     }
     interact(app, ui, &resp, rect);
+    crate::globeopts::spin(app, ui.ctx(), time);
 
     // Render when the map changed and we're not in the middle of a pan/zoom: meanwhile the flat
     // map's last frame is shifted and scaled. The globe can't be faked that way (turning and
@@ -4497,6 +4498,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         crate::searchbox::paint_marker(p, sp, name, t);
     }
     scale_bar(app, p, rect, t);
+    crate::globeopts::overlay(app, ui, p, rect, t);
     // The arrow points north, leaning back with the map's tilt; on a turned or tilted map clicking
     // it faces north and looks straight down again.
     let cam = app.session.map().camera;
@@ -4612,6 +4614,21 @@ fn navigation(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, 
         toggle_orbit(app);
         app.map.last_interaction = ui.input(|i| i.time);
     }
+    y += NAV_STEP;
+    // The globe and its options: a menu that stays while its choices are made.
+    if y + NAV > rect.max.y - 60.0 {
+        return;
+    }
+    let r = Rect::from_min_size(pos2(rect.max.x - NAV_X, y), vec2(NAV, NAV));
+    let resp = ui.interact(r, egui::Id::unique("nav_globe"), Sense::click());
+    let on = app.session.map().projection.is_globe();
+    p.rect_filled(r, CornerRadius::same(6), if resp.hovered() { t.hover } else { t.ribbon });
+    let ring = Stroke::new(if on { 1.6 } else { 1.0 }, if on { t.accent } else { t.border_strong });
+    p.rect_stroke(r, CornerRadius::same(6), ring, egui::StrokeKind::Inside);
+    icons::paint(p, r.shrink(4.5), "globe_view", t.icon, t.accent);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Globe Options")));
+    let resp = resp.on_hover_text(tl!("Globe Options"));
+    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| crate::globeopts::panel(app, ui));
 }
 
 fn scale_bar(app: &RustGisApp, p: &egui::Painter, rect: Rect, t: &Tokens) {

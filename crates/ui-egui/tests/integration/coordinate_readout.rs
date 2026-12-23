@@ -28,13 +28,13 @@ fn the_format_cycles_persists_and_is_restored() {
     });
     assert_eq!(app.map.coord_format, CoordReadout::Map);
     let mut seen = Vec::new();
-    for _ in 0..6 {
+    for _ in 0..7 {
         app.run("ui.coordinateFormat", Value::Null).unwrap();
         seen.push(app.map.coord_format.code());
     }
-    assert_eq!(seen, ["decimal", "dms", "utm", "mgrs", "layer", "map"]);
+    assert_eq!(seen, ["decimal", "dms", "minutes", "utm", "mgrs", "layer", "map"]);
     let writes: Vec<String> = saved.lock().unwrap().iter().filter(|(k, _)| k == "coordinate_format").map(|(_, v)| v.clone()).collect();
-    assert_eq!(writes, ["decimal", "dms", "utm", "mgrs", "layer", "map"]);
+    assert_eq!(writes, ["decimal", "dms", "minutes", "utm", "mgrs", "layer", "map"]);
     app.run("ui.coordinateFormat", json!({"format": "MGRS"})).unwrap();
     assert_eq!(app.map.coord_format, CoordReadout::Mgrs);
     for bad in [json!({"format": "ups"}), json!({"format": 3}), json!({"format": ""})] {
@@ -128,6 +128,10 @@ fn the_status_bar_reads_the_pointer_in_the_chosen_format_and_a_click_switches() 
     let at = h.state().map.pointer_lonlat.unwrap();
     h.get_by_label(&rustgis_engine::geom::format_dms(at));
     h.get_by_label(&rustgis_engine::geom::format_dms(at)).click();
+    hover_map(&mut h);
+    assert_eq!(h.state().map.coord_format, CoordReadout::Minutes);
+    let at = h.state().map.pointer_lonlat.unwrap();
+    h.get_by_label(&rustgis_engine::geom::format_minutes(at)).click();
     hover_map(&mut h);
     assert_eq!(h.state().map.coord_format, CoordReadout::Utm);
     let utm = rustgis_engine::geom::format_utm(h.state().map.pointer_lonlat.unwrap()).unwrap();

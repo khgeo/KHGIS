@@ -4,6 +4,102 @@
 
 use serde::{Deserialize, Serialize};
 
+/// How the latitudes and longitudes beside the grid are written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DegreeFormat {
+    /// `N10.5°`
+    #[default]
+    Decimal,
+    /// `N10°30′00″`, without the parts that are nothing
+    Dms,
+    /// `N10°30.5′`
+    Minutes,
+}
+
+impl DegreeFormat {
+    pub const ALL: [DegreeFormat; 3] = [DegreeFormat::Decimal, DegreeFormat::Dms, DegreeFormat::Minutes];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            DegreeFormat::Decimal => "decimal",
+            DegreeFormat::Dms => "dms",
+            DegreeFormat::Minutes => "minutes",
+        }
+    }
+
+    pub fn from_code(s: &str) -> Option<DegreeFormat> {
+        DegreeFormat::ALL.into_iter().find(|f| f.code().eq_ignore_ascii_case(s.trim()))
+    }
+}
+
+/// The atmosphere around the globe.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Atmosphere {
+    None,
+    /// A faint glow past the rim.
+    Thin,
+    /// A bright blue rim, as seen from space.
+    #[default]
+    Bright,
+}
+
+impl Atmosphere {
+    pub const ALL: [Atmosphere; 3] = [Atmosphere::None, Atmosphere::Thin, Atmosphere::Bright];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Atmosphere::None => "none",
+            Atmosphere::Thin => "thin",
+            Atmosphere::Bright => "bright",
+        }
+    }
+
+    pub fn from_code(s: &str) -> Option<Atmosphere> {
+        Atmosphere::ALL.into_iter().find(|a| a.code().eq_ignore_ascii_case(s.trim()))
+    }
+}
+
+/// How the Earth is drawn beside its data: the grid's numbers and spacing, the named circles and
+/// meridians, and the globe's atmosphere.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EarthLook {
+    /// The grid's lines are numbered.
+    pub labels: bool,
+    pub format: DegreeFormat,
+    /// The labels' size, in points.
+    pub size: f32,
+    /// The degrees between the grid's lines: none, what suits the view.
+    pub step: Option<f64>,
+    /// The grid's lines' width, in points.
+    pub width: f32,
+    /// The Equator, the tropics and the polar circles, with their names.
+    pub circles: bool,
+    /// The prime meridian and the 180th, with their names.
+    pub meridians: bool,
+    /// Their names in Khmer.
+    pub khmer: bool,
+    pub atmosphere: Atmosphere,
+}
+
+impl Default for EarthLook {
+    fn default() -> Self {
+        EarthLook {
+            labels: true,
+            format: DegreeFormat::Decimal,
+            size: 11.0,
+            step: None,
+            width: 0.7,
+            circles: true,
+            meridians: false,
+            khmer: false,
+            atmosphere: Atmosphere::Bright,
+        }
+    }
+}
+
 /// Weather drawn over the map.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Weather {
@@ -462,6 +558,10 @@ pub struct ViewSettings {
     /// draped over (as MapLibre's terrain).
     #[serde(default)]
     pub terrain: Option<Terrain>,
+    /// The Earth's named circles, the grid's numbers and the globe's atmosphere, once they were
+    /// asked for: none draws the plain grid and globe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earth: Option<EarthLook>,
     /// Speed over quality: no antialiasing.
     #[serde(skip)]
     pub fast: bool,

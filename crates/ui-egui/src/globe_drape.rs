@@ -68,7 +68,7 @@ struct Drape {
 }
 
 struct Sprites {
-    key: (Rgba, bool),
+    key: (Rgba, render::Atmosphere),
     under: TextureHandle,
     over: TextureHandle,
 }
@@ -183,7 +183,7 @@ impl GlobeDrape {
         }
         // The atmosphere and lighting, drawn once for the background and the body (no
         // atmosphere off the Earth).
-        let skey = (map.palette().0, map.body().is_earth());
+        let skey = (map.palette().0, render::atmosphere_of(map));
         if self.sprites.as_ref().is_none_or(|s| s.key != skey)
             && let Some((under, over)) = render::globe_sprites(skey.0, skey.1, SPRITE_R)
         {

@@ -1044,6 +1044,19 @@ pub fn format_dms(c: Coord) -> String {
     format!("{} {ew}  {} {ns}", dms(c.x), dms(c.y))
 }
 
+/// Formats a lon/lat pair as degrees and decimal minutes; `—` if either coordinate is non-finite.
+pub fn format_minutes(c: Coord) -> String {
+    fn dm(v: f64) -> String {
+        let n = (v.abs() * 60_000.0).round();
+        format!("{:.0}°{:06.3}′", (n / 60_000.0).floor(), (n % 60_000.0) / 1000.0)
+    }
+    if !c.is_finite() {
+        return "—".to_string();
+    }
+    let (ew, ns) = (if c.x < 0.0 { 'W' } else { 'E' }, if c.y < 0.0 { 'S' } else { 'N' });
+    format!("{} {ew}  {} {ns}", dm(c.x), dm(c.y))
+}
+
 #[expect(clippy::disallowed_methods, reason = "tests check the sphere's formulas, against the ellipsoid's among others")]
 #[cfg(test)]
 mod tests {

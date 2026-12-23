@@ -14,6 +14,9 @@ pub fn commands() -> Vec<C> {
         C::new("map.effects", "View Effects", "View › Effects", effects).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"sunTime"?: seconds since 1970|"now"|null (illumination), "weather"?: "none"|"haze"|"fog"|"rain"|"snow", "vignette"?, "edges"?, "stars"?: bool (visual effects; stars around the globe), "tiltShift"?, "grain"?: bool (camera effects), "brightness"?, "contrast"?, "saturation"?: -100..100, "sepia"?: 0..100 (post-processing), "reset"?: bool}"#,
         ),
+        C::new("map.earthLook", "Grid Labels and Globe Look", "View › Globe", earth_look).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"labels"?: bool (the grid's lines numbered: N10°, E104°30′), "format"?: "decimal"|"dms"|"minutes" (how), "size"?: 7 to 24 points, "step"?: degrees between the grid's lines (null: what suits the view), "width"?: 0.3 to 4 points (the lines'), "circles"?: bool (the Equator, the tropics and the polar circles, named), "meridians"?: bool (the prime meridian and the 180th, named), "khmer"?: bool (their names in Khmer), "atmosphere"?: "none"|"thin"|"bright" (the globe's), "reset"?: bool (the plain grid and globe; map.graticule shows, hides and colours the grid, map.effects the stars and the sunlight)}"#,
+        ),
         C::new("map.isometricStyle", "Isometric Map", "View › Effects", isometric_style).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"corner"?: "ne"|"se"|"sw"|"nw" (the corner the view looks from; null: south-west), "labels"?: bool (labelled layers' labels in small dark boxes, white text, as a printed visitor map; true when left out), "edges"?: bool (outlines on buildings and shapes, a paler, softer map; true when left out)}"#,
         ),
@@ -105,11 +108,68 @@ pub fn commands() -> Vec<C> {
             };
             let m = s.map_mut();
             m.set_projection(next);
+            // The globe's first showing: its grid numbered, its circles named.
+            if m.projection.is_globe() && m.body().is_earth() {
+                m.view.earth.get_or_insert_with(Default::default);
+            }
             Ok(json!({"projection": m.projection.code(), "label": m.projection.label()}))
         }).roles(&[]).effects(crate::policy::Effects::NONE)
         .params(r#"{"mode": "global" (a globe)|"local" (a flat view centred here)}"#),
         C::new("map.walk", "Walk", "Home › Navigate", walk).roles(&[]).effects(crate::policy::Effects::NONE).view().params(r#"{"forward"?: steps, "right"?: steps, "up"?: steps (first-person navigation)}"#),
     ]
+}
+
+/// The grid's numbers, the Earth's named circles and the globe's atmosphere.
+fn earth_look(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::view::{Atmosphere, DegreeFormat, EarthLook};
+    if b(p, "reset") == Some(true) {
+        s.map_mut().view.earth = None;
+        return Ok(Value::Null);
+    }
+    // Built on a copy and applied only when every parameter is valid.
+    let mut l: EarthLook = s.map().view.earth.clone().unwrap_or_default();
+    let number = |k: &str, lo: f64, hi: f64| -> Result<Option<f64>, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => match v.as_f64().filter(|v| (lo..=hi).contains(v)) {
+                Some(v) => Ok(Some(v)),
+                None => Err(format!("{k} must be a number from {lo} to {hi}, not {v}")),
+            },
+        }
+    };
+    if let Some(v) = b(p, "labels") {
+        l.labels = v;
+    }
+    if let Some(f) = ps(p, "format") {
+        l.format = DegreeFormat::from_code(f).ok_or_else(|| format!("format must be decimal, dms or minutes, not \"{f}\""))?;
+    }
+    if let Some(v) = number("size", 7.0, 24.0)? {
+        l.size = v as f32;
+    }
+    if p.get("step").is_some() {
+        l.step = number("step", 0.0001, 90.0)?;
+    }
+    if let Some(v) = number("width", 0.3, 4.0)? {
+        l.width = v as f32;
+    }
+    if let Some(v) = b(p, "circles") {
+        l.circles = v;
+    }
+    if let Some(v) = b(p, "meridians") {
+        l.meridians = v;
+    }
+    if let Some(v) = b(p, "khmer") {
+        l.khmer = v;
+    }
+    if let Some(a) = ps(p, "atmosphere") {
+        l.atmosphere = Atmosphere::from_code(a).ok_or_else(|| format!("atmosphere must be none, thin or bright, not \"{a}\""))?;
+    }
+    let out = json!({
+        "labels": l.labels, "format": l.format.code(), "size": l.size, "step": l.step, "width": l.width, "circles": l.circles,
+        "meridians": l.meridians, "khmer": l.khmer, "atmosphere": l.atmosphere.code(),
+    });
+    s.map_mut().view.earth = Some(l);
+    Ok(out)
 }
 
 /// The look of a printed isometric visitor map: the isometric view, outlined shapes on a paler,
@@ -1049,4 +1109,27 @@ fn terrain(s: &mut Session, p: &Value) -> CmdResult {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod earth_look_tests {
+    use super::*;
+
+    #[test]
+    fn the_globe_is_first_shown_with_its_circles_and_keeps_what_is_chosen() {
+        let mut s = Session::new(crate::Project::default());
+        assert_eq!(s.map().view.earth, None);
+        s.run("map.viewMode", &json!({"mode": "global"})).unwrap();
+        assert!(s.map().view.earth.as_ref().is_some_and(|l| l.labels && l.circles));
+        let r = s.run("map.earthLook", &json!({"circles": false, "format": "dms", "step": 15, "atmosphere": "none"})).unwrap();
+        assert_eq!((&r["circles"], &r["format"], &r["step"], &r["labels"]), (&json!(false), &json!("dms"), &json!(15.0), &json!(true)));
+        s.run("map.viewMode", &json!({"mode": "global"})).unwrap();
+        assert!(s.map().view.earth.as_ref().is_some_and(|l| !l.circles));
+        for bad in [json!({"format": "utm"}), json!({"size": 100}), json!({"step": -1}), json!({"atmosphere": "thick"})] {
+            assert!(s.run("map.earthLook", &bad).is_err(), "{bad}");
+        }
+        assert_eq!(s.run("map.earthLook", &json!({"step": null})).unwrap()["step"], Value::Null);
+        s.run("map.earthLook", &json!({"reset": true})).unwrap();
+        assert_eq!(s.map().view.earth, None);
+    }
 }

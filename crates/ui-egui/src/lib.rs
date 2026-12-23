@@ -72,6 +72,7 @@ mod geocodeui;
 mod geolibreui;
 mod geometrycalc;
 mod globe_drape;
+mod globeopts;
 mod graphicformat;
 pub mod icons;
 mod inuse;
@@ -1989,6 +1990,7 @@ pub struct RustGisApp {
     pub docs: docpanes::DocState,
     /// Digitizing with shapes.
     pub(crate) digitize: digitize::State,
+    pub(crate) globe: globeopts::State,
     /// The AI Assistant's conversation and settings.
     pub assistant: assistant::AssistantState,
     /// "Let your Agents Control KHGIS" (desktop).
@@ -2355,6 +2357,7 @@ impl RustGisApp {
             reports: reportpane::ReportState::default(),
             docs: docpanes::DocState::default(),
             digitize: Default::default(),
+            globe: Default::default(),
             assistant: assistant::AssistantState::default(),
             fonts_frames: 0,
             frame_start: None,
@@ -2620,6 +2623,7 @@ impl RustGisApp {
         self.ui.hidden_tabs = ribbon::current_hidden_tabs(list(self.services.load_pref.as_ref().and_then(|load| load("hidden_tabs"))));
         self.ui.quick_access = list(self.services.load_pref.as_ref().and_then(|load| load("quick_access")));
         qgisui::load(&mut self);
+        globeopts::load(&mut self);
         // The browser's GeoLibre tools, loaded in an earlier visit: load them again (the runner
         // comes from the browser's cache).
         if self.services.load_pref.as_ref().and_then(|load| load("geolibre_web")).as_deref() == Some("on") {

@@ -27,6 +27,8 @@ pub enum CoordReadout {
     Decimal,
     /// `12°20′44.2″ E  45°40′44.0″ N`
     Dms,
+    /// `12°20.737′ E  45°40.733′ N`
+    Minutes,
     /// `33north 412345 5523456`: zone and hemisphere, easting and northing in metres.
     Utm,
     /// `33U VP 12345 23456`: zone and band, the 100 km square, easting and northing to 1 m.
@@ -35,8 +37,15 @@ pub enum CoordReadout {
 
 impl CoordReadout {
     /// Every format, in the order a click steps through them.
-    pub const ALL: [CoordReadout; 6] =
-        [CoordReadout::Map, CoordReadout::Decimal, CoordReadout::Dms, CoordReadout::Utm, CoordReadout::Mgrs, CoordReadout::Layer];
+    pub const ALL: [CoordReadout; 7] = [
+        CoordReadout::Map,
+        CoordReadout::Decimal,
+        CoordReadout::Dms,
+        CoordReadout::Minutes,
+        CoordReadout::Utm,
+        CoordReadout::Mgrs,
+        CoordReadout::Layer,
+    ];
 
     /// The name commands and the preference use (never translated).
     pub fn code(self) -> &'static str {
@@ -45,6 +54,7 @@ impl CoordReadout {
             CoordReadout::Layer => "layer",
             CoordReadout::Decimal => "decimal",
             CoordReadout::Dms => "dms",
+            CoordReadout::Minutes => "minutes",
             CoordReadout::Utm => "utm",
             CoordReadout::Mgrs => "mgrs",
         }
@@ -56,13 +66,14 @@ impl CoordReadout {
         Self::ALL.into_iter().find(|f| f.code().eq_ignore_ascii_case(code))
     }
 
-    /// The format after this one: map → decimal → DMS → UTM → MGRS → layer → map.
+    /// The format after this one: map → decimal → DMS → decimal minutes → UTM → MGRS → layer → map.
     pub fn next(self) -> Self {
         match self {
             CoordReadout::Map => CoordReadout::Decimal,
             CoordReadout::Layer => CoordReadout::Map,
             CoordReadout::Decimal => CoordReadout::Dms,
-            CoordReadout::Dms => CoordReadout::Utm,
+            CoordReadout::Dms => CoordReadout::Minutes,
+            CoordReadout::Minutes => CoordReadout::Utm,
             CoordReadout::Utm => CoordReadout::Mgrs,
             CoordReadout::Mgrs => CoordReadout::Layer,
         }
@@ -75,6 +86,7 @@ impl CoordReadout {
             CoordReadout::Layer => tl_raw!("layer coordinates"),
             CoordReadout::Decimal => tl_raw!("decimal degrees"),
             CoordReadout::Dms => tl_raw!("degrees, minutes and seconds"),
+            CoordReadout::Minutes => tl_raw!("degrees and decimal minutes"),
             CoordReadout::Utm => tl_raw!("UTM"),
             CoordReadout::Mgrs => tl_raw!("MGRS"),
         }
@@ -111,6 +123,7 @@ impl CoordReadout {
             },
             CoordReadout::Decimal => Some(geom::format_lonlat(c)),
             CoordReadout::Dms => Some(geom::format_dms(c)),
+            CoordReadout::Minutes => Some(geom::format_minutes(c)),
             CoordReadout::Utm => geom::format_utm(c),
             CoordReadout::Mgrs => geom::format_mgrs(c),
         }
@@ -305,6 +318,7 @@ mod tests {
         let p = Coord::new(44.4, 33.3);
         assert_eq!(CoordReadout::Decimal.readout(Some(p), true, None), "44.4000° E  33.3000° N");
         assert_eq!(CoordReadout::Dms.readout(Some(p), true, None), "44°24′00.0″ E  33°18′00.0″ N");
+        assert_eq!(CoordReadout::Minutes.readout(Some(p), true, None), "44°24.000′ E  33°18.000′ N");
         assert_eq!(CoordReadout::Utm.readout(Some(p), true, None), "38north 444141 3684706");
         assert_eq!(CoordReadout::Utm.readout(Some(Coord::new(-58.4, -34.6)), true, None), "21south 371625 6170423");
         assert_eq!(CoordReadout::Mgrs.readout(Some(p), true, None), "38S MB 44140 84706");
