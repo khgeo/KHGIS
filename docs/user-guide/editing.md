@@ -714,6 +714,21 @@ table.toShapes={"text":"Parcel,No,X,Y\nP1,1,500000,1270000\nP1,2,500100,1270000\
 table.join={"layer":"Communes","with":{"table":"Population"},"by":"COM_CODE","theirs":"code"}
 ```
 
+### An interactive dashboard from a sheet
+
+**Chart ▾ › Whole Dashboard** in the Spreadsheet (or **Auto ▾** on the Dashboard) makes cards for the sheet:
+its totals, a map where a column names Cambodia's provinces, districts or communes, and charts by its other
+columns. Click a province on the map, a bar or a slice, and every other card shows that one alone; click it
+again, or its name with ✕ at the top, to show all. Rows headed *Total* or *សរុប* aren't counted.
+
+**Chart ▾ › Map of Provinces** makes the map alone, coloured by the column the cursor is in; with a
+PivotTable, or names and numbers selected, by those. Names may be in English or Khmer, with or without
+*Province* or *ខេត្ត*, in their usual spellings, or codes. Names that aren't found are said under the map. Two
+districts of one name are told apart by a column with their province.
+
+A Map card colours a layer too: under **Edit › ⚙**, **By** counts or sums the layer's features by the places a
+field names (facilities by province), and **(its own shapes)** colours its polygons by a number.
+
 ## Forms
 
 The **Form** tab (**＋** beside the map tabs) shows a layer's or a table's records one at a time, to

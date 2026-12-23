@@ -85,7 +85,7 @@ fn now(app: &RustGisApp) -> At {
 }
 
 /// The rows of `from`, a sheet's values whole however few decimals its cells show.
-fn rows(app: &mut RustGisApp, from: &From) -> Rows {
+pub(crate) fn rows(app: &mut RustGisApp, from: &From) -> Rows {
     let name = from.name().to_string();
     match from {
         From::Sheet(_) => {

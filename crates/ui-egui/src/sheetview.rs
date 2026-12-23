@@ -793,11 +793,22 @@ fn chart_menu(app: &mut RustGisApp, ui: &mut Ui) {
             crate::dashboard::Kind::Line,
             crate::dashboard::Kind::Number,
             crate::dashboard::Kind::Table,
+            crate::dashboard::Kind::Map,
         ] {
             if ui.button(tl!(chart_label(k))).clicked() {
                 app.ui.sheet.menu = Some(Menu::Chart(k));
                 ui.close();
             }
+        }
+        ui.separator();
+        if ui
+            .button(tl!("Whole Dashboard"))
+            .on_hover_text(tl!("Totals, a map and charts of this sheet, which all follow a click on any of them"))
+            .clicked()
+        {
+            let name = app.ui.sheet.book.sheet().name.clone();
+            crate::dashboard::auto_sheet(app, &name);
+            ui.close();
         }
     })
     .response
@@ -825,6 +836,7 @@ fn chart_label(k: crate::dashboard::Kind) -> &'static str {
         crate::dashboard::Kind::Pie => "Pie Chart",
         crate::dashboard::Kind::Line => "Line Chart",
         crate::dashboard::Kind::Number => "Number",
+        crate::dashboard::Kind::Map => "Map of Provinces",
         _ => "Top Rows",
     }
 }
@@ -2621,6 +2633,7 @@ fn cell_menu(st: &mut State, ui: &mut Ui) {
             crate::dashboard::Kind::Line,
             crate::dashboard::Kind::Number,
             crate::dashboard::Kind::Table,
+            crate::dashboard::Kind::Map,
         ] {
             pick(st, ui, chart_label(k), Menu::Chart(k));
         }
@@ -2744,6 +2757,16 @@ fn do_menu(app: &mut RustGisApp, m: Menu) {
             }
         }
         Menu::Layout(show) => crate::sheetlayout::add_shown(app, show),
+        Menu::Chart(crate::dashboard::Kind::Map) if st.book.sheet().pivot.is_none() && cols < 2 => {
+            // The whole table, coloured by the column the cursor is in.
+            let name = st.book.sheet().name.clone();
+            let c = st.cur.0;
+            let field = (0..20).map(|r| st.book.value((c, r))).find(|v| matches!(v, V::Text(_))).map(|v| v.show().trim().to_string());
+            if !crate::dashboard::map_sheet(app, &name, &field.unwrap_or_default()) {
+                let text = tl!("No column of this sheet names Cambodia's provinces, districts or communes.");
+                app.session.notify(text.to_string(), true);
+            }
+        }
         Menu::Chart(kind) => {
             let sh = st.book.sheet();
             let (source, title) = match &sh.pivot {

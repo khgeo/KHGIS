@@ -5641,3 +5641,20 @@ Coordinates to Points, Lines and Polygons	កូអរដោនេទៅជា�
 Join Table	ភ្ជាប់តារាង
 Clean, split, extract, compute, find duplicates, group and unpivot; join an Excel sheet; make parcels of coordinates	សម្អាត បំបែក គណនា រកទិន្នន័យស្ទួន ដាក់ជាក្រុម ភ្ជាប់សន្លឹក Excel និងបង្កើតក្បាលដីពីកូអរដោនេ
 Formula bar	របាររូបមន្ត
+Auto ▾	ស្វ័យប្រវត្តិ ▾
+Cards made for a layer or a sheet: totals, a map, charts and top rows	កាតសម្រាប់ស្រទាប់ ឬសន្លឹក៖ ផលបូក ផែនទី ក្រាហ្វ និងជួរខ្ពស់បំផុត
+Show all again	បង្ហាញទាំងអស់វិញ
+Add Card, or Auto for a layer or a sheet.	បន្ថែមកាត ឬស្វ័យប្រវត្តិ សម្រាប់ស្រទាប់ ឬសន្លឹក។
+A sheet's columns, a PivotTable, or a range of names and numbers	ជួរឈរនៃសន្លឹក PivotTable ឬជួរឈ្មោះនិងលេខ
+Sheets and PivotTables	សន្លឹក និង PivotTable
+(its own shapes)	(រាងផ្ទាល់ខ្លួន)
+Pick a By column.	ជ្រើសរើសជួរឈរ តាម។
+These aren't names of Cambodia's provinces, districts or communes.	ទាំងនេះមិនមែនជាឈ្មោះខេត្ត ស្រុក ឬឃុំទេ។
+Pick a By field that names provinces, districts or communes.	ជ្រើសរើសវាលដែលមានឈ្មោះខេត្ត ស្រុក ឬឃុំ។
+{n} not found: {names}	រកមិនឃើញ {n}៖ {names}
+no data	គ្មានទិន្នន័យ
+Whole Dashboard	ផ្ទាំងព័ត៌មានពេញលេញ
+Totals, a map and charts of this sheet, which all follow a click on any of them	ផលបូក ផែនទី និងក្រាហ្វនៃសន្លឹកនេះ ដែលឆ្លើយតបពេលចុចលើណាមួយ
+Map of Provinces	ផែនទីខេត្ត
+No column of this sheet names Cambodia's provinces, districts or communes.	គ្មានជួរឈរណាមានឈ្មោះខេត្ត ស្រុក ឬឃុំទេ។
+Column	ជួរឈរ

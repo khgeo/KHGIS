@@ -494,7 +494,7 @@ fn bare(t: &str) -> String {
 }
 
 /// Whether `a` and `b` differ by `most` letters at the most, put in, left out or typed for another.
-fn near(a: &[char], b: &[char], most: usize) -> bool {
+pub fn near(a: &[char], b: &[char], most: usize) -> bool {
     if a.len().abs_diff(b.len()) > most {
         return false;
     }

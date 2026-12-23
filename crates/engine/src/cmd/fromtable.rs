@@ -93,7 +93,7 @@ impl Rows {
 }
 
 /// A number as it is written in a table: `240,320.5`, `240 320.5`, `240320,5`.
-fn number(t: &str) -> Option<f64> {
+pub fn number(t: &str) -> Option<f64> {
     let t: String = t.chars().filter(|c| !c.is_whitespace()).collect();
     let t = if t.matches(',').count() == 1 && !t.contains('.') && t.rsplit(',').next().is_some_and(|d| d.len() != 3) {
         t.replace(',', ".")

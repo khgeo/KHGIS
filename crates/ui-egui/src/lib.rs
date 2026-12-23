@@ -113,6 +113,7 @@ mod opendataui;
 mod panes;
 mod phonemaps;
 mod pivot;
+mod placemap;
 mod plugindialog;
 mod pluginpanel;
 mod pluginstart;
