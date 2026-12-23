@@ -184,6 +184,7 @@ mod sqlbox;
 mod sqlpane;
 mod stacui;
 mod streetview;
+mod surveyclean;
 mod surveyshare;
 mod surveysummary;
 mod table;
@@ -306,6 +307,10 @@ pub use document::set_clock_ahead;
 /// Starts the name of a KoBo download that the shell's `"answers"` picker put in the inbox: its
 /// answers go into the form shown.
 pub const ANSWERS_PICK: &str = "\u{1}answers:";
+
+/// Starts the name of a file that the shell's `"entries"` picker put in the inbox: the records of
+/// the form shown entered again, or a list, to compare them with.
+pub const ENTRIES_PICK: &str = "\u{1}entries:";
 
 /// Starts the name of a survey form's workbook (an XLSForm) the shell's `"xlsform"` picker put in
 /// the inbox: it is made a form to fill in, not added as data.
@@ -3159,6 +3164,12 @@ impl RustGisApp {
         if let Some(name) = name.strip_prefix(ANSWERS_PICK) {
             if !name.is_empty() {
                 surveyshare::answers(self, name, bytes);
+            }
+            return Ok(Value::Null);
+        }
+        if let Some(name) = name.strip_prefix(ENTRIES_PICK) {
+            if !name.is_empty() {
+                surveyclean::picked(self, name, bytes);
             }
             return Ok(Value::Null);
         }
@@ -9941,6 +9952,10 @@ mod record_tests {
             // A form's records are in the layer or table it names.
             "form.save",
             "form.delete",
+            "form.keep",
+            "form.changes",
+            "form.settle",
+            "form.fix",
             // The DEM a terrain takes its heights from.
             "map.terrain",
             "service.refresh",

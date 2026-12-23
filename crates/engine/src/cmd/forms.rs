@@ -143,7 +143,7 @@ fn matching(s: &Session, t: Target, at: usize, key: &Value) -> Vec<usize> {
         .unwrap_or_default()
 }
 
-fn save(s: &mut Session, p: &Json) -> CmdResult {
+pub(super) fn save(s: &mut Session, p: &Json) -> CmdResult {
     editing_on(s)?;
     let t = target(s, p)?;
     let place = p.get("geometry").filter(|g| !g.is_null()).cloned();
@@ -207,7 +207,7 @@ fn remove(s: &mut Session, t: Target, mut rows: Vec<usize>) -> Result<usize, Str
     Ok(n)
 }
 
-fn delete(s: &mut Session, p: &Json) -> CmdResult {
+pub(super) fn delete(s: &mut Session, p: &Json) -> CmdResult {
     editing_on(s)?;
     let t = target(s, p)?;
     let row = row_of(s, t, p)?.ok_or("row is required")?;

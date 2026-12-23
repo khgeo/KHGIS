@@ -145,12 +145,17 @@ extension.enable id enabled?
 extension.list
 fieldsOfTheWorld.add year? draw? minScore?
 form.answers data fileName? form linked?
+form.changes layer? table? key? save?
 form.combine text fileName? forms choices?
 form.compare text fileName? forms
 form.delete layer? table? row linked?
+form.entries data? with? fileName? form by?
+form.fix layer? table? values? delete? restore? places? linked?
 form.import data fileName?
+form.keep layer? table? key?
 form.sample
 form.save layer? table? row? attributes geometry? linked?
+form.settle layer? table? mark text? undo?
 gp.batch tool inputs? folder? param? batch_param? outputPattern? output_pattern? params?
 gp.bufferPoint lon lat distance units? name?
 gp.clearHistory

@@ -5516,3 +5516,67 @@ Records with no place: {n}	កំណត់ត្រាគ្មានទីត�
 {km} km from the others of {group}	ឆ្ងាយពីកន្លែងផ្សេងទៀតក្នុង {group} {km} គម
 Open the photo in KoBo	បើករូបថតក្នុង KoBo
 Nothing was filled in	គ្មានអ្វីបានបំពេញទេ
+{field}: {value} isn't one of its choices	{field}៖ {value} មិនមានក្នុងជម្រើសទេ
+Not allowed	មិនអនុញ្ញាត
+Unusual	ខុសធម្មតា
+Record number	លេខកំណត់ត្រា
+Nothing filled in	មិនបានបំពេញអ្វីទេ
+Linked records	កំណត់ត្រាភ្ជាប់
+Fix them one by one, here, on the map or in the spreadsheet	កែម្តងមួយៗ នៅទីនេះ លើផែនទី ឬក្នុងតារាងបញ្ជី
+To Check ({n})	ត្រូវពិនិត្យ ({n})
+Spelling ({n})	អក្ខរាវិរុទ្ធ ({n})
+Changes ({n})	ការកែប្រែ ({n})
+Start Cleaning	ចាប់ផ្តើមសម្អាត
+Keeps a copy of the answers as collected, so that every change, made anywhere, is listed. The first fix does it too	រក្សាទុកចម្លើយដើមមួយច្បាប់ ដើម្បីកត់ត្រារាល់ការកែប្រែ។ ការកែលើកដំបូងក៏ធ្វើដូច្នេះដែរ
+Selected on the map, to look at or move	ជ្រើសរើសលើផែនទី ដើម្បីមើល ឬរំកិល
+Sheet	តារាង
+Its cell in the spreadsheet	ក្រឡារបស់វាក្នុងតារាងបញ្ជី
+What is wrong	បញ្ហា
+All on Map	ទាំងអស់លើផែនទី
+Selects these records on the map	ជ្រើសរើសកំណត់ត្រាទាំងនេះលើផែនទី
+Delete {n}: sure?	លុប {n}៖ ប្រាកដទេ?
+Delete {n} Blank Records	លុបកំណត់ត្រាទទេ {n}
+They stay in the answers as collected, and can be put back	នៅមានក្នុងចម្លើយដើម ហើយអាចយកមកវិញបាន
+Left as they are ({n})	ទុកដដែល ({n})
+Check it again	ពិនិត្យម្តងទៀត
+None of them has a place on the map.	គ្មានកំណត់ត្រាណាមានទីតាំងលើផែនទីទេ។
+It's Right	ត្រឹមត្រូវហើយ
+Leave it as it is, and don't ask again	ទុកដដែល ហើយកុំសួរទៀត
+No answer looks spelt in several ways.	គ្មានចម្លើយណាសរសេរខុសគ្នាច្រើនបែបទេ។
+Spelt	សរសេរជា
+Use for All	ប្រើសម្រាប់ទាំងអស់
+Not the Same	មិនដូចគ្នា
+They are different answers: don't ask again	ជាចម្លើយផ្សេងគ្នា៖ កុំសួរទៀត
+{n} answers are now {way}	ចម្លើយ {n} ឥឡូវជា {way}
+Second entry, or a list	ការបញ្ចូលលើកទី២ ឬបញ្ជី
+The same records entered a second time (EpiData, Epi Info, Excel), or a list to check them by	កំណត់ត្រាដដែលបញ្ចូលលើកទី២ (EpiData, Epi Info, Excel) ឬបញ្ជីសម្រាប់ផ្ទៀងផ្ទាត់
+File (Excel or CSV)…	ឯកសារ (Excel ឬ CSV)…
+Layer or Table ▾	ស្រទាប់ ឬតារាង ▾
+Compare with a second entry of the same records, or with an official list. Each value that differs is shown beside the other, to keep or take.	ប្រៀបធៀបជាមួយការបញ្ចូលលើកទី២ ឬបញ្ជីផ្លូវការ។ តម្លៃដែលខុសគ្នាបង្ហាញទន្ទឹមគ្នា ដើម្បីរក្សាទុក ឬយកមកប្រើ។
+matched by	ផ្គូផ្គងតាម
+{both} records in both. {same}% of their values are the same.	មានកំណត់ត្រា {both} ក្នុងទាំងពីរ។ តម្លៃ {same}% ដូចគ្នា។
+{n} are there twice: the first is compared.	{n} មានពីរដង៖ ប្រៀបធៀបតែដំបូង។
+Different ({n})	ខុសគ្នា ({n})
+Keep this one, as it is here	រក្សាទុកតម្លៃនេះ ដូចដែលមាន
+Take this one, from {file}	យកតម្លៃនេះ ពី {file}
+Only here ({n})	មានតែនៅទីនេះ ({n})
+Only in the other ({n})	មានតែក្នុងមួយទៀត ({n})
+Click Start Cleaning to keep the answers as collected. Every change after that is listed here, whether made in the form, on the map or in the spreadsheet.	ចុច ចាប់ផ្តើមសម្អាត ដើម្បីរក្សាទុកចម្លើយដើម។ បន្ទាប់មក រាល់ការកែប្រែក្នុងទម្រង់ លើផែនទី ឬក្នុងតារាងបញ្ជី នឹងបង្ហាញនៅទីនេះ។
+As collected: {name}	ចម្លើយដើម៖ {name}
+As collected: {value}	ចម្លើយដើម៖ {value}
+Log to Spreadsheet	កំណត់ហេតុទៅតារាងបញ្ជី
+This list as a table, to send or print	បញ្ជីនេះជាតារាង សម្រាប់ផ្ញើ ឬបោះពុម្ព
+Keep {n} New Records	រក្សាទុកកំណត់ត្រាថ្មី {n}
+Records made since: keep them as collected too	កំណត់ត្រាដែលបង្កើតក្រោយ៖ រក្សាទុកជាចម្លើយដើមដែរ
+Nothing was changed yet.	មិនទាន់មានការកែប្រែទេ។
+Deleted	បានលុប
+Why	មូលហេតុ
+Put Back	ដាក់ដូចដើម
+As it was collected	ដូចពេលប្រមូល
+The survey's cleaning. Amber: to check. Green: changed since it was collected	ការសម្អាតអង្កេត។ លឿង៖ ត្រូវពិនិត្យ។ បៃតង៖ បានកែក្រោយប្រមូល
+Records were added to or deleted from {name} since this sheet was loaded, so its rows no longer match. Copy what you typed, click Reload, then type it again.	កំណត់ត្រាក្នុង {name} ត្រូវបានបន្ថែម ឬលុប ក្រោយពេលផ្ទុកតារាងនេះ ដូច្នេះជួរមិនត្រូវគ្នាទៀតទេ។ ចម្លងអ្វីដែលអ្នកវាយ ចុច ផ្ទុកឡើងវិញ រួចវាយម្តងទៀត។
+Keep Answers as Collected	រក្សាទុកចម្លើយដើម
+Changes since Collected	ការកែប្រែក្រោយប្រមូល
+Leave as It Is	ទុកដដែល
+Fix Records	កែកំណត់ត្រា
+Compare with Another Entry	ប្រៀបធៀបជាមួយការបញ្ចូលផ្សេង

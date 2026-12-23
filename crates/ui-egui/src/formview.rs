@@ -166,7 +166,7 @@ pub struct Source {
 
 impl Source {
     /// It as a command's parameters name it.
-    fn params(&self) -> Value {
+    pub(crate) fn params(&self) -> Value {
         if self.table { json!({"table": self.name}) } else { json!({"layer": self.name}) }
     }
 }
@@ -233,6 +233,9 @@ pub struct State {
     design: bool,
     /// The records summed up and checked, in the form's place.
     pub(crate) summary: bool,
+    /// They are cleaned, in the form's place.
+    pub(crate) clean: bool,
+    pub(crate) cleaning: crate::surveyclean::State,
     pub(crate) summed: crate::surveysummary::State,
     /// What importing a form or its answers left out.
     pub(crate) notes: Vec<String>,
@@ -404,6 +407,19 @@ fn show_form(app: &mut RustGisApp, i: usize) {
     st.found = None;
     st.notes.clear();
     st.failed.clear();
+    st.cleaning = Default::default();
+}
+
+/// Shows the form of `source`, if there is one, its records to be cleaned.
+pub(crate) fn open_clean(app: &mut RustGisApp, source: &Source) {
+    let Some(at) = app.ui.forms.forms.iter().position(|f| f.source == *source) else { return };
+    if !settled(app) {
+        return;
+    }
+    if at != app.ui.forms.active {
+        show_form(app, at);
+    }
+    app.ui.forms.open_clean();
 }
 
 /// The rows the search finds, in the layer's order: those with a value holding its text.
@@ -510,6 +526,24 @@ impl<'a> Asked<'a> {
         answer.trim().is_empty() || of.asks(&f.constraint)
     }
 
+    /// What of `answer` isn't among the choices offered for `f`; none where it has no list.
+    pub(crate) fn not_offered(&self, f: &FieldItem, answer: &str) -> Option<String> {
+        if answer.trim().is_empty() || !matches!(f.fill, Fill::Choices | Fill::Multiple) {
+            return None;
+        }
+        let list = self.form.lists.get(&f.list).filter(|_| !f.list.is_empty());
+        let has = |v: &str| match list {
+            Some(l) => l.iter().any(|c| c.name == v && Asked { choice: Some(c), ..*self }.asks(&f.filter)),
+            None => f.choices.is_empty() || f.choices.iter().any(|c| c == v),
+        };
+        if f.fill == Fill::Choices {
+            return (!has(answer)).then(|| answer.to_string());
+        }
+        let each: Vec<&str> =
+            if answer.contains(';') || list.is_none() { answer.split(';').collect() } else { answer.split_whitespace().collect() };
+        each.into_iter().map(str::trim).find(|v| !v.is_empty() && !has(v)).map(str::to_string)
+    }
+
     /// `text` with the answers it names in their places.
     fn told(&self, text: &str) -> String {
         let mut out = String::new();
@@ -534,7 +568,7 @@ impl<'a> Asked<'a> {
     }
 
     /// The choices offered for `f`, as (value, name).
-    fn choices(&self, f: &FieldItem) -> Vec<(String, String)> {
+    pub(crate) fn choices(&self, f: &FieldItem) -> Vec<(String, String)> {
         let list = self.form.lists.get(&f.list).map(Vec::as_slice).unwrap_or_default();
         list.iter().filter(|c| Asked { choice: Some(c), ..*self }.asks(&f.filter)).map(|c| (c.name.clone(), c.shown())).collect()
     }
@@ -624,7 +658,7 @@ pub(crate) fn label_of(f: &FieldItem) -> &str {
 }
 
 /// The links of `form`, as the commands take them.
-fn links(form: &Form) -> Value {
+pub(crate) fn links(form: &Form) -> Value {
     let all = form.items.iter().filter_map(|i| match i {
         Item::Linked(l) if !l.source.name.is_empty() && !l.key.is_empty() && !l.parent.is_empty() => {
             let mut p = l.source.params();
@@ -720,7 +754,7 @@ fn save(app: &mut RustGisApp, form: &Form, d: &Draft, more: &[(String, String)])
 
 /// Saves the record shown if it was changed, its linked one first; whether all is saved. What
 /// stops it is said on the form.
-fn settle(app: &mut RustGisApp, form: &Form) -> bool {
+pub(crate) fn settle(app: &mut RustGisApp, form: &Form) -> bool {
     if !settle_under(app, form) {
         return false;
     }
@@ -868,6 +902,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             };
             if app.ui.forms.design {
                 design(app, ui, &t, i, form);
+            } else if app.ui.forms.clean {
+                crate::surveyclean::show(app, ui, &t, &form);
             } else if app.ui.forms.summary {
                 crate::surveysummary::show(app, ui, &t, &form);
             } else {
@@ -879,7 +915,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// Row `row` of `form`'s records, to fill in, its field `wrong` marked.
 pub(crate) fn open_record(app: &mut RustGisApp, form: &Form, row: usize, wrong: &str) {
-    app.ui.forms.summary = false;
+    (app.ui.forms.summary, app.ui.forms.clean) = (false, false);
     app.ui.forms.search.clear();
     app.ui.forms.found = None;
     app.ui.forms.top = true;
@@ -935,7 +971,7 @@ pub(crate) fn import(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
             let at = app.ui.forms.forms.len();
             app.ui.forms.forms.extend(forms);
             show_form(app, at);
-            (app.ui.forms.design, app.ui.forms.summary) = (false, false);
+            (app.ui.forms.design, app.ui.forms.summary, app.ui.forms.clean) = (false, false, false);
             app.ui.forms.notes = r["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
             if r["answers"] == true {
                 // The file is the answers: into the form made from them.
@@ -986,7 +1022,7 @@ fn left_out(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 }
 
 /// The map's feature layers and the project's tables.
-fn sources(app: &RustGisApp) -> Vec<Source> {
+pub(crate) fn sources(app: &RustGisApp) -> Vec<Source> {
     let layers = app.session.map().layers.iter().filter(|l| !l.is_raster()).map(|l| Source { name: l.name.clone(), table: false });
     layers.chain(app.session.project.tables.iter().map(|t| Source { name: t.name.clone(), table: true })).collect()
 }
@@ -1039,12 +1075,18 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
             {
                 show_form(app, i);
             }
-            for (at, label) in [((false, false), tl!("Fill In")), ((true, false), tl!("Design")), ((false, true), tl!("Summary"))] {
-                let is = (app.ui.forms.design, app.ui.forms.summary);
+            let all = [
+                ((false, false, false), tl!("Fill In")),
+                ((true, false, false), tl!("Design")),
+                ((false, true, false), tl!("Summary")),
+                ((false, false, true), tl!("Clean")),
+            ];
+            for (at, label) in all {
+                let is = (app.ui.forms.design, app.ui.forms.summary, app.ui.forms.clean);
                 if ui.selectable_label(is == at, label).clicked() && is != at {
                     let form = app.ui.forms.forms.get(now).cloned().unwrap_or_default();
                     if settle(app, &form) {
-                        (app.ui.forms.design, app.ui.forms.summary) = at;
+                        (app.ui.forms.design, app.ui.forms.summary, app.ui.forms.clean) = at;
                         app.ui.forms.item = None;
                     }
                 }
@@ -1093,6 +1135,7 @@ pub(crate) fn phone(app: &mut RustGisApp, ui: &mut Ui) {
             egui::ScrollArea::vertical().id_salt("form_start").show(ui, |ui| start(app, ui, &t));
         }
         Some(form) if app.ui.forms.design => design(app, ui, &t, i, form),
+        Some(form) if app.ui.forms.clean => crate::surveyclean::show(app, ui, &t, &form),
         Some(form) if app.ui.forms.summary => crate::surveysummary::show(app, ui, &t, &form),
         Some(form) => fill(app, ui, &t, &form),
     }
@@ -1139,7 +1182,7 @@ pub fn open_for(app: &mut RustGisApp, layer: &str, row: usize) {
         }
     };
     show_form(app, at);
-    app.ui.forms.design = false;
+    (app.ui.forms.design, app.ui.forms.summary, app.ui.forms.clean) = (false, false, false);
     app.ui.forms.draft = data(app, &source).and_then(|ds| draft_of(ds, row));
     app.ui.forms.picked = Some(row);
 }
@@ -1190,7 +1233,12 @@ fn follow_map(app: &mut RustGisApp, form: &Form) {
 impl State {
     /// Turns to the summary of the records.
     pub(crate) fn open_summary(&mut self) {
-        (self.design, self.summary) = (false, true);
+        (self.design, self.summary, self.clean) = (false, true, false);
+    }
+
+    /// Turns to cleaning the records.
+    pub(crate) fn open_clean(&mut self) {
+        (self.design, self.summary, self.clean) = (false, false, true);
     }
 
     /// The form shown, by its place among them.

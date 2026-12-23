@@ -741,6 +741,36 @@ The same rules work in any form, under **Design**: **Asked if** (`${age} >= 15`)
 (`. >= 0 and . <= 120`, where `.` is the answer), and **Calculated** fields
 (`sum(${income}) div count(${member})`).
 
+### Cleaning a survey
+
+**Clean**, beside Summary, puts the answers right. The answers as collected are kept first, in a table
+named *(as collected)*: at once for answers from KoBoToolbox, else with **Start Cleaning** or the first
+fix. What is changed after that is found by comparing the two, so it doesn't matter where it is changed.
+
+- **To Check** lists what is missing, not allowed, not among its choices, unusual, numbered twice, on
+  another's spot or far from the others. Type or pick the right answer and click **Set**, or click
+  **It's Right** to leave it and not be asked again. **Map** shows the record on the map, to look at or
+  move; **Sheet** goes to its cell in the spreadsheet; **All on Map** selects all those listed.
+  **Delete Blank Records** takes out those sent with nothing filled in.
+- **Spelling** puts together answers that look like one, spelt in several ways. Pick or type the right
+  one, then **Use for All**.
+- **Compare** takes a second entry of the same records (a file from EpiData, Epi Info or Excel, saved as
+  Excel or CSV) or an official list (a file, or a layer or table of the project). Records are matched by
+  their number, else by the field that matches the most, which you can change. Click a value to keep it
+  or to take the other.
+- **Changes** lists every value changed, place moved and record deleted, as it was and as it is, with a
+  box for why. **Put Back** undoes one; **Log to Spreadsheet** makes the list a table to send.
+
+In a sheet loaded from the survey's layer, cells to check are amber and cells changed since collected are
+green; **Write to Layer** puts what you type there in the survey. Linked records (a household's members)
+are checked for unusual numbers, but their changes aren't in the list.
+
+```
+form.keep={"layer":"Households","key":"hh_id"}
+form.fix={"layer":"Households","values":[{"row":0,"field":"village","value":"Trapeang"}]}
+form.changes={"layer":"Households","key":"hh_id","save":true}
+```
+
 ### Summary
 
 **Summary** sums the records up as they come in. **Progress by** counts them by village, by any other

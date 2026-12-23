@@ -28,13 +28,15 @@ pub struct State {
 }
 
 #[derive(Default)]
-struct Summary {
+pub(crate) struct Summary {
     records: usize,
     linked: Vec<(String, usize)>,
     first: String,
     last: String,
     groups: Vec<Group>,
-    checks: Vec<Check>,
+    pub(crate) checks: Vec<Check>,
+    /// Looked at and left as they are.
+    pub(crate) left: Vec<Check>,
     answers: Vec<Answer>,
 }
 
@@ -48,11 +50,51 @@ struct Group {
     last: String,
 }
 
-struct Check {
-    row: usize,
-    key: String,
-    field: String,
-    what: String,
+/// What is looked at again, and what is wrong with it.
+#[derive(Clone)]
+pub(crate) struct Check {
+    pub row: usize,
+    pub key: String,
+    pub field: String,
+    pub what: String,
+    pub kind: Wrong,
+    /// The answer, or the place, it is about.
+    pub value: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Wrong {
+    Missing,
+    NotAllowed,
+    Unusual,
+    Number,
+    Place,
+    Blank,
+    Linked,
+}
+
+impl Wrong {
+    pub const ALL: [Wrong; 7] =
+        [Wrong::Missing, Wrong::NotAllowed, Wrong::Unusual, Wrong::Number, Wrong::Place, Wrong::Linked, Wrong::Blank];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Wrong::Missing => "No answer",
+            Wrong::NotAllowed => "Not allowed",
+            Wrong::Unusual => "Unusual",
+            Wrong::Number => "Record number",
+            Wrong::Place => "Place on the map",
+            Wrong::Blank => "Nothing filled in",
+            Wrong::Linked => "Linked records",
+        }
+    }
+}
+
+impl Check {
+    /// Names it for the notes: another answer in its place is looked at again.
+    pub fn mark(&self) -> String {
+        rustgis_engine::cmd::clean::mark(&[&self.key, &self.field, &format!("{:?}", self.kind), &self.value])
+    }
 }
 
 struct Answer {
@@ -204,13 +246,26 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
             }
             if v.trim().is_empty() && f.required {
                 let what = fmt("{field} has no answer", &[("field", label_of(f))]);
-                out.checks.push(Check { row: r, key: name(r, d), field: f.field.clone(), what });
+                out.checks.push(Check {
+                    row: r,
+                    key: name(r, d),
+                    field: f.field.clone(),
+                    what,
+                    kind: Wrong::Missing,
+                    value: String::new(),
+                });
             } else if !ask.allows(f, &v) {
                 let mut what = fmt("{field}: {value} isn't allowed", &[("field", label_of(f)), ("value", &shown_value(form, f, &v))]);
                 if !f.message.is_empty() {
                     what = format!("{what}. {}", f.message);
                 }
-                out.checks.push(Check { row: r, key: name(r, d), field: f.field.clone(), what });
+                let (key, field) = (name(r, d), f.field.clone());
+                out.checks.push(Check { row: r, key, field, what, kind: Wrong::NotAllowed, value: v.clone() });
+            } else if let Some(odd) = ask.not_offered(f, &v) {
+                let what =
+                    fmt("{field}: {value} isn't one of its choices", &[("field", label_of(f)), ("value", &shown_value(form, f, &odd))]);
+                let (key, field) = (name(r, d), f.field.clone());
+                out.checks.push(Check { row: r, key, field, what, kind: Wrong::NotAllowed, value: v.clone() });
             }
             all.push(Some(v));
         }
@@ -228,7 +283,8 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
             if let Some((a, b)) = usual(just.clone()) {
                 for (r, n) in numbers.iter().filter(|(_, n)| *n < a || *n > b) {
                     let Some(d) = drafts.get(*r) else { continue };
-                    out.checks.push(Check { row: *r, key: name(*r, d), field: f.field.clone(), what: unusual(label_of(f), *n, &just) });
+                    let (key, what, value) = (name(*r, d), unusual(label_of(f), *n, &just), formview::value(d, &f.field));
+                    out.checks.push(Check { row: *r, key, field: f.field.clone(), what, kind: Wrong::Unusual, value });
                 }
             }
         }
@@ -247,7 +303,12 @@ fn sum_up(app: &RustGisApp, form: &Form, by: &str) -> Summary {
     // After what there is something to do about.
     for r in &blank {
         let Some(d) = drafts.get(*r) else { continue };
-        out.checks.push(Check { row: *r, key: name(*r, d), field: String::new(), what: tl!("Nothing was filled in").into() });
+        let (what, value) = (tl!("Nothing was filled in").into(), String::new());
+        out.checks.push(Check { row: *r, key: name(*r, d), field: String::new(), what, kind: Wrong::Blank, value });
+    }
+    let right = rustgis_engine::cmd::clean::notes(&app.session.project, form.source.table, &form.source.name).right;
+    if !right.is_empty() {
+        (out.left, out.checks) = std::mem::take(&mut out.checks).into_iter().partition(|c| right.contains(&c.mark()));
     }
     for c in &out.checks {
         if let Some(g) = group_of.get(c.row).and_then(|g| groups.get_mut(g)) {
@@ -306,9 +367,12 @@ fn same_numbers(out: &mut Summary, drafts: &[Draft], key: &str) {
                 key: fmt("Record {n}", &[("n", &(r + 1).to_string())]),
                 field: key.into(),
                 what: tl!("It has no number").into(),
+                kind: Wrong::Number,
+                value: String::new(),
             });
         } else if seen.insert(k.clone(), r).is_some() {
-            out.checks.push(Check { row: r, key: k, field: key.into(), what: tl!("Another record has this number").into() });
+            let (what, value) = (tl!("Another record has this number").into(), k.clone());
+            out.checks.push(Check { row: r, key: k, field: key.into(), what, kind: Wrong::Number, value });
         }
     }
 }
@@ -373,7 +437,8 @@ fn places(app: &RustGisApp, form: &Form, out: &mut Summary, drafts: &[Draft], gr
                 }
             }
         };
-        out.checks.push(Check { row: r, key: name(r, d), field: String::new(), what });
+        let value = p.map(|(x, y)| format!("{x:.5} {y:.5}")).unwrap_or_default();
+        out.checks.push(Check { row: r, key: name(r, d), field: String::new(), what, kind: Wrong::Place, value });
     }
 }
 
@@ -390,7 +455,8 @@ fn under(app: &RustGisApp, form: &Form, out: &mut Summary, drafts: &[Draft], nam
         let lost = parents.iter().filter(|p| p.is_none()).count();
         if lost > 0 && drafts.len() < MAX_RECORDS {
             let what = fmt("{n} of {name} belong to no record here", &[("n", &lost.to_string()), ("name", &title)]);
-            out.checks.push(Check { row: usize::MAX, key: String::new(), field: String::new(), what });
+            let (key, field, value) = (String::new(), title.clone(), lost.to_string());
+            out.checks.push(Check { row: usize::MAX, key, field, what, kind: Wrong::Linked, value });
         }
         let sub = formview::under_form(app, l);
         for f in fields(&sub).filter(|f| !f.hidden) {
@@ -405,7 +471,8 @@ fn under(app: &RustGisApp, form: &Form, out: &mut Summary, drafts: &[Draft], nam
             for (r, n) in all.iter().filter(|(_, n)| *n < a || *n > b) {
                 let Some((row, d)) = parents.get(*r).copied().flatten().and_then(|p| Some((p, drafts.get(p)?))) else { continue };
                 let label = format!("{title}, {}", label_of(f));
-                out.checks.push(Check { row, key: name(row, d), field: String::new(), what: unusual(&label, *n, &just) });
+                let (key, value) = (name(row, d), format!("{} {}", f.field, short(*n)));
+                out.checks.push(Check { row, key, field: String::new(), what: unusual(&label, *n, &just), kind: Wrong::Linked, value });
             }
         }
     }
@@ -425,11 +492,10 @@ fn bar(ui: &mut Ui, t: &Tokens, part: usize, whole: usize) {
     });
 }
 
-pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
-    let Some(ds) = formview::data(app, &form.source) else {
-        ui.label(RichText::new(fmt("{name} isn't in the map in view.", &[("name", &form.source.name)])).color(t.amber));
-        return;
-    };
+/// The form shown summed up as it is now, by the field picked; what it is counted by, and the
+/// fields it can be.
+fn ready(app: &mut RustGisApp, form: &Form) -> Option<(String, Vec<(String, String)>)> {
+    let ds = formview::data(app, &form.source)?;
     let mut by = app.ui.forms.summed.by.clone();
     let choices: Vec<(String, String)> = by_fields(form, ds).iter().map(|f| (f.field.clone(), label_of(f).to_string())).collect();
     if by != SENDER && !choices.iter().any(|c| c.0 == by) {
@@ -440,8 +506,22 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
         let made = sum_up(app, form, &by);
         app.ui.forms.summed.made = Some((at, made));
     }
+    Some((by, choices))
+}
+
+/// What is to be looked at again in the form shown, and what was left as it is.
+pub(crate) fn checked<'a>(app: &'a mut RustGisApp, form: &Form) -> Option<&'a Summary> {
+    ready(app, form)?;
+    app.ui.forms.summed.made.as_ref().map(|m| &m.1)
+}
+
+pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
+    let Some((mut by, choices)) = ready(app, form) else {
+        ui.label(RichText::new(fmt("{name} isn't in the map in view.", &[("name", &form.source.name)])).color(t.amber));
+        return;
+    };
     let Some((at, s)) = app.ui.forms.summed.made.take() else { return };
-    let mut open = None;
+    let (mut open, mut clean) = (None, false);
     egui::ScrollArea::vertical().id_salt("survey_summary").auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width((ui.available_width() - 10.0).min(820.0));
         ui.horizontal_wrapped(|ui| {
@@ -460,13 +540,16 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
         ui.add_space(6.0);
         by = progress(ui, t, &s, &by, &choices);
         ui.add_space(10.0);
-        open = checks(ui, t, &s);
+        (open, clean) = checks(ui, t, &s);
         ui.add_space(10.0);
         answers(ui, t, &s);
         ui.add_space(20.0);
     });
     app.ui.forms.summed.made = Some((at, s));
     app.ui.forms.summed.by = by;
+    if clean {
+        app.ui.forms.open_clean();
+    }
     if let Some((row, field)) = open {
         formview::open_record(app, form, row, &field);
     }
@@ -533,13 +616,16 @@ fn progress(ui: &mut Ui, t: &Tokens, s: &Summary, by: &str, choices: &[(String, 
     by
 }
 
-/// What to look at again; the record clicked.
-fn checks(ui: &mut Ui, t: &Tokens, s: &Summary) -> Option<(usize, String)> {
-    let mut open = None;
+/// What to look at again; the record clicked, and whether cleaning was asked for.
+fn checks(ui: &mut Ui, t: &Tokens, s: &Summary) -> (Option<(usize, String)>, bool) {
+    let (mut open, mut clean) = (None, false);
     ui.horizontal_wrapped(|ui| {
         head(ui, t, &fmt("To check ({n})", &[("n", &s.checks.len().to_string())]));
         if !s.checks.is_empty() && ui.button(tl!("Copy")).on_hover_text(tl!("To paste in a spreadsheet")).clicked() {
             ui.ctx().copy_text(s.checks.iter().map(|c| format!("{}\t{}", c.key, c.what)).collect::<Vec<_>>().join("\n"));
+        }
+        if !s.checks.is_empty() {
+            clean = ui.button(tl!("Clean")).on_hover_text(tl!("Fix them one by one, here, on the map or in the spreadsheet")).clicked();
         }
     });
     if s.checks.is_empty() {
@@ -556,7 +642,7 @@ fn checks(ui: &mut Ui, t: &Tokens, s: &Summary) -> Option<(usize, String)> {
     if s.checks.len() > MAX_LINES {
         ui.label(format!("… +{}", s.checks.len() - MAX_LINES));
     }
-    open
+    (open, clean)
 }
 
 fn answers(ui: &mut Ui, t: &Tokens, s: &Summary) {

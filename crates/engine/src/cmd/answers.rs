@@ -22,9 +22,14 @@ const MAX_BYTES: usize = 200 << 20;
 const MAX_SAID: usize = 40;
 
 pub fn commands() -> Vec<C> {
-    vec![C::new("form.answers", "Add Answers from KoBo", "Form", add).roles(&[]).effects(crate::policy::Effects::NONE).params(
+    vec![
+        C::new("form.answers", "Add Answers from KoBo", "Form", add).roles(&[]).effects(crate::policy::Effects::NONE).params(
         r#"{"data": base64 of the answers as KoBoToolbox saves them (.xlsx, .xls or .csv), "fileName"?: string, "form": the form they were asked with, as form.import gives it, "linked"?: [the forms of its repeated groups]} → how many records were added, how many were here already, and the columns left out"#,
-    )]
+    ),
+        C::new("form.entries", "Compare with Another Entry", "Form", entries).roles(&[]).effects(crate::policy::Effects::NONE).view().params(
+            r#"{"data"?: base64 of a file of the same records entered again, or of a list to check them by (.xlsx, .xls or .csv, as EpiData, Epi Info, KoBoToolbox and Excel save them) | "with"?: {"layer" | "table": name}, "fileName"?: string, "form": the records' form, "by"?: the field the records are matched by (left out: the one that matches the most)} → how many are in both, how much of them is the same, each value that differs, and the records only in one"#,
+        ),
+    ]
 }
 
 type Table = rustgis_data::xform::Table;
@@ -313,7 +318,7 @@ fn columns(sheet: &Sheet, all: &mut [Question]) -> Vec<String> {
 fn answer(q: &Question, row: &[String], odd: &mut BTreeSet<String>) -> Value {
     let cell = |i: usize| row.get(i).map_or("", |t| t.trim());
     let text = q.column.iter().chain(&q.also).map(|i| cell(*i)).find(|t| !t.is_empty()).unwrap_or_default();
-    let yes = |t: &str| matches!(t.to_lowercase().as_str(), "1" | "1.0" | "true" | "yes" | "ok");
+    let yes = |t: &str| matches!(t.to_lowercase().as_str(), "1" | "1.0" | "true" | "yes" | "y" | "ok");
     if let Some(choices) = &q.choices {
         if q.several {
             let names: Option<Vec<&String>> = text.split_whitespace().map(|t| choices.get(&norm(t))).collect();
@@ -345,6 +350,7 @@ fn answer(q: &Question, row: &[String], odd: &mut BTreeSet<String>) -> Value {
     if text.is_empty() {
         return Value::Null;
     }
+    let turned;
     // 2023-05-01T08:12:09.000+07:00: the time as it was on the phone.
     let text = match q.ty {
         FieldType::Boolean => {
@@ -354,7 +360,10 @@ fn answer(q: &Question, row: &[String], odd: &mut BTreeSet<String>) -> Value {
                 "false"
             }
         }
-        FieldType::Date => text.get(..10).unwrap_or(text),
+        FieldType::Date => {
+            turned = day_first(text);
+            turned.as_deref().unwrap_or_else(|| text.get(..10).unwrap_or(text))
+        }
         FieldType::DateTime => text.get(..19).unwrap_or(text),
         _ => text,
     };
@@ -362,6 +371,170 @@ fn answer(q: &Question, row: &[String], odd: &mut BTreeSet<String>) -> Value {
         odd.insert(format!("{}: {text}", q.name));
         Value::Null
     })
+}
+
+/// `25/12/2026`, as EpiData and a spreadsheet's text write a date, as 2026-12-25: the day first,
+/// unless it can't be.
+fn day_first(t: &str) -> Option<String> {
+    let mut all = t.trim().split(['/', '.']).map(|p| p.trim().parse::<u32>().ok());
+    let (a, b, y) = (all.next()??, all.next()??, all.next()??);
+    if all.next().is_some() || !(1900..2200).contains(&y) {
+        return None;
+    }
+    let (d, m) = if b > 12 { (b, a) } else { (a, b) };
+    Some(format!("{y:04}-{m:02}-{d:02}"))
+}
+
+/// The most values that differ, and records in one alone, said one by one.
+const MAX_DIFFERS: usize = 2_000;
+
+/// A layer or table of the project as a sheet of answers.
+fn sheet_from(s: &Session, w: &Json) -> Result<Sheet, String> {
+    let ds = data(s, target(s, &json!({"source": {"name": w.get("table").or(w.get("layer")), "table": w.get("table").is_some()}}))?)?;
+    let cell = |v: &Value| match v {
+        Value::Null => String::new(),
+        Value::Float(f) => f.to_string(),
+        v => v.to_string(),
+    };
+    let heads = ds.fields.iter().map(|f| f.name.trim().to_string()).collect();
+    Ok(Sheet { name: String::new(), heads, rows: ds.features.rows().map(|r| r.values().map(cell).collect()).collect() })
+}
+
+/// Whether two answers are one, however written: case and spaces, a number's zeros, and the order
+/// of several choices don't matter.
+fn one(q: &Question, a: &Value, b: &Value) -> bool {
+    let n = |v: &Value| match v {
+        Value::Int(i) => Some(*i as f64),
+        Value::Float(f) => Some(*f),
+        Value::Text(t) => t.trim().parse::<f64>().ok(),
+        _ => None,
+    };
+    if let (Some(a), Some(b)) = (n(a), n(b)) {
+        return (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
+    }
+    let t = |v: &Value| if v.is_null() { String::new() } else { norm(&v.to_string()) };
+    let (a, b) = (t(a), t(b));
+    let set = |t: &str| t.split([' ', ';']).filter(|t| !t.is_empty()).map(str::to_string).collect::<BTreeSet<_>>();
+    a == b || q.several && set(&a) == set(&b)
+}
+
+fn entries(s: &mut Session, p: &Json) -> CmdResult {
+    use base64::Engine;
+    let form = p.get("form").filter(|f| f.is_object()).ok_or("form is required")?;
+    let sheet = match (ps(p, "data"), p.get("with").filter(|w| w.is_object())) {
+        (Some(given), None) => {
+            if given.len() / 4 * 3 > MAX_BYTES {
+                return Err("the file is too large".into());
+            }
+            let bytes = base64::engine::general_purpose::STANDARD.decode(given.as_bytes()).map_err(|e| format!("data: {e}"))?;
+            read(&bytes)?.into_iter().find(|s| s.at("_parent_index").is_none()).ok_or("the file has no sheet of records")?
+        }
+        (None, Some(w)) => sheet_from(s, w)?,
+        _ => return Err("give a file's data, or the layer or table to compare with".into()),
+    };
+    let ds = data(s, target(s, form)?)?;
+    let key = key_of(form).unwrap_or_default().to_string();
+    let k = ds.field_index(&key);
+    let mut all = questions(form, ds, &key);
+    let left = columns(&sheet, &mut all);
+    // What is worked out from the others only repeats their differences.
+    let calculated: BTreeSet<&str> = form["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|i| i.get("Field"))
+        .filter(|f| f["fill"] == "Calculated" || f["fill"] == "Photo" || f["hidden"] == true)
+        .filter_map(|f| f["field"].as_str())
+        .collect();
+    all.retain(|q| !(q.column.is_none() && q.also.is_empty() && q.each.is_empty()) && !calculated.contains(q.name.as_str()));
+    let mut odd = BTreeSet::new();
+    let theirs: Vec<Vec<Value>> = sheet.rows.iter().map(|r| cells(&ds.fields, &all, r, &mut odd)).collect();
+    // Each record's number there: its own, or the one KoBo gave it.
+    let (own, id) = (sheet.at(&key).filter(|_| !key.is_empty()), sheet.at("_id"));
+    let numbers: Vec<String> = sheet
+        .rows
+        .iter()
+        .map(|r| {
+            let cell = |i: Option<usize>| i.and_then(|i| r.get(i)).map(|t| t.trim()).filter(|t| !t.is_empty());
+            cell(own).map(str::to_string).or_else(|| cell(id).map(|t| format!("K{t}"))).unwrap_or_default()
+        })
+        .collect();
+    let shown = |v: &Value| if v.is_null() { String::new() } else { v.to_string() };
+    let there = |field: usize| -> Vec<String> {
+        if Some(field) == k {
+            return numbers.iter().map(|n| norm(n)).collect();
+        }
+        theirs.iter().map(|r| r.get(field).map(|v| norm(&shown(v))).unwrap_or_default()).collect()
+    };
+    let here = |field: usize| -> Vec<String> { ds.features.column(field).map(|v| norm(&shown(v))).collect() };
+    let mut may: Vec<usize> = if own.is_some() || id.is_some() { k.into_iter().collect() } else { Vec::new() };
+    may.extend(all.iter().filter(|q| !q.several && !matches!(q.ty, FieldType::Boolean | FieldType::Date)).map(|q| q.field));
+    let by = match ps(p, "by").filter(|b| !b.is_empty()) {
+        Some(b) => ds.field_index(b).filter(|i| may.contains(i)).ok_or_else(|| format!("'{b}' isn't in both"))?,
+        None => {
+            // The one that tells the records apart and matches the most: the number, where alike.
+            let mut best = None;
+            for f in &may {
+                let (a, b) = (here(*f), there(*f));
+                let of: BTreeSet<&String> = a.iter().filter(|t| !t.is_empty()).collect();
+                if Some(*f) != k && of.len() * 10 < a.len() * 8 {
+                    continue;
+                }
+                let n = b.iter().filter(|t| of.contains(t)).collect::<BTreeSet<_>>().len();
+                if n > best.map_or(0, |(_, m)| m) {
+                    best = Some((*f, n));
+                }
+            }
+            best.map(|b| b.0)
+                .ok_or("no column tells which record is which: both need the record's number, or a name or code that is in both")?
+        }
+    };
+    let name_of = |f: usize| ds.fields.get(f).map(|f| f.name.clone()).unwrap_or_default();
+    let mut rows: HashMap<String, usize> = HashMap::new();
+    for (i, t) in here(by).into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+        rows.entry(t).or_insert(i);
+    }
+    let said = |row: usize, f: usize| ds.features.row(row).map(|r| shown(r.value(f))).unwrap_or_default();
+    let title = |row: usize| Some(said(row, k.unwrap_or(by))).filter(|t| !t.is_empty()).unwrap_or_else(|| said(row, by));
+    let (mut matched, mut twice, mut compared, mut same) = (BTreeSet::new(), 0, 0_usize, 0_usize);
+    let (mut differ, mut only_there) = (Vec::new(), Vec::new());
+    for (i, (t, values)) in there(by).iter().zip(&theirs).enumerate() {
+        let Some(row) = rows.get(t).filter(|_| !t.is_empty()) else {
+            only_there.push(if Some(by) == k {
+                numbers.get(i).cloned().unwrap_or_default()
+            } else {
+                values.get(by).map(&shown).unwrap_or_default()
+            });
+            continue;
+        };
+        if !matched.insert(*row) {
+            twice += 1;
+            continue;
+        }
+        let Some(mine) = ds.features.row(*row) else { continue };
+        for q in all.iter().filter(|q| q.field != by) {
+            let (a, b) = (mine.value(q.field), values.get(q.field).unwrap_or(&Value::Null));
+            if a.is_null() && b.is_null() {
+                continue;
+            }
+            compared += 1;
+            if one(q, a, b) {
+                same += 1;
+            } else {
+                differ.push(json!({"row": row, "record": title(*row), "field": name_of(q.field), "mine": shown(a), "theirs": shown(b)}));
+            }
+        }
+    }
+    let only_here: Vec<Json> =
+        (0..ds.features.len()).filter(|r| !matched.contains(r)).take(MAX_DIFFERS).map(|r| json!({"row": r, "record": title(r)})).collect();
+    let (n, there_n) = (differ.len(), only_there.len());
+    differ.truncate(MAX_DIFFERS);
+    only_there.truncate(MAX_DIFFERS);
+    Ok(json!({
+        "by": name_of(by), "may": may.iter().map(|f| name_of(*f)).collect::<Vec<_>>(), "both": matched.len(), "twice": twice,
+        "compared": compared, "same": same, "differ": differ, "differCount": n,
+        "onlyHere": only_here, "onlyHereCount": ds.features.len() - matched.len(), "onlyThere": only_there, "onlyThereCount": there_n, "left": left,
+    }))
 }
 
 /// Where the record's place is: its latitude's and longitude's columns, or the one with both.
@@ -802,5 +975,37 @@ mod tests {
         assert!(s.run("form.answers", &p).unwrap_err().contains("none of this file's columns"));
         p["data"] = json!(coded(&[("survey", &[&["type", "name"], &["text", "x"]])]));
         assert!(s.run("form.answers", &p).unwrap_err().contains("this is the form"));
+    }
+
+    #[test]
+    fn a_second_entry_is_compared() {
+        let mut s = Session::new(Project::default());
+        s.run("form.sample", &json!({})).unwrap();
+        let item = |f: &str, fill: &str| json!({"Field": {"field": f, "label": "", "second": "", "list": "", "fill": fill}});
+        let items = [
+            ("hh_id", "Number"),
+            ("head_name", "Auto"),
+            ("village", "Auto"),
+            ("visit_date", "Auto"),
+            ("land_ha", "Auto"),
+            ("toilet", "Auto"),
+        ];
+        let form = json!({"source": {"name": "Households", "table": false}, "lists": {}, "items": items.map(|(f, k)| item(f, k))});
+        let csv = "HH_ID,HEAD_NAME,VILLAGE,VISIT_DATE,LAND_HA,TOILET\nHH-001,example 1,Example  village,01/12/2026,1.20,Y\n\
+                   HH-002,Example 2,Trapeang,12/01/2026,6,N\nHH-009,Other,X,01/12/2026,1,Y\nHH-002,Again,X,,,\n";
+        use base64::Engine;
+        let coded = base64::engine::general_purpose::STANDARD.encode(csv);
+        let r = s.run("form.entries", &json!({"data": coded, "form": form})).unwrap();
+        assert_eq!((r["by"].as_str(), &r["both"], &r["twice"]), (Some("hh_id"), &json!(2), &json!(1)));
+        let fields: Vec<&str> = r["differ"].as_array().unwrap().iter().map(|d| d["field"].as_str().unwrap()).collect();
+        assert_eq!(fields, ["village", "visit_date", "land_ha"], "{r}");
+        assert_eq!((&r["onlyThere"][0], &r["onlyHere"][0]["record"]), (&json!("HH-009"), &json!("HH-003")));
+        // By another field, and with no number told by the names.
+        let csv = base64::engine::general_purpose::STANDARD.encode("head_name,land_ha\nExample 3,2\nExample 1,5\n");
+        let r = s.run("form.entries", &json!({"data": csv, "form": form})).unwrap();
+        assert_eq!((r["by"].as_str(), &r["both"], &r["differCount"]), (Some("head_name"), &json!(2), &json!(1)));
+        // With itself.
+        let r = s.run("form.entries", &json!({"with": {"layer": "Households"}, "form": form})).unwrap();
+        assert_eq!((&r["both"], &r["differCount"]), (&json!(3), &json!(0)));
     }
 }

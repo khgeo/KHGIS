@@ -59,10 +59,15 @@ enum Act {
 /// The rows Page Up and Page Down move.
 const PAGE: i32 = 20;
 
+/// Cells a survey's cleaning marks: whether changed since collected, and what is said of each.
+type Marked = std::collections::HashMap<Pos, (bool, String)>;
+
 /// The Spreadsheet's workbook and where the user is in it.
 #[derive(Default)]
 pub struct State {
     pub book: Book,
+    /// The cells a survey's cleaning marks, for a sheet, its generation and the project's state.
+    marked: Option<((usize, u64, u64, u64), std::rc::Rc<Marked>)>,
     /// Sheets renamed since the layouts' cells last looked: the old name and the new.
     pub(crate) renamed: Vec<(String, String)>,
     /// The active cell, and the selection's other corner.
@@ -803,6 +808,17 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             {
                 crate::table::datatools::toggle(&mut app.ui.sheet.tools);
             }
+            let marks = marked(app);
+            if !marks.is_empty() {
+                let tip = tl!("The survey's cleaning. Amber: to check. Green: changed since it was collected");
+                if ui.button(tl!("Clean")).on_hover_text(tip).clicked() {
+                    crate::surveyclean::open(app, link.table, &link.name);
+                }
+                if let Some((changed, what)) = marks.get(&app.ui.sheet.cur) {
+                    let t = Tokens::get(ui.ctx());
+                    ui.label(egui::RichText::new(what).size(12.0).color(if *changed { t.green } else { t.amber }));
+                }
+            }
         }
         ui.separator();
         let st = &mut app.ui.sheet;
@@ -1238,10 +1254,18 @@ fn load(app: &mut RustGisApp, link: sheet::Link) {
 /// past them (formulas added beside the data) stay.
 fn reload(app: &mut RustGisApp) {
     let Some(link) = app.ui.sheet.book.sheet().link.clone() else { return };
-    let rows = match linked_rows(app, &link) {
-        Ok((rows, _, _)) => rows,
-        Err(e) => return app.session.notify(e, true),
-    };
+    match load_again(app) {
+        Ok(n) => {
+            app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &n.to_string()), ("name", &link.name)]), false);
+        }
+        Err(e) => app.session.notify(e, true),
+    }
+}
+
+/// [`reload`], said by its caller: how many rows it has.
+fn load_again(app: &mut RustGisApp) -> Result<usize, String> {
+    let Some(link) = app.ui.sheet.book.sheet().link.clone() else { return Ok(0) };
+    let (rows, _, _) = linked_rows(app, &link)?;
     let width = rows.iter().map(Vec::len).max().unwrap_or(0) as u32;
     let (cells, ids) = linked_cells(&rows);
     app.ui.sheet.book.edit_sheet(|sh| {
@@ -1249,8 +1273,7 @@ fn reload(app: &mut RustGisApp) {
         sh.cells.extend(cells);
         sh.ids = ids;
     });
-    let count = rows.len().saturating_sub(1).to_string();
-    app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &count), ("name", &link.name)]), false);
+    Ok(rows.len().saturating_sub(1))
 }
 
 /// The Data Tools of the sheet's linked layer or table, under the toolbar while open: they act
@@ -1284,15 +1307,19 @@ fn tools_strip(app: &mut RustGisApp, ui: &mut Ui) {
 /// The most cells one write to a layer changes (a script's lines).
 const WRITE_MAX: usize = 10_000;
 
-/// Writes the sheet's changed cells to its linked layer as one change to undo: each cell under
-/// a header that names one of its fields, in a row loaded from it, whose value differs from the
-/// layer's now. Editing must be on for a layer, as for any edit.
-fn write_back(app: &mut RustGisApp) {
-    let Some(link) = app.ui.sheet.book.sheet().link.clone() else { return };
-    let (now, id, fields) = match linked_rows(app, &link) {
-        Ok(x) => x,
-        Err(e) => return app.session.notify(e, true),
-    };
+/// The cells of the active sheet that differ from its linked layer's, as the commands that write
+/// them, and how many hold an error.
+struct Pending {
+    lines: Vec<String>,
+    errors: usize,
+    /// The layer's rows aren't the ones the sheet was loaded from: some were added or deleted.
+    moved: bool,
+}
+
+/// What of the active sheet isn't in its linked layer: each cell under a header that names one of
+/// its fields, in a row loaded from it, whose value differs from the layer's now.
+fn pending(app: &mut RustGisApp, link: &sheet::Link) -> Result<Pending, String> {
+    let (now, id, fields) = linked_rows(app, link)?;
     let head_now = now.first().cloned().unwrap_or_default();
     let st = &mut app.ui.sheet;
     let (ext_c, _) = st.book.sheet().extent();
@@ -1309,18 +1336,25 @@ fn write_back(app: &mut RustGisApp) {
     let ids: Vec<(u32, u64)> = st.book.sheet().ids.iter().map(|(r, i)| (*r, *i)).collect();
     let key = if link.table { "table" } else { "layer" };
     let (mut lines, mut errors) = (Vec::new(), 0usize);
+    // Rows with a changed cell, and those hardly any of whose cells are the layer's.
+    let (mut changed, mut other) = (0usize, 0usize);
+    let rows = ids.len();
     for (r, row) in ids {
         let Some(was) = usize::try_from(row).ok().and_then(|i| now.get(i + 1)) else { continue };
+        let (mut same_here, mut differ_here) = (0usize, 0usize);
         for (c, field, k) in &cols {
             let v = st.book.value((*c, r));
             let old = was.get(*k).map_or("", String::as_str);
             let same = match (&v, sheet::literal(old)) {
                 (V::Num(a), V::Num(b)) => (a - b).abs() <= f64::EPSILON * a.abs().max(b.abs()).max(1.0),
-                (v, _) => v.show() == old,
+                // A yes or no is `true` in the layer, TRUE in the sheet.
+                (v, was) => *v == was || v.show() == old,
             };
             if same {
+                same_here += usize::from(!old.is_empty());
                 continue;
             }
+            differ_here += 1;
             let value = match v {
                 V::Num(n) => json!(n),
                 V::Bool(b) => json!(b),
@@ -1333,6 +1367,104 @@ fn write_back(app: &mut RustGisApp) {
             };
             lines.push(format!("edit.setValue {}", json!({key: id, "row": row, "field": field, "value": value})));
         }
+        changed += usize::from(differ_here > 0);
+        other += usize::from(differ_here > same_here);
+    }
+    let moved = now.len().saturating_sub(1) < rows || changed >= 3 && cols.len() >= 3 && other * 2 > changed;
+    Ok(Pending { lines, errors, moved })
+}
+
+/// The sheets linked to a layer or table that hold just what it does: those that may follow it
+/// when it changes.
+pub(crate) fn in_step(app: &mut RustGisApp, link: &sheet::Link) -> Vec<usize> {
+    let was = app.ui.sheet.book.active;
+    let all: Vec<usize> =
+        app.ui.sheet.book.sheets.iter().enumerate().filter(|(_, s)| s.link.as_ref() == Some(link)).map(|(i, _)| i).collect();
+    let mut out = Vec::new();
+    for i in all {
+        app.ui.sheet.book.active = i;
+        if pending(app, link).is_ok_and(|p| p.lines.is_empty() && p.errors == 0 && !p.moved) {
+            out.push(i);
+        }
+    }
+    app.ui.sheet.book.active = was;
+    out
+}
+
+/// Loads those sheets again.
+pub(crate) fn follow(app: &mut RustGisApp, sheets: Vec<usize>) {
+    let was = app.ui.sheet.book.active;
+    for i in sheets {
+        app.ui.sheet.book.active = i;
+        let _ = load_again(app);
+    }
+    app.ui.sheet.book.active = was;
+}
+
+/// The Spreadsheet at a layer's or table's row and field: on the sheet linked to it, whose cells
+/// not written back yet stay as they are.
+pub(crate) fn open_at(app: &mut RustGisApp, link: sheet::Link, row: usize, field: &str) {
+    let found = app.ui.sheet.book.sheets.iter().position(|s| s.link.as_ref() == Some(&link));
+    match found {
+        Some(i) => {
+            let same = in_step(app, &link);
+            app.ui.sheet.book.active = i;
+            if same.contains(&i) {
+                let _ = load_again(app);
+            }
+        }
+        None => load(app, link),
+    }
+    let st = &mut app.ui.sheet;
+    let (ext_c, _) = st.book.sheet().extent();
+    let c = (0..ext_c).find(|c| st.book.value((*c, 0)).show().eq_ignore_ascii_case(field)).unwrap_or(0);
+    let r = st.book.sheet().ids.iter().find(|(_, i)| usize::try_from(**i) == Ok(row)).map_or(0, |(r, _)| *r);
+    st.select((c, r));
+    st.scroll_to = true;
+    crate::doctabs::open(app, crate::doctabs::Doc::Spreadsheet);
+}
+
+/// What the survey's cleaning says of the cells of the sheet in view: whether each was changed
+/// since it was collected (else it is to be looked at), and what is said of it.
+fn marked(app: &mut RustGisApp) -> std::rc::Rc<Marked> {
+    let at = (app.ui.sheet.book.active, app.ui.sheet.book.generation, app.session.opened, app.session.revision);
+    if let Some((k, m)) = &app.ui.sheet.marked
+        && *k == at
+    {
+        return m.clone();
+    }
+    let mut out = Marked::new();
+    if let Some(link) = app.ui.sheet.book.sheet().link.clone() {
+        let all = crate::surveyclean::cells(app, link.table, &link.name);
+        if !all.is_empty() {
+            let st = &mut app.ui.sheet;
+            let (ext_c, _) = st.book.sheet().extent();
+            let cols: std::collections::HashMap<String, u32> =
+                (0..ext_c).map(|c| (st.book.value((c, 0)).show().to_lowercase(), c)).collect();
+            let rows: std::collections::HashMap<u64, u32> = st.book.sheet().ids.iter().map(|(r, i)| (*i, *r)).collect();
+            for (row, field, changed, what) in all {
+                if let (Some(r), Some(c)) = (rows.get(&(row as u64)), cols.get(&field.to_lowercase())) {
+                    out.insert((*c, *r), (changed, what));
+                }
+            }
+        }
+    }
+    let out = std::rc::Rc::new(out);
+    app.ui.sheet.marked = Some((at, out.clone()));
+    out
+}
+
+/// Writes the sheet's changed cells to its linked layer as one change to undo ([`pending`]).
+/// Editing must be on for a layer, as for any edit.
+fn write_back(app: &mut RustGisApp) {
+    let Some(link) = app.ui.sheet.book.sheet().link.clone() else { return };
+    let Pending { lines, errors, moved } = match pending(app, &link) {
+        Ok(x) => x,
+        Err(e) => return app.session.notify(e, true),
+    };
+    if moved {
+        let text = "Records were added to or deleted from {name} since this sheet was loaded, so its rows no longer match. Copy what you typed, click Reload, then type it again.";
+        return app.session.notify(crate::i18n::fmt(text, &[("name", &link.name)]), true);
     }
     if errors > 0 {
         app.session.notify(crate::i18n::fmt("{n} cells with errors were not written.", &[("n", &errors.to_string())]), true);
@@ -1467,6 +1599,7 @@ enum Hit {
 }
 
 fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let marks = marked(app);
     let st = &mut app.ui.sheet;
     let (ext_c, ext_r) = st.book.sheet().extent();
     let ncols = (ext_c + 8).max(26).max(st.cur.0.max(st.end.0) + 2).min(MAX_COLS);
@@ -1534,6 +1667,10 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 let f = st.book.sheet().fmt.get(&(c, r)).cloned();
                 let cr = cell_rect((c, r));
                 let v = st.book.value((c, r));
+                if let Some((changed, _)) = marks.get(&(c, r)) {
+                    let color = if *changed { t.green } else { t.amber };
+                    painter.with_clip_rect(cr.intersect(clip)).rect_filled(cr, 0.0, color.gamma_multiply(0.22));
+                }
                 paint_cell(&painter, clip, cr, &v, f.as_ref(), t, &font, false, &rules, &spans, (c, r));
             }
         }

@@ -104,6 +104,12 @@ pub(crate) fn answers(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
     match app.run_by_user("form.answers", p) {
         Ok(r) => {
             app.map.invalidate();
+            // As they were collected, to tell what is cleaned after.
+            if r["added"].as_u64().unwrap_or(0) > 0
+                && let Err(e) = crate::surveyclean::keep(app, &form)
+            {
+                app.session.notify(e, true);
+            }
             let mut text =
                 fmt("{added} records added, {already} were here already", &[("added", &n(&r["added"])), ("already", &n(&r["already"]))]);
             if r["linked"].as_u64().unwrap_or(0) > 0 {

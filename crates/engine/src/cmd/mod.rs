@@ -9,6 +9,7 @@ pub mod catalogs;
 pub mod census;
 pub mod chart;
 pub mod circles;
+pub mod clean;
 pub mod clipboard;
 pub mod combine;
 pub mod connections;
@@ -186,6 +187,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(combine::commands());
     v.extend(xlsform::commands());
     v.extend(answers::commands());
+    v.extend(clean::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());
