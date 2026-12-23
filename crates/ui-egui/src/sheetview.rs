@@ -1210,6 +1210,8 @@ pub(crate) fn open_linked(app: &mut RustGisApp, link: sheet::Link) {
         }
         None => load(app, link),
     }
+    // From its top, wherever the sheet before was scrolled to.
+    app.ui.sheet.scroll_to = true;
     crate::doctabs::open(app, crate::doctabs::Doc::Spreadsheet);
 }
 
@@ -2694,6 +2696,7 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             if r.clicked() && i != st.book.active {
                 st.book.active = i;
                 st.select((0, 0));
+                st.scroll_to = true;
                 st.edit = None;
                 st.filter_pop = None;
                 // A PivotTable reads its source again when shown.
