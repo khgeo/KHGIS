@@ -1,5 +1,5 @@
 //! Charts of a layer's attributes, as the R Graph Gallery sorts them: distribution, correlation,
-//! ranking, part of a whole, evolution and flow (`chart.plot`, the Chart Gallery pane). Each is
+//! ranking, part of a whole, evolution and flow, with those in three dimensions beside them (`chart.plot`, the Chart Gallery pane). Each is
 //! drawn on a [`Canvas`] from a [`PlotSpec`] naming the layer's fields in their roles: what goes
 //! across (`x`), up (`y`), the groups, sizes, values, labels, the fields compared, and the source
 //! and target of a flow.
@@ -9,8 +9,10 @@
 
 mod draw;
 mod flow;
+pub mod formula;
 mod kinds;
 mod more;
+mod solid;
 mod stats;
 
 use rustgis_data::Value;
@@ -73,6 +75,17 @@ pub enum PlotKind {
     Bump,
     Calendar,
     Horizon,
+    Surface3d,
+    Function3d,
+    Bars3d,
+    Histogram3d,
+    Scatter3d,
+    Path3d,
+    Ribbon3d,
+    Pie3d,
+    Pyramid3d,
+    Infographic3d,
+    Network3d,
 }
 
 /// A field's role in a chart.
@@ -106,7 +119,7 @@ impl Role {
 }
 
 /// The families of charts, as the gallery sorts them.
-pub const FAMILIES: [&str; 6] = ["Distribution", "Correlation", "Ranking", "Part of a whole", "Evolution", "Flow"];
+pub const FAMILIES: [&str; 7] = ["Distribution", "Correlation", "Ranking", "Part of a whole", "Evolution", "Flow", "3D"];
 
 /// What a kind needs: its id, name, family, the roles it must have and those it may, and what it
 /// shows (each role: `x!` is needed, `x` may be given; `#` numeric, `@` a category).
@@ -120,7 +133,7 @@ struct About {
 
 use Role::*;
 
-const ABOUT: [(PlotKind, About); 50] = [
+const ABOUT: [(PlotKind, About); 61] = [
     (
         PlotKind::Histogram,
         About {
@@ -621,9 +634,123 @@ const ABOUT: [(PlotKind, About); 50] = [
             what: "Many series over time in little room: each folded in three, deeper the higher.",
         },
     ),
+    (
+        PlotKind::Surface3d,
+        About {
+            id: "surface3d",
+            name: "3D surface",
+            family: 6,
+            roles: &[(Value, true, '#'), (X, false, '#'), (Y, false, '#')],
+            what: "A value as hills and hollows over two numbers, or over the features' own places, filled in between them, its contours on the floor.",
+        },
+    ),
+    (
+        PlotKind::Function3d,
+        About {
+            id: "function3d",
+            name: "3D function",
+            family: 6,
+            roles: &[],
+            what: "A formula of x and y as a surface: peaks, waves, a saddle, or one you write.",
+        },
+    ),
+    (
+        PlotKind::Bars3d,
+        About {
+            id: "bars3d",
+            name: "3D bars",
+            family: 6,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "Upright bars on a floor, one per category, or a row of them per second category.",
+        },
+    ),
+    (
+        PlotKind::Histogram3d,
+        About {
+            id: "histogram3d",
+            name: "3D histogram",
+            family: 6,
+            roles: &[(X, true, '#'), (Y, true, '#')],
+            what: "How many features fall together in two numeric fields, as bars on a grid.",
+        },
+    ),
+    (
+        PlotKind::Scatter3d,
+        About {
+            id: "scatter3d",
+            name: "3D scatter",
+            family: 6,
+            roles: &[(Value, true, '#'), (X, false, '#'), (Y, false, '#'), (Group, false, '@'), (Size, false, '#')],
+            what: "Three numeric fields as balls in a box (or a value over the features' places), with the plane that fits them best.",
+        },
+    ),
+    (
+        PlotKind::Path3d,
+        About {
+            id: "path3d",
+            name: "3D path",
+            family: 6,
+            roles: &[(Value, true, '#'), (X, false, '#'), (Y, false, '#')],
+            what: "The features joined in their order through three numbers: a track, a flight, a well.",
+        },
+    ),
+    (
+        PlotKind::Ribbon3d,
+        About {
+            id: "ribbon3d",
+            name: "3D ribbons",
+            family: 6,
+            roles: &[(X, true, ' '), (Y, true, '#'), (Group, true, '@')],
+            what: "A line plot whose groups stand one behind another as ribbons.",
+        },
+    ),
+    (
+        PlotKind::Pie3d,
+        About {
+            id: "pie3d",
+            name: "3D pie",
+            family: 6,
+            roles: &[(X, true, '@'), (Value, false, '#')],
+            what: "A thick pie, its slices pulled apart. Tilting makes the nearer slices look larger, so their shares are written.",
+        },
+    ),
+    (
+        PlotKind::Pyramid3d,
+        About {
+            id: "pyramid3d",
+            name: "3D pyramid",
+            family: 6,
+            roles: &[(X, true, '@'), (Value, false, '#')],
+            what: "A pyramid cut in layers, each as high as its category's share, the largest at the foot.",
+        },
+    ),
+    (
+        PlotKind::Infographic3d,
+        About {
+            id: "infographic3d",
+            name: "3D infographic",
+            family: 6,
+            roles: &[(X, true, '@'), (Value, false, '#')],
+            what: "A pie and bars of the same categories standing on one disc, for a poster or a title slide.",
+        },
+    ),
+    (
+        PlotKind::Network3d,
+        About {
+            id: "network3d",
+            name: "3D network",
+            family: 6,
+            roles: &[(Source, true, '@'), (Target, true, '@'), (Value, false, '#')],
+            what: "Places on a ball, joined by the flows between them.",
+        },
+    ),
 ];
 
 impl PlotKind {
+    /// Whether it is drawn in three dimensions, to be turned and tilted.
+    pub fn is_3d(self) -> bool {
+        self.about().family == 6
+    }
     pub fn all() -> impl Iterator<Item = PlotKind> {
         ABOUT.iter().map(|(k, _)| *k)
     }
@@ -660,6 +787,8 @@ impl PlotKind {
                 "mosaic" => Some(PlotKind::Marimekko),
                 "wind rose" | "windrose" => Some(PlotKind::PolarArea),
                 "hexbin" => Some(PlotKind::Density2d),
+                "surface" | "mesh" => Some(PlotKind::Surface3d),
+                "function" | "formula" => Some(PlotKind::Function3d),
                 _ => None,
             }
         })
@@ -691,6 +820,16 @@ pub struct PlotSpec {
     pub dark: bool,
     /// The colours, from [`PALETTES`].
     pub palette: String,
+    /// A chart in three dimensions turned about its upright axis and tilted to the eye, in degrees.
+    pub turn: f64,
+    pub tilt: f64,
+    /// A surface's mesh, a scatter's fitted plane, a pie's slices pulled apart.
+    pub mesh: bool,
+    /// On the floor: a surface's contours, a scatter's feet, a path's shadow.
+    pub contours: bool,
+    /// The function drawn, and how far from nought each way.
+    pub formula: String,
+    pub span: f64,
 }
 
 /// The most histogram bins.
@@ -698,13 +837,14 @@ pub const MAX_BINS: usize = 200;
 /// The most features read: a sample spread evenly through bigger layers.
 pub const MOST_ROWS: usize = 200_000;
 /// The named palettes.
-pub const PALETTES: [(&str, &[u32]); 6] = [
+pub const PALETTES: [(&str, &[u32]); 7] = [
     ("gallery", &[0x69b3a2, 0x404080, 0xE69F00, 0xD55E00, 0x0072B2, 0xCC79A7, 0x56B4E9, 0x009E73, 0xF0E442, 0x999999, 0x8E6C8A, 0xB15928]),
     ("viridis", &[0x440154, 0x482878, 0x3E4A89, 0x31688E, 0x26828E, 0x1F9E89, 0x35B779, 0x6DCD59, 0xB4DE2C, 0xFDE725]),
     ("magma", &[0x000004, 0x1D1147, 0x51127C, 0x822681, 0xB63679, 0xE65164, 0xFB8861, 0xFEC287, 0xFCFDBF]),
     ("set2", &[0x66C2A5, 0xFC8D62, 0x8DA0CB, 0xE78AC3, 0xA6D854, 0xFFD92F, 0xE5C494, 0xB3B3B3]),
     ("neon", &[0x22E4FF, 0xFFC83D, 0xFF2FB4, 0x4D7CFF, 0x9BFF6A, 0xB46BFF]),
     ("earth", &[0x8C510A, 0xBF812D, 0xDFC27D, 0x80CDC1, 0x35978F, 0x01665E, 0x543005, 0x003C30]),
+    ("turbo", &[0x4454C4, 0xFE922A, 0x1FC8DE, 0xEA4F0D, 0x7DD14E, 0x4490FE, 0xF1CA3A, 0x990C0A]),
 ];
 
 impl PlotSpec {
@@ -726,6 +866,12 @@ impl PlotSpec {
             title: None,
             dark: false,
             palette: "gallery".into(),
+            turn: 35.0,
+            tilt: 28.0,
+            mesh: true,
+            contours: true,
+            formula: formula::READY[0].1.into(),
+            span: formula::READY[0].2,
         }
     }
 
@@ -786,6 +932,13 @@ impl PlotSpec {
         }
         if let (Some(a), Some(b)) = (&self.source, &self.target) {
             return format!("{}: {a} → {b}", self.kind.name());
+        }
+        if self.kind == PlotKind::Function3d {
+            let f = self.formula.trim();
+            if let Some((name, _, _)) = formula::READY.iter().find(|r| r.1 == f) {
+                return (*name).to_string();
+            }
+            return if f.contains('=') { f.to_string() } else { format!("z = {f}") };
         }
         let mut parts: Vec<&str> = [&self.y, &self.value, &self.x, &self.source].iter().filter_map(|f| f.as_deref()).collect();
         parts.dedup();
@@ -864,6 +1017,9 @@ pub(crate) struct Frame {
     pub fields: Vec<(String, Vec<Cell>)>,
     /// Whether `x` holds dates (days since 1970).
     pub x_dates: bool,
+    /// Where each feature is (longitude, latitude), read for a 3D chart without fields across
+    /// and along.
+    pub place: Vec<Option<(f64, f64)>>,
 }
 
 impl Frame {
@@ -892,7 +1048,18 @@ impl Frame {
             }
             _ => Vec::new(),
         };
+        let placed = matches!(spec.kind, PlotKind::Surface3d | PlotKind::Scatter3d | PlotKind::Path3d);
+        let place = if placed && (spec.x.is_none() || spec.y.is_none()) {
+            let of = |r: usize| {
+                let c = ds.geometry_to_lonlat(ds.features.geometry(r)?).ok()?.label_point()?;
+                c.is_finite().then_some((c.x, c.y))
+            };
+            rows.iter().map(|&r| of(r)).collect()
+        } else {
+            Vec::new()
+        };
         Frame {
+            place,
             rows: rows.len(),
             sampled: n > MOST_ROWS,
             x: col(spec.x.as_deref()),
@@ -928,9 +1095,10 @@ pub fn draw(layer: &Layer, spec: &PlotSpec, canvas: &mut Canvas, scale: f32) -> 
         return Err(format!("'{}' is a raster: a chart reads a layer's features", layer.name));
     }
     spec.check(layer)?;
+    // A formula's chart reads nothing.
     let frame = Frame::read(layer, spec);
     let mut notes = PlotNotes { rows: frame.rows, sampled: frame.sampled, ..Default::default() };
-    if frame.rows == 0 {
+    if frame.rows == 0 && spec.kind != PlotKind::Function3d {
         return Err(format!("'{}' has no features to chart", layer.name));
     }
     let mut p = draw::Pen::new(canvas, scale, spec.dark, spec.colors());

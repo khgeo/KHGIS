@@ -39,7 +39,13 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
                     set("region")
                 } else if matches!(
                     kind,
-                    PlotKind::Line | PlotKind::Area | PlotKind::StackedArea | PlotKind::Stream | PlotKind::Calendar | PlotKind::Horizon
+                    PlotKind::Line
+                        | PlotKind::Area
+                        | PlotKind::StackedArea
+                        | PlotKind::Stream
+                        | PlotKind::Calendar
+                        | PlotKind::Horizon
+                        | PlotKind::Ribbon3d
                 ) {
                     set("date")
                 } else {
@@ -72,7 +78,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
 
 #[test]
 fn every_kind_is_described_and_parses_back() {
-    assert_eq!(PlotKind::all().count(), 50);
+    assert_eq!(PlotKind::all().count(), 61);
     for k in PlotKind::all() {
         assert_eq!(PlotKind::parse(k.id()), Some(k));
         assert!(!k.what().is_empty() && FAMILIES.contains(&k.family()));
@@ -83,7 +89,7 @@ fn every_kind_is_described_and_parses_back() {
 #[test]
 fn every_kind_draws_the_sample_and_differs_from_a_blank() {
     let layer = sample();
-    let mut sheet = tiny_skia::Pixmap::new(6 * 360, 9 * 260).unwrap();
+    let mut sheet = tiny_skia::Pixmap::new(6 * 360, 11 * 260).unwrap();
     sheet.fill(tiny_skia::Color::WHITE);
     for (i, k) in PlotKind::all().enumerate() {
         let spec = spec_for(k);
@@ -135,4 +141,48 @@ fn statistics_hold() {
     assert_eq!(merges.len(), 3);
     assert_eq!(stats::leaf_order(4, &merges).len(), 4);
     assert_eq!(draw::date_text(0.0), "1970-01-01");
+}
+
+#[test]
+fn a_3d_chart_turns_and_reads_places_without_fields_for_them() {
+    let layer = sample();
+    for k in PlotKind::all().filter(|k| k.is_3d()) {
+        let mut pictures = Vec::new();
+        for (turn, tilt) in [(35.0, 28.0), (140.0, 28.0), (215.0, 60.0), (305.0, 10.0), (0.0, 90.0)] {
+            let spec = PlotSpec { turn, tilt, ..spec_for(k) };
+            let (pm, _) = picture(&layer, &spec, 360.0, 260.0, 1.0).unwrap_or_else(|e| panic!("{} at {turn}: {e}", k.id()));
+            pictures.push(pm.take());
+        }
+        pictures.sort();
+        pictures.dedup();
+        assert_eq!(pictures.len(), 5, "{} looks different from each side", k.id());
+    }
+    let mut s = PlotSpec::new(PlotKind::Surface3d);
+    s.value = Some("rain".into());
+    picture(&layer, &s, 360.0, 260.0, 1.0).unwrap();
+    // A table has no places.
+    let mut table = sample();
+    let n = table.dataset.features.len();
+    for i in 0..n {
+        table.dataset.features.set_geometry(i, None);
+    }
+    assert!(picture(&table, &s, 360.0, 260.0, 1.0).unwrap_err().contains("x and y"));
+    let mut s = PlotSpec::new(PlotKind::Function3d);
+    s.formula = "2x".into();
+    assert!(picture(&layer, &s, 360.0, 260.0, 1.0).unwrap_err().contains("2*x"));
+}
+
+/// Every 3D chart larger, to be looked at.
+#[test]
+fn the_3d_charts_on_a_sheet() {
+    let Ok(path) = std::env::var("KHGIS_PLOT_SHEET_3D") else { return };
+    let layer = sample();
+    let kinds: Vec<PlotKind> = PlotKind::all().filter(|k| k.is_3d()).collect();
+    let mut sheet = tiny_skia::Pixmap::new(3 * 640, 4 * 440).unwrap();
+    for (i, k) in kinds.iter().enumerate() {
+        let (pm, _) = picture(&layer, &spec_for(*k), 480.0, 330.0, 4.0 / 3.0).unwrap();
+        let (x, y) = ((i % 3) as i32 * 640, (i / 3) as i32 * 440);
+        sheet.draw_pixmap(x, y, pm.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+    }
+    sheet.save_png(path).unwrap();
 }

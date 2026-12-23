@@ -256,7 +256,7 @@ a made-up street to try it on (`pc.sample`); `pc.info` reads what a cloud's head
 
 The Chart Gallery (the toolbar's chart button, or View › Panels; `ui.pane.charts`) draws the
 active layer's attributes as the [R Graph Gallery](https://r-graph-gallery.com/) sorts its
-charts, 36 kinds in six families (`chart.plot` with `kind`; `chart.kinds` lists them with the
+charts, 61 kinds in seven families (`chart.plot` with `kind`; `chart.kinds` lists them with the
 fields each takes):
 
 | Family | Charts |
@@ -267,16 +267,24 @@ fields each takes):
 | Part of a whole | Grouped and Stacked barplot, Pie chart, Doughnut, Treemap, Waffle, Dendrogram, Circular packing |
 | Evolution | Line plot (a time series with a date field across), Area, Stacked area, Streamchart |
 | Flow | Sankey, Chord diagram, Arc diagram, Network, Edge bundling (from a source and a target field) |
+| 3D | Surface (with contours), Function (a formula of x and y), Bars, Histogram, Scatter (with a fitted plane), Path, Ribbons, Pie, Pyramid, Infographic (a pie and bars on a disc), Network |
 
 Picking a chart fills its fields with ones that suit it (numbers where it needs numbers,
 categories where it needs categories); each can be changed, with what a category measures (the
 count of its features, or the sum, mean, median, least or most of a value field), how many
 categories are drawn (the rest gathered in Other), the colours (gallery, viridis, magma, set2,
-neon, earth), a dark ground and a title. The preview follows each change. **Save PNG** writes the
+neon, earth, turbo), a dark ground and a title. The preview follows each change. **Save PNG** writes the
 chart (`path`; in the browser, a download), and **Put on Layout** adds it to the layout in view as
 a picture. Features without the values a chart needs are left out and the categories gathered
 are said, and a layer of more than 200,000 features is charted from an even sample of them, which
 the chart and a notice say.
+
+Drag a **3D** chart to turn and tilt it, here and on a Dashboard card. A surface, a scatter or a
+path without fields for x and y uses the features' own places. The surface fills in between the
+features by their distance (inverse distance weighting), so far from any feature it is a guess. A
+function needs no data: pick a ready one (peaks, waves, a saddle…) or write a formula such as
+`sin(r)/r`. In 3D the nearer parts look larger, so read amounts from the numbers, or use the flat
+chart when they matter.
 
 The gallery's maps are KHGIS's own: choropleths (graduated symbology), bubble maps (Graduated
 Circles), hexagon grids (Data › DGGS), pie and bar diagrams on the map, and flows drawn as lines.

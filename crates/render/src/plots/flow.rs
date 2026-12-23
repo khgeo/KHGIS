@@ -11,15 +11,15 @@ use super::{Cell, Frame, PlotKind, PlotNotes, PlotSpec};
 use crate::text::Align;
 
 /// The flows: nodes by total flow (the largest `most`), and links between them with their sums.
-struct Graph {
-    nodes: Vec<String>,
+pub(super) struct Graph {
+    pub nodes: Vec<String>,
     /// (from, to, size)
-    links: Vec<(usize, usize, f64)>,
+    pub links: Vec<(usize, usize, f64)>,
     /// Each node's group (edge bundling), "" without.
     group: Vec<String>,
 }
 
-fn graph(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Graph, String> {
+pub(super) fn graph(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<Graph, String> {
     let mut sums: HashMap<(String, String), f64> = HashMap::new();
     let mut group: HashMap<String, String> = HashMap::new();
     for i in 0..f.rows {

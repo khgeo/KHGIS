@@ -5959,3 +5959,46 @@ Tap Show the Answer for the globe. Turn it and find Cambodia: between which lati
 Which of the tropics is nearest to Cambodia, and on which side of the Equator does it lie?	តើត្រូពិចមួយណានៅជិតកម្ពុជាជាងគេ ហើយកម្ពុជានៅខាងណានៃអេក្វាទ័រ?
 Tap Show the Answer again for the flat map: which lands look larger than on the globe?	ចុច «បង្ហាញចម្លើយ» ម្ដងទៀតសម្រាប់ផែនទីរាបស្មើ៖ តើដែនដីណាមើលទៅធំជាងនៅលើភូគោល?
 The map as a globe	ផែនទីជាភូគោល
+3D surface	ផ្ទៃ 3D
+3D function	អនុគមន៍ 3D
+3D bars	ក្រាបរបារ 3D
+3D histogram	អ៊ីស្តូក្រាម 3D
+3D scatter	ចំណុចរាយ 3D
+3D path	គន្លង 3D
+3D ribbons	ខ្សែបូ 3D
+3D pie	ក្រាបចំណិត 3D
+3D pyramid	ពីរ៉ាមីត 3D
+3D infographic	អ៊ីនហ្វូក្រាហ្វិក 3D
+3D network	បណ្ដាញ 3D
+x and y to	x និង y ដល់
+Turn: or drag the chart	បង្វិល៖ ឬអូសក្រាប
+Tilt: or drag the chart	ផ្អៀង៖ ឬអូសក្រាប
+Mesh lines	បន្ទាត់ក្រឡា
+Contours below	វណ្ឌវង្កខាងក្រោម
+Fitted plane	ប្លង់និន្នាការ
+Lines to the floor	បន្ទាត់ដល់បាត
+Shadow on the floor	ស្រមោលលើបាត
+Slices apart	ញែកចំណិត
+Drag to turn the chart	អូសដើម្បីបង្វិលក្រាប
+Drag the chart to turn it	អូសក្រាបដើម្បីបង្វិល
+Draw a formula in 3D	គូររូបមន្តជា 3D
+Peaks	កំពូលភ្នំ
+Ripple	រលកវង់
+Waves	រលក
+Saddle	កែបសេះ
+Bowl	ចាន
+Bell	កណ្ដឹង
+Funnel	ជីវឡាវ
+Valley	ជ្រលង
+x, y, r (the distance from 0), pi, e, + - * / ^, sin, cos, exp, ln, sqrt, abs, min, max…	x, y, r (ចម្ងាយពី 0), pi, e, + - * / ^, sin, cos, exp, ln, sqrt, abs, min, max…
+A value as hills and hollows over two numbers, or over the features' own places, filled in between them, its contours on the floor.	តម្លៃជាភ្នំ និងជ្រលងលើលេខពីរ ឬលើទីតាំងនៃវត្ថុ មានវណ្ឌវង្កនៅបាត។
+A formula of x and y as a surface: peaks, waves, a saddle, or one you write.	រូបមន្តនៃ x និង y ជាផ្ទៃ៖ កំពូល រលក ឬរូបមន្តដែលអ្នកសរសេរ។
+Upright bars on a floor, one per category, or a row of them per second category.	របារឈរលើបាត មួយក្នុងមួយប្រភេទ ឬមួយជួរក្នុងមួយក្រុម។
+How many features fall together in two numeric fields, as bars on a grid.	ចំនួនវត្ថុក្នុងលេខពីរ ជារបារលើក្រឡា។
+Three numeric fields as balls in a box (or a value over the features' places), with the plane that fits them best.	លេខបីជាបាល់ក្នុងប្រអប់ មានប្លង់និន្នាការ។
+The features joined in their order through three numbers: a track, a flight, a well.	វត្ថុភ្ជាប់គ្នាតាមលំដាប់ក្នុងលេខបី។
+A line plot whose groups stand one behind another as ribbons.	ក្រាបបន្ទាត់ដែលក្រុមឈរពីក្រោយគ្នាដូចខ្សែបូ។
+A thick pie, its slices pulled apart. Tilting makes the nearer slices look larger, so their shares are written.	ក្រាបចំណិតក្រាស់។ ចំណិតនៅជិតមើលទៅធំជាង ដូច្នេះមានសរសេរភាគរយ។
+A pyramid cut in layers, each as high as its category's share, the largest at the foot.	ពីរ៉ាមីតកាត់ជាស្រទាប់ តាមចំណែកនៃប្រភេទនីមួយៗ។
+A pie and bars of the same categories standing on one disc, for a poster or a title slide.	ក្រាបចំណិត និងរបារនៅលើថាសតែមួយ សម្រាប់ផ្ទាំងរូបភាព ឬស្លាយ។
+Places on a ball, joined by the flows between them.	ទីកន្លែងលើបាល់ ភ្ជាប់ដោយលំហូររវាងគ្នា។

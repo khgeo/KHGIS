@@ -1,5 +1,5 @@
 //! Charts of a layer's attributes (the Chart Gallery): `chart.plot` draws one of the gallery's
-//! kinds (distribution, correlation, ranking, part of a whole, evolution, flow) as a PNG, and
+//! kinds (distribution, correlation, ranking, part of a whole, evolution, flow, 3D) as a PNG, and
 //! `chart.kinds` lists them with the fields each takes.
 
 use base64::Engine;
@@ -12,7 +12,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("chart.plot", "Chart", "Analyze › Charts", plot).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).view().params(
-            r##"{"layer"?: name|id (default: the active one), "table"?: {"name", "heads": [text], "rows": [[text]]} (a table's rows instead of a layer's, as a sheet has them), "kind": "histogram"|"density"|"boxplot"|"violin"|"ridgeline"|"beeswarm"|"scatter"|"bubble"|"connectedScatter"|"density2d"|"heatmap"|"correlogram"|"bar"|"lollipop"|"circularBar"|"radar"|"parallel"|"wordcloud"|"table"|"groupedBar"|"stackedBar"|"pie"|"doughnut"|"treemap"|"waffle"|"dendrogram"|"circlePacking"|"line"|"area"|"stackedArea"|"stream"|"sankey"|"chord"|"arc"|"network"|"edgeBundling"|"qq"|"ecdf"|"contour"|"divergingBar"|"pyramid"|"marimekko"|"sunburst"|"icicle"|"tree"|"polarArea"|"slope"|"bump"|"calendar"|"horizon" (chart.kinds lists each with the fields it takes), "x"?: field, "y"?: field, "group"?: field, "size"?: field, "value"?: field, "label"?: field, "source"?: field, "target"?: field, "fields"?: [field] (compared: radar, parallel, correlogram, dendrogram, table), "statistic"?: "count"|"sum"|"mean"|"median"|"min"|"max" (what a category measures of value; default count, or sum with a value), "bins"?: 2..200 (histogram), "most"?: 1..200 (categories, features or places drawn, the rest gathered or left out; default 30), "title"?: text, "dark"?: bool, "palette"?: "gallery"|"viridis"|"magma"|"set2"|"neon"|"earth", "width"?: points (default 640), "height"?: points (default 420), "scale"?: pixels to the point 1..4 (default 2), "path"?: a .png file to write (desktop; without it the PNG comes back as base64)} → the chart: features left out for lacking a value, categories gathered past most, and a sample's size said"##,
+            r##"{"layer"?: name|id (default: the active one), "table"?: {"name", "heads": [text], "rows": [[text]]} (a table's rows instead of a layer's, as a sheet has them), "kind": "histogram"|"density"|"boxplot"|"violin"|"ridgeline"|"beeswarm"|"scatter"|"bubble"|"connectedScatter"|"density2d"|"heatmap"|"correlogram"|"bar"|"lollipop"|"circularBar"|"radar"|"parallel"|"wordcloud"|"table"|"groupedBar"|"stackedBar"|"pie"|"doughnut"|"treemap"|"waffle"|"dendrogram"|"circlePacking"|"line"|"area"|"stackedArea"|"stream"|"sankey"|"chord"|"arc"|"network"|"edgeBundling"|"qq"|"ecdf"|"contour"|"divergingBar"|"pyramid"|"marimekko"|"sunburst"|"icicle"|"tree"|"polarArea"|"slope"|"bump"|"calendar"|"horizon"|"surface3d"|"function3d"|"bars3d"|"histogram3d"|"scatter3d"|"path3d"|"ribbon3d"|"pie3d"|"pyramid3d"|"infographic3d"|"network3d" (chart.kinds lists each with the fields it takes), "x"?: field, "y"?: field, "group"?: field, "size"?: field, "value"?: field, "label"?: field, "source"?: field, "target"?: field, "fields"?: [field] (compared: radar, parallel, correlogram, dendrogram, table), "statistic"?: "count"|"sum"|"mean"|"median"|"min"|"max" (what a category measures of value; default count, or sum with a value), "bins"?: 2..200 (histogram), "most"?: 1..200 (categories, features or places drawn, the rest gathered or left out; default 30), "title"?: text, "dark"?: bool, "palette"?: "gallery"|"viridis"|"magma"|"set2"|"neon"|"earth"|"turbo", "turn"?: degrees (a 3D chart turned about its upright axis, default 35), "tilt"?: 0 to 90 degrees (seen from the side to from above, default 28), "mesh"?: bool (a surface's mesh, a scatter's fitted plane, a pie's slices apart; default true), "contours"?: bool (on the floor: contours, lines or a shadow; default true), "formula"?: text (function3d: of x, y, r, as sin(r)/r), "span"?: how far x and y go from 0 (function3d), "width"?: points (default 640), "height"?: points (default 420), "scale"?: pixels to the point 1..4 (default 2), "path"?: a .png file to write (desktop; without it the PNG comes back as base64)} → the chart: features left out for lacking a value, categories gathered past most, and a sample's size said"##,
         ),
         C::new("chart.kinds", "Chart Kinds", "Analyze › Charts", kinds).roles(&[]).effects(crate::policy::Effects::NONE).view().params("{}"),
     ]
@@ -60,9 +60,29 @@ pub fn spec_of(p: &Value) -> Result<PlotSpec, String> {
     s.dark = b(p, "dark").unwrap_or(false);
     if let Some(pal) = ps(p, "palette") {
         if !plots::PALETTES.iter().any(|(n, _)| n.eq_ignore_ascii_case(pal)) {
-            return Err(format!("no palette '{pal}': gallery, viridis, magma, set2, neon or earth"));
+            return Err(format!("no palette '{pal}': gallery, viridis, magma, set2, neon, earth or turbo"));
         }
         s.palette = pal.to_ascii_lowercase();
+    }
+    let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
+    if given("turn") {
+        s.turn = f(p, "turn").filter(|v| v.is_finite()).ok_or("turn is in degrees")?.rem_euclid(360.0);
+    }
+    if given("tilt") {
+        s.tilt = f(p, "tilt").filter(|v| (0.0..=90.0).contains(v)).ok_or("tilt is 0 to 90 degrees")?;
+    }
+    s.mesh = b(p, "mesh").unwrap_or(true);
+    s.contours = b(p, "contours").unwrap_or(true);
+    if let Some(t) = ps(p, "formula") {
+        plots::formula::Formula::read(t)?;
+        s.formula = t.trim().to_string();
+        // A ready one is drawn as far as it is made for.
+        if let Some(ready) = plots::formula::READY.iter().find(|r| r.1 == s.formula) {
+            s.span = ready.2;
+        }
+    }
+    if given("span") {
+        s.span = f(p, "span").filter(|v| (1e-6..=1e9).contains(v)).ok_or("span is how far x and y go from 0, above 0")?;
     }
     Ok(s)
 }
@@ -110,10 +130,17 @@ pub fn table_data(t: &Value) -> Result<rustgis_data::Dataset, String> {
     Ok(ds)
 }
 
+/// A layer of nothing, for a chart of a formula.
+pub fn no_data() -> rustgis_map::Layer {
+    rustgis_map::Layer::new(0, rustgis_data::Dataset::new("Formula", rustgis_data::GeometryType::None, Vec::new()))
+}
+
 fn plot(s: &mut Session, p: &Value) -> CmdResult {
     let spec = spec_of(p)?;
     let table = match p.get("table").filter(|t| !t.is_null()) {
         Some(t) => Some(rustgis_map::Layer::new(0, table_data(t)?)),
+        // A formula's chart needs no data.
+        None if spec.kind == PlotKind::Function3d => Some(no_data()),
         None => None,
     };
     let id = if table.is_some() { 0 } else { s.layer_id(p)? };

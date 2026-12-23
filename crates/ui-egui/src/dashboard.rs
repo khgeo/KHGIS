@@ -1306,6 +1306,7 @@ fn plot(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, i: usize, 
         let tex = img.map(|i| ui.ctx().load_texture("dash_plot", i, egui::TextureOptions::LINEAR));
         app.ui.dash.drawn.insert(i, (key, tex));
     }
+    let shown = matches!(app.ui.dash.drawn.get(&i), Some((_, Ok(_))));
     match app.ui.dash.drawn.get(&i).map(|d| &d.1) {
         Some(Ok(tex)) => {
             p.image(tex.id(), body, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -1314,6 +1315,18 @@ fn plot(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, i: usize, 
             p.text(body.center(), Align2::CENTER_CENTER, e, FontId::proportional(12.5), t.text_dim);
         }
         None => {}
+    }
+    // A 3D chart turns with a drag.
+    let mut spec: serde_json::Value = serde_json::from_str(&card.text).unwrap_or_default();
+    let solid = spec["kind"].as_str().and_then(rustgis_engine::render::plots::PlotKind::parse).is_some_and(|k| k.is_3d());
+    if shown && solid {
+        let resp = ui.interact(body, egui::Id::unique(("dash_turn", i)), Sense::drag()).on_hover_cursor(egui::CursorIcon::Grab);
+        if crate::plotsend::rotate(&resp, &mut spec)
+            && let Some(c) = app.ui.dash.cards.get_mut(i)
+        {
+            c.text = spec.to_string();
+            ui.ctx().request_repaint();
+        }
     }
 }
 

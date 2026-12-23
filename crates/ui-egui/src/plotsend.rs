@@ -81,8 +81,10 @@ pub(crate) fn sheet_layer(app: &mut RustGisApp, name: &str) -> Result<std::rc::R
 /// Draws a chart (`chart.plot`'s parameters, without their data) of `from`.
 pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32, f32), ppp: f32) -> Result<egui::ColorImage, String> {
     let spec = rustgis_engine::cmd::chart::spec_of(p)?;
+    let formula = spec.kind == plots::PlotKind::Function3d;
     let own = match p.get("table").filter(|t| !t.is_null()) {
         Some(t) => Some(std::rc::Rc::new(Layer::new(0, rustgis_engine::cmd::chart::table_data(t)?))),
+        None if formula => Some(std::rc::Rc::new(rustgis_engine::cmd::chart::no_data())),
         None => match from {
             From::Sheet(n) => Some(sheet_layer(app, n)?),
             _ => None,
@@ -96,6 +98,21 @@ pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32
     };
     let (pm, _) = plots::picture(layer, &spec, w, h, ppp)?;
     Ok(egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data()))
+}
+
+/// Turns and tilts a 3D chart by a drag on it; whether it did. `p` is `chart.plot`'s parameters.
+pub(crate) fn rotate(resp: &egui::Response, p: &mut Value) -> bool {
+    if !resp.dragged() || resp.drag_delta() == egui::Vec2::ZERO {
+        return false;
+    }
+    let d = resp.drag_delta();
+    let new = plots::PlotSpec::new(plots::PlotKind::Surface3d);
+    let now = |k: &str, or: f64| p[k].as_f64().unwrap_or(or);
+    // The near side goes with the pointer.
+    let turn = (now("turn", new.turn) - f64::from(d.x) * 0.5).rem_euclid(360.0);
+    let tilt = (now("tilt", new.tilt) + f64::from(d.y) * 0.4).clamp(3.0, 88.0);
+    (p["turn"], p["tilt"]) = (json!(turn), json!(tilt));
+    true
 }
 
 /// Something to put elsewhere: a chart, what it shows in words, and its tables.
@@ -115,7 +132,7 @@ impl Piece {
     fn png(&self, app: &mut RustGisApp, (w, h): (u32, u32)) -> Result<Option<(String, u32, u32)>, String> {
         let Some(c) = &self.chart else { return Ok(None) };
         let mut c = c.clone();
-        if c.get("table").is_none_or(Value::is_null) {
+        if c.get("table").is_none_or(Value::is_null) && c["kind"] != "function3d" {
             match &self.from {
                 From::Sheet(n) => c["table"] = table_of(app, n),
                 From::Layer(n) | From::Table(n) => c["layer"] = json!(n),

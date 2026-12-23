@@ -33,6 +33,7 @@ pub(super) fn draw(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &
         CirclePacking => packing(p, area, spec, f, notes),
         Line | Area | StackedArea | Stream => evolution(p, area, spec, f, notes),
         Sankey | Chord | Arc | Network | EdgeBundling => super::flow::draw(p, area, spec, f, notes),
+        k if k.is_3d() => super::solid::draw(p, area, spec, f, notes),
         _ => super::more::draw(p, area, spec, f, notes),
     }
 }

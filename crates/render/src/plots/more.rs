@@ -524,6 +524,7 @@ fn polar(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNo
             source: Vec::new(),
             target: Vec::new(),
             fields: Vec::new(),
+            place: Vec::new(),
             ..*f
         };
         matrix(&all, value, part(spec), 36, notes)?

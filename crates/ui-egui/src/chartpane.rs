@@ -24,6 +24,13 @@ pub struct State {
     pub dark: bool,
     pub palette: String,
     pub title: String,
+    /// A 3D chart's side turned to the eye, and what else it draws ([`plots::PlotSpec`]).
+    pub turn: f64,
+    pub tilt: f64,
+    pub mesh: bool,
+    pub contours: bool,
+    pub formula: String,
+    pub span: f64,
     /// The layer the roles were filled for: another one fills them again.
     filled_for: Option<(From, PlotKind)>,
     /// The layer or sheet picked; none for the active layer.
@@ -35,7 +42,14 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
+        let new = plots::PlotSpec::new(PlotKind::Function3d);
         State {
+            turn: new.turn,
+            tilt: new.tilt,
+            mesh: true,
+            contours: true,
+            formula: new.formula,
+            span: new.span,
             kind: PlotKind::Histogram,
             roles: Default::default(),
             fields: Vec::new(),
@@ -125,6 +139,12 @@ fn params(st: &State) -> Value {
     if st.bins >= 2 {
         p["bins"] = json!(st.bins);
     }
+    if st.kind.is_3d() {
+        (p["turn"], p["tilt"], p["mesh"], p["contours"]) = (json!(st.turn), json!(st.tilt), json!(st.mesh), json!(st.contours));
+    }
+    if st.kind == PlotKind::Function3d {
+        (p["formula"], p["span"]) = (json!(st.formula), json!(st.span));
+    }
     if !st.title.trim().is_empty() {
         p["title"] = json!(st.title);
     }
@@ -132,9 +152,17 @@ fn params(st: &State) -> Value {
 }
 
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
-    let Some(from) = source(app) else {
-        ui.label(tl!("Add a layer, or open a sheet in the Spreadsheet, first."));
-        return;
+    let from = match source(app) {
+        Some(from) => from,
+        // A formula needs no data.
+        None if app.ui.chart.kind == PlotKind::Function3d => From::Sheet(String::new()),
+        None => {
+            ui.label(tl!("Add a layer, or open a sheet in the Spreadsheet, first."));
+            if ui.button(tl!("Draw a formula in 3D")).on_hover_text(tl!(PlotKind::Function3d.what())).clicked() {
+                app.ui.chart.kind = PlotKind::Function3d;
+            }
+            return;
+        }
     };
     let fields = fields_of(app, &from);
     let st = &mut app.ui.chart;
@@ -150,17 +178,9 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
         From::Sheet(n) => crate::i18n::fmt("Sheet: {name}", &[("name", n)]),
         From::Layer(n) | From::Table(n) => crate::i18n::fmt("Layer: {name}", &[("name", n)]),
     };
-    ui.horizontal(|ui| {
-        ui.label(tl!("Data"));
-        let r = egui::ComboBox::from_id_salt("chart_from").width(200.0).selected_text(name_of(&from)).show_ui(ui, |ui| {
-            for s in plotsend::sources(app) {
-                if ui.selectable_label(s == from, name_of(&s)).clicked() {
-                    app.ui.chart.from = Some(s);
-                }
-            }
-        });
-        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Data")));
-    });
+    if !matches!(&from, From::Sheet(n) if n.is_empty()) {
+        data(app, ui, &from, &name_of);
+    }
     ui.add_space(4.0);
     // The gallery, by family.
     for (fi, family) in plots::FAMILIES.iter().enumerate() {
@@ -240,7 +260,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
             });
             ui.end_row();
         }
-        if st.kind == PlotKind::Histogram {
+        if matches!(st.kind, PlotKind::Histogram | PlotKind::Histogram3d) {
             ui.label(tl!("Bins"));
             ui.add(
                 egui::DragValue::new(&mut st.bins)
@@ -248,6 +268,9 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
                     .custom_formatter(|v, _| if v < 2.0 { tl!("auto").to_string() } else { format!("{v:.0}") }),
             );
             ui.end_row();
+        }
+        if st.kind.is_3d() {
+            solid(st, ui);
         }
         ui.label(tl!("At most"));
         ui.add(egui::DragValue::new(&mut st.most).range(1..=200).suffix(tl!(" items").to_string()));
@@ -282,11 +305,80 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     });
 }
 
+/// What is charted, to be picked.
+fn data(app: &mut RustGisApp, ui: &mut Ui, from: &From, name_of: &dyn Fn(&From) -> String) {
+    ui.horizontal(|ui| {
+        ui.label(tl!("Data"));
+        let r = egui::ComboBox::from_id_salt("chart_from").width(200.0).selected_text(name_of(from)).show_ui(ui, |ui| {
+            for s in plotsend::sources(app) {
+                if ui.selectable_label(s == *from, name_of(&s)).clicked() {
+                    app.ui.chart.from = Some(s);
+                }
+            }
+        });
+        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Data")));
+    });
+}
+
+/// A 3D chart's own choices: the formula, the side seen, and what else is drawn.
+fn solid(st: &mut State, ui: &mut Ui) {
+    use rustgis_engine::render::plots::formula::READY;
+    if st.kind == PlotKind::Function3d {
+        ui.label(tl!("Formula"));
+        ui.horizontal(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut st.formula).hint_text("sin(x)*cos(y)").desired_width(180.0));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Formula")));
+            r.on_hover_text(tl!("x, y, r (the distance from 0), pi, e, + - * / ^, sin, cos, exp, ln, sqrt, abs, min, max…"));
+            let named = READY.iter().find(|r| r.1 == st.formula).map_or("…", |r| r.0);
+            egui::ComboBox::from_id_salt("chart_formula").selected_text(tl!(named)).width(80.0).show_ui(ui, |ui| {
+                for (name, formula, span) in READY {
+                    if ui.selectable_label(st.formula == formula, tl!(name)).clicked() {
+                        (st.formula, st.span) = (formula.to_string(), span);
+                    }
+                }
+            });
+        });
+        ui.end_row();
+        ui.label(tl!("x and y to"));
+        ui.add(egui::DragValue::new(&mut st.span).range(0.1..=1000.0).speed(0.05).prefix("± "));
+        ui.end_row();
+    }
+    ui.label(tl!("View"));
+    ui.horizontal(|ui| {
+        ui.add(egui::DragValue::new(&mut st.turn).range(0.0..=360.0).suffix("°")).on_hover_text(tl!("Turn: or drag the chart"));
+        ui.add(egui::DragValue::new(&mut st.tilt).range(3.0..=88.0).suffix("°")).on_hover_text(tl!("Tilt: or drag the chart"));
+        if ui.small_button(tl!("Reset")).clicked() {
+            let new = plots::PlotSpec::new(st.kind);
+            (st.turn, st.tilt) = (new.turn, new.tilt);
+        }
+    });
+    ui.end_row();
+    let (mesh, floor) = match st.kind {
+        PlotKind::Surface3d | PlotKind::Function3d => ("Mesh lines", "Contours below"),
+        PlotKind::Scatter3d => ("Fitted plane", "Lines to the floor"),
+        PlotKind::Path3d => ("", "Shadow on the floor"),
+        PlotKind::Pie3d => ("Slices apart", ""),
+        _ => return,
+    };
+    ui.label(tl!("Show"));
+    ui.horizontal(|ui| {
+        if !mesh.is_empty() {
+            ui.checkbox(&mut st.mesh, tl!(mesh));
+        }
+        if !floor.is_empty() {
+            ui.checkbox(&mut st.contours, tl!(floor));
+        }
+    });
+    ui.end_row();
+}
+
 /// Draws the chart under the choices, again only when they or the layer change.
 fn preview(app: &mut RustGisApp, ui: &mut Ui, from: &From, p: &Value) {
     let w = ui.available_width().clamp(200.0, 900.0);
     let h = (w * 0.72).round();
-    let ppp = ui.ctx().pixels_per_point();
+    // Coarser while it turns, to keep up with the pointer.
+    let turning = app.ui.chart.kind.is_3d() && ui.input(|i| i.pointer.is_decidedly_dragging());
+    let ppp = ui.ctx().pixels_per_point() * if turning { 0.7 } else { 1.0 };
     let key = format!("{p}|{from:?}|{}|{}|{w}|{ppp}", app.session.revision, app.ui.sheet.book.generation);
     let st = &app.ui.chart;
     if st.preview.as_ref().is_none_or(|(k, _, _)| *k != key)
@@ -312,6 +404,52 @@ fn preview(app: &mut RustGisApp, ui: &mut Ui, from: &From, p: &Value) {
     if let Some(e) = &st.error {
         ui.colored_label(ui.visuals().warn_fg_color, e);
     } else if let Some((_, tex, _)) = &st.preview {
-        ui.add(egui::Image::new((tex.id(), egui::vec2(w, h))).corner_radius(4.0));
+        let image = egui::Image::new((tex.id(), egui::vec2(w, h))).corner_radius(4.0);
+        if !st.kind.is_3d() {
+            ui.add(image);
+            return;
+        }
+        // It turns with a drag.
+        let r = ui.add(image.sense(egui::Sense::drag())).on_hover_cursor(egui::CursorIcon::Grab);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tl!("Drag to turn the chart")));
+        let st = &mut app.ui.chart;
+        let mut view = json!({"turn": st.turn, "tilt": st.tilt});
+        if plotsend::rotate(&r, &mut view) {
+            (st.turn, st.tilt) = (view["turn"].as_f64().unwrap_or(st.turn), view["tilt"].as_f64().unwrap_or(st.tilt));
+            ui.ctx().request_repaint();
+        }
+        ui.label(egui::RichText::new(tl!("Drag the chart to turn it")).small().weak());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_3d_chart_turns_with_a_drag_and_a_formula_needs_no_data() {
+        let mut p = json!({"kind": "function3d", "formula": "sin(r)/r"});
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 300.0));
+        let at = |x: f32, y: f32| egui::pos2(x, y);
+        let press =
+            |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        let mut turned = false;
+        for events in [
+            vec![egui::Event::PointerMoved(at(100.0, 100.0))],
+            vec![press(at(100.0, 100.0), true)],
+            vec![egui::Event::PointerMoved(at(160.0, 120.0))],
+        ] {
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                let r = ui.interact(screen, egui::Id::unique("turn"), egui::Sense::drag());
+                turned |= plotsend::rotate(&r, &mut p);
+            });
+            out.textures_delta.clear();
+        }
+        assert!(turned && p["turn"].as_f64().unwrap() < 35.0 && p["tilt"].as_f64().unwrap() > 28.0, "{p}");
+        let mut app = RustGisApp::with_sample();
+        let img = plotsend::picture(&mut app, &From::Sheet(String::new()), &p, (300.0, 200.0), 1.0).unwrap();
+        assert_eq!(img.size, [300, 200]);
     }
 }
