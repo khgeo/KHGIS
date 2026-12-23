@@ -484,6 +484,8 @@ pub enum Tool {
     Reshape,
     /// Draws a graphic: the shape is one of [`GRAPHIC_TOOLS`]' shapes.
     Graphic(&'static str),
+    /// Draws a feature: one of [`cmd::shapes::SHAPE_TOOLS`]' shapes.
+    Shape(&'static str),
 }
 
 /// The graphic drawing tools: (shape, tool code, label).
@@ -522,11 +524,15 @@ impl Tool {
             Tool::CutPolygon => "cutPolygon",
             Tool::Reshape => "reshape",
             Tool::Graphic(shape) => GRAPHIC_TOOLS.iter().find(|g| g.0 == shape).map_or("graphicPoint", |g| g.1),
+            Tool::Shape(shape) => cmd::shapes::SHAPE_TOOLS.iter().find(|g| g.0 == shape).map_or("shapePen", |g| g.1),
         }
     }
     pub fn from_code(s: &str) -> Option<Tool> {
         if let Some(g) = GRAPHIC_TOOLS.iter().find(|g| g.1.eq_ignore_ascii_case(s.trim())) {
             return Some(Tool::Graphic(g.0));
+        }
+        if let Some(g) = cmd::shapes::SHAPE_TOOLS.iter().find(|g| g.1.eq_ignore_ascii_case(s.trim())) {
+            return Some(Tool::Shape(g.0));
         }
         [
             Tool::Explore,
@@ -570,6 +576,7 @@ impl Tool {
             Tool::CutPolygon => "Cut Polygon",
             Tool::Reshape => "Reshape",
             Tool::Graphic(shape) => GRAPHIC_TOOLS.iter().find(|g| g.0 == shape).map_or("Point", |g| g.2),
+            Tool::Shape(shape) => cmd::shapes::SHAPE_TOOLS.iter().find(|g| g.0 == shape).map_or("Shape", |g| g.2),
         }
     }
     pub fn creates(self) -> bool {
@@ -577,7 +584,7 @@ impl Tool {
     }
     /// Whether the tool changes features, so needs editing turned on (Edit › Edit).
     pub fn edits(self) -> bool {
-        self.creates() || matches!(self, Tool::EditVertices | Tool::CutPolygon | Tool::Reshape)
+        self.creates() || matches!(self, Tool::EditVertices | Tool::CutPolygon | Tool::Reshape | Tool::Shape(_))
     }
     /// Whether the tool draws a line or polygon that edits features: vertices snap, and can
     /// follow an edge with Trace.

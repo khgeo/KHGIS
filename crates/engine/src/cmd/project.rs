@@ -32,7 +32,7 @@ pub fn commands() -> Vec<C> {
             .when(|s| if s.can_redo() { None } else { Some("nothing to redo") }),
         C::new("tool.set", "Set Map Tool", "Home › Navigate", set_tool).roles(&[]).effects(crate::policy::Effects::NONE)
             .view()
-            .params(r#"{"tool": "explore"|"select"|"selectPolygon"|"selectLasso"|"selectRadius"|"zoomIn"|"measure"|"measureArea"|"createPoint"|"createLine"|"createPolygon"|"editVertices"|"rotatedBox"|"circle"|"cutPolygon"|"reshape"|"graphicPoint"|"graphicText"|"graphicLine"|"graphicCurve"|"graphicFreehand"|"graphicPolygon"|"graphicLasso"|"graphicRectangle"|"graphicCircle"|"graphicEllipse"|"graphicPicture"}"#),
+            .params(r#"{"tool": "explore"|"select"|"selectPolygon"|"selectLasso"|"selectRadius"|"zoomIn"|"measure"|"measureArea"|"createPoint"|"createLine"|"createPolygon"|"editVertices"|"rotatedBox"|"circle"|"cutPolygon"|"reshape"|"graphicPoint"|"graphicText"|"graphicLine"|"graphicCurve"|"graphicFreehand"|"graphicPolygon"|"graphicLasso"|"graphicRectangle"|"graphicCircle"|"graphicEllipse"|"graphicPicture"|"shapePen"|"shapePencil"|"shapeRectangle"|"shapeRounded"|"shapeEllipse"|"shapeTriangle"|"shapeRightTriangle"|"shapeDiamond"|"shapeParallelogram"|"shapeTrapezoid"|"shapePentagon"|"shapeHexagon"|"shapeOctagon"|"shapeStar"|"shapeCross"|"shapeArrow"|"shapeRing"|"shapeHalfCircle"|"shapeQuarterCircle"|"shapePond"|"shapeBuildingL"|"shapeBuildingT"|"shapeBuildingU"|"shapeCourtyard" (a shape is drawn as a feature of the active polygon or line layer)}"#),
         C::new("info.project", "Project Info", "Project", info).inputs(super::tiles::listing_inputs).roles(&[]).effects(crate::policy::Effects::NONE).view().params(r#"{"nameFilter"?: string, "includeFields"?: bool}"#),
         C::new("info.commands", "List Commands", "Help", list).roles(&[]).effects(crate::policy::Effects::NONE).view(),
         // The session log (#797): read, written out, emptied, turned on or off. It sits outside
@@ -1186,6 +1186,12 @@ fn set_tool(s: &mut Session, p: &Value) -> CmdResult {
         );
         if !ok {
             return Err(format!("{} needs a {} layer", t.label(), t.label().trim_start_matches("Create ").to_lowercase()));
+        }
+    }
+    if let Tool::Shape(_) = t {
+        let gt = s.layer_id(&Value::Null).ok().and_then(|id| s.map().layer(id)).map(|l| l.geometry_type());
+        if !matches!(gt, Some(rustgis_data::GeometryType::Polygon | rustgis_data::GeometryType::Polyline)) {
+            return Err("select a polygon or line layer to draw shapes in".into());
         }
     }
     if t.edits() && !s.map().editing.settings.enabled {

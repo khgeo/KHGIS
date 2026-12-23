@@ -293,7 +293,9 @@ impl Canvas for Svg {
 /// A number as a card writes it: its thousands apart, two decimals for a small one.
 fn nice(n: f64) -> String {
     let decimals = if n.abs() >= 100.0 || n == n.trunc() { 0 } else { 2 };
-    let t = format!("{:.decimals$}", n.abs());
+    // Halves away from nought, as a spreadsheet writes them.
+    let by = 10f64.powi(decimals as i32);
+    let t = format!("{:.decimals$}", (n.abs() * by + 1e-9).round() / by);
     let (whole, rest) = t.split_once('.').map_or((t.as_str(), String::new()), |(a, b)| (a, format!(".{b}")));
     let mut out = String::new();
     for (i, c) in whole.chars().enumerate() {
@@ -466,7 +468,7 @@ pub fn chart(c: &Chart, on: &mut dyn Canvas, [x, y, w, h]: [f64; 4]) {
     match c.kind.as_str() {
         "number" => {
             let t = c.number.map_or_else(|| "–".to_string(), nice);
-            let size = (bh * 0.55).min(bw / (t.chars().count().max(1) as f64 * 0.62));
+            let size = (bh * 0.75).min(bw / (t.chars().count().max(1) as f64 * 0.62));
             on.text(b, size, &t, COLORS[0], true, 0);
         }
         "map" => {
@@ -526,10 +528,14 @@ pub fn chart(c: &Chart, on: &mut dyn Canvas, [x, y, w, h]: [f64; 4]) {
             if total <= 0.0 {
                 return;
             }
+            let said = |name: &str, v: f64| format!("{name}  {}  ({:.0}%)", nice(v), v / total * 100.0);
+            let longest = c.items.iter().map(|i| said(&i.0, i.1).chars().count()).max().unwrap_or(1) as f64;
             let r = (bh / 2.0).min(bw * 0.24);
             let (cx, cy) = (bx + r + 1.0, by + bh / 2.0);
             let mut from = 0.0;
-            let row = (bh / c.items.len().max(1) as f64).min(6.0);
+            // As large as the longest fits beside the pie.
+            let size = ((bw - 2.0 * r - 12.0) / (longest * 0.56)).clamp(1.2, 3.6);
+            let row = (bh / c.items.len().max(1) as f64).min(size * 1.7);
             for (k, (name, v)) in c.items.iter().enumerate() {
                 let turn = v.max(0.0) / total * std::f64::consts::TAU;
                 let steps = ((turn / 0.05).ceil() as usize).max(2);
@@ -544,10 +550,10 @@ pub fn chart(c: &Chart, on: &mut dyn Canvas, [x, y, w, h]: [f64; 4]) {
                 let ly = by + k as f64 * row;
                 if ly + row <= by + bh + 0.1 {
                     on.rect([cx + r + 5.0, ly + row * 0.25, row * 0.5, row * 0.5], color, false);
-                    let t = format!("{name}  {}  ({:.0}%)", nice(*v), v / total * 100.0);
+                    let t = said(name, *v);
                     on.text(
                         [cx + r + 6.0 + row * 0.7, ly, bx + bw - cx - r - 7.0 - row * 0.7, row],
-                        (row * 0.6).min(3.6),
+                        (row * 0.6).min(size),
                         &t,
                         INK,
                         false,
@@ -712,7 +718,7 @@ mod tests {
         assert_eq!(mid[3].items, vec![("21".into(), 14.5), ("05".into(), 3.0), ("08".into(), 1.5)]);
         assert_eq!(mid[3].rows, vec![0.5, 1.5, 1.5]);
         assert_eq!(between_steps(&all, &next, 1.0), next);
-        assert_eq!((nice(-1_234_567.0).as_str(), nice(2.5).as_str(), nice(12.0).as_str()), ("-1,234,567", "2.50", "12"));
+        assert_eq!((nice(-1_234_567.0).as_str(), nice(2.5).as_str(), nice(3.335).as_str()), ("-1,234,567", "2.50", "3.34"));
     }
 
     #[test]

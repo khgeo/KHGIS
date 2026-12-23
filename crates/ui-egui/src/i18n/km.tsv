@@ -5689,3 +5689,47 @@ Drawing {n} of {total}	កំពុងគូរ {n} ក្នុង {total}
 Present Full Screen	បង្ហាញពេញអេក្រង់
 Same Style	រចនាបថដូចគ្នា
 Give every year's layer the style of the one shown, so only the change is seen	ឱ្យស្រទាប់គ្រប់ឆ្នាំមានរចនាបថដូចស្រទាប់ដែលកំពុងបង្ហាញ ដើម្បីឱ្យឃើញតែបម្រែបម្រួល
+Each shape is a new feature	រូបនីមួយៗជាធាតុថ្មី
+Joined to the selected polygon	ភ្ជាប់ទៅពហុកោណដែលបានជ្រើស
+Cut Out	កាត់ចេញ
+Cut out of the selected polygons, or those under it: a pond, a road, a hole	កាត់ចេញពីពហុកោណដែលបានជ្រើស ឬដែលនៅក្រោមវា៖ ស្រះ ផ្លូវ ប្រហោង
+Keep Inside	ទុកតែខាងក្នុង
+Only what is inside the shape is kept	ទុកតែផ្នែកនៅក្នុងរូប
+Exclude	ដកផ្នែកជាន់គ្នា
+Added, but cut out where they overlap	បន្ថែម តែកាត់ចេញត្រង់កន្លែងជាន់គ្នា
+Part of the shape is off the map.	ផ្នែកខ្លះនៃរូបនៅក្រៅផែនទី។
+Draw a Shape: {name}	គូររូប៖ {name}
+Shapes, Pen and Pencil to digitize with	រូបរាង ប៊ិក និងខ្មៅដៃ សម្រាប់គូសផែនទី
+Draw a Shape	គូររូប
+Combine Selected Polygons	ផ្សំពហុកោណដែលបានជ្រើស
+Cut the Others out of the First	កាត់រូបផ្សេងចេញពីរូបទីមួយ
+Keep Where They Overlap	ទុកតែកន្លែងជាន់គ្នា
+Exclude Where They Overlap	ដកកន្លែងជាន់គ្នាចេញ
+What the shape does	អ្វីដែលរូបធ្វើ
+Finish	បញ្ចប់
+Enter, or a double-click; Backspace takes the last point back	Enter ឬចុចពីរដង; Backspace ដកចំណុចចុងក្រោយ
+The width a click puts it down at	ទទឹងពេលចុចដាក់
+The height a click puts it down at	កម្ពស់ពេលចុចដាក់
+Its turn	មុំបង្វិល
+Click for corners, drag for curves; click the first point or press Enter to finish	ចុចសម្រាប់ជ្រុង អូសសម្រាប់ខ្សែកោង; ចុចចំណុចដំបូង ឬ Enter ដើម្បីបញ្ចប់
+Drag to draw freehand	អូសដើម្បីគូរដោយដៃ
+Drag its box (Shift: regular), or click to put it down at the size above	អូសប្រអប់របស់វា (Shift៖ ស្មើគ្នា) ឬចុចដើម្បីដាក់តាមទំហំខាងលើ
+Pen (Curves)	ប៊ិក (ខ្សែកោង)
+Pencil (Freehand)	ខ្មៅដៃ (គូរដោយដៃ)
+Rounded Rectangle	ចតុកោណជ្រុងមូល
+Triangle	ត្រីកោណ
+Right Triangle	ត្រីកោណកែង
+Diamond	ចតុកោណស្មើ
+Parallelogram	ប្រលេឡូក្រាម
+Trapezoid	ចតុកោណព្នាយ
+Pentagon	បញ្ចកោណ
+Hexagon	ឆកោណ
+Octagon	អដ្ឋកោណ
+Ring	កង
+Half Circle	កន្លះរង្វង់
+Quarter Circle	មួយភាគបួនរង្វង់
+Pond	ស្រះ
+L Building	អគាររាង L
+T Building	អគាររាង T
+U Building	អគាររាង U
+Building with a Courtyard	អគារមានទីធ្លាកណ្ដាល

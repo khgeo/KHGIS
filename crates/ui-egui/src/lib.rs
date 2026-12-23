@@ -43,6 +43,7 @@ mod cubesui;
 mod dashboard;
 mod diagnosticlog;
 mod dialogs;
+mod digitize;
 #[cfg(not(target_arch = "wasm32"))]
 mod diskwatch;
 mod docpanes;
@@ -1979,6 +1980,8 @@ pub struct RustGisApp {
     pub update: update::UpdateState,
     pub reports: reportpane::ReportState,
     pub docs: docpanes::DocState,
+    /// Digitizing with shapes.
+    pub(crate) digitize: digitize::State,
     /// The AI Assistant's conversation and settings.
     pub assistant: assistant::AssistantState,
     /// "Let your Agents Control KHGIS" (desktop).
@@ -2344,6 +2347,7 @@ impl RustGisApp {
             update: update::UpdateState::default(),
             reports: reportpane::ReportState::default(),
             docs: docpanes::DocState::default(),
+            digitize: Default::default(),
             assistant: assistant::AssistantState::default(),
             fonts_frames: 0,
             frame_start: None,

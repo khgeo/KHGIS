@@ -52,6 +52,8 @@ enum DragKind {
     Vertex,
     BoxEdit,
     CircleEdit,
+    /// Drawing a shape ([`crate::digitize`]).
+    Shape,
     /// Moving the selected text graphic, grabbed by its text (#516): its layer id and row, and
     /// where the press was. Held by the drag itself, so it ends with it, however it ends.
     Text {
@@ -3078,6 +3080,11 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         finish_sketch(app);
         return;
     }
+    // So does it the Pen's.
+    if crate::digitize::begun(app) && resp.hovered() && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Secondary)) {
+        crate::digitize::finish_pen(app, rect, false);
+        return;
+    }
     // Right-click opens the classic menu; with the radial menu turned on (Toggle Radial Menu), that
     // one (Shift + right-click, the classic one).
     // Selection-area tools return early below; their right-click must still open the menu.
@@ -3222,7 +3229,9 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     }
 
     let shift = ui.input(|i| i.modifiers.shift);
-    let middle = ui.input(|i| i.pointer.middle_down() || (matches!(tool, Tool::RotatedBox | Tool::Circle) && i.key_down(egui::Key::Space)));
+    let middle = ui.input(|i| {
+        i.pointer.middle_down() || (matches!(tool, Tool::RotatedBox | Tool::Circle | Tool::Shape(_)) && i.key_down(egui::Key::Space))
+    });
     let ctrl = ui.input(|i| i.modifiers.ctrl || i.modifiers.command);
     // Dragging with the right button turns the map or the globe (to the right turns it
     // clockwise) and tilts it (up tilts it further), as in MapLibre.
@@ -3310,6 +3319,8 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             DragKind::BoxEdit
         } else if tool == Tool::Circle && crate::circleedit::drag_start(app, rect, origin, ctrl) {
             DragKind::CircleEdit
+        } else if crate::digitize::drag_start(app, rect, origin) {
+            DragKind::Shape
         } else if tool == Tool::EditVertices && crate::vertexedit::drag_start(app, rect, origin) {
             DragKind::Vertex
         } else if app.ui.rslab.drawing {
@@ -3490,6 +3501,17 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         crate::circleedit::drag_stop(app);
         return;
     }
+    if let (Some((_, DragKind::Shape)), Some(p)) = (app.map.drag, resp.interact_pointer_pos()) {
+        crate::digitize::drag_to(app, rect, p, shift);
+        ui.ctx().request_repaint();
+    }
+    if resp.drag_stopped()
+        && let Some((_, DragKind::Shape)) = app.map.drag
+    {
+        app.map.drag = None;
+        crate::digitize::drag_stop(app, rect);
+        return;
+    }
     if let (Some((_, DragKind::Vertex)), Some(p)) = (app.map.drag, resp.interact_pointer_pos()) {
         crate::vertexedit::drag_to(app, rect, p);
         ui.ctx().request_repaint();
@@ -3605,7 +3627,10 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     if resp.double_clicked() {
         if matches!(tool, Tool::Measure | Tool::MeasureArea) || tool.draws_edit() || vertex_shape(tool) {
             finish_sketch(app);
-        } else if matches!(tool, Tool::EditVertices | Tool::RotatedBox | Tool::Circle) {
+        } else if matches!(tool, Tool::EditVertices | Tool::RotatedBox | Tool::Circle | Tool::Shape(_)) {
+            if crate::digitize::begun(app) {
+                crate::digitize::finish_pen(app, rect, false);
+            }
             // Its two clicks chose a vertex or a feature; zooming would lose the place.
         } else if let Some(p) = resp.interact_pointer_pos() {
             // A double-click on a text graphic edits it in the Format pane; elsewhere it zooms in.
@@ -3735,6 +3760,11 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             Tool::Circle => {
                 if !middle {
                     crate::circleedit::click(app, c, shift, ui.input(|i| i.modifiers.alt));
+                }
+            }
+            Tool::Shape(_) => {
+                if !middle {
+                    crate::digitize::click(app, rect, p, c);
                 }
             }
             Tool::CreatePoint => {
@@ -3919,7 +3949,7 @@ fn screen_centroid(pts: &[Pos2]) -> Pos2 {
 }
 
 /// Text in white with a dark halo, centred on `at`, turned by `angle` (radians).
-fn halo_text(p: &egui::Painter, at: Pos2, text: &str, size: f32, angle: f32) {
+pub(crate) fn halo_text(p: &egui::Painter, at: Pos2, text: &str, size: f32, angle: f32) {
     let galley = p.layout(text.to_string(), semibold(size), Color32::WHITE, f32::INFINITY);
     let half = galley.size() / 2.0;
     let (sin, cos) = angle.sin_cos();
@@ -4102,6 +4132,8 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     if app.session.tool == Tool::Circle {
         crate::circleedit::draw(app, p, rect, accent);
     }
+    crate::digitize::draw(app, ui, p, rect);
+    crate::digitize::bar(app, ui, rect);
     crate::shapeconvert::draw(app, p, rect);
     // The navigator: a compass, zoom buttons and a pan pad in the top-left corner.
     if app.session.map().view.navigator {
@@ -4445,6 +4477,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         Tool::Graphic("freehand" | "lasso") => Some("Drag to draw"),
         Tool::Graphic("circle") => Some("Drag from the centre out"),
         Tool::Graphic(_) => Some("Drag a box"),
+        Tool::Shape(s) => Some(crate::digitize::hint(s)),
         Tool::Explore => None,
     };
     let measuring = !app.map.sketch.is_empty() && matches!(app.session.tool, Tool::Measure | Tool::MeasureArea);

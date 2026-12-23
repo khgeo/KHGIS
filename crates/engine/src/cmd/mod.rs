@@ -80,6 +80,7 @@ pub mod search;
 pub mod select;
 pub mod service;
 pub mod service_added;
+pub mod shapes;
 pub mod share;
 pub mod sharing;
 mod similar;
@@ -150,6 +151,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(notebook::commands());
     v.extend(items::commands());
     v.extend(design::commands());
+    v.extend(shapes::commands());
     v.extend(workflows::commands());
     v.extend(effects::commands());
     v.extend(imagery::commands());

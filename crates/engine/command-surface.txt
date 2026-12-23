@@ -96,6 +96,8 @@ edit.boxInfo layer? row
 edit.calculateField layer? table? field expression
 edit.calculateGeometry layer? field create overwrite property unit epsg? scope
 edit.circleInfo layer? row
+edit.combine how
+edit.combineShape layer? geometry how
 edit.convertField layer? table? field type format? pivotYear?
 edit.copy
 edit.cut

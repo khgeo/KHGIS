@@ -52,6 +52,18 @@ row to redo those changes. On a narrow window, Undo History may be under **More 
 commands**. For longer jumps, **Cancel** in the status bar stops at the state reached so far.
 Making a new edit after going back discards the redo steps.
 
+### Shapes, Pen and Pencil
+
+With editing on and a polygon or line layer selected, the shape button of the Digitizing toolbar (**▾** beside it, or
+**Edit › Draw a Shape**) draws features as an illustration program does: rectangles, ellipses, triangles, polygons,
+stars, rings, ponds, and L, T, U and courtyard buildings. Drag a shape's box (Shift keeps it regular), or type its
+width, height and turn in the bar over the map and click to put it down at that size. The **Pen** takes a click for a
+corner and a drag for a curve; the **Pencil** draws freehand and smooths the line.
+
+The bar's list says what a shape does: **New** makes a feature, **Add** joins it to the selected polygon, **Cut Out**
+takes it out of the polygons selected or under it (a pond in a field), **Keep Inside** and **Exclude** do as they say.
+**Edit › Combine Selected Polygons** joins, cuts or intersects polygons already drawn.
+
 ## Which parcel area to report
 
 **Calculate Geometry** and `area('ac')` measure the polygon on the WGS 84 ellipsoid, regardless

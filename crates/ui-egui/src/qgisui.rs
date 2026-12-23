@@ -418,6 +418,7 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
     tool_item(ui, app, "split", "Split Features", Tool::CutPolygon);
     tool_item(ui, app, "edit", "Reshape Features", Tool::Reshape);
     menu_item(ui, app, "union", "Merge Selected Features", "edit.merge", Value::Null);
+    crate::digitize::menu(app, ui);
     menu_item(ui, app, "split", "Multipart to Singleparts", "edit.explode", Value::Null);
     menu_item(ui, app, "history", "Edit Status", "ui.pane.editing", Value::Null);
     ui.separator();
@@ -1054,6 +1055,7 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             tool_button(ui, app, "point_tool", "Add Point Feature", Tool::CreatePoint);
             tool_button(ui, app, "line_tool", "Add Line Feature", Tool::CreateLine);
             tool_button(ui, app, "polygon_tool", "Add Polygon Feature", Tool::CreatePolygon);
+            crate::digitize::toolbar(app, ui);
             tool_button(ui, app, "vertices", "Vertex Tool", Tool::EditVertices);
             button(ui, app, "delete", "Delete Selected", "edit.delete", Value::Null, false);
             button(ui, app, "cut", "Cut Features", "ui.cut", Value::Null, false);
