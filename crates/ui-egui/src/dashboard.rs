@@ -1301,7 +1301,7 @@ fn bars(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: 
     // As wide as the longest name, within reason.
     let longest = a.groups.iter().map(|g| p.layout_no_wrap(g.0.clone(), FontId::proportional(11.5), t.text).size().x).fold(0.0, f32::max);
     let label_w = (longest + 10.0).min(body.width() * 0.42);
-    let row = (body.height() / n as f32).min(24.0);
+    let row = (body.height() / n as f32).min(30.0);
     let pointer = ui.input(|i| i.pointer.hover_pos());
     for (k, (name, v, rows)) in a.groups.iter().enumerate() {
         // It slides to its new place and length when the values change.
@@ -2151,15 +2151,33 @@ pub(crate) struct Offer {
 pub(crate) fn offers(app: &mut RustGisApp) -> Vec<Offer> {
     let cards = app.ui.dash.cards.clone();
     let mut out = Vec::new();
+    // As many as read well on a slide: four numbers, a map and three charts.
+    let readable = |cards: &[Card]| -> Vec<Card> {
+        let mut seen = [0; 3];
+        let few = cards.iter().filter(|c| slidable(c) && c.kind != Kind::Number).count() <= 3;
+        let mut under = |k: usize, most: usize| {
+            let n: &mut usize = &mut seen[k];
+            *n += 1;
+            *n <= most
+        };
+        let mut keep = |c: &Card| match c.kind {
+            Kind::Number => under(0, 4),
+            Kind::Map => under(1, 1),
+            Kind::Table if !few => false,
+            _ => under(2, 3),
+        };
+        cards.iter().filter(|c| slidable(c) && keep(c)).cloned().collect()
+    };
     if !cards.is_empty() {
+        let shown = readable(&cards);
         let whole = tl!("Whole Dashboard").to_string();
         if let Some((_, v)) = years(app)
             && let (Some(a), Some(b)) = (v.first(), v.last())
         {
             let name = crate::i18n::fmt("{name}, {from} to {to}", &[("name", &whole), ("from", a), ("to", b)]);
-            out.push(Offer { name, cards: cards.clone(), years: true });
+            out.push(Offer { name, cards: shown.clone(), years: true });
         }
-        out.push(Offer { name: whole, cards: cards.clone(), years: false });
+        out.push(Offer { name: whole, cards: shown, years: false });
         for c in cards.into_iter().filter(slidable) {
             out.push(Offer { name: format!("{}: {}", tl!(c.kind.label()), c.heading()), cards: vec![Card { span: 4, ..c }], years: false });
         }
@@ -2168,7 +2186,7 @@ pub(crate) fn offers(app: &mut RustGisApp) -> Vec<Offer> {
     let sheets: Vec<String> =
         app.ui.sheet.book.sheets.iter().filter(|s| s.pivot.is_none() && !s.cells.is_empty()).map(|s| s.name.clone()).collect();
     for n in sheets {
-        let cards = sheet_cards(app, &n);
+        let cards = readable(&sheet_cards(app, &n));
         if cards.is_empty() {
             continue;
         }
@@ -2179,7 +2197,7 @@ pub(crate) fn offers(app: &mut RustGisApp) -> Vec<Offer> {
         out.push(Offer { name, cards, years: false });
     }
     if let Some(n) = app.session.active_layer.and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone()) {
-        let cards = layer_cards(app, &n);
+        let cards = readable(&layer_cards(app, &n));
         out.push(Offer { name: crate::i18n::fmt("Layer: {name}", &[("name", &n)]), cards, years: false });
     }
     out
@@ -2197,7 +2215,12 @@ pub(crate) fn to_slide(app: &mut RustGisApp, offer: &Offer, title: &str, at: Opt
     if let Some(at) = at {
         p["at"] = json!(at);
     }
-    app.run("presentation.cardsPage", p).map(|_| ())
+    let added = app.run("presentation.cardsPage", p)?;
+    // The pane shows it.
+    if let Some(k) = added["page"].as_u64().and_then(|k| usize::try_from(k).ok()) {
+        (app.docs.page, app.docs.step) = (k, 0);
+    }
+    Ok(())
 }
 
 /// Plays the years, from where it is or from the first.

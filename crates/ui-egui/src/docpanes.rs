@@ -413,6 +413,13 @@ fn changes(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
         Show::Frames { style, legend, layers, .. } => Some((*style, *legend, !layers.is_empty())),
         _ => None,
     };
+    // The layer of the step shown, and all that take turns.
+    let turns = match show {
+        Show::Frames { layers, frames, .. } => {
+            frames.get(app.docs.step.min(n - 1)).and_then(|f| f.show.first()).map(|l| (l.clone(), layers.clone()))
+        }
+        _ => None,
+    };
     ui.horizontal_wrapped(|ui| {
         if n > 1 {
             app.docs.step = app.docs.step.min(n - 1);
@@ -431,6 +438,19 @@ fn changes(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
         }
         if layers && ui.checkbox(&mut legend, tl!("Legend")).changed() {
             run(app, "presentation.updatePage", json!({"presentation": i, "page": k, "legend": legend}));
+        }
+        if let Some((of, all)) = turns
+            && ui
+                .button(tl!("Same Style"))
+                .on_hover_text(tl!("Give every year's layer the style of the one shown, so only the change is seen"))
+                .clicked()
+            && let Some(style) = run(app, "layer.copyStyle", json!({"layer": of})).map(|v| v["style"].clone())
+        {
+            for l in all.iter().filter(|l| **l != of) {
+                if run(app, "layer.pasteStyle", json!({"layer": l, "style": style})).is_none() {
+                    break;
+                }
+            }
         }
     });
 }

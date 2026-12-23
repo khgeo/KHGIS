@@ -221,7 +221,7 @@ pub(super) fn text_block(pm: &mut Canvas, r: Rect, s: &str, size: f32, color: Rg
             }
         };
         // Bold with no heavier face to draw it in: struck again a little to its right.
-        let thick = text::face_thickening(style.face, px);
+        let thick = text::face_thickening(style.face, px) * text::strike_share(line);
         text::styled_at(pm, line, left, y, px, color, style.face, spacing);
         // In steps no wider than a pixel, so the strokes merge rather than double.
         let steps = (thick.ceil() as usize).min(8);

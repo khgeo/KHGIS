@@ -677,6 +677,12 @@ pub fn face_thickening(face: Face, px: f32) -> f32 {
     }
 }
 
+/// How much of [`face_thickening`] a line takes: Khmer little, as its face isn't a light one and
+/// its subscript letters would close up.
+pub fn strike_share(line: &str) -> f32 {
+    if line.chars().any(is_khmer) { 0.4 } else { 1.0 }
+}
+
 /// The face a label is drawn in.
 pub fn label_face(l: &PlacedLabel) -> Face {
     Face { bold: l.bold, italic: l.italic, serif: false, family: l.font }

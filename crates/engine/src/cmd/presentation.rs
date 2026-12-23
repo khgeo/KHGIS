@@ -515,6 +515,17 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
             }
             let (fw, fh) = (w - 2.0 * m, h - top - m);
             let others = super::slides::layer_names(page_map(s, map));
+            // The rows of a layer's classes in a legend: none for one drawn all alike.
+            let classes = |n: &String| {
+                let l = page_map(s, map).layers.iter().find(|l| l.name.eq_ignore_ascii_case(n));
+                l.and_then(|l| l.shown_legend(1.0)).map_or(5, |c| if c.len() == 1 { 0 } else { c.len() })
+            };
+            let classes = match &page.show {
+                Some(Show::Frames { frames, legend: true, .. }) => {
+                    frames.get(step.min(frames.len().saturating_sub(1))).map_or(0, |f| f.show.iter().map(classes).sum())
+                }
+                _ => 0,
+            };
             let map = page_map(s, map).name.clone();
             let scale = (width_m / (fw / 1000.0)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
             let frame = l.add(
@@ -541,7 +552,7 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
             {
                 super::slides::label_on(&mut l, &f.label, [m, top, fw, fh]);
                 if *legend {
-                    super::slides::legend_on(&mut l, frame, &f.show, &others, [m, top, fw, fh]);
+                    super::slides::legend_on(&mut l, frame, &f.show, &others, classes, [m, top, fw, fh]);
                 }
             }
         }

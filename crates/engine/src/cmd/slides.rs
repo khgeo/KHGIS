@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use rustgis_map::Rgba;
-use rustgis_map::layout::{DrawnPath, ElementKind, Layout, PathNode, PathStroke, TextAlign, TextVAlign};
+use rustgis_map::layout::{DrawnPath, ElementKind, Layout, LegendFit, PathNode, PathStroke, TextAlign, TextVAlign};
 use rustgis_map::presentation::{Chart, Frame, Show};
 use serde_json::{Value, json};
 
@@ -351,40 +351,53 @@ fn fitted(t: &str, wide: f64, size: f64) -> String {
     if t.chars().count() <= most { t.to_string() } else { t.chars().take(most - 1).chain(['…']).collect() }
 }
 
-/// The boxes of cards on a page: four columns, a tall card two rows, each where it fits first.
+/// The boxes of cards on a page.
 pub fn boxes(cards: &[Chart], [x, y, w, h]: [f64; 4]) -> Vec<[f64; 4]> {
     if let [one] = cards {
         // A number alone isn't stretched over a page.
         return if one.kind == "number" { vec![[x + w * 0.2, y + h * 0.2, w * 0.6, h * 0.6]] } else { vec![[x, y, w, h]] };
     }
-    let mut taken: Vec<[bool; 4]> = Vec::new();
-    let mut at = Vec::new();
-    for c in cards {
-        let span = usize::from(c.span.clamp(1, 4));
-        let rows = if c.tall { 2 } else { 1 };
-        let mut r = 0;
-        let (row, col) = loop {
-            while taken.len() < r + rows {
-                taken.push([false; 4]);
-            }
-            let free = |col: usize| taken.iter().skip(r).take(rows).all(|t| t.iter().skip(col).take(span).all(|b| !b));
-            if let Some(col) = (0..=4 - span).find(|c| free(*c)) {
-                break (r, col);
-            }
-            r += 1;
-        };
-        for t in taken.iter_mut().skip(row).take(rows) {
-            t.iter_mut().skip(col).take(span).for_each(|b| *b = true);
-        }
-        at.push((row, col, span, rows));
-    }
     let gap = 3.0;
-    let n = taken.len().max(1) as f64;
-    let (cw, ch) = ((w - gap * 3.0) / 4.0, (h - gap * (n - 1.0)) / n);
-    at.into_iter()
-        .map(|(row, col, span, rows)| {
-            let (span, rows) = (span as f64, rows as f64);
-            [x + col as f64 * (cw + gap), y + row as f64 * (ch + gap), cw * span + gap * (span - 1.0), ch * rows + gap * (rows - 1.0)]
+    // `n` side by side.
+    let row = |n: usize, [x, y, w, h]: [f64; 4]| -> Vec<[f64; 4]> {
+        let one = (w - gap * (n.max(1) - 1) as f64) / n.max(1) as f64;
+        (0..n).map(|k| [x + k as f64 * (one + gap), y, one, h]).collect()
+    };
+    // `n` in rows of `cols`, the first row with fewer where they don't fill them all.
+    let grid = |n: usize, cols: usize, [x, y, w, h]: [f64; 4]| -> Vec<[f64; 4]> {
+        let cols = cols.max(1);
+        let rows = n.div_ceil(cols).max(1);
+        let tall = (h - gap * (rows - 1) as f64) / rows as f64;
+        let first = if n.is_multiple_of(cols) { cols } else { n % cols };
+        let of = |r: usize| if r == 0 { first.min(n) } else { cols };
+        (0..rows).flat_map(|r| row(of(r), [x, y + r as f64 * (tall + gap), w, tall])).collect()
+    };
+    let numbers = cards.iter().filter(|c| c.kind == "number").count();
+    let charts = cards.len() - numbers;
+    // The numbers in a strip across the top, the map large on the left, the charts beside it.
+    let strip = if charts == 0 { h } else { (h * 0.2).min(24.0) };
+    let mut top = if charts == 0 { grid(numbers, 3, [x, y, w, h]) } else { row(numbers, [x, y, w, strip]) }.into_iter();
+    let under = if numbers == 0 { 0.0 } else { strip + gap };
+    let rest = [x, y + under, w, h - under];
+    let lead = cards.iter().position(|c| c.kind == "map").filter(|_| charts > 1);
+    let (left, right) = (w * 0.46, w * 0.54 - gap);
+    let mut others = match lead {
+        Some(_) => grid(charts - 1, if charts > 3 { 2 } else { 1 }, [x + left + gap, rest[1], right, rest[3]]),
+        None => grid(charts, (charts as f64).sqrt().ceil() as usize, rest),
+    }
+    .into_iter();
+    cards
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let of = if c.kind == "number" {
+                top.next()
+            } else if lead == Some(i) {
+                Some([x, rest[1], left, rest[3]])
+            } else {
+                others.next()
+            };
+            of.unwrap_or([x, y, 0.0, 0.0])
         })
         .collect()
 }
@@ -612,13 +625,14 @@ pub(super) fn label_on(l: &mut Layout, label: &str, [x, y, w, _]: [f64; 4]) {
 }
 
 /// A legend of what a frame's map shows, in its corner.
-pub(super) fn legend_on(l: &mut Layout, frame: u32, layers: &[String], others: &[String], [x, y, _, h]: [f64; 4]) {
+pub(super) fn legend_on(l: &mut Layout, frame: u32, layers: &[String], others: &[String], classes: usize, [x, y, _, h]: [f64; 4]) {
     let exclude: Vec<&String> = others.iter().filter(|o| !layers.iter().any(|n| n.eq_ignore_ascii_case(o))).collect();
-    let legend = json!({"Legend": {"frame": frame, "title": "", "all_classes": true, "exclude": exclude}});
+    // Only as tall as its rows: a name, and one for each class.
+    let rows: usize = layers.len() + classes;
+    let tall = (rows as f64 * 5.2 + 5.0).clamp(10.0, h * 0.7);
+    let legend = json!({"Legend": {"frame": frame, "title": "", "all_classes": true, "exclude": exclude, "fit": LegendFit::AdjustSize}});
     if let Ok(kind) = serde_json::from_value::<ElementKind>(legend) {
-        let tall = (h * 0.55).min(75.0);
-        let mut c = OnPage(l);
-        c.rect([x + 2.0, y + h - tall - 2.0, 48.0, tall], Rgba::rgb(255, 255, 255), false);
+        OnPage(l).rect([x + 2.0, y + h - tall - 2.0, 48.0, tall], Rgba::rgb(255, 255, 255), false);
         l.add("Legend", (x + 4.0, y + h - tall, 44.0, tall - 4.0), kind);
     }
 }
@@ -683,8 +697,9 @@ mod tests {
         let all =
             [c("number", 1, false), c("number", 1, false), c("map", 2, true), c("bar", 2, false), c("pie", 2, false), c("line", 2, false)];
         let b = boxes(&all, [0.0, 0.0, 100.0, 60.0]);
-        // The bars go under the two numbers, beside the map.
-        assert!(b[3][0] == 0.0 && b[3][1] > b[0][1] && b[3][1] < b[2][1] + b[2][3], "{b:?}");
+        // The numbers across the top, the map at the left, the charts beside it.
+        assert!(b[0][1] == 0.0 && b[2][0] == 0.0 && b[3][0] > 46.0 && b[3][2] > b[4][2] && b[5][1] > b[3][1], "{b:?}");
+        assert!(b.iter().all(|r| r[2] > 20.0 && r[3] > 10.0), "{b:?}");
         assert!(b.iter().all(|r| r[0] + r[2] <= 100.1 && r[1] + r[3] <= 60.1));
         let svg = cards_svg("Rice <1>", "2024", &all, (254.0, 142.9), true);
         assert!(svg.contains("Rice &lt;1&gt;") && svg.contains("1,234") && svg.matches("<path").count() > 25);
