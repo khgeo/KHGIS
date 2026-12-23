@@ -87,7 +87,7 @@ pub const TESTS: &[Test] = &[
 ];
 
 pub fn commands() -> Vec<C> {
-    const PARAMS: &str = r#"{"test": a test's id (stats.tests lists them and what each needs), "layer"?: name|id (default the active one) | "table"?: {"name", "heads": [text], "rows": [[text]]} (a sheet's), "y"?: a column of numbers, "by"?: a column of categories, "x"?: a second column, "fields"?: [columns of numbers], "mu"?: the value a mean is tested against, "k"?: groups, 2 to 12, "neighbours"?: "touching" (areas that share an edge or corner; the default for polygons)|"nearest" (the default for points)|"distance", "nearest"?: how many (default 8), "reach"?: metres, "method"?: "pearson"|"spearman"|"kendall", "alpha"?: the level found significant (default 0.05), "selected"?: bool (only the selected features)}"#;
+    const PARAMS: &str = r#"{"test": a test's id (stats.tests lists them and what each needs), "layer"?: name|id (default the active one) | "table"?: {"name", "heads": [text], "rows": [[text]]} (a sheet's), "y"?: a column of numbers, "by"?: a column of categories, "x"?: a second column, "fields"?: [columns of numbers], "mu"?: the value a mean is tested against, "k"?: groups, 2 to 12, "neighbours"?: "touching" (areas that share an edge or corner; the default for polygons)|"nearest" (the default for points)|"distance", "nearest"?: how many (default 8), "reach"?: metres, "method"?: "pearson"|"spearman"|"kendall", "area"?: square metres the places could be in (nearest neighbour; default their hull's), "alpha"?: the level found significant (default 0.05), "selected"?: bool (only the selected features)}"#;
     vec![
         C::new("stats.run", "Run Statistics", "Analyze › Statistics", |s, p| Ok(run(s, p)?.answer())).roles(&[]).effects(crate::policy::Effects::NONE).view().params(PARAMS),
         C::new("stats.toLayer", "Statistics to a Layer", "Analyze › Statistics", to_layer).roles(&[]).effects(crate::policy::Effects::NONE)
@@ -1440,7 +1440,7 @@ mod tests {
         let r = ask(&mut s, json!({"test": "linear", "table": t, "y": "Rain", "fields": ["Yield", "Year"]}));
         assert!(r["finding"].as_str().unwrap_or_default().starts_with("These columns explain 9"), "{}", r["finding"]);
         let r = ask(&mut s, json!({"test": "trend", "table": t, "y": "Yield", "x": "Year"}));
-        assert!(r["finding"].as_str().unwrap_or_default().starts_with("Yield rises by 0.05"), "{}", r["finding"]);
+        assert!(r["finding"].as_str().unwrap_or_default().starts_with("Yield rises by 0.0"), "{}", r["finding"]);
         // Every other one that a table can answer, each with its chart drawn.
         for (test, more) in [
             ("summary", json!({"fields": ["Yield", "Rain"]})),

@@ -743,6 +743,21 @@ districts of one name are told apart by a column with their province.
 A Map card colours a layer too: under **Edit › ⚙**, **By** counts or sums the layer's features by the places a
 field names (facilities by province), and **(its own shapes)** colours its polygons by a number.
 
+## Statistics
+
+The **Statistics** tab (**+ › Statistics**, or its button beside the Chart Gallery's) asks a question of a layer or a
+sheet and says what it found in plain words, with its tables and a chart. The definitions are R's: summaries,
+normality (Shapiro-Wilk), t-tests, Mann-Whitney, ANOVA with Tukey's comparisons, Kruskal-Wallis with Dunn's,
+chi-square, correlation, linear and logistic regression, Mann-Kendall trends, principal components and k-means.
+**Compare Groups** looks at the data and picks the test itself.
+
+A layer has the map's own too: **Moran's I**, **Local Clusters (LISA)**, **Hot Spots (Gi\*)**, **Nearest Neighbour**,
+**Centre and Spread** and the **Variogram**. **Show on the Map** makes a new layer coloured by what each feature got:
+its cluster, hot spot or residual. Neighbours are areas that touch, the nearest places, or those within a distance.
+
+**Send to** puts a result, or any chart of the **Chart Gallery**, on the Map Layout, in the Document, on a slide, on
+the Dashboard (drawn again as the data changes) or in the Spreadsheet. The gallery charts sheets as well as layers.
+
 ## Forms
 
 The **Form** tab (**＋** beside the map tabs) shows a layer's or a table's records one at a time, to

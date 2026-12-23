@@ -1080,6 +1080,9 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "motion", "Motion Studio: a video of the map, as After Effects", "ui.motionStudio", Value::Null, motion);
             let charts = app.ui.right == Some(RightPane::Charts);
             button(ui, app, "chart_gallery", "Chart Gallery: charts of the layer's attributes", "ui.pane.charts", Value::Null, charts);
+            let on = crate::doctabs::shows(app, crate::doctabs::Doc::Statistics);
+            let tip = "Statistics: tests, models, clusters and hot spots of a layer or a sheet";
+            button(ui, app, "stats", tip, "ui.statistics", Value::Null, on);
             let clouds = app.ui.right == Some(RightPane::PointClouds);
             button(
                 ui,

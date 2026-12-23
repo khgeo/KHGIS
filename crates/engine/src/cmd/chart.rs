@@ -69,7 +69,7 @@ pub fn spec_of(p: &Value) -> Result<PlotSpec, String> {
 
 /// A table given as text as features without shapes: its columns of numbers as numbers, those of
 /// dates as dates.
-pub(crate) fn table_data(t: &Value) -> Result<rustgis_data::Dataset, String> {
+pub fn table_data(t: &Value) -> Result<rustgis_data::Dataset, String> {
     use rustgis_data::{Dataset, Field, FieldType, GeometryType, Value as V};
     let text = |v: &Value| v.as_str().map_or_else(|| if v.is_null() { String::new() } else { v.to_string() }, str::to_string);
     let heads: Vec<String> = t["heads"].as_array().ok_or("table is {name, heads, rows}")?.iter().map(text).collect();

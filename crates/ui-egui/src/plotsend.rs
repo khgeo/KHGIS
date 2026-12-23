@@ -1,0 +1,270 @@
+//! Charts of a layer or a sheet, drawn for the Chart Gallery, the Statistics tab and the
+//! Dashboard, and put where they are wanted: a map layout, the Document, a slide, a Dashboard
+//! card, the Spreadsheet.
+
+use base64::Engine as _;
+use egui::Ui;
+use rustgis_engine::map::Layer;
+use rustgis_engine::render::plots;
+use serde_json::{Value, json};
+
+use crate::RustGisApp;
+use crate::dashboard::{self, Card};
+use crate::document::{Block, Kind as DocKind};
+use crate::tablemap::From;
+
+/// A sheet read as features without shapes, by its name and the workbook's state.
+#[derive(Default)]
+pub struct State {
+    table: Option<((String, u64), std::rc::Rc<Layer>)>,
+}
+
+/// What can be charted: the map's layers with features, the active one first, then the sheets.
+pub(crate) fn sources(app: &RustGisApp) -> Vec<From> {
+    let m = app.session.map();
+    let mut layers: Vec<&Layer> = m.layers.iter().filter(|l| !l.is_raster() && !l.graphics).collect();
+    layers.sort_by_key(|l| Some(l.id) != app.session.active_layer);
+    let sheets = app.ui.sheet.book.sheets.iter().filter(|s| !s.cells.is_empty()).map(|s| From::Sheet(s.name.clone()));
+    layers.into_iter().map(|l| From::Layer(l.name.clone())).chain(sheets).collect()
+}
+
+/// `{name, heads, rows}` of a sheet, as commands take a table.
+pub(crate) fn table_of(app: &mut RustGisApp, name: &str) -> Value {
+    let r = crate::tablemap::rows(app, &From::Sheet(name.to_string()));
+    json!({"name": r.name, "heads": r.heads, "rows": r.rows})
+}
+
+/// The sheet `name` as a layer without shapes.
+pub(crate) fn sheet_layer(app: &mut RustGisApp, name: &str) -> Result<std::rc::Rc<Layer>, String> {
+    let key = (name.to_string(), app.ui.sheet.book.generation);
+    if let Some((k, l)) = &app.ui.plots.table
+        && *k == key
+    {
+        return Ok(l.clone());
+    }
+    if !app.ui.sheet.book.sheets.iter().any(|s| s.name == name) {
+        return Err(crate::i18n::fmt("There is no sheet {name}.", &[("name", name)]));
+    }
+    let l = std::rc::Rc::new(Layer::new(0, rustgis_engine::cmd::chart::table_data(&table_of(app, name))?));
+    app.ui.plots.table = Some((key, l.clone()));
+    Ok(l)
+}
+
+/// Draws a chart (`chart.plot`'s parameters, without their data) of `from`.
+pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32, f32), ppp: f32) -> Result<egui::ColorImage, String> {
+    let spec = rustgis_engine::cmd::chart::spec_of(p)?;
+    let own = match p.get("table").filter(|t| !t.is_null()) {
+        Some(t) => Some(std::rc::Rc::new(Layer::new(0, rustgis_engine::cmd::chart::table_data(t)?))),
+        None => match from {
+            From::Sheet(n) => Some(sheet_layer(app, n)?),
+            _ => None,
+        },
+    };
+    let layer = match (&own, from) {
+        (Some(l), _) => l.as_ref(),
+        (None, From::Layer(n) | From::Table(n) | From::Sheet(n)) => {
+            dashboard::layer_named(app, n).ok_or_else(|| crate::i18n::fmt("{name} is no longer in the map.", &[("name", n)]))?
+        }
+    };
+    let (pm, _) = plots::picture(layer, &spec, w, h, ppp)?;
+    Ok(egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data()))
+}
+
+/// Something to put elsewhere: a chart, what it shows in words, and its tables.
+pub(crate) struct Piece {
+    pub from: From,
+    pub title: String,
+    pub caption: String,
+    /// `chart.plot`'s parameters, without their data.
+    pub chart: Option<Value>,
+    /// Each a title, headings and rows.
+    pub tables: Vec<(String, Vec<Vec<String>>)>,
+}
+
+impl Piece {
+    /// The chart's PNG (base64) and size.
+    fn png(&self, app: &mut RustGisApp) -> Result<Option<(String, u32, u32)>, String> {
+        let Some(c) = &self.chart else { return Ok(None) };
+        let mut c = c.clone();
+        if c.get("table").is_none_or(Value::is_null) {
+            match &self.from {
+                From::Sheet(n) => c["table"] = table_of(app, n),
+                From::Layer(n) | From::Table(n) => c["layer"] = json!(n),
+            }
+        }
+        let out = app.run("chart.plot", c)?;
+        let side = |k: &str| out[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
+        Ok(out["png"].as_str().map(|p| (p.to_string(), side("width"), side("height"))))
+    }
+}
+
+fn to_layout(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
+    let png = piece.png(app)?;
+    if app.session.active_layout.is_none() {
+        if app.session.project.layouts.is_empty() {
+            app.run("layout.new", json!({}))?;
+        } else {
+            app.run("layout.activate", json!({"layout": 0}))?;
+        }
+    }
+    if let Some((png, w, h)) = png {
+        let mm = 120.0;
+        app.run("layout.addElement", json!({"kind": "picture", "image": png, "w": mm, "h": mm * f64::from(h) / f64::from(w.max(1))}))?;
+    } else if let Some((title, rows)) = piece.tables.first() {
+        app.run("layout.addCells", json!({"rows": rows, "title": title, "header": true}))?;
+    }
+    crate::doctabs::leave(app);
+    Ok(())
+}
+
+/// Writes the tables on a sheet of their own, one under another; the sheet's name and the range
+/// of each.
+fn to_sheet(app: &mut RustGisApp, piece: &Piece) -> (String, Vec<String>) {
+    let mut rows: Vec<Vec<String>> = vec![vec![piece.title.clone()], vec![piece.caption.clone()], Vec::new()];
+    let mut ranges = Vec::new();
+    for (title, table) in &piece.tables {
+        rows.push(vec![title.clone()]);
+        let wide = table.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        ranges.push(format!("A{}:{}{}", rows.len() + 1, crate::sheet::col_name(wide as u32 - 1), rows.len() + table.len()));
+        // What reads as a formula is text here.
+        rows.extend(table.iter().map(|r| r.iter().map(|c| if c.starts_with('=') { format!(" {c}") } else { c.clone() }).collect()));
+        rows.push(Vec::new());
+    }
+    let book = &mut app.ui.sheet.book;
+    let clean: String = piece.title.chars().map(|c| if "!:'[]*?/\\".contains(c) { ' ' } else { c }).take(24).collect();
+    let mut name = clean.trim().to_string();
+    let mut n = 1;
+    while book.sheets.iter().any(|s| s.name.eq_ignore_ascii_case(&name)) {
+        n += 1;
+        name = format!("{} {n}", clean.trim());
+    }
+    let new = crate::sheet::Sheet::from_rows(&name, &rows);
+    book.edit_sheets(|sheets, active| {
+        sheets.push(new);
+        *active = sheets.len() - 1;
+    });
+    let ranges = ranges.into_iter().map(|r| format!("'{name}'!{r}")).collect();
+    (name, ranges)
+}
+
+fn to_document(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
+    let png = piece.png(app)?;
+    let mut blocks = vec![Block { text: piece.title.clone(), level: 2, ..Block::new(DocKind::Heading) }];
+    if !piece.caption.is_empty() {
+        blocks.push(Block { text: piece.caption.clone(), ..Block::new(DocKind::Text) });
+    }
+    if let Some((image, w, h)) = png {
+        blocks.push(Block { image, size: (w, h), ..Block::new(DocKind::Map) });
+    }
+    if !piece.tables.is_empty() {
+        let (_, ranges) = to_sheet(app, piece);
+        for (range, (title, _)) in ranges.into_iter().zip(&piece.tables) {
+            blocks.push(Block { text: title.clone(), ..Block::new(DocKind::Text) });
+            blocks.push(Block { range, rows: 60, ..Block::new(DocKind::Table) });
+        }
+    }
+    app.ui.document.blocks.extend(blocks);
+    crate::doctabs::open(app, crate::doctabs::Doc::Document);
+    Ok(())
+}
+
+fn to_slide(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
+    let png = piece.png(app)?;
+    if app.session.project.presentations.is_empty() {
+        app.run("presentation.new", json!({}))?;
+    }
+    let added = match png {
+        Some((image, _, _)) => {
+            app.run("presentation.imagePage", json!({"title": piece.title, "image": image, "caption": piece.caption}))?
+        }
+        None => app.run("presentation.blankPage", json!({"title": piece.title, "text": piece.caption}))?,
+    };
+    if let Some(k) = added["page"].as_u64().and_then(|k| usize::try_from(k).ok()) {
+        (app.docs.page, app.docs.step) = (k, 0);
+    }
+    crate::doctabs::open(app, crate::doctabs::Doc::Presentation);
+    Ok(())
+}
+
+fn to_dashboard(app: &mut RustGisApp, piece: &Piece) {
+    let mut card = Card::new(if piece.chart.is_some() { dashboard::Kind::Plot } else { dashboard::Kind::Text }, "");
+    card.title = piece.title.clone();
+    match &piece.chart {
+        Some(c) => {
+            card.text = c.to_string();
+            match &piece.from {
+                From::Sheet(n) => card.sheet = n.clone(),
+                From::Layer(n) | From::Table(n) => card.layer = n.clone(),
+            }
+        }
+        None => card.text = piece.caption.clone(),
+    }
+    app.ui.dash.cards.push(card);
+    crate::doctabs::open(app, crate::doctabs::Doc::Dashboard);
+}
+
+/// The places a chart or a result can go, as small buttons.
+pub(crate) fn buttons(app: &mut RustGisApp, ui: &mut Ui, piece: &dyn Fn() -> Piece) {
+    let done = |app: &mut RustGisApp, r: Result<(), String>| {
+        if let Err(e) = r {
+            app.session.notify(e, true);
+        }
+    };
+    ui.label(egui::RichText::new(tl!("Send to")).small().weak());
+    if ui.small_button(tl!("Map Layout")).on_hover_text(tl!("As a picture on the layout")).clicked() {
+        let r = to_layout(app, &piece());
+        done(app, r);
+    }
+    if ui.small_button(tl!("Document")).on_hover_text(tl!("Its words, chart and tables at the end of the Document")).clicked() {
+        let r = to_document(app, &piece());
+        done(app, r);
+    }
+    if ui.small_button(tl!("Slide")).on_hover_text(tl!("A page of the presentation")).clicked() {
+        let r = to_slide(app, &piece());
+        done(app, r);
+    }
+    if ui.small_button(tl!("Dashboard")).on_hover_text(tl!("A card that is drawn again as the data changes")).clicked() {
+        to_dashboard(app, &piece());
+    }
+    if !piece().tables.is_empty() && ui.small_button(tl!("Spreadsheet")).on_hover_text(tl!("Its tables on a sheet of their own")).clicked()
+    {
+        to_sheet(app, &piece());
+        crate::doctabs::open(app, crate::doctabs::Doc::Spreadsheet);
+    }
+}
+
+/// Saves a chart as a PNG.
+pub(crate) fn save(app: &mut RustGisApp, piece: &Piece) {
+    let bytes = match piece.png(app) {
+        Ok(Some((png, _, _))) => base64::engine::general_purpose::STANDARD.decode(png).unwrap_or_default(),
+        Ok(None) => return,
+        Err(e) => return app.session.notify(e, true),
+    };
+    let file = format!("{}.png", piece.title.replace(['/', '\\', ':'], " "));
+    if app.services.download.is_some() {
+        app.download_bytes(&file, bytes);
+    } else {
+        to_disk(app, &file, &bytes);
+    }
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+fn to_disk(app: &mut RustGisApp, file: &str, bytes: &[u8]) {
+    if let Some(path) = crate::dialogs::pick_save(file, &["png"], "PNG picture") {
+        match std::fs::write(&path, bytes) {
+            Ok(()) => app.session.notify(crate::i18n::fmt("Chart saved: {path}", &[("path", &path)]), false),
+            Err(e) => app.session.notify(e.to_string(), true),
+        }
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn to_disk(_: &mut RustGisApp, _: &str, _: &[u8]) {}
+
+#[cfg(test)]
+pub(crate) fn send_all_for_tests(app: &mut RustGisApp, piece: &Piece) {
+    to_layout(app, piece).unwrap();
+    to_document(app, piece).unwrap();
+    to_slide(app, piece).unwrap();
+    to_dashboard(app, piece);
+}

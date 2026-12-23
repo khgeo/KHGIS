@@ -1502,6 +1502,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.pane.directions", "Directions", "Home › Navigate"),
     ("ui.pane.bookmarks", "Bookmarks Pane", "Home › Navigate › Bookmarks"),
     ("ui.pane.rslab", "LEE RS Lab", "Raster › LEE RS Lab"),
+    ("ui.statistics", "Statistics", "Vector › Statistics"),
     ("ui.pane.charts", "Chart Gallery", "Vector › Chart Gallery"),
     ("ui.pane.pointClouds", "Point Cloud Studio", "Analyze › Point Clouds"),
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),

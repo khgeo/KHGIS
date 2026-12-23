@@ -8,6 +8,8 @@ use rustgis_engine::render::plots::{self, PlotKind, Role, Stat};
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
+use crate::plotsend::{self, Piece};
+use crate::tablemap::From;
 
 /// What the pane holds between frames.
 pub struct State {
@@ -23,7 +25,9 @@ pub struct State {
     pub palette: String,
     pub title: String,
     /// The layer the roles were filled for: another one fills them again.
-    filled_for: Option<(u32, PlotKind)>,
+    filled_for: Option<(From, PlotKind)>,
+    /// The layer or sheet picked; none for the active layer.
+    from: Option<From>,
     /// The preview: what it was drawn from, and the picture.
     preview: Option<(String, egui::TextureHandle, [usize; 2])>,
     error: Option<String>,
@@ -42,6 +46,7 @@ impl Default for State {
             palette: "gallery".into(),
             title: String::new(),
             filled_for: None,
+            from: None,
             preview: None,
             error: None,
         }
@@ -58,18 +63,19 @@ impl State {
     }
 }
 
-/// The layer charted: the active one if it has features, else the first that has.
-fn layer(app: &RustGisApp) -> Option<u32> {
-    let m = app.session.map();
-    app.session
-        .active_layer
-        .filter(|id| m.layer(*id).is_some_and(|l| !l.is_raster()))
-        .or_else(|| m.layers.iter().find(|l| !l.is_raster()).map(|l| l.id))
+/// What is charted: what was picked while it is there, else the active layer, else the first there is.
+fn source(app: &RustGisApp) -> Option<From> {
+    let all = plotsend::sources(app);
+    app.ui.chart.from.clone().filter(|f| all.contains(f)).or_else(|| all.into_iter().next())
 }
 
-/// The layer's fields: (name, numeric).
-fn fields_of(app: &RustGisApp, id: u32) -> Vec<(String, bool)> {
-    app.session.map().layer(id).map(|l| l.dataset.fields.iter().map(|f| (f.name.clone(), f.ty.is_numeric())).collect()).unwrap_or_default()
+/// Its fields: (name, numeric).
+fn fields_of(app: &mut RustGisApp, from: &From) -> Vec<(String, bool)> {
+    let read = |l: &rustgis_engine::map::Layer| l.dataset.fields.iter().map(|f| (f.name.clone(), f.ty.is_numeric())).collect();
+    match from {
+        From::Sheet(n) => plotsend::sheet_layer(app, n).map(|l| read(&l)).unwrap_or_default(),
+        From::Layer(n) | From::Table(n) => crate::dashboard::layer_named(app, n).map(read).unwrap_or_default(),
+    }
 }
 
 /// Fills the roles with fields that suit them: numbers for numbers, texts with a few values for
@@ -107,10 +113,9 @@ fn fill(st: &mut State, fields: &[(String, bool)]) {
     }
 }
 
-/// The `chart.plot` parameters the pane's choices make.
-fn params(st: &State, layer: u32) -> Value {
-    let mut p =
-        json!({"layer": layer, "kind": st.kind.id(), "most": st.most, "dark": st.dark, "palette": st.palette, "statistic": st.stat.name()});
+/// The `chart.plot` parameters the pane's choices make, without their data.
+fn params(st: &State) -> Value {
+    let mut p = json!({"kind": st.kind.id(), "most": st.most, "dark": st.dark, "palette": st.palette, "statistic": st.stat.name()});
     for (role, field) in &st.roles {
         p[*role] = json!(field);
     }
@@ -127,23 +132,35 @@ fn params(st: &State, layer: u32) -> Value {
 }
 
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
-    let Some(id) = layer(app) else {
-        ui.label(tl!("Add a layer with features to chart its attributes."));
+    let Some(from) = source(app) else {
+        ui.label(tl!("Add a layer, or open a sheet in the Spreadsheet, first."));
         return;
     };
-    let fields = fields_of(app, id);
+    let fields = fields_of(app, &from);
     let st = &mut app.ui.chart;
-    if st.filled_for != Some((id, st.kind)) {
+    if st.filled_for.as_ref() != Some(&(from.clone(), st.kind)) {
         // Fields kept when they're still there; the rest filled.
-        let keep = st.filled_for.is_some_and(|f| f.0 == id);
+        let keep = st.filled_for.as_ref().is_some_and(|f| f.0 == from);
         if !keep || st.kind.roles().iter().any(|&(r, needed, _)| needed && r != Role::Fields && !st.roles.contains_key(r.name())) {
             fill(st, &fields);
         }
-        st.filled_for = Some((id, st.kind));
+        st.filled_for = Some((from.clone(), st.kind));
     }
-    let name = app.session.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
-    ui.label(egui::RichText::new(crate::i18n::fmt("Charts of {layer}", &[("layer", &name)])).strong());
-    ui.label(egui::RichText::new(tl!("The active layer's attributes, as the R Graph Gallery draws them.")).small().weak());
+    let name_of = |f: &From| match f {
+        From::Sheet(n) => crate::i18n::fmt("Sheet: {name}", &[("name", n)]),
+        From::Layer(n) | From::Table(n) => crate::i18n::fmt("Layer: {name}", &[("name", n)]),
+    };
+    ui.horizontal(|ui| {
+        ui.label(tl!("Data"));
+        let r = egui::ComboBox::from_id_salt("chart_from").width(200.0).selected_text(name_of(&from)).show_ui(ui, |ui| {
+            for s in plotsend::sources(app) {
+                if ui.selectable_label(s == from, name_of(&s)).clicked() {
+                    app.ui.chart.from = Some(s);
+                }
+            }
+        });
+        r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Data")));
+    });
     ui.add_space(4.0);
     // The gallery, by family.
     for (fi, family) in plots::FAMILIES.iter().enumerate() {
@@ -252,36 +269,32 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
         ui.end_row();
     });
     ui.add_space(6.0);
-    let p = params(&app.ui.chart, id);
-    preview(app, ui, id, &p);
-    ui.horizontal(|ui| {
-        if ui.button(tl!("Save PNG…")).on_hover_text(tl!("Save the chart as a picture")).clicked() {
-            save(app, &p, &name);
+    let p = params(&app.ui.chart);
+    preview(app, ui, &from, &p);
+    let title = app.ui.chart.title.trim().to_string();
+    let title = if title.is_empty() { rustgis_engine::cmd::chart::spec_of(&p).map(|s| s.heading()).unwrap_or_default() } else { title };
+    let piece = || Piece { from: from.clone(), title: title.clone(), caption: String::new(), chart: Some(p.clone()), tables: Vec::new() };
+    ui.horizontal_wrapped(|ui| {
+        if ui.small_button(tl!("Save PNG…")).on_hover_text(tl!("Save the chart as a picture")).clicked() {
+            plotsend::save(app, &piece());
         }
-        if ui.button(tl!("Put on Layout")).on_hover_text(tl!("Add the chart to the layout in view as a picture")).clicked() {
-            put_on_layout(app, &p);
-        }
+        plotsend::buttons(app, ui, &piece);
     });
 }
 
 /// Draws the chart under the choices, again only when they or the layer change.
-fn preview(app: &mut RustGisApp, ui: &mut Ui, id: u32, p: &Value) {
+fn preview(app: &mut RustGisApp, ui: &mut Ui, from: &From, p: &Value) {
     let w = ui.available_width().clamp(200.0, 900.0);
     let h = (w * 0.72).round();
     let ppp = ui.ctx().pixels_per_point();
-    let key = format!("{p}|{}|{w}|{ppp}", app.session.revision);
+    let key = format!("{p}|{from:?}|{}|{}|{w}|{ppp}", app.session.revision, app.ui.sheet.book.generation);
     let st = &app.ui.chart;
     if st.preview.as_ref().is_none_or(|(k, _, _)| *k != key)
         && !(st.error.is_some() && st.preview.as_ref().is_some_and(|(k, _, _)| *k == key))
     {
-        let drawn = rustgis_engine::cmd::chart::spec_of(p).and_then(|spec| {
-            let layer = app.session.map().layer(id).ok_or("no such layer")?;
-            plots::picture(layer, &spec, w, h, ppp)
-        });
-        match drawn {
-            Ok((pm, _)) => {
-                let size = [pm.width() as usize, pm.height() as usize];
-                let img = egui::ColorImage::from_rgba_premultiplied(size, pm.data());
+        match plotsend::picture(app, from, p, (w, h), ppp) {
+            Ok(img) => {
+                let size = img.size;
                 let tex = ui.ctx().load_texture("chart_preview", img, egui::TextureOptions::LINEAR);
                 app.ui.chart.preview = Some((key, tex, size));
                 app.ui.chart.error = None;
@@ -300,45 +313,5 @@ fn preview(app: &mut RustGisApp, ui: &mut Ui, id: u32, p: &Value) {
         ui.colored_label(ui.visuals().warn_fg_color, e);
     } else if let Some((_, tex, _)) = &st.preview {
         ui.add(egui::Image::new((tex.id(), egui::vec2(w, h))).corner_radius(4.0));
-    }
-}
-
-fn save(app: &mut RustGisApp, p: &Value, layer: &str) {
-    let file = format!("{} {}.png", layer, app.ui.chart.kind.name()).replace(['/', '\\', ':'], " ");
-    #[cfg(target_arch = "wasm32")]
-    {
-        if let Ok(out) = app.run("chart.plot", p.clone())
-            && let Some(png) = out["png"].as_str().and_then(|b| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b).ok())
-        {
-            app.download_bytes(&file, png);
-        }
-    }
-    #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-    if let Some(path) = crate::dialogs::pick_save(&file, &["png"], "PNG picture") {
-        let mut q = p.clone();
-        q["path"] = json!(path);
-        match app.run("chart.plot", q) {
-            Ok(_) => app.session.notify(crate::i18n::fmt("Chart saved: {path}", &[("path", &path)]), false),
-            Err(e) => app.session.notify(e, true),
-        }
-    }
-    #[cfg(all(not(target_arch = "wasm32"), test))]
-    let _ = (p, file);
-}
-
-fn put_on_layout(app: &mut RustGisApp, p: &Value) {
-    let out = match app.run("chart.plot", p.clone()) {
-        Ok(v) => v,
-        Err(e) => {
-            app.session.notify(e, true);
-            return;
-        }
-    };
-    let Some(png) = out["png"].as_str() else { return };
-    // About 120 mm across, the chart's own shape.
-    let (w, h) = (out["width"].as_f64().unwrap_or(1280.0), out["height"].as_f64().unwrap_or(840.0));
-    let mm = 120.0;
-    if let Err(e) = app.run("layout.addElement", json!({"kind": "picture", "image": png, "w": mm, "h": mm * h / w.max(1.0)})) {
-        app.session.notify(crate::i18n::fmt("Put on Layout: {error}", &[("error", &e)]), true);
     }
 }

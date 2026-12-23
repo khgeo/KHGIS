@@ -115,6 +115,7 @@ mod panes;
 mod phonemaps;
 mod pivot;
 mod placemap;
+mod plotsend;
 mod plugindialog;
 mod pluginpanel;
 mod pluginstart;
@@ -186,6 +187,7 @@ mod spectralui;
 mod sqlbox;
 mod sqlpane;
 mod stacui;
+mod statistics;
 mod streetview;
 mod surveyclean;
 mod surveyshare;
@@ -1250,6 +1252,9 @@ pub struct UiState {
     pub right_open: Vec<RightPane>,
     /// Documents open as view tabs beside the maps and layouts ([`doctabs`]).
     pub doc_tabs: doctabs::Docs,
+    /// The Statistics tab, and the sheets read for charts.
+    pub(crate) stats: statistics::State,
+    pub(crate) plots: plotsend::State,
     /// The Spreadsheet document's workbook ([`sheetview`]).
     pub sheet: sheetview::State,
     /// The Spreadsheet's tables and charts on layouts.
@@ -1640,6 +1645,8 @@ impl Default for UiState {
     fn default() -> Self {
         UiState {
             doc_tabs: doctabs::Docs::default(),
+            stats: statistics::State::default(),
+            plots: plotsend::State::default(),
             sheet: sheetview::State::default(),
             sheet_layout: Default::default(),
             dash: dashboard::State::default(),
@@ -6564,6 +6571,7 @@ impl RustGisApp {
                 }
             }
             "ui.present" => slideshow::start(self, p)?,
+            "ui.statistics" => doctabs::open(self, doctabs::Doc::Statistics),
             "ui.exportPresentation" => {
                 let i = rustgis_engine::cmd::presentation::index(&self.session, p)?;
                 docpanes::refresh(self, i, None);

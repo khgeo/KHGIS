@@ -5733,3 +5733,193 @@ L Building	អគាររាង L
 T Building	អគាររាង T
 U Building	អគាររាង U
 Building with a Courtyard	អគារមានទីធ្លាកណ្ដាល
+Tests and models of a layer or a sheet, as R's, and the map's own: clusters, hot spots, trends	តេស្ត និងម៉ូដែលស្ថិតិនៃស្រទាប់ ឬសន្លឹក ដូច R និងស្ថិតិលើផែនទី៖ ចង្កោម ចំណុចក្ដៅ និន្នាការ
+Describe	ពិពណ៌នា
+Relate	ទំនាក់ទំនង
+Reduce and Group	បង្រួម និងដាក់ក្រុម
+On the Map	លើផែនទី
+Mean, median, spread and shape of columns of numbers	មធ្យម មេដ្យាន ការរាយប៉ាយ និងរូបរាងនៃជួរលេខ
+Normality (Shapiro-Wilk)	បំណែងចែកធម្មតា (Shapiro-Wilk)
+Whether values follow a normal distribution, which many tests expect	តើតម្លៃមានបំណែងចែកធម្មតាឬទេ ដែលតេស្តជាច្រើនត្រូវការ
+Compare Groups (picks the test)	ប្រៀបធៀបក្រុម (ជ្រើសតេស្តឱ្យ)
+Looks at the data and picks the t-test, ANOVA, Mann-Whitney or Kruskal-Wallis	មើលទិន្នន័យ រួចជ្រើស t-test, ANOVA, Mann-Whitney ឬ Kruskal-Wallis
+t-test: two groups	t-test៖ ពីរក្រុម
+Whether two groups' means differ (Welch)	តើមធ្យមនៃពីរក្រុមខុសគ្នាឬទេ (Welch)
+t-test: against a value	t-test៖ ធៀបនឹងតម្លៃមួយ
+Whether a mean differs from a value you give	តើមធ្យមខុសពីតម្លៃដែលអ្នកឱ្យឬទេ
+Paired: before and after	ជាគូ៖ មុន និងក្រោយ
+Whether two columns of the same rows differ (paired t and Wilcoxon)	តើជួរឈរពីរនៃជួរដេកដដែលខុសគ្នាឬទេ (paired t និង Wilcoxon)
+Whether two groups differ, for values that aren't normal	តើពីរក្រុមខុសគ្នាឬទេ សម្រាប់តម្លៃមិនមែនបំណែងចែកធម្មតា
+ANOVA with Tukey	ANOVA និង Tukey
+Whether the means of several groups differ, and which	តើមធ្យមនៃក្រុមច្រើនខុសគ្នាឬទេ និងក្រុមណាខ្លះ
+Kruskal-Wallis with Dunn	Kruskal-Wallis និង Dunn
+Whether several groups differ, for values that aren't normal	តើក្រុមច្រើនខុសគ្នាឬទេ សម្រាប់តម្លៃមិនមែនបំណែងចែកធម្មតា
+Whether two columns of categories go together	តើជួរឈរប្រភេទពីរជាប់ទាក់ទងគ្នាឬទេ
+How columns of numbers rise and fall together (Pearson, Spearman, Kendall)	ជួរលេខឡើងចុះជាមួយគ្នាយ៉ាងណា (Pearson, Spearman, Kendall)
+Linear Regression	តម្រែតម្រង់លីនេអ៊ែរ
+How much of a number others explain, and by how much each	ជួរផ្សេងពន្យល់តម្លៃមួយបានប៉ុន្មាន និងនីមួយៗប៉ុន្មាន
+Logistic Regression	តម្រែតម្រង់ឡូជីស្ទិក
+What makes a yes or no more likely	អ្វីធ្វើឱ្យ បាទ/ទេ ទំនងជាង
+Trend over Time (Mann-Kendall)	និន្នាការតាមពេល (Mann-Kendall)
+Whether a value rises or falls with time, and how fast (Sen's slope)	តើតម្លៃឡើង ឬចុះតាមពេល និងលឿនប៉ុនណា (Sen's slope)
+Principal Components	សមាសភាគចម្បង (PCA)
+Many columns told by a few	ជួរឈរច្រើនសង្ខេបដោយជួរតិច
+K-means Clusters	ចង្កោម K-means
+Rows put in groups of like ones	ដាក់ជួរដេកដែលស្រដៀងគ្នាជាក្រុម
+Whether near places have like values	តើកន្លែងជិតគ្នាមានតម្លៃស្រដៀងគ្នាឬទេ
+Local Clusters (LISA)	ចង្កោមក្នុងតំបន់ (LISA)
+Where high values lie together, where low ones do, and the outliers	កន្លែងណាតម្លៃខ្ពស់នៅជុំគ្នា តម្លៃទាបនៅជុំគ្នា និងកន្លែងខុសគេ
+Hot Spots (Getis-Ord Gi*)	ចំណុចក្ដៅ (Getis-Ord Gi*)
+Where high or low values gather more than chance would have them	កន្លែងដែលតម្លៃខ្ពស់ ឬទាបប្រមូលផ្ដុំលើសពីការចៃដន្យ
+Nearest Neighbour	អ្នកជិតខាងបំផុត
+Whether places are clustered, by chance or evenly spread	តើកន្លែងប្រមូលផ្ដុំ ចៃដន្យ ឬរាយស្មើ
+Centre and Spread	ចំណុចកណ្ដាល និងការរាយប៉ាយ
+The mean centre, standard distance and directional ellipse	ចំណុចកណ្ដាលមធ្យម ចម្ងាយស្តង់ដារ និងអេលីបទិសដៅ
+Variogram	វ៉ារីយ៉ូក្រាម
+How far away places still resemble each other, before kriging	កន្លែងនៅស្រដៀងគ្នាដល់ចម្ងាយប៉ុន្មាន មុនធ្វើ kriging
+Two groups, near enough normal or large: Welch's t-test.	ពីរក្រុម ជិតធម្មតា ឬធំល្មម៖ ប្រើ Welch's t-test។
+Two groups that aren't normal: the Mann-Whitney test.	ពីរក្រុមមិនធម្មតា៖ ប្រើ Mann-Whitney។
+Several groups, near enough normal or large: ANOVA.	ក្រុមច្រើន ជិតធម្មតា ឬធំល្មម៖ ប្រើ ANOVA។
+Several groups that aren't normal: the Kruskal-Wallis test.	ក្រុមច្រើនមិនធម្មតា៖ ប្រើ Kruskal-Wallis។
+{field}: {n} values with a mean of {mean} (95% between {low} and {high}) and a median of {median}.	{field}៖ មាន {n} តម្លៃ មធ្យម {mean} (95% ចន្លោះ {low} និង {high}) មេដ្យាន {median}។
+Its values lean to one side (skew {skew}), so the median says more than the mean.	តម្លៃលម្អៀងទៅម្ខាង (skew {skew}) ដូច្នេះមេដ្យានប្រាប់បានច្បាស់ជាងមធ្យម។
+{field} is not normally distributed ({p}): prefer Mann-Whitney, Kruskal-Wallis or Spearman.	{field} មិនមានបំណែងចែកធម្មតាទេ ({p})៖ គួរប្រើ Mann-Whitney, Kruskal-Wallis ឬ Spearman។
+With this many values even a slight departure is found: look at the chart too.	ដោយតម្លៃច្រើនបែបនេះ សូម្បីខុសបន្តិចក៏ឃើញដែរ៖ សូមមើលគំនូសតាងផង។
+Nothing says {field} isn't normally distributed ({p}): the t-test, ANOVA and Pearson suit it.	គ្មានអ្វីបង្ហាញថា {field} មិនធម្មតាទេ ({p})៖ អាចប្រើ t-test, ANOVA និង Pearson។
+The mean {field} of {a} is higher than that of {b} by {diff} ({p}).	មធ្យម {field} នៃ {a} ខ្ពស់ជាង {b} ចំនួន {diff} ({p})។
+The mean {field} of {a} and {b} do not differ significantly ({p}).	មធ្យម {field} នៃ {a} និង {b} មិនខុសគ្នាជាសារវន្តទេ ({p})។
+The difference is very small ({size}).	ភាពខុសគ្នាតិចតួចណាស់ ({size})។
+The difference is small ({size}).	ភាពខុសគ្នាតូច ({size})។
+The difference is moderate ({size}).	ភាពខុសគ្នាមធ្យម ({size})។
+The difference is large ({size}).	ភាពខុសគ្នាធំ ({size})។
+{field} is higher in {a} than in {b} ({p}): one of {a} is above one of {b} {share} of the time.	{field} នៅ {a} ខ្ពស់ជាង {b} ({p})៖ {a} លើស {b} ក្នុង {share} នៃករណី។
+{field} in {a} and {b} does not differ significantly ({p}).	{field} នៅ {a} និង {b} មិនខុសគ្នាជាសារវន្តទេ ({p})។
+The mean {field}, {mean}, is higher than {value} ({p}).	មធ្យម {field} គឺ {mean} ខ្ពស់ជាង {value} ({p})។
+The mean {field}, {mean}, is lower than {value} ({p}).	មធ្យម {field} គឺ {mean} ទាបជាង {value} ({p})។
+The mean {field}, {mean}, does not differ significantly from {value} ({p}).	មធ្យម {field} គឺ {mean} មិនខុសពី {value} ជាសារវន្តទេ ({p})។
+{b} is higher than {a} by {diff} on average ({p}).	{b} ខ្ពស់ជាង {a} ជាមធ្យម {diff} ({p})។
+{b} is lower than {a} by {diff} on average ({p}).	{b} ទាបជាង {a} ជាមធ្យម {diff} ({p})។
+{a} and {b} do not differ significantly ({p}).	{a} និង {b} មិនខុសគ្នាជាសារវន្តទេ ({p})។
+Wilcoxon's test, which doesn't expect normal values, disagrees ({p}).	តេស្ត Wilcoxon ដែលមិនត្រូវការតម្លៃធម្មតា ឱ្យលទ្ធផលផ្ទុយ ({p})។
+{field} differs between the groups of {by} ({p}); they account for {share} of its variation.	{field} ខុសគ្នារវាងក្រុមនៃ {by} ({p}); ក្រុមពន្យល់ {share} នៃបម្រែបម្រួល។
+{field} differs between the groups of {by} ({p}).	{field} ខុសគ្នារវាងក្រុមនៃ {by} ({p})។
+{field} does not differ significantly between the groups of {by} ({p}).	{field} មិនខុសគ្នាជាសារវន្តរវាងក្រុមនៃ {by} ទេ ({p})។
+The groups do not spread alike (Levene, {p}): check with Kruskal-Wallis.	ក្រុមរាយប៉ាយមិនស្មើគ្នា (Levene, {p})៖ សូមពិនិត្យដោយ Kruskal-Wallis។
+Pairs that differ: {pairs}.	គូដែលខុសគ្នា៖ {pairs}។
+{a} and {b} go together ({p}).	{a} និង {b} ជាប់ទាក់ទងគ្នា ({p})។
+Nothing says {a} and {b} go together ({p}).	គ្មានអ្វីបង្ហាញថា {a} និង {b} ជាប់ទាក់ទងគ្នាទេ ({p})។
+Most of all {row} with {col}: {seen} rows, where chance would give {chance}.	ខ្លាំងជាងគេ {row} ជាមួយ {col}៖ {seen} ជួរ ខណៈការចៃដន្យឱ្យ {chance}។
+The link is very weak ({size}).	ទំនាក់ទំនងខ្សោយណាស់ ({size})។
+The link is weak ({size}).	ទំនាក់ទំនងខ្សោយ ({size})។
+The link is moderate ({size}).	ទំនាក់ទំនងមធ្យម ({size})។
+The link is strong ({size}).	ទំនាក់ទំនងខ្លាំង ({size})។
+Many cells expect fewer than 5 rows, so p is rough: join small categories.	ក្រឡាច្រើនរំពឹងតិចជាង 5 ជួរ ដូច្នេះ p មិនច្បាស់៖ សូមបញ្ចូលប្រភេទតូចៗ។
+{a} and {b} show no significant link ({r}, {p}).	{a} និង {b} គ្មានទំនាក់ទំនងជាសារវន្តទេ ({r}, {p})។
+{a} and {b} rise together strongly ({r}, {p}).	{a} និង {b} ឡើងជាមួយគ្នាខ្លាំង ({r}, {p})។
+{a} and {b} rise together moderately ({r}, {p}).	{a} និង {b} ឡើងជាមួយគ្នាមធ្យម ({r}, {p})។
+{a} and {b} rise together weakly ({r}, {p}).	{a} និង {b} ឡើងជាមួយគ្នាខ្សោយ ({r}, {p})។
+When {a} rises, {b} falls, strongly ({r}, {p}).	ពេល {a} ឡើង {b} ចុះខ្លាំង ({r}, {p})។
+When {a} rises, {b} falls, moderately ({r}, {p}).	ពេល {a} ឡើង {b} ចុះមធ្យម ({r}, {p})។
+When {a} rises, {b} falls, weakly ({r}, {p}).	ពេល {a} ឡើង {b} ចុះខ្សោយ ({r}, {p})។
+These columns explain {share} of the variation of {field} ({p}).	ជួរទាំងនេះពន្យល់ {share} នៃបម្រែបម្រួល {field} ({p})។
+These columns do not explain {field} significantly ({p}, {share} of its variation).	ជួរទាំងនេះមិនពន្យល់ {field} ជាសារវន្តទេ ({p}, {share} នៃបម្រែបម្រួល)។
+One more of {x} goes with {b} more {field} ({p}).	{x} កើនមួយ {field} កើន {b} ({p})។
+One more of {x} goes with {b} less {field} ({p}).	{x} កើនមួយ {field} ថយ {b} ({p})។
+{x} says much the same as the other columns: leave one out to read the coefficients.	{x} ប្រាប់ដូចជួរផ្សេងៗ៖ ដកមួយចេញដើម្បីអានមេគុណ។
+These columns tell {yes} from {no} better than chance ({p}): right for {share} of the rows.	ជួរទាំងនេះបែងចែក {yes} និង {no} បានល្អជាងការចៃដន្យ ({p})៖ ត្រូវ {share} នៃជួរ។
+These columns do not tell {yes} from {no} significantly ({p}).	ជួរទាំងនេះមិនបែងចែក {yes} និង {no} ជាសារវន្តទេ ({p})។
+One more of {x} multiplies the odds of {yes} by {odds} ({p}).	{x} កើនមួយ ឱកាសនៃ {yes} គុណនឹង {odds} ({p})។
+{field} rises by {slope} for each 1 of {x} ({p}).	{field} ឡើង {slope} ក្នុង 1 {x} ({p})។
+{field} falls by {slope} for each 1 of {x} ({p}).	{field} ចុះ {slope} ក្នុង 1 {x} ({p})។
+{field} shows no significant trend ({p}).	{field} គ្មាននិន្នាការជាសារវន្តទេ ({p})។
+Rows of the same time were averaged: {n} times.	ជួរនៃពេលដដែលត្រូវបានគិតជាមធ្យម៖ {n} ពេល។
+The first two components hold {share} of what the {n} columns say.	សមាសភាគពីរដំបូងផ្ទុក {share} នៃព័ត៌មានក្នុង {n} ជួរ។
+Component {k} is mostly {names}.	សមាសភាគទី {k} ភាគច្រើនគឺ {names}។
+{k} groups account for {share} of how the rows differ.	{k} ក្រុមពន្យល់ {share} នៃភាពខុសគ្នារវាងជួរ។
+Group {g} ({n} rows): {names}.	ក្រុម {g} ({n} ជួរ)៖ {names}។
+Near places have like values of {field}: they are clustered ({i}, {p}).	កន្លែងជិតគ្នាមាន {field} ស្រដៀងគ្នា៖ ប្រមូលផ្ដុំជាចង្កោម ({i}, {p})។
+Near places have unlike values of {field}: they alternate ({i}, {p}).	កន្លែងជិតគ្នាមាន {field} ខុសគ្នា៖ ឆ្លាស់គ្នា ({i}, {p})។
+{field} is spread as chance would have it ({i}, {p}).	{field} រាយប៉ាយដោយចៃដន្យ ({i}, {p})។
+Run Local Clusters or Hot Spots to see where.	ដំណើរការ ចង្កោមក្នុងតំបន់ ឬចំណុចក្ដៅ ដើម្បីឃើញថានៅទីណា។
+{high} places are high among high ones, {low} are low among low ones, and {odd} differ from those around them.	{high} កន្លែងខ្ពស់ក្នុងចំណោមខ្ពស់ {low} ទាបក្នុងចំណោមទាប និង {odd} ខុសពីកន្លែងជុំវិញ។
+{hot} places are in hot spots of {field} and {cold} in cold spots.	{hot} កន្លែងនៅក្នុងចំណុចក្ដៅនៃ {field} និង {cold} ក្នុងចំណុចត្រជាក់។
+With many places tested at once, {n} of them remain after the false discovery rate correction.	ដោយតេស្តកន្លែងច្រើនក្នុងពេលតែមួយ នៅសល់ {n} ក្រោយកែតម្រូវ FDR។
+Places resemble each other up to about {range} apart.	កន្លែងស្រដៀងគ្នារហូតដល់ចម្ងាយប្រហែល {range}។
+Nearness explains most of the differences ({share}): kriging suits these values.	ភាពជិតពន្យល់ភាគច្រើននៃភាពខុសគ្នា ({share})៖ kriging សមនឹងតម្លៃនេះ។
+Nearness explains part of the differences ({share}): kriging is usable, with care.	ភាពជិតពន្យល់មួយផ្នែក ({share})៖ អាចប្រើ kriging ដោយប្រុងប្រយ័ត្ន។
+Nearness explains little of the differences ({share}): kriging would mostly give the mean.	ភាពជិតពន្យល់តិច ({share})៖ kriging នឹងឱ្យតែមធ្យម។
+The places are clustered: the nearest one is {seen} away, where chance would give {chance} ({p}).	កន្លែងប្រមូលផ្ដុំ៖ ជិតបំផុត {seen} ខណៈការចៃដន្យឱ្យ {chance} ({p})។
+The places are evenly spread: the nearest one is {seen} away, where chance would give {chance} ({p}).	កន្លែងរាយស្មើ៖ ជិតបំផុត {seen} ខណៈការចៃដន្យឱ្យ {chance} ({p})។
+The places lie as chance would have them: the nearest one is {seen} away, where chance would give {chance} ({p}).	កន្លែងនៅដោយចៃដន្យ៖ ជិតបំផុត {seen} ខណៈការចៃដន្យឱ្យ {chance} ({p})។
+Their centre is at {lat}, {lon}; most lie within {distance} of it.	ចំណុចកណ្ដាលនៅ {lat}, {lon}; ភាគច្រើននៅក្នុងចម្ងាយ {distance} ពីវា។
+They stretch along a line bearing {bearing}° from north.	លាតតាមបន្ទាត់មានមុំ {bearing}° ពីទិសជើង។
+{n} rows were left out, without the values it needs.	{n} ជួរត្រូវបានទុកចោល ព្រោះគ្មានតម្លៃដែលត្រូវការ។
+With	ជាមួយ
+Term	តួ
+Estimate	មេគុណ
+Std. error	កំហុសស្តង់ដារ
+Coefficients	មេគុណ
+Counts	ចំនួនរាប់
+Correlations	សហសម្ព័ន្ធ
+Odds ratio	ផលធៀបឱកាស
+Loadings	ទម្ងន់
+Groups' means	មធ្យមនៃក្រុម
+Hot spots	ចំណុចក្ដៅ
+Local clusters	ចង្កោមក្នុងតំបន់
+Not significant	មិនសារវន្ត
+Before and after	មុន និងក្រោយ
+Centre and spread	ចំណុចកណ្ដាល និងការរាយប៉ាយ
+Areas that touch	តំបន់ជាប់គ្នា
+The nearest	ជិតបំផុត
+Within a distance	ក្នុងចម្ងាយ
+(pick a column)	(ជ្រើសជួរឈរ)
+Add a layer, or open a sheet in the Spreadsheet, first.	សូមបន្ថែមស្រទាប់ ឬបើកសន្លឹកក្នុង Spreadsheet ជាមុនសិន។
+This needs places: put the sheet on the map first (To Map), then pick the layer	ត្រូវការទីតាំង៖ ដាក់សន្លឹកលើផែនទីសិន (To Map) រួចជ្រើសស្រទាប់
+Yes or no	បាទ ឬ ទេ
+To explain	ត្រូវពន្យល់
+Against	ធៀបនឹង
+How many groups	ចំនួនក្រុម
+Neighbours	អ្នកជិតខាង
+How many	ប៉ុន្មាន
+▶ Run	▶ ដំណើរការ
+Clear Results	សម្អាតលទ្ធផល
+Show or fold	បង្ហាញ ឬបត់
+A new layer with what each feature got, coloured by it	ស្រទាប់ថ្មីមានលទ្ធផលនៃធាតុនីមួយៗ ដាក់ពណ៌តាមវា
+What was found, as text	អ្វីដែលរកឃើញ ជាអក្សរ
+Data and Test	ទិន្នន័យ និងតេស្ត
+Send to	ផ្ញើទៅ
+As a picture on the layout	ជារូបភាពលើប្លង់
+Its words, chart and tables at the end of the Document	ពាក្យ គំនូសតាង និងតារាង នៅចុងឯកសារ
+Slide	ស្លាយ
+A page of the presentation	ទំព័រមួយនៃបទបង្ហាញ
+A card that is drawn again as the data changes	កាតដែលគូរឡើងវិញពេលទិន្នន័យប្រែ
+Its tables on a sheet of their own	តារាងរបស់វាលើសន្លឹកផ្ទាល់
+There is no sheet {name}.	គ្មានសន្លឹក {name} ទេ។
+Gallery Chart	គំនូសតាងវិចិត្រសាល
+Normal Q-Q	Q-Q ធម្មតា
+Cumulative	បូកបន្ត
+Diverging bars	របារពីរខាង
+Marimekko	ម៉ារីមេកូ
+Sunburst	កាំរស្មី
+Icicle	ជួរថ្នាក់
+Tidy tree	មែកធាង
+Polar area	ផ្កាប៉ូល
+Slope	ជម្រាល
+Bump (ranks)	ចំណាត់ថ្នាក់
+Calendar	ប្រតិទិន
+Horizon	ជើងមេឃ
+Whether values are normally distributed: they lie along the line where they are.	តើតម្លៃមានបំណែងចែកធម្មតាឬទេ៖ បើមាន ចំណុចនៅតាមបន្ទាត់។
+The share of features at or below each value, a line per group.	ភាគរយនៃធាតុស្មើ ឬក្រោមតម្លៃនីមួយៗ បន្ទាត់មួយក្នុងមួយក្រុម។
+Where the points of two numeric fields lie thickest, in bands.	កន្លែងដែលចំណុចនៃវាលលេខពីរនៅក្រាស់ជាងគេ។
+Categories either side of nought, or of their mean.	ប្រភេទនៅសងខាងសូន្យ ឬមធ្យម។
+Two groups back to back over ordered categories: a population's ages by sex.	ពីរក្រុមបែរខ្នងទល់គ្នា៖ អាយុប្រជាជនតាមភេទ។
+Categories as wide as their totals, each split into its groups' shares.	ប្រភេទទទឹងតាមសរុប បែងចែកតាមភាគនៃក្រុម។
+Groups in a ring, their categories in a ring round them.	ក្រុមក្នុងកងក្នុង ប្រភេទក្នុងកងក្រៅ។
+The whole, its groups and their categories, each as tall as its value.	ទាំងមូល ក្រុម និងប្រភេទ កម្ពស់តាមតម្លៃ។
+Groups branching into their categories, each node as large as its value.	ក្រុមបែកមែកជាប្រភេទ ទំហំតាមតម្លៃ។
+Petals round a circle as large as their values: a wind rose, months of a year.	ត្របកជុំវិញរង្វង់តាមតម្លៃ៖ ផ្កាខ្យល់ ខែក្នុងឆ្នាំ។
+Each group's value from one time to the next, named at both ends.	តម្លៃក្រុមពីពេលមួយទៅពេលមួយ មានឈ្មោះចុងសងខាង។
+How groups' ranks change from one time to the next.	ចំណាត់ថ្នាក់ក្រុមប្រែប្រួលពីពេលមួយទៅមួយ។
+Every day of the years, coloured by its value.	រាល់ថ្ងៃក្នុងឆ្នាំ ដាក់ពណ៌តាមតម្លៃ។
+Many series over time in little room: each folded in three, deeper the higher.	ស៊េរីច្រើនតាមពេលក្នុងកន្លែងតូច៖ បត់ជាបី ខ្ពស់ពណ៌កាន់តែដិត។
+Statistics: tests, models, clusters and hot spots of a layer or a sheet	ស្ថិតិ៖ តេស្ត ម៉ូដែល ចង្កោម និងចំណុចក្ដៅ នៃស្រទាប់ ឬសន្លឹក

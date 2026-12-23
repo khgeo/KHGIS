@@ -20,19 +20,21 @@ pub enum Doc {
     Document,
     Form,
     Charts,
+    Statistics,
     Report,
     Presentation,
     Notebook,
 }
 
 impl Doc {
-    pub const ALL: [Doc; 9] = [
+    pub const ALL: [Doc; 10] = [
         Doc::Table,
         Doc::Spreadsheet,
         Doc::Dashboard,
         Doc::Document,
         Doc::Form,
         Doc::Charts,
+        Doc::Statistics,
         Doc::Report,
         Doc::Presentation,
         Doc::Notebook,
@@ -46,6 +48,7 @@ impl Doc {
             Doc::Document => "Document",
             Doc::Form => "Form",
             Doc::Charts => "Chart Gallery",
+            Doc::Statistics => "Statistics",
             Doc::Report => "Report",
             Doc::Presentation => "Presentation",
             Doc::Notebook => "Notebook",
@@ -60,6 +63,7 @@ impl Doc {
             Doc::Document => "pane",
             Doc::Form => "form",
             Doc::Charts => "chart_gallery",
+            Doc::Statistics => "stats",
             Doc::Notebook => "python",
             Doc::Report | Doc::Presentation => "pane",
         }
@@ -73,6 +77,7 @@ impl Doc {
             Doc::Document => "A report in blocks: headings, text, tables, charts and maps from the data; exports as PDF and Word",
             Doc::Form => "Records one at a time: a form to look through and fill in, with those linked to each (a household's members)",
             Doc::Charts => "Charts of a layer's fields, picked by what they show",
+            Doc::Statistics => "Tests and models of a layer or a sheet, as R's, and the map's own: clusters, hot spots, trends",
             Doc::Report => "A report of a layer's features: fields, groups, statistics and pictures",
             Doc::Presentation => "Pages to present: maps, layouts and text",
             Doc::Notebook => "Text and command cells, run in place",
@@ -82,7 +87,7 @@ impl Doc {
     /// The side pane that shows the same document.
     fn pane(self) -> Option<RightPane> {
         match self {
-            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form => None,
+            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form | Doc::Statistics => None,
             Doc::Charts => Some(RightPane::Charts),
             Doc::Report => Some(RightPane::Report),
             Doc::Presentation => Some(RightPane::Presentation),
@@ -193,6 +198,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
         Doc::Dashboard => crate::dashboard::show(app, ui),
         Doc::Document => crate::document::show(app, ui),
         Doc::Form => crate::formview::show(app, ui),
+        Doc::Statistics => crate::statistics::show(app, ui),
         Doc::Table => {
             if app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
                 egui::Frame::NONE.inner_margin(egui::Margin::same(24)).show(ui, |ui| {
@@ -220,7 +226,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
                             Doc::Report => crate::reportpane::report(app, ui, &t),
                             Doc::Presentation => crate::docpanes::presentation(app, ui, &t),
                             Doc::Notebook => crate::docpanes::notebook(app, ui, &t),
-                            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form => {}
+                            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form | Doc::Statistics => {}
                         }
                     });
                 });

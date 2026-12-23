@@ -30,6 +30,8 @@ pub enum Kind {
     Table,
     Map,
     Text,
+    /// A Chart Gallery chart: its parameters are the card's text.
+    Plot,
 }
 
 impl Kind {
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Table => "Top Rows",
             Kind::Map => "Map",
             Kind::Text => "Text",
+            Kind::Plot => "Gallery Chart",
         }
     }
 }
@@ -142,7 +145,7 @@ impl Card {
             group: String::new(),
             stat: Stat::Count,
             span: if kind == Kind::Number { 1 } else { 2 },
-            tall: matches!(kind, Kind::Map),
+            tall: matches!(kind, Kind::Map | Kind::Plot),
             top: 10,
             text: String::new(),
             filter: String::new(),
@@ -163,7 +166,7 @@ impl Card {
         let of =
             |f: &str| if f.is_empty() { stat.clone() } else { crate::i18n::fmt("{stat} of {field}", &[("stat", &stat), ("field", f)]) };
         match self.kind {
-            Kind::Text => String::new(),
+            Kind::Text | Kind::Plot => String::new(),
             Kind::Map if self.group.is_empty() && !self.field.is_empty() => self.field.clone(),
             Kind::Map if self.group.is_empty() => self.layer.clone(),
             Kind::Number if self.layer.is_empty() && self.sheet.is_empty() => self.field.clone(),
@@ -253,6 +256,8 @@ pub struct State {
     setting: Option<usize>,
     /// Answers, with what they were worked out from and when, refreshed each second.
     cache: HashMap<usize, (String, f64, Answer)>,
+    /// Gallery charts drawn, by their card, with what they were drawn from.
+    drawn: HashMap<usize, (String, Result<egui::TextureHandle, String>)>,
     pick: Option<Pick>,
     /// The years being played, and the column that has them, with what it was found for.
     play: Option<Play>,
@@ -310,7 +315,7 @@ fn picked_answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answ
     let Some(pick) = app.ui.dash.pick.clone() else { return answer(app, card, selected_only) };
     let a = answer(app, card, selected_only);
     let own = a.named && a.groups.iter().any(|g| pick.has(&g.0)) || a.fills.iter().any(|f| f.keys.iter().any(|k| pick.keys.contains(k)));
-    if own || matches!(card.kind, Kind::Text) {
+    if own || matches!(card.kind, Kind::Text | Kind::Plot) {
         return a;
     }
     let b = work(app, card, selected_only, Some(&pick));
@@ -352,7 +357,7 @@ fn rows_of(ds: &rustgis_engine::data::Dataset, pick: &Pick) -> Option<std::colle
 
 fn work(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Option<&Pick>) -> Answer {
     let mut a = Answer::default();
-    if card.kind == Kind::Text {
+    if matches!(card.kind, Kind::Text | Kind::Plot) {
         return a;
     }
     if !card.sheet.trim().is_empty() {
@@ -547,7 +552,7 @@ fn work(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Option<&Pi
                 a.error = Some(crate::i18n::fmt("The first {n} features drawn.", &[("n", &MAP_MAX.to_string())]));
             }
         }
-        Kind::Text => {}
+        Kind::Text | Kind::Plot => {}
     }
     a
 }
@@ -1249,6 +1254,7 @@ fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card,
             Kind::Table => table(app, ui, &p, t, card, a, body),
             Kind::Map if !a.fills.is_empty() => filled(app, ui, &p, t, a, body),
             Kind::Map => map(&p, a, body),
+            Kind::Plot => plot(app, ui, &p, t, i, card, body),
             Kind::Text => {
                 let g = p.layout(card.text.clone(), FontId::proportional(13.5), t.text, body.width());
                 p.galley(body.min, g, t.text);
@@ -1277,6 +1283,37 @@ fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card,
         if app.ui.dash.setting == Some(i) {
             ui.painter().rect_stroke(r, 8.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
         }
+    }
+}
+
+/// A Gallery chart, drawn again as its data changes.
+fn plot(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, i: usize, card: &Card, body: Rect) {
+    let from = if card.sheet.is_empty() {
+        crate::tablemap::From::Layer(card.layer.clone())
+    } else {
+        crate::tablemap::From::Sheet(card.sheet.clone())
+    };
+    let layer = layer_named(app, &card.layer).map_or((0, 0), |l| (l.dataset.features.len(), l.geometry_rev));
+    let size = (body.width().round().max(120.0), body.height().round().max(90.0));
+    let state = if card.sheet.is_empty() { app.session.revision } else { app.ui.sheet.book.generation };
+    let key = format!("{}|{from:?}|{state}|{layer:?}|{size:?}|{}", card.text, t.dark);
+    if app.ui.dash.drawn.get(&i).is_none_or(|d| d.0 != key) {
+        let mut spec: serde_json::Value = serde_json::from_str(&card.text).unwrap_or_default();
+        spec["dark"] = json!(t.dark);
+        // The card has the title.
+        spec["title"] = json!("");
+        let img = crate::plotsend::picture(app, &from, &spec, size, ui.ctx().pixels_per_point());
+        let tex = img.map(|i| ui.ctx().load_texture("dash_plot", i, egui::TextureOptions::LINEAR));
+        app.ui.dash.drawn.insert(i, (key, tex));
+    }
+    match app.ui.dash.drawn.get(&i).map(|d| &d.1) {
+        Some(Ok(tex)) => {
+            p.image(tex.id(), body, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        Some(Err(e)) => {
+            p.text(body.center(), Align2::CENTER_CENTER, e, FontId::proportional(12.5), t.text_dim);
+        }
+        None => {}
     }
 }
 
@@ -2010,7 +2047,7 @@ pub(crate) fn map_sheet(app: &mut RustGisApp, name: &str, field: &str) -> bool {
 /// with fewer than two of them, or too many to play.
 fn years_of(app: &mut RustGisApp, cards: &[Card]) -> Option<Years> {
     let fits = |all: std::collections::BTreeSet<String>| (2..=120).contains(&all.len()).then(|| all.into_iter().collect::<Vec<_>>());
-    for c in cards.iter().filter(|c| c.kind != Kind::Text) {
+    for c in cards.iter().filter(|c| !matches!(c.kind, Kind::Text | Kind::Plot)) {
         if !c.sheet.is_empty() {
             let Some(t) = sheet_table(app, c.sheet.trim()) else { continue };
             let Some(col) = told(&t, &|_| false).time else { continue };
@@ -2054,7 +2091,7 @@ fn years(app: &mut RustGisApp) -> Option<Years> {
 /// Whether a slide can show it: not a map of a layer's shapes, which a map page shows.
 fn slidable(c: &Card) -> bool {
     match c.kind {
-        Kind::Text => false,
+        Kind::Text | Kind::Plot => false,
         Kind::Map => !(c.sheet.is_empty() && c.field.is_empty() && c.group.is_empty()),
         _ => true,
     }
@@ -2087,7 +2124,7 @@ fn chart(app: &mut RustGisApp, card: &Card, pick: Option<Pick>) -> Option<Chart>
             c.items.truncate(15);
             "bar"
         }
-        Kind::Text => return None,
+        Kind::Text | Kind::Plot => return None,
     }
     .to_string();
     if let Some(p) = pick.filter(|_| card.kind == Kind::Line) {

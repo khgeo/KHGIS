@@ -6386,7 +6386,7 @@ fn the_chart_gallery_previews_a_chart_of_the_active_layer() {
     h.state_mut().session.active_layer = Some(countries);
     h.state_mut().run("ui.pane.charts", json!({"kind": "boxplot"})).unwrap();
     h.run_steps(4);
-    assert!(h.query_by_label("Charts of Countries").is_some(), "the pane names the layer");
+    assert!(h.query_all_by_label("Data").count() > 0, "what is charted is picked there");
     assert!(h.state().ui.chart.roles.contains_key("y"), "a numeric field filled in for y");
     assert!(h.state().ui.chart.preview_shown(), "a preview drawn: {:?}", h.state().ui.chart.error_text());
     h.get_by_label("Treemap").click();
