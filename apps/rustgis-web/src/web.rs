@@ -1523,6 +1523,7 @@ fn services(
                     ("survey", _) => rustgis_ui_egui::SURVEY_PICK,
                     ("xlsform", _) => rustgis_ui_egui::XLSFORM_PICK,
                     ("answers", _) => rustgis_ui_egui::ANSWERS_PICK,
+                    ("workbook", _) => rustgis_ui_egui::WORKBOOK_PICK,
                     ("entries", _) => rustgis_ui_egui::ENTRIES_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
@@ -1544,6 +1545,9 @@ fn services(
                 rfd::AsyncFileDialog::new().add_filter("XLSForm", &["xlsx", "xls", "xml"])
             } else if purpose == "answers" {
                 rfd::AsyncFileDialog::new().add_filter("KoBo", &["xlsx", "xls", "csv"])
+            } else if purpose == "workbook" {
+                rfd::AsyncFileDialog::new()
+                    .add_filter("Excel, OpenDocument, CSV", &["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "txt"])
             } else if purpose == "entries" {
                 rfd::AsyncFileDialog::new().add_filter("Excel, CSV", &["xlsx", "xls", "csv"])
             } else if purpose == "script" {

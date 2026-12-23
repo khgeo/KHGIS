@@ -686,6 +686,34 @@ Synchronous API callers must invoke fitting off their own UI thread. On the phon
 are usable through its existing command interface; the desktop-style right-click menu is not a
 new touch-bar destination.
 
+## Excel files, joins and survey corners
+
+**Open File…** in the Spreadsheet opens an Excel (`.xlsx`, `.xlsm`, `.xlsb`, `.xls`), OpenDocument (`.ods`)
+or CSV file, each of its sheets as a sheet, with formulas, colours, number formats, column widths, merged
+cells and frozen rows (these looks from `.xlsx` only). A formula KHGIS can't work out keeps the value Excel
+gave it. Bar, line and pie charts come as cards on the Dashboard, drawn from the same cells.
+**Export ▾ › Excel** saves all the sheets as an `.xlsx`, without the charts.
+
+Cells copied in Excel or Google Sheets paste with Ctrl+V; `12.5%` and `$1,200` stay numbers. A chart copied
+in Excel can't be pasted, as Excel gives a browser only its picture: open its file instead.
+
+**To Map**, in the Spreadsheet and under **Tools** in the attribute table, makes layers from the coordinates in the rows, as
+the corners of a land survey: points with their numbers, each side with its length in metres, and polygons
+with their area in hectares. The columns, the system (UTM 48N, or longitude and latitude) and one polygon per
+parcel are told from the headings and values; change what is wrong and click **Make Layers**. Corners are
+joined by their number, or in the rows' order where that boundary would cross itself. X and Y the wrong way
+round are turned, and places outside Cambodia are said.
+
+**Join** brings columns by a name or code both tables have, such as an Excel sheet's figures into a commune
+layer. The two columns that match the most are chosen, and the names that match on neither side are listed
+before you click **Join**. **Update columns of the same name** writes a newer file into the columns joined
+before.
+
+```
+table.toShapes={"text":"Parcel,No,X,Y\nP1,1,500000,1270000\nP1,2,500100,1270000\nP1,3,500100,1270100\n","name":"Survey"}
+table.join={"layer":"Communes","with":{"table":"Population"},"by":"COM_CODE","theirs":"code"}
+```
+
 ## Forms
 
 The **Form** tab (**＋** beside the map tabs) shows a layer's or a table's records one at a time, to

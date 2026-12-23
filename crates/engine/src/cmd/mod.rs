@@ -31,6 +31,7 @@ pub mod extensions;
 pub mod field;
 pub(crate) mod field_changes;
 pub mod forms;
+pub mod fromtable;
 pub mod geocode;
 pub mod geoint;
 pub mod geolibre;
@@ -188,6 +189,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(xlsform::commands());
     v.extend(answers::commands());
     v.extend(clean::commands());
+    v.extend(fromtable::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

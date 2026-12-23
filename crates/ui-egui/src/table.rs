@@ -542,7 +542,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
             if ui
                 .add(egui::Button::new(egui::RichText::new(tl!("Tools")).size(11.5)))
                 .on_hover_text(tl!(
-                    "Clean, split, extract, compute, find duplicates, group and unpivot, as a spreadsheet or Power Query does"
+                    "Clean, split, extract, compute, find duplicates, group and unpivot; join an Excel sheet; make parcels of coordinates"
                 ))
                 .clicked()
             {
@@ -576,6 +576,13 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
         // The Data Tools, folded under the header while open.
         app.table.tools.layer = None;
         datatools::strip(app, ui, key);
+        let own = match key {
+            ViewKey::Layer(_) => layer_id.and_then(|id| app.session.map().layer(id)).map(|l| crate::tablemap::From::Layer(l.name.clone())),
+            ViewKey::Table(id) => app.session.project.table(id).map(|t| crate::tablemap::From::Table(t.name.clone())),
+        };
+        if let Some(own) = own {
+            crate::tablemap::strip(app, ui, &own);
+        }
         // The grid borrows the data source (the toolbar's commands may have changed it) until
         // the frame's commands are resolved to what they need, below.
         let source = match key {

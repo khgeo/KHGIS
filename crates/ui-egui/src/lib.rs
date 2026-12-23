@@ -188,6 +188,7 @@ mod surveyclean;
 mod surveyshare;
 mod surveysummary;
 mod table;
+mod tablemap;
 mod textform;
 pub mod theme;
 mod threadsui;
@@ -311,6 +312,10 @@ pub const ANSWERS_PICK: &str = "\u{1}answers:";
 /// Starts the name of a file that the shell's `"entries"` picker put in the inbox: the records of
 /// the form shown entered again, or a list, to compare them with.
 pub const ENTRIES_PICK: &str = "\u{1}entries:";
+
+/// Starts the name of a file that the shell's `"workbook"` picker put in the inbox: a workbook or
+/// a `.csv`, opened in the Spreadsheet.
+pub const WORKBOOK_PICK: &str = "\u{1}workbook:";
 
 /// Starts the name of a survey form's workbook (an XLSForm) the shell's `"xlsform"` picker put in
 /// the inbox: it is made a form to fill in, not added as data.
@@ -1249,6 +1254,8 @@ pub struct UiState {
     /// The Form tab.
     pub forms: formview::State,
     pub survey: surveyshare::State,
+    /// To Map and Join, under the Spreadsheet's and the attribute table's bars.
+    pub table_map: tablemap::State,
     /// The Document's blocks ([`document`]).
     pub document: document::State,
     /// Raster Paint's brushes on the map ([`rasterpaint`]).
@@ -1633,6 +1640,7 @@ impl Default for UiState {
             dash: dashboard::State::default(),
             forms: formview::State::default(),
             survey: surveyshare::State::default(),
+            table_map: tablemap::State::default(),
             document: document::State::default(),
             raster_paint: rasterpaint::State::default(),
             tab: "Home".into(),
@@ -3170,6 +3178,12 @@ impl RustGisApp {
         if let Some(name) = name.strip_prefix(ENTRIES_PICK) {
             if !name.is_empty() {
                 surveyclean::picked(self, name, bytes);
+            }
+            return Ok(Value::Null);
+        }
+        if let Some(name) = name.strip_prefix(WORKBOOK_PICK) {
+            if !name.is_empty() {
+                sheetview::open_file(self, name, bytes);
             }
             return Ok(Value::Null);
         }
@@ -9847,6 +9861,8 @@ const MAX_STEP_BYTES: usize = 4 << 20;
 /// an optional `layer` that defaults to the active layer goes here, so a recorded step names it;
 /// `record_tests::every_optional_layer_is_classified` fails until it is placed here or there.
 const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
+    "table.toShapes",
+    "table.join",
     "edit.addPoint",
     // A parcel sheet of the active polygon layer.
     "layout.parcelSheet",

@@ -12,6 +12,7 @@ use crate::{DataError, Dataset, Field, FieldType, ReadReport, Result};
 
 mod biff;
 mod ods;
+pub mod workbook;
 
 /// Spreadsheet file types.
 pub const EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xlsb", "xls", "ods"];

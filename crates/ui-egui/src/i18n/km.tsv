@@ -5580,3 +5580,64 @@ Changes since Collected	ការកែប្រែក្រោយប្រម�
 Leave as It Is	ទុកដដែល
 Fix Records	កែកំណត់ត្រា
 Compare with Another Entry	ប្រៀបធៀបជាមួយការបញ្ចូលផ្សេង
+Open File…	បើកឯកសារ…
+Excel (xlsx, xls), OpenDocument or CSV: each of its sheets as one here	Excel (xlsx, xls), OpenDocument ឬ CSV៖ សន្លឹកនីមួយៗជាសន្លឹកមួយនៅទីនេះ
+Excel, OpenDocument or CSV	Excel, OpenDocument ឬ CSV
+Export ▾	នាំចេញ ▾
+Excel (.xlsx), all sheets	Excel (.xlsx) សន្លឹកទាំងអស់
+CSV, this sheet	CSV សន្លឹកនេះ
+To Map	ទៅផែនទី
+Points, lines and polygons from the coordinates in the rows	ចំណុច បន្ទាត់ និងពហុកោណ ពីកូអរដោនេក្នុងជួរ
+This sheet's columns into a layer's, by a name or code both have	ជួរឈរនៃសន្លឹកនេះចូលក្នុងស្រទាប់ តាមឈ្មោះ ឬលេខកូដដែលមានដូចគ្នា
+Brings the columns of an Excel sheet or another table, by a name or code both have	យកជួរឈរពីសន្លឹក Excel ឬតារាងផ្សេង តាមឈ្មោះ ឬលេខកូដដែលមានដូចគ្នា
+{name} is empty	{name} ទទេ
+Opened {name}: {rows} rows	បានបើក {name}៖ {rows} ជួរ
+Opened {name}: {n} sheets	បានបើក {name}៖ {n} សន្លឹក
+{n} charts are on the Dashboard	ក្រាហ្វ {n} នៅលើផ្ទាំងព័ត៌មាន
+{n} formulas are kept as their values	រូបមន្ត {n} រក្សាទុកជាតម្លៃ
+By number (P1, P2, P10)	តាមលេខ (P1, P2, P10)
+As the rows are	តាមលំដាប់ជួរ
+Around the middle	ជុំវិញចំណុចកណ្តាល
+UTM 48N (WGS 84)	UTM 48N (WGS 84)
+UTM 47N (WGS 84)	UTM 47N (WGS 84)
+Longitude, latitude	រយៈបណ្តោយ រយៈទទឹង
+UTM 48N (Indian 1960)	UTM 48N (Indian 1960)
+Fold this away	បិទវិញ
+X / Easting	X / ខាងកើត
+Y / Northing	Y / ខាងជើង
+The coordinates' system	ប្រព័ន្ធកូអរដោនេ
+Point number	លេខចំណុច
+One polygon per	ពហុកោណមួយក្នុងមួយ
+(all one)	(រួមតែមួយ)
+Automatic: by number, else as the rows are, whichever boundary doesn't cross itself	ស្វ័យប្រវត្តិ៖ តាមលេខ ឬតាមលំដាប់ជួរ យកព្រំដែនណាដែលមិនកាត់ខ្លួនឯង
+Sides (m)	ជ្រុង (ម)
+Polygons (ha)	ពហុកោណ (ហ.ត)
+Make Layers	បង្កើតស្រទាប់
+Choose the two columns of coordinates.	ជ្រើសរើសជួរឈរកូអរដោនេទាំងពីរ។
+{points} points, {n} polygons, {ha} ha	{points} ចំណុច {n} ពហុកោណ {ha} ហិកតា
+{n} rows have no coordinates	{n} ជួរគ្មានកូអរដោនេ
+X and Y were the wrong way round, and were turned	X និង Y ច្រឡំគ្នា ហើយត្រូវបានប្តូរវិញ
+These places are outside Cambodia: check the coordinates' system	ទីតាំងទាំងនេះនៅក្រៅប្រទេសកម្ពុជា៖ ពិនិត្យប្រព័ន្ធកូអរដោនេ
+Put in order around their middle, as the boundary crossed itself: {names}	រៀបលំដាប់ជុំវិញចំណុចកណ្តាល ព្រោះព្រំដែនកាត់ខ្លួនឯង៖ {names}
+The boundary crosses itself: {names}	ព្រំដែនកាត់ខ្លួនឯង៖ {names}
+Fewer than three corners: {names}	តិចជាងបីជ្រុង៖ {names}
+Sheet: {name}	សន្លឹក៖ {name}
+Table: {name}	តារាង៖ {name}
+Into	ចូលទៅ
+Bring columns of	យកជួរឈរពី
+where	ដែល
+Open the Excel file in the Spreadsheet first (Open File), or add a table.	បើកឯកសារ Excel ក្នុងតារាងបញ្ជីជាមុន (បើកឯកសារ) ឬបន្ថែមតារាង។
+Add the layer that gets the columns first.	បន្ថែមស្រទាប់ដែលត្រូវទទួលជួរឈរជាមុន។
+{n} of {of} rows match	{n} ក្នុង {of} ជួរត្រូវគ្នា
+Not there: {names}	មិនមាននៅទីនោះ៖ {names}
+Only there: {names}	មានតែនៅទីនោះ៖ {names}
+{n} names are there more than once: the first is taken	ឈ្មោះ {n} មានច្រើនដង៖ យកតែដំបូង
+No two columns match by themselves: choose both.	គ្មានជួរឈរណាត្រូវគ្នាទេ៖ សូមជ្រើសរើសទាំងពីរ។
+Columns: {n} of {of}	ជួរឈរ៖ {n} ក្នុង {of}
+Update columns of the same name	ធ្វើបច្ចុប្បន្នភាពជួរឈរឈ្មោះដូចគ្នា
+Into the columns it has already, instead of new ones: for a newer file	ចូលក្នុងជួរឈរដែលមានស្រាប់ ជំនួសការបង្កើតថ្មី៖ សម្រាប់ឯកសារថ្មីជាង
+{fields} columns joined to {name}: {n} rows	ជួរឈរ {fields} ភ្ជាប់ទៅ {name}៖ {n} ជួរ
+Coordinates to Points, Lines and Polygons	កូអរដោនេទៅជាចំណុច បន្ទាត់ និងពហុកោណ
+Join Table	ភ្ជាប់តារាង
+Clean, split, extract, compute, find duplicates, group and unpivot; join an Excel sheet; make parcels of coordinates	សម្អាត បំបែក គណនា រកទិន្នន័យស្ទួន ដាក់ជាក្រុម ភ្ជាប់សន្លឹក Excel និងបង្កើតក្បាលដីពីកូអរដោនេ
+Formula bar	របាររូបមន្ត

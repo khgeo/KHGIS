@@ -420,6 +420,28 @@ pub fn strip(app: &mut RustGisApp, ui: &mut Ui, key: ViewKey) {
             for (tab, label) in TABS {
                 ui.selectable_value(&mut app.table.tools.tab, tab, RichText::new(tl!(label)).size(12.0));
             }
+            ui.separator();
+            use crate::tablemap::{From, Which};
+            let own = match key {
+                ViewKey::Layer(_) => app
+                    .table
+                    .tools
+                    .layer
+                    .or(app.session.table_layer)
+                    .and_then(|id| app.session.map().layer(id))
+                    .map(|l| From::Layer(l.name.clone())),
+                ViewKey::Table(id) => app.session.project.table(id).map(|t| From::Table(t.name.clone())),
+            };
+            for (which, label, tip) in [
+                (Which::Join, tl!("Join"), tl!("Brings the columns of an Excel sheet or another table, by a name or code both have")),
+                (Which::ToMap, tl!("To Map"), tl!("Points, lines and polygons from the coordinates in the rows")),
+            ] {
+                if ui.button(RichText::new(label).size(12.0)).on_hover_text(tip).clicked()
+                    && let Some(own) = own.clone()
+                {
+                    crate::tablemap::toggle(app, which, own);
+                }
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.small_button("✕").on_hover_text(tl!("Fold the tools away")).clicked() {
                     app.table.tools.open = false;

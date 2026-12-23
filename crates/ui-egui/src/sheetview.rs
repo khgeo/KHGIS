@@ -428,6 +428,32 @@ fn clear(st: &mut State) {
     st.book.set(cells);
 }
 
+/// A number as a spreadsheet writes it with a sign, `12.5%`, `$1,234.50` or `1,200 ៛`: the number,
+/// and how it looks.
+fn written(t: &str) -> Option<(String, sheet::Fmt)> {
+    let t = t.trim();
+    let mut look = sheet::Fmt::default();
+    let mut num = t;
+    if let Some(n) = t.strip_suffix('%') {
+        look.percent = true;
+        num = n;
+    } else {
+        let (sign, rest) = num.strip_prefix('-').map_or(("", num), |r| ("-", r));
+        let c = ['$', '€', '£', '¥', '៛', '฿', '₫'].into_iter().find(|c| rest.starts_with(*c) || rest.ends_with(*c))?;
+        look.currency = Some(c.to_string());
+        let bare = rest.trim_matches(c).trim();
+        return number_look(bare, look).map(|(n, l)| (format!("{sign}{n}"), l));
+    }
+    number_look(num.trim(), look)
+}
+
+fn number_look(t: &str, mut look: sheet::Fmt) -> Option<(String, sheet::Fmt)> {
+    let V::Num(n) = sheet::literal(t) else { return None };
+    look.thousands = t.contains(',');
+    look.dp = Some(t.split_once('.').map_or(0, |(_, d)| d.len().min(10) as u8));
+    Some(((if look.percent { n / 100.0 } else { n }).to_string(), look))
+}
+
 /// Pastes tab-separated text at the active cell: the cells copied here keep their formulas,
 /// their references moved by as far as they moved.
 fn paste(st: &mut State, text: &str) {
@@ -444,10 +470,17 @@ fn paste(st: &mut State, text: &str) {
     };
     let at = st.cur;
     let mut cells = Vec::new();
+    let mut looks = Vec::new();
     for (r, row) in rows.iter().enumerate() {
         for (c, v) in row.iter().enumerate() {
             let p = (at.0 + c as u32, at.1 + r as u32);
             if p.0 >= MAX_COLS || p.1 >= MAX_ROWS {
+                continue;
+            }
+            // From another program: 12.5% and $1,200 are numbers, and look as they did.
+            if let Some((n, look)) = from.is_none().then(|| written(v)).flatten() {
+                cells.push((p, n));
+                looks.push((p, look));
                 continue;
             }
             let v = match (from, v.strip_prefix('=')) {
@@ -462,6 +495,14 @@ fn paste(st: &mut State, text: &str) {
     }
     let (w, h) = (rows.iter().map(Vec::len).max().unwrap_or(1).max(1), rows.len().max(1));
     st.book.set(cells);
+    if !looks.is_empty() {
+        st.book.edit_sheet(|sh| {
+            for (p, l) in looks {
+                let old = sh.fmt.get(&p).cloned().unwrap_or_default();
+                sh.fmt.insert(p, sheet::Fmt { bold: old.bold, italic: old.italic, fg: old.fg, bg: old.bg, ..l });
+            }
+        });
+    }
     st.end = (clamp(i64::from(at.0) + w as i64 - 1, MAX_COLS), clamp(i64::from(at.1) + h as i64 - 1, MAX_ROWS));
 }
 
@@ -483,6 +524,13 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             toolbar(app, ui);
             find_bar(app, ui);
             tools_strip(app, ui);
+            let own = crate::tablemap::From::Sheet(app.ui.sheet.book.sheet().name.clone());
+            crate::tablemap::strip(app, ui, &own);
+            // From the Data Tools of the layer it is linked to.
+            if let Some(l) = app.ui.sheet.book.sheet().link.clone() {
+                use crate::tablemap::From;
+                crate::tablemap::strip(app, ui, &if l.table { From::Table(l.name) } else { From::Layer(l.name) });
+            }
             slicers(app, ui, &t);
             formula_bar(app, ui, &t);
         });
@@ -784,14 +832,37 @@ fn chart_label(k: crate::dashboard::Kind) -> &'static str {
 fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        if ui
+            .button(tl!("Open File…"))
+            .on_hover_text(tl!("Excel (xlsx, xls), OpenDocument or CSV: each of its sheets as one here"))
+            .clicked()
+        {
+            pick_file(app);
+        }
         let load = ui.menu_button(tl!("Load Layer ▾"), |ui| load_menu(app, ui));
         load.response.on_hover_text(tl!("A layer's or table's attributes in a new sheet"));
         if ui.button(tl!("Save as Layer")).on_hover_text(tl!("This sheet as a new layer: points where it has coordinate columns")).clicked()
         {
             save_as_layer(app);
         }
-        if ui.button(tl!("Export CSV")).clicked() {
-            export_csv(app);
+        ui.menu_button(tl!("Export ▾"), |ui| {
+            if ui.button(tl!("Excel (.xlsx), all sheets")).clicked() {
+                export_xlsx(app);
+                ui.close();
+            }
+            if ui.button(tl!("CSV, this sheet")).clicked() {
+                export_csv(app);
+                ui.close();
+            }
+        });
+        let own = crate::tablemap::From::Sheet(app.ui.sheet.book.sheet().name.clone());
+        for (which, label, tip) in [
+            (crate::tablemap::Which::ToMap, tl!("To Map"), tl!("Points, lines and polygons from the coordinates in the rows")),
+            (crate::tablemap::Which::Join, tl!("Join"), tl!("This sheet's columns into a layer's, by a name or code both have")),
+        ] {
+            if ui.selectable_label(crate::tablemap::is_open(app, which), label).on_hover_text(tip).clicked() {
+                crate::tablemap::toggle(app, which, own.clone());
+            }
         }
         if let Some(link) = app.ui.sheet.book.sheet().link.clone() {
             ui.separator();
@@ -1504,6 +1575,246 @@ fn save_as_layer(app: &mut RustGisApp) {
     }
 }
 
+fn pick_file(app: &mut RustGisApp) {
+    if let Some(open) = &app.services.open_async {
+        open("workbook");
+    } else if let Some(path) =
+        crate::dialogs::pick_open(&["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "txt"], tl!("Excel, OpenDocument or CSV"))
+    {
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                open_file(app, &name, &bytes);
+            }
+            Err(e) => app.session.notify(e.to_string(), true),
+        }
+    }
+}
+
+/// A workbook's sheets as sheets here, with their formulas, looks and, on the Dashboard, charts;
+/// or a delimited text file as one.
+pub(crate) fn open_file(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
+    use rustgis_engine::data::{io, sheets};
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s).to_string();
+    let made = if sheets::is_sheet_name(name) || bytes.starts_with(b"PK\x03\x04") {
+        sheets::workbook::open(bytes).map_err(|e| e.to_string())
+    } else {
+        io::delimited_text(name, bytes).map_err(|e| e.to_string()).map(|(text, _)| {
+            let rows = sheet::parse_delimited(text.trim_start_matches('\u{feff}'), char::from(io::sniff_delimiter(&text)));
+            let mut book = sheets::workbook::Book::default();
+            let mut one = sheets::workbook::Sheet { name: stem.clone(), ..Default::default() };
+            for (r, row) in rows.into_iter().enumerate() {
+                for (c, t) in row.into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+                    // As it is written: what a formula looks like in a text file is text.
+                    let value = sheets::workbook::Held::Text(t);
+                    one.cells.push(sheets::workbook::Cell { at: (c as u32, r as u32), value, formula: None });
+                }
+            }
+            book.sheets.push(one);
+            book
+        })
+    };
+    match made {
+        Ok(book) if book.sheets.iter().all(|s| s.cells.is_empty()) => {
+            app.session.notify(crate::i18n::fmt("{name} is empty", &[("name", name)]), true);
+        }
+        Ok(book) => take_in(app, name, book),
+        Err(e) => app.session.notify(format!("{name}: {e}"), true),
+    }
+}
+
+fn take_in(app: &mut RustGisApp, file: &str, book: rustgis_engine::data::sheets::workbook::Book) {
+    use rustgis_engine::data::sheets::workbook::{ChartKind, Held};
+    let st = &mut app.ui.sheet;
+    let blank = st.book.is_blank();
+    let mut names: Vec<String> = if blank { Vec::new() } else { st.book.sheets.iter().map(|s| s.name.clone()).collect() };
+    let mut renamed = std::collections::HashMap::new();
+    let csv = book.sheets.len() == 1 && !rustgis_engine::data::sheets::is_sheet_name(file);
+    let mut formulas = Vec::new();
+    let mut new = Vec::new();
+    for s in book.sheets {
+        let mut name = s.name.clone();
+        let mut k = 1;
+        while names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+            k += 1;
+            name = format!("{} {k}", s.name);
+        }
+        names.push(name.clone());
+        renamed.insert(s.name.clone(), name.clone());
+        let mut sh = sheet::Sheet::named(&name);
+        for c in s.cells {
+            let text = match &c.value {
+                Held::Number(n) => n.to_string(),
+                Held::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+                Held::Text(t) | Held::Error(t) => t.clone(),
+            };
+            let text = if text.starts_with('=') { format!(" {text}") } else { text };
+            match &c.formula {
+                Some(f) => {
+                    formulas.push((new.len(), c.at, c.value.clone(), text));
+                    sh.cells.insert(c.at, format!("={f}"));
+                }
+                None if text.is_empty() => {}
+                None => {
+                    sh.cells.insert(c.at, text);
+                }
+            }
+        }
+        for (at, l) in s.looks {
+            let fmt = sheet::Fmt {
+                bold: l.bold,
+                italic: l.italic,
+                fg: l.fg,
+                bg: l.bg,
+                dp: l.dp,
+                thousands: l.thousands,
+                percent: l.percent,
+                currency: l.currency,
+                date: l.date,
+            };
+            sh.fmt.insert(at, fmt);
+        }
+        // Characters to points.
+        sh.widths = s.widths.into_iter().map(|(c, w)| (c, (w * 7.0 + 5.0).clamp(24.0, 600.0))).collect();
+        (sh.merges, sh.freeze) = (s.merges, s.freeze);
+        new.push(sh);
+    }
+    let count = new.len();
+    let rows: usize = new.iter().map(|s| s.extent().1 as usize).sum();
+    let mut start = 0;
+    st.book.edit_sheets(|sheets, active| {
+        if blank {
+            sheets.clear();
+        }
+        start = sheets.len();
+        sheets.extend(new);
+        *active = start;
+    });
+    // A formula this Spreadsheet can't work out, or works out otherwise, keeps the value it had.
+    let mut fixed: std::collections::BTreeMap<usize, Vec<(Pos, String)>> = std::collections::BTreeMap::new();
+    for (s, at, value, text) in formulas {
+        let i = start + s;
+        let clock = st.book.sheets.get(i).and_then(|s| s.cells.get(&at)).is_some_and(|f| {
+            let f = f.to_uppercase();
+            ["TODAY(", "NOW(", "RAND"].iter().any(|k| f.contains(k))
+        });
+        let same = match (&value, st.book.value_in(i, at)) {
+            (Held::Error(t), _) if t.is_empty() => true,
+            (_, V::Err(_)) => false,
+            (Held::Number(a), V::Num(b)) => clock || (a - b).abs() <= 1e-7 * a.abs().max(b.abs()).max(1.0),
+            (Held::Number(a), V::Empty) => *a == 0.0,
+            (_, v) => clock || v.show().trim().eq_ignore_ascii_case(text.trim()),
+        };
+        if !same {
+            fixed.entry(i).or_default().push((at, text));
+        }
+    }
+    let values: usize = fixed.values().map(Vec::len).sum();
+    for (i, cells) in fixed {
+        st.book.edit_sheet_at(i, |sh| sh.cells.extend(cells));
+    }
+    // The charts, from the same cells.
+    let mut charts = 0;
+    let mut cards = Vec::new();
+    for c in book.charts.into_iter().take(40) {
+        let kind = match c.kind {
+            ChartKind::Bar => crate::dashboard::Kind::Bar,
+            ChartKind::Line => crate::dashboard::Kind::Line,
+            ChartKind::Pie => crate::dashboard::Kind::Pie,
+        };
+        let Some((v_sheet, v)) = chart_range(&c.values, &renamed) else { continue };
+        let names = chart_range(&c.names, &renamed).filter(|(s, n)| *s == v_sheet && n.0.1 == v.0.1 && n.1.1 == v.1.1 && n.0.0 < v.0.0);
+        // A card reads the first column of a range and its last.
+        let range = names.map_or(v, |(_, n)| (n.0, v.1));
+        if v.0.0 == v.1.0 {
+            cards.push((kind, format!("'{v_sheet}'!{}:{}", sheet::cell_name(range.0), sheet::cell_name(range.1)), c.title));
+            charts += 1;
+        }
+    }
+    let st = &mut app.ui.sheet;
+    st.select((0, 0));
+    st.scroll_to = true;
+    let was = app.ui.doc_tabs.active;
+    for (kind, range, title) in cards {
+        crate::dashboard::add_sheet_card(app, kind, range, title);
+    }
+    app.ui.doc_tabs.active = was;
+    crate::doctabs::open(app, Doc::Spreadsheet);
+    let mut said = if csv {
+        crate::i18n::fmt("Opened {name}: {rows} rows", &[("name", file), ("rows", &rows.to_string())])
+    } else {
+        crate::i18n::fmt("Opened {name}: {n} sheets", &[("name", file), ("n", &count.to_string())])
+    };
+    if charts > 0 {
+        said = format!("{said}. {}", crate::i18n::fmt("{n} charts are on the Dashboard", &[("n", &charts.to_string())]));
+    }
+    if values > 0 {
+        said = format!("{said}. {}", crate::i18n::fmt("{n} formulas are kept as their values", &[("n", &values.to_string())]));
+    }
+    app.session.notify(said, false);
+}
+
+/// A chart's range, `'Sheet 1'!$A$2:$A$9`: its sheet as named here, and its corners.
+fn chart_range(t: &str, names: &std::collections::HashMap<String, String>) -> Option<(String, (Pos, Pos))> {
+    let (s, cells) = t.rsplit_once('!')?;
+    let s = s.trim_matches('\'').replace("''", "'");
+    Some((names.get(&s)?.clone(), sheet::range_of(&cells.replace('$', ""))?))
+}
+
+/// The workbook as an `.xlsx` file.
+fn export_xlsx(app: &mut RustGisApp) {
+    use rustgis_engine::data::sheets::workbook::{self as wb, Held};
+    let book = &mut app.ui.sheet.book;
+    let mut out = wb::Book::default();
+    for i in 0..book.sheets.len() {
+        let Some(sh) = book.sheets.get(i).cloned() else { continue };
+        let mut s = wb::Sheet { name: sh.name, merges: sh.merges, freeze: sh.freeze, ..Default::default() };
+        s.widths = sh.widths.into_iter().map(|(c, w)| (c, ((w - 5.0) / 7.0).max(1.0))).collect();
+        for (at, raw) in sh.cells {
+            let value = match book.value_in(i, at) {
+                V::Empty => continue,
+                V::Num(n) => Held::Number(n),
+                V::Bool(b) => Held::Bool(b),
+                V::Text(t) => Held::Text(t),
+                V::Err(e) => Held::Error(e.to_string()),
+            };
+            s.cells.push(wb::Cell { at, value, formula: raw.strip_prefix('=').map(str::to_string) });
+        }
+        for (at, f) in sh.fmt.into_iter().filter(|(_, f)| !f.is_plain()) {
+            let look = wb::Look {
+                bold: f.bold,
+                italic: f.italic,
+                fg: f.fg,
+                bg: f.bg,
+                dp: f.dp,
+                thousands: f.thousands,
+                percent: f.percent,
+                currency: f.currency,
+                date: f.date,
+            };
+            s.looks.insert(at, look);
+        }
+        out.sheets.push(s);
+    }
+    let name = out.sheets.first().map(|s| s.name.replace(['/', '\\', ':'], " ")).unwrap_or_default();
+    let file = format!("{}.xlsx", if out.sheets.len() == 1 { name } else { "Workbook".to_string() });
+    let bytes = match wb::write(&out) {
+        Ok(b) => b,
+        Err(e) => return app.session.notify(e, true),
+    };
+    #[cfg(target_arch = "wasm32")]
+    {
+        app.download_bytes(&file, bytes);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(path) = crate::dialogs::pick_save(&file, &["xlsx"], "Excel") {
+        match rustgis_engine::data::io::write_atomic(std::path::Path::new(&path), &bytes) {
+            Ok(()) => app.session.notify(crate::i18n::fmt("Saved {name}", &[("name", &path)]), false),
+            Err(e) => app.session.notify(e.to_string(), true),
+        }
+    }
+}
+
 fn export_csv(app: &mut RustGisApp) {
     let (name, csv) = sheet_csv(app);
     let file = format!("{}.csv", name.replace(['/', '\\', ':'], " "));
@@ -1538,6 +1849,7 @@ fn formula_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             None => &mut temp,
         };
         let resp = ui.add(egui::TextEdit::singleline(text).id(id).desired_width(ui.available_width()).font(FontId::monospace(12.5)));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Formula bar")));
         if st.edit.is_none() && (resp.changed() || resp.gained_focus()) {
             st.edit = Some(Edit { text: temp, in_cell: false, fresh: false, typed: false });
         } else if editing_here && resp.lost_focus() {
@@ -2908,6 +3220,18 @@ mod tests {
         app.ui.sheet.acts.extend(["T", "E", "S"].map(|c| Act::Type(c.to_string())));
         act(&mut app, &egui::Context::default());
         assert_eq!(app.ui.sheet.edit.as_ref().map(|e| e.text.as_str()), Some("TES"));
+    }
+
+    #[test]
+    fn numbers_pasted_with_their_signs_are_numbers() {
+        let of = |t: &str| written(t).map(|(n, f)| (n, f.dp, f.thousands, f.percent, f.currency));
+        assert_eq!(of("12.5%"), Some(("0.125".into(), Some(1), false, true, None)));
+        assert_eq!(of("-$1,234.50"), Some(("-1234.5".into(), Some(2), true, false, Some("$".into()))));
+        assert_eq!(of("4,000 ៛"), Some(("4000".into(), Some(0), true, false, Some("៛".into()))));
+        assert_eq!((of("12"), of("a%"), of("$x")), (None, None, None));
+        let mut st = State::default();
+        paste(&mut st, "Rate\t12%\nTotal\t$5\n");
+        assert_eq!((st.book.value((1, 0)), sheet::shown(&V::Num(0.12), st.book.sheet().fmt.get(&(1, 0)))), (V::Num(0.12), "12%".into()));
     }
 
     #[test]

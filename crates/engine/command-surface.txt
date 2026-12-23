@@ -737,11 +737,13 @@ table.duplicates layer? table? fields? ignoreCase? action?
 table.extract layer? table? field what count? start? delimiter? end? name?
 table.fill layer? table? field direction?
 table.groupBy layer? table? by? aggregates selectedOnly? name?
+table.join layer? table? with? text? by? theirs? columns? update?
 table.merge layer? table? fields separator? skipEmpty? name?
 table.open layer?
 table.remove table
 table.split layer? table? field delimiter? at? parts? trim? name?
 table.statistics layer? field index selected?
+table.toShapes table? layer? text? name? x? y? id? group? crs? order? make?
 table.unpivot layer? table? columns keep? attribute? value? keepEmpty? name?
 task.addStep task? title instructions? command params?
 task.editStep task? step title? instructions?

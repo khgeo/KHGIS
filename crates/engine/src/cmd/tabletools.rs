@@ -156,7 +156,7 @@ fn add_field(s: &mut Session, p: &Json, t: Target, want: &str, ty: FieldType) ->
 /// Writes `values` into field `fi` of `t`, each `(row, value)` as the field's type holds it, as
 /// one edit: through the layer's design (its rules and checks, its archive) for a layer, with
 /// editing on for a table. Says how many the type couldn't hold. Returns the cells changed.
-fn write_column(s: &mut Session, t: Target, fi: usize, values: Vec<(usize, Value)>, what: &str) -> Result<usize, String> {
+pub(super) fn write_column(s: &mut Session, t: Target, fi: usize, values: Vec<(usize, Value)>, what: &str) -> Result<usize, String> {
     let (ty, field) = {
         let ds = data(s, t)?;
         let f = ds.fields.get(fi).ok_or("no such field")?;
