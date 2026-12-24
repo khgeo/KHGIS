@@ -272,6 +272,8 @@ pub fn commands() -> Vec<C> {
         // Layer templates.
         C::new("layer.template", "Layer Template", "Data › Layer Templates", layer_template).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"template": "points"|"lines"|"polygons"|"places"|"routes"|"areas"|"observations", "name"?: string}"#),
+        C::new("layer.create", "New Layer", "Data › Layer Templates", create_layer).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"name", "geometry": "point"|"line"|"polygon"|"none" (a table without shapes), "crs"?: EPSG:code or definition its coordinates are held in (default: the project's), "fields"?: [{"name", "type": "text"|"integer"|"double"|"date"|"datetime"|"boolean", "alias"?}]} → an empty layer to draw in, or {"table"}"#),
         // Tasks.
         C::new("task.new", "New Task", "Analyze › Tasks", |s, p| {
             let name = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).unwrap_or("Task");
@@ -1100,6 +1102,60 @@ pub(super) fn layer_template(s: &mut Session, p: &Value) -> CmdResult {
         l.labels.default.field = "name".into();
     }
     Ok(json!({"layer": id}))
+}
+
+/// Most fields of a new layer.
+const MAX_FIELDS: usize = 500;
+
+fn create_layer(s: &mut Session, p: &Value) -> CmdResult {
+    let name = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).ok_or("name is required")?;
+    let name = super::within("name", "a layer's name", name, 200)?;
+    let gt = match ps(p, "geometry").unwrap_or("point").to_ascii_lowercase().as_str() {
+        "point" | "points" | "multipoint" => GeometryType::Point,
+        "line" | "lines" | "polyline" | "linestring" => GeometryType::Polyline,
+        "polygon" | "polygons" => GeometryType::Polygon,
+        "none" | "table" => GeometryType::None,
+        o => return Err(format!("geometry is \"point\", \"line\", \"polygon\" or \"none\", not '{o}'")),
+    };
+    let mut fields: Vec<Field> = Vec::new();
+    for v in p.get("fields").and_then(Value::as_array).into_iter().flatten() {
+        let n = ps(v, "name").map(str::trim).filter(|n| !n.is_empty()).ok_or("each field needs a name")?;
+        if fields.iter().any(|f| f.name.eq_ignore_ascii_case(n)) {
+            return Err(format!("two fields are named {n}"));
+        }
+        let ty = match ps(v, "type").unwrap_or("text").to_ascii_lowercase().as_str() {
+            "text" | "string" => FieldType::Text,
+            "integer" | "int" | "long" => FieldType::Integer,
+            "double" | "float" | "decimal" | "number" => FieldType::Double,
+            "date" => FieldType::Date,
+            "datetime" => FieldType::DateTime,
+            "boolean" | "bool" => FieldType::Boolean,
+            o => return Err(format!("{n}: no field type '{o}': text, integer, double, date, datetime or boolean")),
+        };
+        let alias = ps(v, "alias").map(str::trim).filter(|a| !a.is_empty() && *a != n).map(str::to_string);
+        fields.push(Field { alias, ..Field::new(super::within("name", "a field's name", n, 200)?, ty) });
+        if fields.len() > MAX_FIELDS {
+            return Err(format!("a new layer has at most {MAX_FIELDS} fields"));
+        }
+    }
+    let crs = match ps(p, "crs").map(str::trim).filter(|c| !c.is_empty()) {
+        Some(c) => Some(rustgis_data::raster::Crs::parse(c)?),
+        None => s.project.coordinate_system,
+    };
+    let label = fields.iter().find(|f| f.ty == FieldType::Text).map(|f| f.name.clone());
+    let mut ds = Dataset::new(&name, gt, fields);
+    if gt == GeometryType::None {
+        let id = s.project.add_table(ds);
+        return Ok(json!({"table": id, "name": name}));
+    }
+    if let Some(crs) = crs {
+        ds.hold_as(crs, Some(crs))?;
+    }
+    let id = super::layer::add_dataset(s, ds);
+    if let (Some(l), Some(f)) = (s.map_mut().layer_mut(id), label) {
+        l.labels.default.field = f;
+    }
+    Ok(json!({"layer": id, "name": name}))
 }
 
 pub(crate) fn task_ref<'a>(s: &'a Session, p: &Value) -> Result<&'a Task, String> {

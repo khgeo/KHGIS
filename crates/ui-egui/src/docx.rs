@@ -51,6 +51,7 @@ fn look_para(style: Option<&str>, text: &str, look: &crate::document::Look) -> S
     match look.align {
         1 => ppr.push_str("<w:jc w:val=\"center\"/>"),
         2 => ppr.push_str("<w:jc w:val=\"right\"/>"),
+        3 => ppr.push_str("<w:jc w:val=\"both\"/>"),
         _ => {}
     }
     let mut rpr = String::new();
@@ -516,6 +517,8 @@ impl Writer {
             let jc = match b.look.align {
                 1 => "<w:jc w:val=\"center\"/>",
                 2 => "<w:jc w:val=\"right\"/>",
+                3 => "<w:jc w:val=\"both\"/>",
+                4 => "<w:jc w:val=\"left\"/>",
                 _ => "",
             };
             let bold = "<w:b/><w:bCs/>";
@@ -669,6 +672,7 @@ impl Writer {
 
 /// The document as a `.docx` file: its blocks, their placeholders filled in.
 pub fn document(app: &mut RustGisApp) -> Result<Vec<u8>, String> {
+    crate::document::ready(app);
     let blocks = crate::document::resolved_blocks(app);
     let mut w = Writer::default();
     w.add(app, &blocks);

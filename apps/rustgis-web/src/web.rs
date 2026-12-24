@@ -1535,7 +1535,7 @@ fn services(
                     ("workbook", _) => rustgis_ui_egui::WORKBOOK_PICK,
                     ("entries", _) => rustgis_ui_egui::ENTRIES_PICK,
                     ("attach", _) => rustgis_ui_egui::ATTACH_PICK,
-                    ("references" | "figure", _) => rustgis_ui_egui::PAPER_PICK,
+                    ("references" | "figure" | "document", _) => rustgis_ui_egui::PAPER_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
                     ("assistantPicture", _) => rustgis_ui_egui::ASSISTANT_PICK,
@@ -1557,8 +1557,9 @@ fn services(
             } else if purpose == "answers" {
                 rfd::AsyncFileDialog::new().add_filter("KoBo", &["xlsx", "xls", "csv"])
             } else if purpose == "workbook" {
-                rfd::AsyncFileDialog::new()
-                    .add_filter("Excel, OpenDocument, CSV", &["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "txt"])
+                rfd::AsyncFileDialog::new().add_filter("Excel, OpenDocument, CSV, dBASE, JSON, Word", &rustgis_ui_egui::WORKBOOK_FILES)
+            } else if purpose == "document" {
+                rfd::AsyncFileDialog::new().add_filter("Word, OpenDocument, Markdown, HTML, RTF", &rustgis_ui_egui::DOCUMENT_FILES)
             } else if purpose == "references" {
                 rfd::AsyncFileDialog::new()
                     .add_filter("EndNote, RIS, BibTeX, PubMed", &rustgis_ui_egui::rustgis_engine::map::citation::read::EXTENSIONS)

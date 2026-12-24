@@ -149,7 +149,8 @@ fn is_zero_u8(v: &u8) -> bool {
 
 /// How a text block's letters look, over its style: a font (an installed family by name, or
 /// `Monospace`; none: the interface's), a size in points (0: the style's), bold, italic, a colour
-/// and an alignment (0 left, 1 centred, 2 right).
+/// and an alignment (0 its style's: left, or justified in a paper; 1 centred, 2 right, 3 justified,
+/// 4 left).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Look {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -174,6 +175,16 @@ fn is_left(v: &u8) -> bool {
 }
 
 impl Look {
+    /// How a block of `kind` is set: 0 left, 1 centred, 2 right, 3 justified.
+    pub(crate) fn set(&self, kind: Kind, paper: bool) -> u8 {
+        match self.align {
+            0 if paper && matches!(kind, Kind::Title | Kind::Authors) => 1,
+            0 if paper && matches!(kind, Kind::Text | Kind::Abstract | Kind::Bullets | Kind::Numbered) => 3,
+            a @ 1..=3 => a,
+            _ => 0,
+        }
+    }
+
     pub fn is_plain(&self) -> bool {
         *self == Look::default()
     }
@@ -317,6 +328,11 @@ pub struct State {
     changed_at: f64,
     /// The rulers along the page's top and left edges.
     pub rulers: bool,
+    /// The file picked goes in after the cursor, not in the document's place.
+    pub(crate) inserting: bool,
+    /// Charts drawn of the data as they are now, by what they are of and how: the data's state,
+    /// then the picture and its size (empty when they can't be drawn).
+    live: std::collections::HashMap<String, (String, String, (u32, u32))>,
 }
 
 impl Default for State {
@@ -351,6 +367,8 @@ impl Default for State {
             checked_at: f64::NEG_INFINITY,
             changed_at: f64::NEG_INFINITY,
             rulers: true,
+            inserting: false,
+            live: Default::default(),
         }
     }
 }
@@ -554,6 +572,7 @@ fn chart_title(b: &Block) -> String {
 /// The document as the report renderer draws it: its data read now; what can't be read said in
 /// its place.
 pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
+    draw_live(app, true);
     let st = &app.ui.document;
     let (width, height) = st.page_mm();
     let title = fill(&st.title, &context(app));
@@ -575,7 +594,7 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
                 pt: if l.size > 0.0 { l.size } else { style_pt(b) },
                 bold: l.bold || heading,
                 color: rustgis_engine::map::Rgba::rgb(c[0], c[1], c[2]),
-                align: l.align.min(2),
+                align: l.set(b.kind, false),
             });
             continue;
         }
@@ -670,6 +689,103 @@ const LAYOUT_SOURCE: &str = "layout:";
 /// A Map block's source that is a picture put in as it is: a file, a chart.
 pub(crate) const FILE_SOURCE: &str = "file:";
 
+/// A Map block's source that is a chart drawn again as its data changes: this, then `sheet:` or
+/// `layer:` and a name; `field` has how it is drawn (`chart.plot`'s parameters).
+pub(crate) const PLOT_SOURCE: &str = "plot:";
+
+/// What a block's chart is of.
+pub(crate) fn plot_of(b: &Block) -> Option<crate::tablemap::From> {
+    let of = b.map.strip_prefix(PLOT_SOURCE)?;
+    match of.split_once(':')? {
+        ("sheet", n) => Some(crate::tablemap::From::Sheet(n.to_string())),
+        (_, n) => Some(crate::tablemap::From::Layer(n.to_string())),
+    }
+}
+
+/// A block of a chart of `from`, drawn as `spec` has it.
+pub(crate) fn plot_block(from: &crate::tablemap::From, spec: &serde_json::Value) -> Block {
+    use crate::tablemap::From;
+    let map = match from {
+        From::Sheet(n) => format!("{PLOT_SOURCE}sheet:{n}"),
+        From::Layer(n) | From::Table(n) => format!("{PLOT_SOURCE}layer:{n}"),
+    };
+    Block { map, field: spec.to_string(), ..Block::new(Kind::Map) }
+}
+
+fn live_key(b: &Block) -> String {
+    format!("{}|{}", b.map, b.field)
+}
+
+/// Draws the document's charts whose data changed since they were last drawn: all of them, or
+/// one, more to come.
+fn draw_live(app: &mut RustGisApp, all: bool) -> bool {
+    use crate::tablemap::From;
+    let charts: Vec<(String, From, String)> =
+        app.ui.document.blocks.iter().filter_map(|b| Some((live_key(b), plot_of(b)?, b.field.clone()))).collect();
+    for (key, from, field) in charts {
+        let state = match &from {
+            From::Sheet(_) => format!("s{}", app.ui.sheet.book.generation),
+            From::Layer(n) | From::Table(n) => {
+                let l = dashboard::layer_named(app, n).map_or((0, 0), |l| (l.dataset.features.len(), l.geometry_rev));
+                format!("{l:?} {}", app.session.revision)
+            }
+        };
+        if app.ui.document.live.get(&key).is_some_and(|l| l.0 == state) {
+            continue;
+        }
+        let spec: serde_json::Value = serde_json::from_str(&field).unwrap_or_default();
+        let (image, size) = crate::plotsend::redrawn(app, &from, &spec).unwrap_or_default();
+        app.ui.document.live.insert(key, (state, image, size));
+        if !all {
+            return true;
+        }
+    }
+    false
+}
+
+/// A block's picture and size: a chart's as its data are now.
+fn picture_of<'a>(st: &'a State, b: &'a Block) -> (&'a str, (u32, u32)) {
+    if b.map.starts_with(PLOT_SOURCE)
+        && let Some((_, image, size)) = st.live.get(&live_key(b))
+        && !image.is_empty()
+    {
+        return (image, *size);
+    }
+    (&b.image, b.size)
+}
+
+/// Shows what a block's data are of: its sheet in the Spreadsheet, or its layer's rows.
+fn open_data(app: &mut RustGisApp, b: &Block) {
+    use crate::tablemap::From;
+    let from = plot_of(b).or_else(|| {
+        if !b.layer.is_empty() {
+            return Some(b.layer.strip_prefix(SHEET_SOURCE).map_or_else(|| From::Layer(b.layer.clone()), |s| From::Sheet(sheet_name(s))));
+        }
+        (!b.range.is_empty()).then(|| From::Sheet(sheet_name(&b.range)))
+    });
+    match from {
+        Some(From::Sheet(n)) => {
+            let book = &mut app.ui.sheet.book;
+            if let Some(i) = book.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&n)) {
+                book.active = i;
+            }
+            crate::doctabs::open(app, crate::doctabs::Doc::Spreadsheet);
+        }
+        Some(From::Layer(n) | From::Table(n)) => {
+            let r = app.run("table.open", json!({"layer": n}));
+            if let Err(e) = r {
+                app.session.notify(e, true);
+            }
+        }
+        None => {}
+    }
+}
+
+/// The sheet of a range: `'Class shares'!A1:C5`.
+fn sheet_name(range: &str) -> String {
+    range.rsplit_once('!').map_or(range, |r| r.0).trim_matches('\'').to_string()
+}
+
 /// The active map's view as a picture for a Map block.
 fn capture(app: &mut RustGisApp, i: usize) {
     // The block's map, drawn as the map shown for a moment; its legend beside it when asked.
@@ -680,7 +796,7 @@ fn capture(app: &mut RustGisApp, i: usize) {
         .get(i)
         .map(|b| (b.map.clone(), b.legend, (b.legend_columns, b.legend_below, b.legend_text)))
         .unwrap_or_default();
-    if name.starts_with(FILE_SOURCE) {
+    if name.starts_with(FILE_SOURCE) || name.starts_with(PLOT_SOURCE) {
         return;
     }
     // As sharp as journals ask, for a paper.
@@ -843,6 +959,30 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
     crate::paper::windows(app, ui);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        ui.menu_button(tl!("Open ▾"), |ui| {
+            if ui
+                .button(tl!("Open a File…"))
+                .on_hover_text(tl!(
+                    "Word (.docx), OpenDocument, Markdown, a web page, rich or plain text, to go on writing here; its tables become sheets"
+                ))
+                .clicked()
+            {
+                crate::docread::pick(app, false);
+                ui.close();
+            }
+            if ui.button(tl!("Put a File in Here…")).on_hover_text(tl!("Its text after the cursor")).clicked() {
+                crate::docread::pick(app, true);
+                ui.close();
+            }
+            if ui.button(tl!("New")).on_hover_text(tl!("An empty document in this one's place")).clicked() {
+                let st = &mut app.ui.document;
+                st.blocks.clear();
+                st.title.clear();
+                st.selected = None;
+                st.focused = None;
+                ui.close();
+            }
+        });
         let st = &mut app.ui.document;
         ui.add(egui::TextEdit::singleline(&mut st.title).hint_text(tl!("Document name")).desired_width(180.0));
         egui::ComboBox::from_id_salt("doc_paper").selected_text(if st.paper == Paper::A4 { "A4" } else { "Letter" }).width(70.0).show_ui(
@@ -885,20 +1025,30 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             outline(app);
         }
         ui.separator();
-        if ui.button(tl!("Export PDF")).clicked() {
-            export_pdf(app);
-        }
-        if ui.button(tl!("Export Word")).on_hover_text(tl!("A .docx with headings, lists and tables to edit in Word")).clicked() {
-            export_docx(app);
-        }
-        ui.separator();
-        // Kept together when the toolbar wraps.
-        ui.horizontal(|ui| {
-            zoom_bar(app, ui);
-            let st = &mut app.ui.document;
-            ui.toggle_value(&mut st.rulers, tl!("Rulers")).on_hover_text(tl!("Rulers along the page's edges, in centimetres"));
-            ui.toggle_value(&mut st.preview, tl!("Preview"));
+        ui.menu_button(tl!("Export ▾"), |ui| {
+            use crate::docread::{Format, export};
+            if ui.button("PDF").clicked() {
+                export_pdf(app);
+                ui.close();
+            }
+            if ui.button("Word (.docx)").on_hover_text(tl!("A .docx with headings, lists and tables to edit in Word")).clicked() {
+                export_docx(app);
+                ui.close();
+            }
+            for (f, name) in
+                [(Format::Html, tl!("Web page (.html)")), (Format::Markdown, "Markdown (.md)"), (Format::Text, tl!("Plain text (.txt)"))]
+            {
+                if ui.button(name).clicked() {
+                    export(app, f);
+                    ui.close();
+                }
+            }
         });
+        ui.separator();
+        zoom_bar(app, ui);
+        let st = &mut app.ui.document;
+        ui.toggle_value(&mut st.rulers, tl!("Rulers")).on_hover_text(tl!("Rulers along the page's edges, in centimetres"));
+        ui.toggle_value(&mut st.preview, tl!("Preview"));
     });
 }
 
@@ -1036,6 +1186,15 @@ fn blocks(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             {
                 crate::paper::start(app);
             }
+            if ui
+                .button(tl!("Open a File…"))
+                .on_hover_text(tl!(
+                    "Word (.docx), OpenDocument, Markdown, a web page, rich or plain text, to go on writing here; its tables become sheets"
+                ))
+                .clicked()
+            {
+                crate::docread::pick(app, false);
+            }
             if ui.button(tl!("Blank Report")).on_hover_text(tl!("A title, headings and paragraphs to write in")).clicked() {
                 blank(app);
             }
@@ -1111,9 +1270,12 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     pg.set_width(content_w);
     let lt = Tokens::light();
     let n = app.ui.document.blocks.len();
+    if draw_live(app, false) {
+        ui.ctx().request_repaint();
+    }
     // A paper's citations and numbers, worked out afresh: they follow what is typed.
     let written = if app.ui.document.paper_look.on {
-        let blocks = resolved_blocks(app);
+        let blocks = filled_blocks(app, false);
         crate::paper::written(&app.ui.document.paper_look, &blocks, crate::paper::For::Print)
     } else {
         Default::default()
@@ -1326,21 +1488,33 @@ fn text_block(
             ui.painter_at(out.response.rect.expand(dx)).galley(out.galley_pos + vec2(dx, 0.0), out.galley.clone(), color);
         }
     };
-    let centred = paper && matches!(b.kind, Kind::Title | Kind::Authors) && look.align == 0;
-    let align = match if centred { 1 } else { look.align } {
+    let set = look.set(b.kind, paper);
+    let align = match set {
         1 => egui::Align::Center,
         2 => egui::Align::Max,
         _ => egui::Align::Min,
     };
-    let italic = look.italic;
-    let italic_font = font.clone();
-    // Italic text is laid out with its slant, which the box's own font can't give.
-    let mut slanted = move |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
-        let mut job = egui::text::LayoutJob::single_section(
-            buf.as_str().to_string(),
-            egui::TextFormat { font_id: italic_font.clone(), color, italics: true, ..Default::default() },
-        );
+    // Laid out here where the box's own font can't give the look: slanted, justified, and in a
+    // paper its citations and cross references told from its words.
+    let own = look.italic || set == 3 || paper;
+    let (lean, own_font) = (look.italic, font.clone());
+    let mut laid = move |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+        let mut job = egui::text::LayoutJob { halign: align, ..Default::default() };
+        let f = |c: Color32| egui::TextFormat { font_id: own_font.clone(), color: c, italics: lean, ..Default::default() };
+        let mut rest = buf.as_str();
+        while let Some(i) = rest.find("[@").filter(|_| paper) {
+            let to = rest.get(i..).and_then(|r| r.find(']')).map_or(rest.len(), |k| i + k + 1);
+            job.append(rest.get(..i).unwrap_or_default(), 0.0, f(color));
+            job.append(rest.get(i..to).unwrap_or_default(), 0.0, f(Color32::from_rgb(0x1F, 0x6F, 0xB2)));
+            rest = rest.get(to..).unwrap_or_default();
+        }
+        if !rest.is_empty() || job.is_empty() {
+            job.append(rest, 0.0, f(color));
+        }
         job.wrap.max_width = wrap;
+        if set == 3 {
+            return crate::paper::justified(ui, job, wrap);
+        }
         ui.fonts_mut(|f| f.layout_job(job))
     };
     ui.add_space(gap * zoom);
@@ -1373,7 +1547,6 @@ fn text_block(
                 marks.push(ITALIC);
             }
             let n = if number.is_empty() { String::new() } else { format!("{number}.\u{a0}") };
-            let at = if centred { 1 } else { look.align };
             let lines: Vec<String> = if is_list(b.kind) {
                 let sign = |k: usize| if b.kind == Kind::Bullets { "•".to_string() } else { format!("{}.", k + 1) };
                 shown.lines().enumerate().map(|(k, l)| format!("   {}\u{a0}\u{a0}{l}", sign(k))).collect()
@@ -1382,9 +1555,22 @@ fn text_block(
             };
             let mut clicked = None;
             for (l, t) in lines.iter().enumerate() {
-                let job = crate::paper::job(ui, t, size * zoom, color, at);
+                let mut job = crate::paper::job(ui, t, size * zoom, color, set);
+                if set == 3 {
+                    // Out of sight, only its height is wanted.
+                    job.justify = false;
+                    job.wrap.max_width = width;
+                    let high = ui.fonts_mut(|f| f.layout_job(job.clone())).size().y;
+                    let room = Rect::from_min_size(ui.cursor().min, vec2(width, high));
+                    if !ui.is_rect_visible(room) {
+                        ui.allocate_exact_size(room.size(), egui::Sense::hover());
+                        continue;
+                    }
+                }
                 let r = ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(align), |ui| {
-                    ui.add(egui::Label::new(job).sense(egui::Sense::click()).selectable(false))
+                    // (A label would set the lines its own way.)
+                    let shown: egui::WidgetText = if set == 3 { crate::paper::justified(ui, job, width).into() } else { job.into() };
+                    ui.add(egui::Label::new(shown).sense(egui::Sense::click()).selectable(false))
                 });
                 let r = r.inner.on_hover_cursor(egui::CursorIcon::Text);
                 if r.clicked() {
@@ -1430,7 +1616,7 @@ fn text_block(
                     let sign = if numbered { format!("{}.", line + 1) } else { "•".to_string() };
                     ui.label(egui::RichText::new(sign).font(font.clone()).color(ink));
                     let edit = egui::TextEdit::multiline(item).desired_rows(1).lock_focus(true);
-                    let edit = if italic { edit.layouter(&mut slanted) } else { edit };
+                    let edit = if own { edit.layouter(&mut laid) } else { edit };
                     let mut out = edit
                         .id(id)
                         .frame(egui::Frame::NONE)
@@ -1471,7 +1657,7 @@ fn text_block(
             };
             let edit =
                 egui::TextEdit::multiline(&mut b.text).desired_rows(1).lock_focus(true).align(egui::Align2([align, egui::Align::Min]));
-            let edit = if italic { edit.layouter(&mut slanted) } else { edit };
+            let edit = if own { edit.layouter(&mut laid) } else { edit };
             let mut out = edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(width).show(ui);
             focus_here(ui, id, &mut out, 0);
             embolden(ui, &out, &b.text);
@@ -1554,6 +1740,14 @@ fn data_block(
                     }
                     if ui.small_button(tl!("Remove")).clicked() {
                         *act = Some(PageAct::Delete(i));
+                    }
+                    if (b.kind == Kind::Table || b.kind == Kind::Chart || plot_of(b).is_some())
+                        && ui
+                            .small_button(tl!("Open the Data"))
+                            .on_hover_text(tl!("The sheet or layer it is drawn from: a change there shows here"))
+                            .clicked()
+                    {
+                        open_data(app, b);
                     }
                 });
             } else {
@@ -1651,13 +1845,14 @@ fn references_view(ui: &mut Ui, b: &Block, written: &crate::paper::Written, pt: 
 /// A data block as it prints, small.
 fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block, content_w: f32) {
     let ctx = context(app);
-    let shown = Block { text: fill(&b.text, &ctx), filter: fill(&b.filter, &ctx), range: fill(&b.range, &ctx), ..b.clone() };
+    // (Its picture isn't copied: a page has many, large.)
+    let shown = Block { text: fill(&b.text, &ctx), filter: fill(&b.filter, &ctx), range: fill(&b.range, &ctx), ..light(b) };
     let note = |ui: &mut Ui, e: String| {
         ui.label(RichText::new(format!("⚠ {e}")).color(Color32::from_rgb(0xB0, 0x5A, 0x00)));
     };
     match b.kind {
         Kind::Table => match table_rows(app, &shown) {
-            Ok((head, rows)) => mini_table(ui, t, &head, &rows),
+            Ok((head, rows)) => page_table(app, ui, &head, &rows, content_w),
             Err(e) => note(ui, e),
         },
         Kind::Stats => match stats_lines(app, &shown) {
@@ -1684,13 +1879,17 @@ fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block,
             Err(e) => note(ui, e),
         },
         Kind::Map => {
-            if b.image.is_empty() {
+            let (none, size) = {
+                let p = picture_of(&app.ui.document, b);
+                (p.0.is_empty(), p.1)
+            };
+            if none {
                 note(ui, tl!("No map picture yet: Capture the Map.").to_string());
             } else {
                 let paper = app.ui.document.paper_look.on;
                 let page = app.ui.document.page_mm().0 as f32 - 2.0 * crate::paper::MARGIN as f32;
                 let w = if paper && b.wide > 0.0 { content_w * (b.wide as f32 / page).min(1.0) } else { content_w };
-                let h = w * b.size.1.max(1) as f32 / b.size.0.max(1) as f32;
+                let h = w * size.1.max(1) as f32 / size.0.max(1) as f32;
                 if let Some(tex) = thumb(app, ui, i, b) {
                     ui.vertical_centered(|ui| ui.add(egui::Image::new((tex.id(), vec2(w, h)))));
                 }
@@ -1728,14 +1927,113 @@ fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block,
     }
 }
 
+/// A block without its picture.
+fn light(b: &Block) -> Block {
+    Block {
+        kind: b.kind,
+        text: b.text.clone(),
+        level: b.level,
+        layer: b.layer.clone(),
+        range: b.range.clone(),
+        field: b.field.clone(),
+        group: b.group.clone(),
+        stat: b.stat,
+        rows: b.rows,
+        image: String::new(),
+        size: b.size,
+        layout: b.layout.clone(),
+        filter: b.filter.clone(),
+        look: b.look.clone(),
+        map: b.map.clone(),
+        legend: b.legend,
+        legend_columns: b.legend_columns,
+        legend_below: b.legend_below,
+        legend_text: b.legend_text,
+        tag: b.tag.clone(),
+        wide: b.wide,
+    }
+}
+
+/// Rows of a table shown on the page as it is written; all of them print.
+const SHOWN_ROWS: usize = 60;
+
+/// A table as it prints: as wide as the text, its words wrapped in their columns, ruled as
+/// journals have it in a paper, shaded otherwise.
+fn page_table(app: &RustGisApp, ui: &mut Ui, head: &[String], rows: &[Vec<String>], width: f32) {
+    let paper = app.ui.document.paper_look.on;
+    let zoom = app.ui.document.shown_zoom;
+    let px = if paper { (app.ui.document.paper_look.pt - 2.0).max(7.0) * 1.33 } else { 12.0 } * zoom;
+    let (right, shares) = crate::paper::columns(head, rows);
+    let all: f64 = shares.iter().sum::<f64>().max(1e-6);
+    let widths: Vec<f32> = shares.iter().map(|s| width * (s / all) as f32).collect();
+    let pad = 4.5 * zoom;
+    let ink = if paper { Color32::BLACK } else { Color32::from_gray(35) };
+    let line = |ui: &Ui, y: f32, x: egui::Rangef, wide: f32, c: Color32| {
+        ui.painter().hline(x, y, Stroke::new((wide * zoom).max(0.7), c));
+    };
+    let shown = rows.len().min(SHOWN_ROWS);
+    for (k, row) in std::iter::once(head).chain(rows.iter().take(shown).map(Vec::as_slice)).enumerate() {
+        let top = k == 0;
+        let cells: Vec<std::sync::Arc<egui::Galley>> = widths
+            .iter()
+            .enumerate()
+            .map(|(c, w)| {
+                let t = crate::paper::cell_text(row.get(c).map_or("", String::as_str));
+                let bold = rustgis_engine::map::markup::BOLD;
+                let t = if top { format!("{bold}{t}{bold}") } else { t };
+                let mut job = if paper {
+                    crate::paper::job(ui, &t, px, ink, 0)
+                } else {
+                    let font = if top { crate::theme::semibold(px) } else { egui::FontId::proportional(px) };
+                    egui::text::LayoutJob::simple(t.replace(bold, ""), font, ink, *w)
+                };
+                job.wrap.max_width = (w - 2.0 * pad).max(8.0);
+                if right.get(c).copied().unwrap_or(false) {
+                    job.halign = egui::Align::RIGHT;
+                }
+                ui.fonts_mut(|f| f.layout_job(job))
+            })
+            .collect();
+        let high = cells.iter().map(|g| g.size().y).fold(px, f32::max) + pad * if paper { 0.9 } else { 1.3 };
+        let old = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+        let (r, _) = ui.allocate_exact_size(vec2(width, high), egui::Sense::hover());
+        ui.spacing_mut().item_spacing.y = old;
+        if !ui.is_rect_visible(r) {
+            continue;
+        }
+        if !paper && (top || k % 2 == 0) {
+            ui.painter().rect_filled(r, 0.0, if top { Color32::from_rgb(0xE3, 0xEC, 0xF5) } else { Color32::from_rgb(0xF6, 0xF9, 0xFC) });
+        }
+        let mut x = r.min.x;
+        for (g, (c, w)) in cells.into_iter().zip(widths.iter().enumerate()) {
+            let y = r.center().y - g.size().y / 2.0;
+            let at = if right.get(c).copied().unwrap_or(false) { x + w - pad } else { x + pad };
+            ui.painter().galley(pos2(at, y), g, ink);
+            x += w;
+        }
+        let edge = if paper { Color32::BLACK } else { Color32::from_rgb(0x9D, 0xB4, 0xCB) };
+        if top {
+            line(ui, r.min.y, r.x_range(), 1.3, edge);
+            line(ui, r.max.y, r.x_range(), 0.7, edge);
+        }
+        if k == shown {
+            line(ui, r.max.y, r.x_range(), 1.3, edge);
+        }
+    }
+    if rows.len() > shown {
+        let more = crate::i18n::fmt("and {n} more rows", &[("n", &(rows.len() - shown).to_string())]);
+        ui.label(RichText::new(more).size(11.0).color(Color32::from_gray(110)));
+    }
+}
+
 /// A map picture as a texture.
 fn thumb(app: &mut RustGisApp, ui: &Ui, i: usize, b: &Block) -> Option<egui::TextureHandle> {
-    let key = (i, b.image.len());
+    let key = (i, picture_of(&app.ui.document, b).0.len());
     if !app.ui.document.thumbs.contains_key(&key)
-        && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&b.image)
+        && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(picture_of(&app.ui.document, b).0)
         && let Ok(im) = image::load_from_memory(&bytes)
     {
-        let im = im.thumbnail(900, 900).to_rgba8();
+        let im = im.thumbnail(1400, 1400).to_rgba8();
         let img = egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw());
         let tex = ui.ctx().load_texture(format!("doc_map_{i}"), img, egui::TextureOptions::LINEAR);
         app.ui.document.thumbs.insert(key, tex);
@@ -1903,7 +2201,8 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
     let st = &mut app.ui.document;
     let focused = st.focused.filter(|i| st.blocks.get(*i).is_some_and(|b| is_text(b.kind)));
     let Some(i) = focused else { return };
-    let Some(mut look) = st.blocks.get(i).map(|b| b.look.clone()) else { return };
+    let Some((kind, mut look)) = st.blocks.get(i).map(|b| (b.kind, b.look.clone())) else { return };
+    let paper = st.paper_look.on;
     let before = look.clone();
     {
         // In the toolbar's own rows, so it goes on in the next where there is no room.
@@ -1969,16 +2268,17 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
         })
         .response
         .on_hover_text(tl!("Text Colour"));
-        for (a, tip) in [(0u8, "Align Left"), (1, "Centre"), (2, "Align Right")] {
+        for (a, tip) in [(0u8, "Align Left"), (1, "Centre"), (2, "Align Right"), (3, "Justify")] {
             // Three lines of text, set as the button sets them.
             let (r, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), egui::Sense::click());
-            let on = look.align == a;
+            let on = look.set(kind, paper) == a;
             if on || resp.hovered() {
                 let fill = if on { ui.visuals().selection.bg_fill } else { ui.visuals().widgets.hovered.bg_fill };
                 ui.painter().rect_filled(r, 3.0, fill);
             }
             let ink = ui.visuals().text_color();
-            for (k, w) in [(0, 14.0), (1, 9.0), (2, 14.0), (3, 9.0)] {
+            let short = if a == 3 { 14.0 } else { 9.0 };
+            for (k, w) in [(0, 14.0), (1, short), (2, 14.0), (3, short)] {
                 let y = r.min.y + 5.0 + k as f32 * 4.0;
                 let x0 = match a {
                     1 => r.center().x - w / 2.0,
@@ -1988,7 +2288,11 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.painter().hline(x0..=x0 + w, y, Stroke::new(1.5, ink));
             }
             if resp.on_hover_text(tl!(tip)).clicked() {
-                look.align = a;
+                // Told only where it isn't the style's own.
+                look.align = 0;
+                if look.set(kind, paper) != a {
+                    look.align = if a == 0 { 4 } else { a };
+                }
             }
         }
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -2223,6 +2527,54 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 Err(e) => {
                     ui.label(RichText::new(e).color(t.text_dim));
                 }
+            }
+        }
+        Kind::Map if b.map.starts_with(PLOT_SOURCE) => {
+            use rustgis_engine::render::plots::{PALETTES, PlotKind};
+            ui.add(egui::TextEdit::singleline(&mut b.text).hint_text(tl!("Caption")).desired_width(f32::INFINITY));
+            let mut spec: serde_json::Value = serde_json::from_str(&b.field).unwrap_or_default();
+            let kind = spec["kind"].as_str().and_then(PlotKind::parse);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tl!("Chart"));
+                egui::ComboBox::from_id_salt(id("plot_kind"))
+                    .selected_text(kind.map_or("", |k| tl!(k.name())))
+                    .width(150.0)
+                    .height(320.0)
+                    .show_ui(ui, |ui| {
+                        // Those its columns can be drawn as.
+                        let fits = |k: &PlotKind| k.roles().iter().all(|(r, needed, _)| !needed || !spec[r.name()].is_null());
+                        let kinds: Vec<PlotKind> = PlotKind::all().filter(fits).collect();
+                        for k in kinds {
+                            if ui.selectable_label(kind == Some(k), tl!(k.name())).on_hover_text(tl!(k.what())).clicked() {
+                                spec["kind"] = json!(k.id());
+                            }
+                        }
+                    });
+                ui.label(tl!("Colours"));
+                let now = spec["palette"].as_str().unwrap_or("gallery").to_string();
+                egui::ComboBox::from_id_salt(id("plot_palette")).selected_text(now.as_str()).width(90.0).show_ui(ui, |ui| {
+                    for (n, _) in PALETTES {
+                        if ui.selectable_label(now == n, n).clicked() {
+                            spec["palette"] = json!(n);
+                        }
+                    }
+                });
+                if let Some(from) = plot_of(b) {
+                    let (crate::tablemap::From::Sheet(n) | crate::tablemap::From::Layer(n) | crate::tablemap::From::Table(n)) = from;
+                    ui.label(RichText::new(crate::i18n::fmt("Drawn from {name}", &[("name", &n)])).small().color(t.text_dim));
+                }
+            });
+            let size = picture_of(&app.ui.document, b).1;
+            if let Some(tex) = thumb(app, ui, i, b) {
+                let w = ui.available_width();
+                let r = ui
+                    .add(egui::Image::new((tex.id(), vec2(w, w * size.1.max(1) as f32 / size.0.max(1) as f32))).sense(egui::Sense::drag()));
+                if kind.is_some_and(PlotKind::is_3d) {
+                    crate::plotsend::rotate(&r.on_hover_cursor(egui::CursorIcon::Grab), &mut spec);
+                }
+            }
+            if serde_json::from_str(&b.field).ok().as_ref() != Some(&spec) {
+                b.field = spec.to_string();
             }
         }
         Kind::Map if b.map == FILE_SOURCE => {
@@ -2487,7 +2839,7 @@ fn preview(app: &mut RustGisApp, ui: &mut Ui) {
     });
 }
 
-fn file_name(app: &RustGisApp, ext: &str) -> String {
+pub(crate) fn file_name(app: &RustGisApp, ext: &str) -> String {
     let t = app.ui.document.title.trim();
     let base = if t.is_empty() { "Document" } else { t };
     format!("{}.{ext}", base.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], " "))
@@ -2753,15 +3105,31 @@ fn fill(s: &str, ctx: &[(String, String)]) -> String {
     out
 }
 
-/// The blocks with their placeholders filled in (text, captions, filters, ranges).
+/// The blocks with their placeholders filled in (text, captions, filters, ranges), and their
+/// charts as last drawn.
 pub(crate) fn resolved_blocks(app: &RustGisApp) -> Vec<Block> {
+    filled_blocks(app, true)
+}
+
+fn filled_blocks(app: &RustGisApp, pictures: bool) -> Vec<Block> {
     let ctx = context(app);
-    app.ui
-        .document
-        .blocks
+    let st = &app.ui.document;
+    st.blocks
         .iter()
-        .map(|b| Block { text: fill(&b.text, &ctx), filter: fill(&b.filter, &ctx), range: fill(&b.range, &ctx), ..b.clone() })
+        .map(|b| {
+            let mut one = Block { text: fill(&b.text, &ctx), filter: fill(&b.filter, &ctx), range: fill(&b.range, &ctx), ..light(b) };
+            if pictures {
+                let (image, size) = picture_of(st, b);
+                (one.image, one.size) = (image.to_string(), size);
+            }
+            one
+        })
         .collect()
+}
+
+/// Draws the charts whose data changed, before the document is written to a file.
+pub(crate) fn ready(app: &mut RustGisApp) {
+    draw_live(app, true);
 }
 
 /// The features an automatic report goes through: the selected ones, or all.
@@ -3036,8 +3404,17 @@ pub(crate) fn kept(app: &RustGisApp) -> Option<serde_json::Value> {
     if st.blocks.is_empty() && st.title.trim().is_empty() {
         return None;
     }
+    // Its charts as last drawn: a version that can't draw them shows them so.
+    let blocks: Vec<Block> = st
+        .blocks
+        .iter()
+        .map(|b| {
+            let (image, size) = picture_of(st, b);
+            Block { image: image.to_string(), size, ..light(b) }
+        })
+        .collect();
     Some(
-        json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks, "atlas": st.atlas, "look": st.paper_look}),
+        json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": blocks, "atlas": st.atlas, "look": st.paper_look}),
     )
 }
 

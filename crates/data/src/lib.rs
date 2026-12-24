@@ -60,6 +60,7 @@ pub mod source_layers;
 pub mod sqlite;
 pub mod sqlite_write;
 pub mod sync;
+pub mod textdoc;
 pub mod threads;
 pub mod time;
 pub mod topojson;

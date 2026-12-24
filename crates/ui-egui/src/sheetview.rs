@@ -65,6 +65,9 @@ type Marked = std::collections::HashMap<Pos, (bool, String)>;
 /// The Spreadsheet's workbook and where the user is in it.
 #[derive(Default)]
 pub struct State {
+    /// The sheets' tabs: whether some are out of sight at each side, and what they last followed.
+    tabs_more: (bool, bool),
+    tabs_at: (usize, usize),
     pub book: Book,
     /// The cells a survey's cleaning marks, for a sheet, its generation and the project's state.
     marked: Option<((usize, u64, u64, u64), std::rc::Rc<Marked>)>,
@@ -846,7 +849,9 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         if ui
             .button(tl!("Open File…"))
-            .on_hover_text(tl!("Excel (xlsx, xls), OpenDocument or CSV: each of its sheets as one here"))
+            .on_hover_text(tl!(
+                "Excel, OpenDocument, CSV, dBASE, JSON, GeoJSON or Parquet: each of its sheets as one here; or the tables of a Word file"
+            ))
             .clicked()
         {
             pick_file(app);
@@ -865,6 +870,17 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             if ui.button(tl!("CSV, this sheet")).clicked() {
                 export_csv(app);
                 ui.close();
+            }
+            for (ext, label) in [
+                ("tsv", tl!("Tab-separated (.tsv), this sheet")),
+                ("json", tl!("JSON, this sheet")),
+                ("html", tl!("Web page (.html), this sheet")),
+                ("md", tl!("Markdown table, this sheet")),
+            ] {
+                if ui.button(label).clicked() {
+                    export_text(app, ext);
+                    ui.close();
+                }
             }
         });
         let own = crate::tablemap::From::Sheet(app.ui.sheet.book.sheet().name.clone());
@@ -1587,12 +1603,14 @@ fn save_as_layer(app: &mut RustGisApp) {
     }
 }
 
+/// What the Spreadsheet opens.
+pub const FILES: [&str; 16] =
+    ["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "txt", "dat", "dbf", "json", "geojson", "parquet", "docx", "html", "md"];
+
 fn pick_file(app: &mut RustGisApp) {
     if let Some(open) = &app.services.open_async {
         open("workbook");
-    } else if let Some(path) =
-        crate::dialogs::pick_open(&["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "txt"], tl!("Excel, OpenDocument or CSV"))
-    {
+    } else if let Some(path) = crate::dialogs::pick_open(&FILES, tl!("Excel, OpenDocument, CSV, dBASE, JSON or a document's tables")) {
         match std::fs::read(&path) {
             Ok(bytes) => {
                 let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1608,6 +1626,28 @@ fn pick_file(app: &mut RustGisApp) {
 pub(crate) fn open_file(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
     use rustgis_engine::data::{io, sheets};
     let stem = name.rsplit_once('.').map_or(name, |(s, _)| s).to_string();
+    let low = name.to_lowercase();
+    if rustgis_engine::data::textdoc::is_document(&low) && !low.ends_with(".xls") {
+        return crate::docread::tables(app, name, bytes);
+    }
+    if [".dbf", ".json", ".geojson", ".parquet"].iter().any(|e| low.ends_with(e)) {
+        let rows = io::read_bytes(name, bytes).and_then(|(ds, _)| io::to_csv(&ds)).map(|text| sheet::parse_delimited(&text, ','));
+        return match rows {
+            Ok(rows) => {
+                let mut book = sheets::workbook::Book::default();
+                let mut one = sheets::workbook::Sheet { name: stem, ..Default::default() };
+                for (r, row) in rows.into_iter().enumerate() {
+                    for (c, t) in row.into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
+                        let value = sheets::workbook::Held::Text(t);
+                        one.cells.push(sheets::workbook::Cell { at: (c as u32, r as u32), value, formula: None });
+                    }
+                }
+                book.sheets.push(one);
+                take_in(app, name, book);
+            }
+            Err(e) => app.session.notify(format!("{name}: {e}"), true),
+        };
+    }
     let made = if sheets::is_sheet_name(name) || bytes.starts_with(b"PK\x03\x04") {
         sheets::workbook::open(bytes).map_err(|e| e.to_string())
     } else {
@@ -1825,6 +1865,55 @@ fn export_xlsx(app: &mut RustGisApp) {
             Err(e) => app.session.notify(e.to_string(), true),
         }
     }
+}
+
+/// The sheet shown as a text file of another kind.
+fn export_text(app: &mut RustGisApp, ext: &str) {
+    let st = &mut app.ui.sheet;
+    let at = st.book.active;
+    let name = st.book.sheet().name.clone();
+    let rows = st.book.rows(at);
+    let head = rows.first().cloned().unwrap_or_default();
+    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let text = match ext {
+        "tsv" => rows
+            .iter()
+            .map(|r| r.iter().map(|c| c.replace(['\t', '\n'], " ")).collect::<Vec<_>>().join("\t"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        "json" => {
+            // A record a row, by the first row's names; numbers as numbers.
+            let value = |c: &String| match c.trim().parse::<f64>() {
+                Ok(n) if n.is_finite() && !(c.len() > 1 && c.starts_with('0') && !c.starts_with("0.")) => json!(n),
+                _ if c.is_empty() => serde_json::Value::Null,
+                _ => json!(c),
+            };
+            let one = |r: &Vec<String>| head.iter().zip(r).map(|(h, c)| (h.clone(), value(c))).collect::<serde_json::Map<_, _>>();
+            serde_json::to_string_pretty(&rows.iter().skip(1).map(one).collect::<Vec<_>>()).unwrap_or_default()
+        }
+        "md" => {
+            let line = |r: &Vec<String>| {
+                format!("| {} |", r.iter().map(|c| c.replace('|', "\\|").replace('\n', " ")).collect::<Vec<_>>().join(" | "))
+            };
+            let mut out = vec![line(&head), format!("|{}", " --- |".repeat(head.len()))];
+            out.extend(rows.iter().skip(1).map(line));
+            out.join("\n")
+        }
+        _ => {
+            let row = |r: &Vec<String>, tag: &str| {
+                format!("<tr>{}</tr>", r.iter().map(|c| format!("<{tag}>{}</{tag}>", esc(c))).collect::<String>())
+            };
+            let body: Vec<String> = rows.iter().skip(1).map(|r| row(r, "td")).collect();
+            format!(
+                "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{}</title><style>table{{border-collapse:collapse;font:14px sans-serif}}td,th{{border:1px solid #bbb;padding:.3em .6em}}th{{background:#e8eef5}}</style></head><body><table>\n{}\n{}\n</table></body></html>",
+                esc(&name),
+                row(&head, "th"),
+                body.join("\n")
+            )
+        }
+    };
+    let file = format!("{}.{ext}", name.replace(['/', '\\', ':'], " "));
+    crate::document::save(app, &file, ext, ext, text.into_bytes());
 }
 
 fn export_csv(app: &mut RustGisApp) {
@@ -3026,19 +3115,20 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.add_space(6.0);
         ui.spacing_mut().button_padding = vec2(8.0, 2.0);
         let names: Vec<String> = st.book.sheets.iter().map(|s| s.name.clone()).collect();
-        for (i, n) in names.iter().enumerate() {
-            let r = ui.selectable_label(i == st.book.active, n.as_str());
-            if r.clicked() && i != st.book.active {
-                st.book.active = i;
-                st.select((0, 0));
-                st.scroll_to = true;
-                st.edit = None;
-                st.filter_pop = None;
-                // A PivotTable reads its source again when shown.
-                st.refresh_pivot = st.book.sheet().pivot.is_some();
-            }
-            r.context_menu(|ui| sheet_menu(st, ui, i, n, names.len()));
-        }
+        let mut go: Option<usize> = None;
+        // Every sheet in a list, however many there are.
+        ui.menu_button("☰", |ui| {
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for (i, n) in names.iter().enumerate() {
+                    if ui.selectable_label(i == st.book.active, n.as_str()).clicked() {
+                        go = Some(i);
+                        ui.close();
+                    }
+                }
+            });
+        })
+        .response
+        .on_hover_text(tl!("All sheets"));
         if ui.small_button("+").on_hover_text(tl!("New Sheet")).clicked() {
             let mut k = st.book.sheets.len() + 1;
             while st.book.sheets.iter().any(|s| s.name == format!("Sheet{k}")) {
@@ -3050,8 +3140,58 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             });
             st.select((0, 0));
         }
-        // The selection's numbers, or what a survey's cleaning says of the cell.
+        // The tabs move sideways: by the arrows, the wheel, or dragged.
         let (lo, hi) = st.range();
+        let room = (ui.available_width() - if lo == hi { 0.0 } else { 300.0f32.min(ui.available_width() * 0.45) }).max(80.0);
+        let (more_left, more_right) = st.tabs_more;
+        let mut shift = 0.0f32;
+        let arrow = |ui: &mut Ui, on: bool, sign: &str, tip: &str| {
+            (more_left || more_right) && ui.add_enabled(on, egui::Button::new(sign).small()).on_hover_text(tip).clicked()
+        };
+        if arrow(ui, more_left, "‹", tl!("Earlier sheets")) {
+            shift = 220.0;
+        }
+        if arrow(ui, more_right, "›", tl!("Later sheets")) {
+            shift = -220.0;
+        }
+        let bar = if more_left || more_right { 48.0 } else { 0.0 };
+        ui.style_mut().always_scroll_the_only_direction = true;
+        let follow = st.tabs_at != (st.book.active, names.len());
+        st.tabs_at = (st.book.active, names.len());
+        let out = egui::ScrollArea::horizontal()
+            .id_salt("sheet_tabs")
+            .max_width((room - bar).max(60.0))
+            .auto_shrink([true, true])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if shift != 0.0 {
+                        ui.scroll_with_delta(vec2(shift, 0.0));
+                    }
+                    for (i, n) in names.iter().enumerate() {
+                        let r = ui.selectable_label(i == st.book.active, n.as_str());
+                        if follow && i == st.book.active {
+                            r.scroll_to_me(None);
+                        }
+                        if r.clicked() {
+                            go = Some(i);
+                        }
+                        r.context_menu(|ui| sheet_menu(st, ui, i, n, names.len()));
+                    }
+                });
+            });
+        st.tabs_more =
+            (out.state.clamped_offset().x > 1.0, out.state.clamped_offset().x + out.inner_rect.width() < out.content_size.x - 1.0);
+        if let Some(i) = go.filter(|i| *i != st.book.active) {
+            st.book.active = i;
+            st.select((0, 0));
+            st.scroll_to = true;
+            st.edit = None;
+            st.filter_pop = None;
+            // A PivotTable reads its source again when shown.
+            st.refresh_pivot = st.book.sheet().pivot.is_some();
+        }
+        // The selection's numbers, or what a survey's cleaning says of the cell.
         if let Some((changed, what)) = said.filter(|_| lo == hi) {
             let text = egui::RichText::new(what).size(12.0).color(if changed { t.green } else { t.amber });
             ui.add(egui::Label::new(text).truncate());

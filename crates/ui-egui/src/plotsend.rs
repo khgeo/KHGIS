@@ -77,8 +77,24 @@ pub(crate) fn sheet_layer(app: &mut RustGisApp, name: &str) -> Result<std::rc::R
     Ok(l)
 }
 
+/// A picture's PNG as base64, and its size.
+pub(crate) type Drawn = (String, (u32, u32));
+
+/// The chart `p` (its size among its parameters) of the data as they are now.
+pub(crate) fn redrawn(app: &mut RustGisApp, from: &From, p: &Value) -> Result<Drawn, String> {
+    let side = |k: &str, or: f64, most: f64| p[k].as_f64().unwrap_or(or).clamp(1.0, most) as f32;
+    let pm = pixels(app, from, p, (side("width", 480.0, 2000.0), side("height", 320.0, 2000.0)), side("scale", 4.0, 4.0))?;
+    let png = pm.encode_png().map_err(|e| e.to_string())?;
+    Ok((base64::Engine::encode(&base64::engine::general_purpose::STANDARD, png), (pm.width(), pm.height())))
+}
+
 /// Draws a chart (`chart.plot`'s parameters, without their data) of `from`.
-pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32, f32), ppp: f32) -> Result<egui::ColorImage, String> {
+pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, size: (f32, f32), ppp: f32) -> Result<egui::ColorImage, String> {
+    let pm = pixels(app, from, p, size, ppp)?;
+    Ok(egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data()))
+}
+
+fn pixels(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32, f32), ppp: f32) -> Result<rustgis_engine::render::Pixmap, String> {
     let spec = rustgis_engine::cmd::chart::spec_of(p)?;
     let formula = spec.kind == plots::PlotKind::Function3d;
     let own = match p.get("table").filter(|t| !t.is_null()) {
@@ -95,8 +111,7 @@ pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32
             dashboard::layer_named(app, n).ok_or_else(|| crate::i18n::fmt("{name} is no longer in the map.", &[("name", n)]))?
         }
     };
-    let (pm, _) = plots::picture(layer, &spec, w, h, ppp)?;
-    Ok(egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data()))
+    Ok(plots::picture(layer, &spec, w, h, ppp)?.0)
 }
 
 /// Turns and tilts a 3D chart by a drag on it; whether it did. `p` is `chart.plot`'s parameters.
@@ -242,6 +257,18 @@ fn to_sheet(app: &mut RustGisApp, piece: &Piece) -> (String, Vec<String>) {
     (name, ranges)
 }
 
+/// A block of a chart that follows its data (`w` × `h` points large), as first drawn in `out`; one
+/// with a table of its own stays as it is.
+fn charted(from: &From, mut chart: Value, (w, h): (u32, u32), out: &Value) -> Block {
+    let side = |k: &str| out[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
+    let (image, size) = (out["png"].as_str().unwrap_or_default().to_string(), (side("width"), side("height")));
+    if chart.get("table").is_some_and(|t| !t.is_null()) {
+        return Block { image, size, map: crate::document::FILE_SOURCE.into(), ..Block::new(DocKind::Map) };
+    }
+    (chart["width"], chart["height"], chart["scale"], chart["title"]) = (json!(w), json!(h), json!(4), json!(""));
+    Block { image, size, ..crate::document::plot_block(from, &chart) }
+}
+
 /// Puts a piece in a paper: its chart as journals ask, numbered, with a caption that says what it
 /// is of; its tables ruled, with titles.
 fn to_paper(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
@@ -260,10 +287,9 @@ fn to_paper(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
             let w = if w.starts_with("n = ") { w.clone() } else { format!("{first}{}", c.as_str()) };
             text = format!("{text}. {w}");
         }
-        let side = |k: &str| out[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
-        let image = out["png"].as_str().unwrap_or_default().to_string();
-        let map = crate::document::FILE_SOURCE.to_string();
-        blocks.push(Block { image, size: (side("width"), side("height")), text: format!("{text}."), map, ..Block::new(DocKind::Map) });
+        let mut live = piece.chart.clone().unwrap_or_default();
+        (live["paper"], live["dark"]) = (json!(true), json!(false));
+        blocks.push(Block { text: format!("{text}."), ..charted(&piece.from, live, (480, 320), &out) });
     }
     if !piece.tables.is_empty() {
         let (_, ranges) = to_sheet(app, piece);
@@ -290,8 +316,8 @@ fn to_document(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
     if !piece.caption.is_empty() {
         blocks.push(Block { text: piece.caption.clone(), ..Block::new(DocKind::Text) });
     }
-    if let Some((image, w, h)) = png {
-        blocks.push(Block { image, size: (w, h), map: crate::document::FILE_SOURCE.into(), ..Block::new(DocKind::Map) });
+    if let (Some((image, w, h)), Some(chart)) = (png, piece.chart.clone()) {
+        blocks.push(charted(&piece.from, chart, (560, 370), &json!({"png": image, "width": w, "height": h})));
     }
     if !piece.tables.is_empty() {
         let (_, ranges) = to_sheet(app, piece);

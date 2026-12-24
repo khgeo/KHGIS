@@ -129,6 +129,14 @@ pub struct Card {
     /// slicers), or a range of names and numbers (`Sheet1!A2:B20`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sheet: String,
+    /// A Number card: written after it (`%`, ` km²`), said under it, and what it is out of (a ring
+    /// shows how much of it there is).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unit: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<f64>,
 }
 
 fn ten() -> usize {
@@ -150,6 +158,9 @@ impl Card {
             text: String::new(),
             filter: String::new(),
             sheet: String::new(),
+            unit: String::new(),
+            note: String::new(),
+            whole: None,
         }
     }
 
@@ -248,6 +259,12 @@ impl Pick {
 #[derive(Default)]
 pub struct State {
     pub title: String,
+    /// Said under the title.
+    pub about: String,
+    /// Its colours, by their place in [`THEMES`].
+    pub theme: usize,
+    /// Colours the maps give their classes, by the class's name, and what they were read for.
+    classes: Option<(usize, HashMap<String, Color32>)>,
     pub cards: Vec<Card>,
     /// Cards count only the selected features (of a layer with a selection).
     pub selected_only: bool,
@@ -288,17 +305,96 @@ const YEAR_S: f64 = 1.8;
 /// The shapes of a layer's rows, none for a row without a polygon.
 type LayerShapes = Vec<Option<std::sync::Arc<Shape>>>;
 
-/// Up to the chart colours, a categorical set that reads in light and dark themes.
-const COLORS: [Color32; 8] = [
-    Color32::from_rgb(76, 120, 168),
-    Color32::from_rgb(245, 133, 24),
-    Color32::from_rgb(84, 162, 75),
-    Color32::from_rgb(228, 87, 86),
-    Color32::from_rgb(114, 183, 178),
-    Color32::from_rgb(238, 202, 59),
-    Color32::from_rgb(178, 121, 162),
-    Color32::from_rgb(255, 157, 166),
+/// A dashboard's colours: its name, the band behind its title (from, to), and eight for its
+/// charts, the first the main one; told apart in light and dark.
+struct Theme {
+    name: &'static str,
+    band: (u32, u32),
+    colors: [u32; 8],
+}
+
+const THEMES: [Theme; 6] = [
+    Theme {
+        name: "Ocean",
+        band: (0x0F2F4F, 0x1F6F9F),
+        colors: [0x2F7FB8, 0xF28E2B, 0x3BA99C, 0xE15759, 0x7B6FB5, 0xEDC948, 0x59A14F, 0xB07AA1],
+    },
+    Theme {
+        name: "Forest",
+        band: (0x12372A, 0x3F7D58),
+        colors: [0x3F8F63, 0xD98E32, 0x2F7F93, 0xC8553D, 0x8BA94A, 0x6C5B7B, 0xE3C567, 0x6FB1A0],
+    },
+    Theme {
+        name: "Earth",
+        band: (0x3E2417, 0x9A5B34),
+        colors: [0xB5652F, 0x3F7F8C, 0xD9A441, 0x7A8B45, 0x8C3B3B, 0x5B6C8F, 0xC98F6B, 0x9C7AA0],
+    },
+    Theme {
+        name: "Plum",
+        band: (0x2E1A47, 0x7B3F98),
+        colors: [0x7F4FA8, 0xE4687A, 0x3E8FB0, 0xF0A24B, 0x5FA777, 0xC04F9A, 0x8C96C6, 0xE7C75B],
+    },
+    Theme {
+        name: "Graphite",
+        band: (0x1D232B, 0x46525F),
+        colors: [0x4C78A8, 0xF58518, 0x54A24B, 0xE45756, 0x72B7B2, 0xEECA3B, 0xB279A2, 0xFF9DA6],
+    },
+    Theme {
+        name: "Sunset",
+        band: (0x5B1A2E, 0xE0663C),
+        colors: [0xD9573B, 0x2F6F8F, 0xF2B04A, 0x7A4B8C, 0x4FA58C, 0xB83B5E, 0x8AA04E, 0x5C6F9E],
+    },
 ];
+
+fn hex(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+fn theme(app: &RustGisApp) -> &'static Theme {
+    THEMES.get(app.ui.dash.theme).unwrap_or(&THEMES[0])
+}
+
+fn color_at(app: &RustGisApp, k: usize) -> Color32 {
+    let c = &theme(app).colors;
+    hex(c[k % c.len()])
+}
+
+/// The colour a class has on the project's maps, so water is blue in a chart as on the map.
+fn class_color(app: &mut RustGisApp, name: &str) -> Option<Color32> {
+    let layers: usize = app.session.project.maps.iter().map(|m| m.layers.len() + 1000).sum();
+    if app.ui.dash.classes.as_ref().is_none_or(|c| c.0 != layers) {
+        let mut found: HashMap<String, Color32> = HashMap::new();
+        for l in app.session.project.maps.iter().flat_map(|m| &m.layers) {
+            let rows: Vec<(rustgis_engine::map::Rgba, String)> = match &l.raster {
+                Some(r) => r.legend_classes(true).unwrap_or_default(),
+                None => {
+                    let e = l.shown_legend(1.0).unwrap_or_default();
+                    if e.len() < 2 { Vec::new() } else { e.into_iter().filter(|e| !e.fallback).map(|e| (e.symbol.fill, e.label)).collect() }
+                }
+            };
+            for (c, label) in rows.into_iter().take(60) {
+                // `Mild (0.30 to 0.40)` is Mild.
+                let short = label.split(" (").next().unwrap_or(&label).trim().to_lowercase();
+                // Names, not ranges of numbers.
+                if short.chars().next().is_some_and(char::is_alphabetic) {
+                    found.entry(short).or_insert_with(|| Color32::from_rgb(c.r(), c.g(), c.b()));
+                }
+            }
+        }
+        app.ui.dash.classes = Some((layers, found));
+    }
+    app.ui.dash.classes.as_ref()?.1.get(&name.trim().to_lowercase()).copied()
+}
+
+/// The colours of a card's groups: their classes' on the maps where every one has one, else the
+/// dashboard's in turn.
+fn group_colors(app: &mut RustGisApp, a: &Answer) -> (Vec<Color32>, bool) {
+    let known: Vec<Option<Color32>> = a.groups.iter().map(|g| class_color(app, &g.0)).collect();
+    if known.len() > 1 && known.iter().all(Option::is_some) {
+        return (known.into_iter().flatten().collect(), true);
+    }
+    ((0..a.groups.len()).map(|k| color_at(app, k)).collect(), false)
+}
 
 /// The most features a Map card draws.
 const MAP_MAX: usize = 20_000;
@@ -1034,7 +1130,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     tick(app, ui.ctx(), now);
     egui::Frame::NONE.fill(t.canvas).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| header(app, ui, &t));
+        band(app, ui);
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 5)).show(ui, |ui| header(app, ui, &t));
         let setting = app.ui.dash.setting.filter(|i| *i < app.ui.dash.cards.len() && app.ui.dash.editing);
         let avail = ui.available_rect_before_wrap();
         let side = if setting.is_some() { 270.0_f32.min(avail.width() * 0.4) } else { 0.0 };
@@ -1059,22 +1156,61 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     ui.ctx().request_repaint_after(web_time::Duration::from_secs(1));
 }
 
+/// The title on its band of colour.
+fn band(app: &mut RustGisApp, ui: &mut Ui) {
+    let (from, to) = theme(app).band;
+    let (from, to) = (hex(from), hex(to));
+    let d = &app.ui.dash;
+    let title = if d.title.trim().is_empty() { tl!("Dashboard").to_string() } else { d.title.clone() };
+    let about = d.about.trim().to_string();
+    let wide = ui.available_width();
+    let size = if wide < 520.0 { 17.0 } else { 21.0 };
+    let words = ui.painter().layout(title, crate::theme::semibold(size), Color32::WHITE, (wide - 36.0).max(60.0));
+    let under = (!about.is_empty())
+        .then(|| ui.painter().layout(about, FontId::proportional(12.5), Color32::from_white_alpha(205), (wide - 36.0).max(60.0)));
+    let high = 22.0 + words.size().y + under.as_ref().map_or(0.0, |g| g.size().y + 3.0);
+    let (r, _) = ui.allocate_exact_size(vec2(wide, high), Sense::hover());
+    let mut m = egui::Mesh::default();
+    for (q, c) in [(r.left_top(), from), (r.right_top(), to), (r.right_bottom(), to), (r.left_bottom(), from)] {
+        m.colored_vertex(q, c);
+    }
+    m.add_triangle(0, 1, 2);
+    m.add_triangle(0, 2, 3);
+    let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
+    p.add(egui::Shape::mesh(m));
+    // Rings at the far end, as heights are drawn.
+    for k in 1..=5 {
+        let c = pos2(r.max.x - 60.0, r.max.y + 6.0);
+        p.circle_stroke(c, 22.0 * k as f32, Stroke::new(1.0, Color32::from_white_alpha(34 - 5 * k)));
+    }
+    let y = r.min.y + 11.0;
+    let below = y + words.size().y + 3.0;
+    p.galley(pos2(r.min.x + 18.0, y), words, Color32::WHITE);
+    if let Some(g) = under {
+        p.galley(pos2(r.min.x + 18.0, below), g, Color32::WHITE);
+    }
+}
+
 fn header(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         let d = &mut app.ui.dash;
         if d.editing {
-            ui.add(
-                egui::TextEdit::singleline(&mut d.title)
-                    .hint_text(tl!("Dashboard title"))
-                    .desired_width(220.0)
-                    .font(FontId::proportional(16.0)),
-            );
-        } else {
-            let title = if d.title.trim().is_empty() { tl!("Dashboard").to_string() } else { d.title.clone() };
-            ui.label(egui::RichText::new(title).size(17.0).strong().color(t.text));
+            ui.add(egui::TextEdit::singleline(&mut d.title).hint_text(tl!("Dashboard title")).desired_width(200.0));
+            ui.add(egui::TextEdit::singleline(&mut d.about).hint_text(tl!("What it is about")).desired_width(240.0));
+            for (i, th) in THEMES.iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(vec2(24.0, 16.0), Sense::click());
+                ui.painter().rect_filled(r, 4.0, hex(th.band.1));
+                ui.painter().circle_filled(r.right_center() - vec2(7.0, 0.0), 3.5, hex(th.colors[1]));
+                if d.theme == i {
+                    ui.painter().rect_stroke(r.expand(1.5), 5.0, Stroke::new(1.5, t.text), egui::StrokeKind::Outside);
+                }
+                if resp.on_hover_text(tl!(th.name)).clicked() {
+                    d.theme = i;
+                }
+            }
+            ui.add_space(4.0);
         }
-        ui.add_space(8.0);
         ui.menu_button(tl!("Add Card ▾"), |ui| {
             for k in Kind::ALL {
                 if ui.button(tl!(k.label())).clicked() {
@@ -1198,14 +1334,26 @@ fn cards(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: f64) {
     let gap = 10.0;
     let width = ui.available_width();
     let col = ((width - gap * 3.0) / 4.0).max(120.0);
-    let unit = 170.0;
+    let unit = 176.0;
+    // Numbers alone in a row need less.
+    let low = 104.0;
     let start = ui.cursor().min;
     let (mut x, mut y, mut row_h) = (0usize, start.y, 0.0f32);
     let n = app.ui.dash.cards.len();
     let mut rects = Vec::with_capacity(n);
     for c in &app.ui.dash.cards {
         let span = usize::from(c.span.clamp(1, 4));
-        let h = if c.tall { unit * 2.0 + gap } else { unit };
+        let h = match (c.tall, c.kind) {
+            (true, _) => unit * 2.0 + gap,
+            (false, Kind::Number) => low,
+            // As its words need.
+            (false, Kind::Text) => {
+                let wide = (col * f32::from(c.span.clamp(1, 4)) + gap * f32::from(c.span.clamp(1, 4) - 1) - 30.0).max(40.0);
+                let words = ui.painter().layout(c.text.clone(), FontId::proportional(13.5), t.text, wide).size().y;
+                (words + if c.title.trim().is_empty() { 26.0 } else { 48.0 }).clamp(44.0, unit * 2.0)
+            }
+            _ => unit,
+        };
         if x + span > 4 {
             x = 0;
             y += row_h + gap;
@@ -1216,6 +1364,14 @@ fn cards(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: f64) {
         x += span;
         row_h = row_h.max(h);
     }
+    // Cards of a row are as tall as its tallest.
+    let rects: Vec<Rect> = rects
+        .iter()
+        .map(|r: &Rect| {
+            let high = rects.iter().filter(|o| (o.min.y - r.min.y).abs() < 1.0).map(|o| o.height()).fold(0.0, f32::max);
+            Rect::from_min_size(r.min, vec2(r.width(), high))
+        })
+        .collect();
     let total = Rect::from_min_max(start, pos2(start.x + width, y + row_h + gap));
     ui.allocate_rect(total, Sense::hover());
     let mut action: Option<(usize, i32)> = None;
@@ -1242,13 +1398,36 @@ fn cards(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: f64) {
 }
 
 fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card, a: &Answer, r: Rect, action: &mut Option<(usize, i32)>) {
+    // A sheet of paper lying on the page.
+    let shade = egui::Shadow { offset: [0, 2], blur: 9, spread: 0, color: Color32::from_black_alpha(if t.dark { 90 } else { 26 }) };
+    ui.painter().add(shade.as_shape(r, 10.0));
     let p = ui.painter_at(r);
-    p.rect(r, 8.0, t.pane, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    p.rect(r, 10.0, t.pane, Stroke::new(1.0, t.border.gamma_multiply(0.6)), egui::StrokeKind::Inside);
     let heading = card.heading();
-    if !heading.is_empty() {
-        p.text(r.min + vec2(12.0, 10.0), Align2::LEFT_TOP, &heading, crate::theme::semibold(13.0), t.text);
+    let accent = color_at(app, 0);
+    if card.kind == Kind::Number {
+        // Its own colour down its side.
+        let c = color_at(app, i);
+        let side = Rect::from_min_max(r.min, pos2(r.min.x + 5.0, r.max.y));
+        p.rect_filled(side, egui::CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, c);
     }
-    let body = Rect::from_min_max(r.min + vec2(12.0, if heading.is_empty() { 10.0 } else { 32.0 }), r.max - vec2(12.0, 10.0));
+    let left = if card.kind == Kind::Number { 18.0 } else { 14.0 };
+    if !heading.is_empty() {
+        let size = if card.kind == Kind::Number { 12.0 } else { 13.5 };
+        let ink = if card.kind == Kind::Number { t.text_dim } else { t.text };
+        let x = if card.kind == Kind::Number {
+            left
+        } else {
+            let mark = Rect::from_min_size(r.min + vec2(left, 12.0), vec2(3.5, 13.0));
+            p.rect_filled(mark, 1.5, accent);
+            left + 10.0
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(heading.clone(), crate::theme::semibold(size), ink);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((r.width() - x - 12.0).max(20.0));
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        p.galley(r.min + vec2(x, 10.0), g, ink);
+    }
+    let body = Rect::from_min_max(r.min + vec2(left, if heading.is_empty() { 12.0 } else { 34.0 }), r.max - vec2(14.0, 12.0));
     if let Some(e) = &a.error
         && a.groups.is_empty()
         && a.number.is_none()
@@ -1258,13 +1437,14 @@ fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card,
         p.text(body.center(), Align2::CENTER_CENTER, e, FontId::proportional(12.5), t.text_dim);
     } else {
         match card.kind {
-            Kind::Number => number(&p, t, card, a, body),
+            Kind::Number => number(&p, t, card, a, body, color_at(app, i)),
             Kind::Bar => bars(app, ui, &p, t, card, a, body),
             Kind::Pie => pie(app, ui, &p, t, card, a, body),
             Kind::Line => line(app, ui, &p, t, a, body),
+            Kind::Table if matrix(app, &p, t, card, body) => {}
             Kind::Table => table(app, ui, &p, t, card, a, body),
             Kind::Map if !a.fills.is_empty() => filled(app, ui, &p, t, a, body),
-            Kind::Map => map(&p, a, body),
+            Kind::Map => map(&p, a, body, color_at(app, 0)),
             Kind::Plot => plot(app, ui, &p, t, i, card, body),
             Kind::Text => {
                 let g = p.layout(card.text.clone(), FontId::proportional(13.5), t.text, body.width());
@@ -1341,17 +1521,41 @@ fn plot(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, i: usize, 
     }
 }
 
-fn number(p: &egui::Painter, t: &Tokens, card: &Card, a: &Answer, body: Rect) {
-    let text = a.number.map_or_else(|| "–".to_string(), nice);
-    let size = (body.height() * 0.42).clamp(20.0, 54.0);
+fn number(p: &egui::Painter, t: &Tokens, card: &Card, a: &Answer, body: Rect, color: Color32) {
+    let text = a.number.map_or_else(|| "–".to_string(), |n| format!("{}{}", nice(n), card.unit));
+    // How much of the whole, as a ring at the right.
+    let ring = a.number.zip(card.whole.filter(|w| *w > 0.0)).map(|(n, w)| (n / w).clamp(0.0, 1.0) as f32);
+    let rad = (body.height() * 0.44).min(30.0);
+    let room = if ring.is_some() { body.width() - 2.0 * rad - 12.0 } else { body.width() };
+    let note = if card.note.trim().is_empty() && !card.layer.is_empty() {
+        crate::i18n::fmt("of {n} features", &[("n", &nice(a.rows as f64))])
+    } else {
+        card.note.clone()
+    };
+    let tall = body.height() - if note.is_empty() { 0.0 } else { 17.0 };
+    let size = (tall * 0.86).clamp(18.0, 46.0);
     // Smaller where the card is too narrow for it.
-    let wide = p.layout_no_wrap(text.clone(), crate::theme::semibold(size), t.accent).size().x;
-    let size = if wide > body.width() { (size * body.width() / wide * 0.98).max(11.0) } else { size };
-    p.text(pos2(body.min.x, body.center().y - 4.0), Align2::LEFT_CENTER, text, crate::theme::semibold(size), t.accent);
-    if !card.layer.is_empty() {
-        let n = nice(a.rows as f64);
-        let sub = crate::i18n::fmt("of {n} features", &[("n", &n)]);
-        p.text(pos2(body.min.x, body.max.y), Align2::LEFT_BOTTOM, sub, FontId::proportional(11.5), t.text_dim);
+    let wide = p.layout_no_wrap(text.clone(), crate::theme::semibold(size), t.text).size().x;
+    let size = if wide > room { (size * room / wide * 0.98).max(11.0) } else { size };
+    p.text(pos2(body.min.x, body.min.y + tall / 2.0), Align2::LEFT_CENTER, text, crate::theme::semibold(size), t.text);
+    if !note.is_empty() {
+        let mut job = egui::text::LayoutJob::simple_singleline(note, FontId::proportional(11.5), t.text_dim);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(20.0));
+        let g = p.fonts_mut(|f| f.layout_job(job));
+        p.galley(pos2(body.min.x, body.max.y - g.size().y + 2.0), g, t.text_dim);
+    }
+    if let Some(share) = ring {
+        let c = pos2(body.max.x - rad - 2.0, body.min.y + body.height() / 2.0 - 6.0);
+        let arc = |to: f32| -> Vec<Pos2> {
+            let n = ((to * 60.0).ceil() as usize).max(2);
+            (0..=n)
+                .map(|k| to * k as f32 / n as f32 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2)
+                .map(|a| c + vec2(a.cos(), a.sin()) * rad)
+                .collect()
+        };
+        p.circle_stroke(c, rad, Stroke::new(6.0, color.gamma_multiply(0.18)));
+        p.add(egui::Shape::line(arc(share), Stroke::new(6.0, color)));
+        p.text(c, Align2::CENTER_CENTER, format!("{:.0}%", share * 100.0), crate::theme::semibold(11.5), t.text);
     }
 }
 
@@ -1362,7 +1566,9 @@ fn bars(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: 
     // As wide as the longest name, within reason.
     let longest = a.groups.iter().map(|g| p.layout_no_wrap(g.0.clone(), FontId::proportional(11.5), t.text).size().x).fold(0.0, f32::max);
     let label_w = (longest + 10.0).min(body.width() * 0.42);
-    let row = (body.height() / n as f32).min(30.0);
+    let row = (body.height() / n as f32).min(54.0);
+    let (colors, named) = group_colors(app, a);
+    let main = color_at(app, 0);
     let pointer = ui.input(|i| i.pointer.hover_pos());
     for (k, (name, v, rows)) in a.groups.iter().enumerate() {
         // It slides to its new place and length when the values change.
@@ -1376,11 +1582,16 @@ fn bars(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: 
         let lr = Rect::from_min_size(pos2(body.min.x, y), vec2(label_w - 6.0, row));
         p.with_clip_rect(lr).text(pos2(lr.max.x, lr.center().y), Align2::RIGHT_CENTER, name, FontId::proportional(11.5), t.text_dim);
         let w = share * (body.width() - label_w - 60.0);
-        let br = Rect::from_min_size(pos2(body.min.x + label_w, y + row * 0.15), vec2(w.max(1.0), row * 0.7));
+        let thick = (row * 0.7).min(28.0);
+        let br = Rect::from_min_size(pos2(body.min.x + label_w, y + (row - thick) / 2.0), vec2(w.max(1.0), thick));
         let hot = pointer.is_some_and(|pp| Rect::from_min_max(pos2(body.min.x, y), pos2(body.max.x, y + row)).contains(pp));
-        let color = if lit(app, a, name) == Some(false) { COLORS[0].gamma_multiply(0.3) } else { COLORS[0] };
-        p.rect_filled(br, 2.0, if hot { color.gamma_multiply(1.25) } else { color });
-        p.text(pos2(br.max.x + 4.0, br.center().y), Align2::LEFT_CENTER, nice(*v), FontId::proportional(11.0), t.text);
+        let own = if named { colors.get(k).copied().unwrap_or(main) } else { main };
+        let color = if lit(app, a, name) == Some(false) { own.gamma_multiply(0.3) } else { own };
+        // The room it could fill, behind it.
+        let track = Rect::from_min_size(br.min, vec2(body.width() - label_w - 60.0, br.height()));
+        p.rect_filled(track, 3.0, t.text_dim.gamma_multiply(0.09));
+        p.rect_filled(br, 3.0, if hot { color.gamma_multiply(1.25) } else { color });
+        p.text(pos2(br.max.x + 6.0, br.center().y), Align2::LEFT_CENTER, nice(*v), crate::theme::semibold(11.5), t.text);
         let rect = Rect::from_min_max(pos2(body.min.x, y), pos2(body.max.x, y + row));
         let resp = ui.interact(
             rect,
@@ -1402,16 +1613,19 @@ fn pie(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &
     let rad = (body.height().min(body.width() * 0.5) / 2.0 - 2.0).max(10.0);
     let c = pos2(body.min.x + rad + 2.0, body.center().y);
     let pointer = ui.input(|i| i.pointer.hover_pos());
-    let hover_angle = pointer.filter(|pp| pp.distance(c) <= rad).map(|pp| {
+    let hover_angle = pointer.filter(|pp| pp.distance(c) <= rad && pp.distance(c) >= rad * 0.6).map(|pp| {
         let a = (pp.y - c.y).atan2(pp.x - c.x) + std::f32::consts::FRAC_PI_2;
         if a < 0.0 { a + std::f32::consts::TAU } else { a }
     });
     let mut start = 0.0f32;
-    let legend_x = c.x + rad + 14.0;
-    let line_h = 17.0;
+    let legend_x = c.x + rad + 22.0;
+    let line_h = ((body.height() - 4.0) / a.groups.len().max(1) as f32).clamp(15.0, 26.0);
+    let legend_y = body.center().y - line_h * a.groups.len() as f32 / 2.0;
+    let (colors, _) = group_colors(app, a);
+    let hole = rad * 0.6;
     for (k, (name, v, rows)) in a.groups.iter().enumerate() {
         let sweep = (v.max(0.0) / total) as f32 * std::f32::consts::TAU;
-        let color = COLORS[k % COLORS.len()];
+        let color = colors.get(k).copied().unwrap_or(Color32::GRAY);
         let color = if lit(app, a, name) == Some(false) { color.gamma_multiply(0.3) } else { color };
         let hot = hover_angle.is_some_and(|h| h >= start && h < start + sweep);
         let steps = ((sweep / 0.08).ceil() as usize).max(2);
@@ -1435,13 +1649,26 @@ fn pie(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &
         if hot && ui.input(|i| i.pointer.primary_clicked()) {
             clicked(app, a, name, rows);
         }
-        let ly = body.min.y + k as f32 * line_h;
-        if ly + line_h <= body.max.y {
-            p.rect_filled(Rect::from_min_size(pos2(legend_x, ly + 4.0), vec2(10.0, 10.0)), 2.0, color);
+        // Slices stand apart by the card's own colour.
+        let a0 = start - std::f32::consts::FRAC_PI_2;
+        let ray = vec2(a0.cos(), a0.sin());
+        p.line_segment([c + ray * hole, c + ray * (rad + 1.0)], Stroke::new(1.6, t.pane));
+        let ly = legend_y + k as f32 * line_h;
+        if ly >= body.min.y - 1.0 && ly + line_h <= body.max.y + 1.0 {
+            p.rect_filled(Rect::from_center_size(pos2(legend_x + 5.0, ly + line_h / 2.0), vec2(10.0, 10.0)), 3.0, color);
             let pct = v / total * 100.0;
-            let text = format!("{name}  {}  ({pct:.0}%)", nice(*v));
-            p.with_clip_rect(Rect::from_min_max(pos2(legend_x, ly), pos2(body.max.x, ly + line_h))).text(
-                pos2(legend_x + 15.0, ly + line_h / 2.0),
+            let said = p.text(
+                pos2(body.max.x, ly + line_h / 2.0),
+                Align2::RIGHT_CENTER,
+                format!("{pct:.0}%"),
+                crate::theme::semibold(12.0),
+                t.text,
+            );
+            let said =
+                p.text(pos2(said.min.x - 12.0, ly + line_h / 2.0), Align2::RIGHT_CENTER, nice(*v), FontId::proportional(11.5), t.text_dim);
+            let text = name.clone();
+            p.with_clip_rect(Rect::from_min_max(pos2(legend_x, ly), pos2(said.min.x - 6.0, ly + line_h))).text(
+                pos2(legend_x + 17.0, ly + line_h / 2.0),
                 Align2::LEFT_CENTER,
                 text,
                 FontId::proportional(11.5),
@@ -1450,6 +1677,10 @@ fn pie(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &
         }
         start += sweep;
     }
+    // The hole, and the whole in it.
+    p.circle_filled(c, hole, t.pane);
+    p.text(c - vec2(0.0, 7.0), Align2::CENTER_CENTER, nice(total), crate::theme::semibold((hole * 0.42).clamp(10.0, 20.0)), t.text);
+    p.text(c + vec2(0.0, 10.0), Align2::CENTER_CENTER, tl!("in all"), FontId::proportional(10.5), t.text_dim);
     let hint = egui::Id::unique(("dash_pie", card.layer.as_str(), body.min.x as i32, body.min.y as i32));
     let resp = ui.interact(Rect::from_center_size(c, vec2(rad * 2.0, rad * 2.0)), hint, Sense::click());
     resp.on_hover_text(tl!("Click a slice to select its features"));
@@ -1472,12 +1703,29 @@ fn line(app: &RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, a: &Answer, bo
     p.text(pos2(plot.min.x - 4.0, plot.min.y), Align2::RIGHT_TOP, nice(hi), FontId::proportional(10.5), t.text_dim);
     p.text(pos2(plot.min.x - 4.0, plot.max.y), Align2::RIGHT_BOTTOM, nice(lo), FontId::proportional(10.5), t.text_dim);
     let pts: Vec<Pos2> = a.groups.iter().enumerate().map(|(k, g)| at(k, g.1)).collect();
-    p.add(egui::Shape::line(pts.clone(), Stroke::new(2.0, COLORS[0])));
+    let main = color_at(app, 0);
+    for q in 1..=3 {
+        let y = plot.max.y - plot.height() * q as f32 / 3.0;
+        p.line_segment([pos2(plot.min.x, y), pos2(plot.max.x, y)], Stroke::new(0.7, t.border.gamma_multiply(0.6)));
+    }
+    // The ground under it, fading down.
+    let mut under = egui::Mesh::default();
+    for q in &pts {
+        under.colored_vertex(*q, main.gamma_multiply(0.34));
+        under.colored_vertex(pos2(q.x, plot.max.y), main.gamma_multiply(0.03));
+    }
+    for k in 0..pts.len().saturating_sub(1) as u32 {
+        under.add_triangle(2 * k, 2 * k + 1, 2 * k + 2);
+        under.add_triangle(2 * k + 1, 2 * k + 3, 2 * k + 2);
+    }
+    p.add(egui::Shape::mesh(under));
+    p.add(egui::Shape::line(pts.clone(), Stroke::new(2.4, main)));
     let pointer = ui.input(|i| i.pointer.hover_pos());
     let step = (n / 6).max(1);
     for (k, (pt, g)) in pts.iter().zip(&a.groups).enumerate() {
         let on = lit(app, a, &g.0) == Some(true);
-        p.circle_filled(*pt, if on { 6.0 } else { 3.0 }, if on { COLORS[1] } else { COLORS[0] });
+        p.circle_filled(*pt, if on { 6.5 } else { 4.0 }, if on { color_at(app, 1) } else { main });
+        p.circle_filled(*pt, if on { 2.5 } else { 1.8 }, t.pane);
         if k % step == 0 || k + 1 == n {
             p.text(pos2(pt.x, plot.max.y + 3.0), Align2::CENTER_TOP, &g.0, FontId::proportional(10.5), t.text_dim);
         }
@@ -1485,6 +1733,86 @@ fn line(app: &RustGisApp, ui: &Ui, p: &egui::Painter, t: &Tokens, a: &Answer, bo
             p.text(*pt - vec2(0.0, 8.0), Align2::CENTER_BOTTOM, format!("{}: {}", g.0, nice(g.1)), FontId::proportional(11.5), t.text);
         }
     }
+}
+
+/// A PivotTable or a range of several columns as it is, its numbers shaded by their size; whether
+/// the card is of one.
+fn matrix(app: &mut RustGisApp, p: &egui::Painter, t: &Tokens, card: &Card, body: Rect) -> bool {
+    if card.sheet.is_empty() || !card.field.is_empty() || !card.group.is_empty() {
+        return false;
+    }
+    let book = &mut app.ui.sheet.book;
+    let whole = book.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(card.sheet.trim()));
+    let rows = match whole {
+        Some(i) => book.rows(i),
+        None => book.range_rows(&card.sheet).unwrap_or_default(),
+    };
+    let number = |c: &String| rustgis_engine::cmd::fromtable::number(c.trim());
+    // From its headings: the row before the first with two numbers, or that row where they are years.
+    let numbers = |r: &Vec<String>| r.iter().skip(1).filter_map(number).collect::<Vec<f64>>();
+    let Some(mut first) = rows.iter().position(|r| numbers(r).len() >= 2) else { return false };
+    if rows.get(first).is_some_and(|r| numbers(r).iter().all(|v| (1900.0..2101.0).contains(v) && v.fract() == 0.0)) {
+        first += 1;
+    }
+    let head = first.checked_sub(1).and_then(|i| rows.get(i)).cloned().unwrap_or_default();
+    let n = rows.iter().skip(first).map(|r| r.iter().rposition(|c| !c.trim().is_empty()).map_or(0, |i| i + 1)).max().unwrap_or(0);
+    if !(3..=16).contains(&n) {
+        return false;
+    }
+    let data: Vec<&Vec<String>> = rows.iter().skip(first).filter(|r| r.iter().any(|c| !c.trim().is_empty())).collect();
+    let row_h = (body.height() / (data.len() + 1) as f32).clamp(17.0, 26.0);
+    let label = (body.width() * 0.2).clamp(70.0, 190.0);
+    let col = (body.width() - label) / (n - 1) as f32;
+    let total = |r: &Vec<String>| r.first().is_some_and(|c| is_total(c));
+    // (Totals aren't shaded: they would pale all else.)
+    let last_total = head.get(n - 1).is_some_and(|h| is_total(h));
+    let most = data
+        .iter()
+        .filter(|r| !total(r))
+        .flat_map(|r| r.iter().take(n - usize::from(last_total)).skip(1))
+        .filter_map(number)
+        .fold(0.0f64, |a, b| a.max(b.abs()));
+    let main = color_at(app, 0);
+    let write = |x0: f32, wide: f32, y: f32, words: &str, bold: bool, right: bool, ink: Color32| {
+        let font = if bold { crate::theme::semibold(11.5) } else { FontId::proportional(11.5) };
+        let mut job = egui::text::LayoutJob::simple_singleline(words.to_string(), font, ink);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((wide - 8.0).max(8.0));
+        let g = p.fonts_mut(|f| f.layout_job(job));
+        let x = if right { x0 + wide - 5.0 - g.size().x } else { x0 + 4.0 };
+        p.galley(pos2(x, y - g.size().y / 2.0), g, ink);
+    };
+    let mut y = body.min.y;
+    for c in 0..n {
+        let (x, wide) = if c == 0 { (body.min.x, label) } else { (body.min.x + label + col * (c - 1) as f32, col) };
+        write(x, wide, y + row_h / 2.0, head.get(c).map_or("", String::as_str), true, c > 0, t.text_dim);
+    }
+    y += row_h;
+    p.line_segment([pos2(body.min.x, y), pos2(body.max.x, y)], Stroke::new(1.0, t.border));
+    for r in data {
+        if y + row_h > body.max.y + 1.0 {
+            break;
+        }
+        let sum = total(r);
+        for c in 0..n {
+            let words = r.get(c).map_or("", String::as_str);
+            let (x, wide) = if c == 0 { (body.min.x, label) } else { (body.min.x + label + col * (c - 1) as f32, col) };
+            let v = number(&words.to_string()).filter(|_| c > 0);
+            let shaded = v.filter(|_| !sum && most > 0.0 && !(last_total && c + 1 == n));
+            let mut ink = t.text;
+            if let Some(v) = shaded {
+                let k = (v.abs() / most) as f32;
+                let cell = Rect::from_min_size(pos2(x + 1.0, y + 1.0), vec2(wide - 2.0, row_h - 2.0));
+                p.rect_filled(cell, 2.0, between(t.pane, main, 0.06 + 0.84 * k));
+                if k > 0.6 {
+                    ink = Color32::WHITE;
+                }
+            }
+            let said = v.map_or_else(|| words.to_string(), nice);
+            write(x, wide, y + row_h / 2.0, &said, sum || c == 0 || (last_total && c + 1 == n), c > 0, ink);
+        }
+        y += row_h;
+    }
+    true
 }
 
 /// The rows with the largest values: a click selects the row's feature.
@@ -1539,7 +1867,8 @@ fn filled(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, a: &
     let to = |c: &[f64; 2]| pos2((x0 + (c[0] - e[0]) * across * s) as f32, (y0 - (c[1] - e[1]) * s) as f32);
     let values = a.fills.iter().filter_map(|f| f.value);
     let (lo, hi) = a.scale.unwrap_or_else(|| values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v))));
-    let (pale, deep) = (between(t.pane, COLORS[0], 0.22), Color32::from_rgb(24, 66, 118));
+    let (pale, deep) = (between(t.pane, color_at(app, 0), 0.2), hex(theme(app).band.0));
+    let main = color_at(app, 0);
     let red = Color32::from_rgb(190, 60, 50);
     let color = |v: f64| {
         if lo < 0.0 && hi > 0.0 {
@@ -1547,7 +1876,9 @@ fn filled(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, a: &
             let most = hi.max(-lo);
             return between(t.pane, if v < 0.0 { red } else { deep }, 0.12 + 0.88 * (v.abs() / most) as f32);
         }
-        between(pale, deep, if hi > lo { ((v - lo) / (hi - lo)) as f32 } else { 0.6 })
+        // By way of the dashboard's own colour.
+        let k = if hi > lo { ((v - lo) / (hi - lo)) as f32 } else { 0.6 };
+        if k < 0.6 { between(pale, main, k / 0.6) } else { between(main, deep, (k - 0.6) / 0.4) }
     };
     let none = between(t.pane, t.text_dim, 0.14);
     let resp = ui.interact(map, egui::Id::unique(("dash_fill", body.min.x as i32, body.min.y as i32)), Sense::click());
@@ -1630,14 +1961,14 @@ fn filled(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, a: &
 }
 
 /// The layer's shapes, the selected ones highlighted.
-fn map(p: &egui::Painter, a: &Answer, body: Rect) {
+fn map(p: &egui::Painter, a: &Answer, body: Rect, main: Color32) {
     let Some(e) = a.extent else { return };
     let (w, h) = ((e[2] - e[0]).max(1e-9), (e[3] - e[1]).max(1e-9));
     let s = (body.width() as f64 / w).min(body.height() as f64 / h);
     let off = vec2(((body.width() as f64 - w * s) / 2.0) as f32, ((body.height() as f64 - h * s) / 2.0) as f32);
     let to = |c: &[f64; 2]| pos2(body.min.x + off.x + ((c[0] - e[0]) * s) as f32, body.max.y - off.y - ((c[1] - e[1]) * s) as f32);
     let any_selected = a.shapes.iter().any(|x| x.2);
-    let base = if any_selected { COLORS[0].gamma_multiply(0.35) } else { COLORS[0] };
+    let base = if any_selected { main.gamma_multiply(0.35) } else { main };
     let hi = Color32::from_rgb(255, 200, 0);
     // Unselected first, so the selected are on top.
     for pass in [false, true] {
@@ -1702,6 +2033,23 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
         ui.end_row();
         if card.kind == Kind::Text {
             return;
+        }
+        if card.kind == Kind::Number {
+            ui.label(tl!("Unit"));
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut card.unit).hint_text("%, km²").desired_width(56.0));
+                let mut on = card.whole.is_some();
+                if ui.checkbox(&mut on, tl!("out of")).on_hover_text(tl!("A ring shows how much of it there is")).changed() {
+                    card.whole = on.then_some(100.0);
+                }
+                if let Some(w) = &mut card.whole {
+                    ui.add(egui::DragValue::new(w).range(0.0..=f64::MAX));
+                }
+            });
+            ui.end_row();
+            ui.label(tl!("Note"));
+            ui.add(egui::TextEdit::singleline(&mut card.note).hint_text(tl!("said under the number")).desired_width(150.0));
+            ui.end_row();
         }
         ui.label(tl!("Layer"));
         let from_sheet = !card.sheet.is_empty();
@@ -2429,7 +2777,7 @@ pub(crate) fn kept(app: &RustGisApp) -> Option<serde_json::Value> {
     if d.cards.is_empty() && d.title.trim().is_empty() {
         return None;
     }
-    Some(json!({"title": d.title, "selectedOnly": d.selected_only, "cards": d.cards}))
+    Some(json!({"title": d.title, "about": d.about, "theme": d.theme, "selectedOnly": d.selected_only, "cards": d.cards}))
 }
 
 /// The Dashboard the project now open kept (an empty one if none).
@@ -2438,7 +2786,9 @@ pub fn follow_project(app: &mut RustGisApp) {
     let cards = v.and_then(|v| serde_json::from_value::<Vec<Card>>(v["cards"].clone()).ok()).unwrap_or_default();
     let title = v.and_then(|v| v["title"].as_str()).unwrap_or_default().to_string();
     let selected_only = v.and_then(|v| v["selectedOnly"].as_bool()).unwrap_or(false);
-    app.ui.dash = State { title, cards, selected_only, ..State::default() };
+    let about = v.and_then(|v| v["about"].as_str()).unwrap_or_default().to_string();
+    let theme = v.and_then(|v| v["theme"].as_u64()).and_then(|n| usize::try_from(n).ok()).filter(|n| *n < THEMES.len()).unwrap_or(0);
+    app.ui.dash = State { title, about, theme, cards, selected_only, ..State::default() };
     // Kept back as this version writes it: an older project's isn't taken for a change.
     keep_in_project(app);
     app.ui.doc_tabs.forget_unsaved();

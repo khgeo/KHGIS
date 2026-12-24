@@ -88,6 +88,13 @@ pub enum PlotKind {
     Pyramid3d,
     Infographic3d,
     Network3d,
+    Cylinders3d,
+    Cones3d,
+    Lollipops3d,
+    StackedBars3d,
+    Donut3d,
+    Area3d,
+    Flowchart,
 }
 
 /// A field's role in a chart.
@@ -135,7 +142,7 @@ struct About {
 
 use Role::*;
 
-const ABOUT: [(PlotKind, About); 62] = [
+const ABOUT: [(PlotKind, About); 69] = [
     (
         PlotKind::Histogram,
         About {
@@ -756,6 +763,76 @@ const ABOUT: [(PlotKind, About); 62] = [
             what: "Places on a ball, joined by the flows between them.",
         },
     ),
+    (
+        PlotKind::Cylinders3d,
+        About {
+            id: "cylinders3d",
+            name: "3D cylinders",
+            family: 6,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "Round columns on a floor, one per category, or a row of them per second category.",
+        },
+    ),
+    (
+        PlotKind::Cones3d,
+        About {
+            id: "cones3d",
+            name: "3D cones",
+            family: 6,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "Cones on a floor, each as high as its category measures.",
+        },
+    ),
+    (
+        PlotKind::Lollipops3d,
+        About {
+            id: "lollipops3d",
+            name: "3D pins",
+            family: 6,
+            roles: &[(X, true, '@'), (Group, false, '@'), (Value, false, '#')],
+            what: "A ball on a thin stem per category: as bars, but hiding less of what stands behind.",
+        },
+    ),
+    (
+        PlotKind::StackedBars3d,
+        About {
+            id: "stackedBars3d",
+            name: "3D stacked bars",
+            family: 6,
+            roles: &[(X, true, '@'), (Group, true, '@'), (Value, false, '#')],
+            what: "Upright bars whose layers are a second category, one on another, to the whole.",
+        },
+    ),
+    (
+        PlotKind::Donut3d,
+        About {
+            id: "donut3d",
+            name: "3D doughnut",
+            family: 6,
+            roles: &[(X, true, '@'), (Value, false, '#')],
+            what: "A thick ring cut into slices, their shares written on them.",
+        },
+    ),
+    (
+        PlotKind::Area3d,
+        About {
+            id: "area3d",
+            name: "3D areas",
+            family: 6,
+            roles: &[(X, true, ' '), (Y, true, '#'), (Group, true, '@')],
+            what: "Each group a solid slab under its line, one behind another as a range of hills.",
+        },
+    ),
+    (
+        PlotKind::Flowchart,
+        About {
+            id: "flowchart",
+            name: "Diagram (flowchart)",
+            family: 5,
+            roles: &[(Source, true, '@'), (Target, true, '@'), (Group, false, '@')],
+            what: "Boxes joined by arrows, from rows that each say from which box to which: a method, a workflow, who reports to whom. A box's first line is its name, the others under it small.",
+        },
+    ),
 ];
 
 impl PlotKind {
@@ -800,6 +877,9 @@ impl PlotKind {
                 "wind rose" | "windrose" => Some(PlotKind::PolarArea),
                 "hexbin" => Some(PlotKind::Density2d),
                 "timeline" | "plan" => Some(PlotKind::Gantt),
+                "diagram" | "flow chart" | "workflow" => Some(PlotKind::Flowchart),
+                "cylinder3d" | "cylinders" => Some(PlotKind::Cylinders3d),
+                "doughnut3d" => Some(PlotKind::Donut3d),
                 "surface" | "mesh" => Some(PlotKind::Surface3d),
                 "function" | "formula" => Some(PlotKind::Function3d),
                 _ => None,

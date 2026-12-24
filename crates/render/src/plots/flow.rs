@@ -61,6 +61,9 @@ pub(super) fn graph(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result
 }
 
 pub(super) fn draw(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
+    if spec.kind == PlotKind::Flowchart {
+        return flowchart(p, area, spec, f, notes);
+    }
     let g = graph(spec, f, notes)?;
     match spec.kind {
         PlotKind::Sankey => sankey(p, area, &g),
@@ -382,4 +385,180 @@ fn bundling(p: &mut Pen, area: Rect, g: &Graph) {
         }
     }
     round_labels(p, c, r + p.pt(8.0), &labels);
+}
+
+/// Boxes joined by arrows, laid in steps from left to right (from the top down in a tall chart):
+/// each box a step after the last that leads to it.
+fn flowchart(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut kind: Vec<String> = Vec::new();
+    let mut links: Vec<(usize, usize)> = Vec::new();
+    for i in 0..f.rows {
+        let from = f.source.get(i).and_then(Cell::text).filter(|t| !t.trim().is_empty());
+        let to = f.target.get(i).and_then(Cell::text).filter(|t| !t.trim().is_empty());
+        let mut at = |t: Option<String>, own: bool| -> Option<usize> {
+            let t = t?;
+            let k = names.iter().position(|n| *n == t).unwrap_or_else(|| {
+                names.push(t);
+                kind.push(String::new());
+                names.len() - 1
+            });
+            if let (true, Some(g), Some(now)) = (own, f.group.get(i).and_then(Cell::text), kind.get_mut(k))
+                && now.is_empty()
+            {
+                *now = g;
+            }
+            Some(k)
+        };
+        let (a, b) = (at(from, true), at(to, false));
+        match (a, b) {
+            (Some(a), Some(b)) if a != b && !links.contains(&(a, b)) => links.push((a, b)),
+            (None, None) => notes.skipped += 1,
+            _ => {}
+        }
+        if names.len() > spec.most.clamp(2, 80) {
+            notes.gathered += f.rows - i - 1;
+            break;
+        }
+    }
+    let n = names.len();
+    if n == 0 {
+        return Err("no row says from which box to which".into());
+    }
+    // A link that closes a loop leads back: it moves nothing on.
+    let mut on: Vec<(usize, usize)> = Vec::new();
+    for &(a, b) in &links {
+        let (mut seen, mut next) = (vec![false; n], vec![b]);
+        while let Some(i) = next.pop() {
+            if !std::mem::replace(&mut seen[i], true) {
+                next.extend(on.iter().filter(|l| l.0 == i).map(|l| l.1));
+            }
+        }
+        if !seen[a] {
+            on.push((a, b));
+        }
+    }
+    // The step of each: after all that lead to it.
+    let mut step = vec![0usize; n];
+    for _ in 0..n {
+        for &(a, b) in &on {
+            step[b] = step[b].max(step[a] + 1);
+        }
+    }
+    let steps = step.iter().max().map_or(1, |s| s + 1);
+    let rows: Vec<Vec<usize>> = (0..steps).map(|s| (0..n).filter(|&i| step[i] == s).collect()).collect();
+    let down = area.height() > area.width() * 1.1;
+    let (long, wide) = if down { (area.height(), area.width()) } else { (area.width(), area.height()) };
+    let most = rows.iter().map(Vec::len).max().unwrap_or(1).max(1) as f32;
+    let (cell, room) = (long / steps as f32, wide / most);
+    let (bw, bh) = if down { ((room * 0.86).min(p.pt(190.0)), cell * 0.62) } else { (cell * 0.76, (room * 0.8).min(p.pt(120.0))) };
+    let pad = p.pt(5.0);
+    // Its lines, as large as every box takes: the name bold, what follows small.
+    let lines = |p: &Pen, t: &str, pt: f32| -> Vec<(String, bool)> {
+        let mut out = Vec::new();
+        for (k, l) in t.lines().map(str::trim).filter(|l| !l.is_empty()).enumerate() {
+            let (size, bold) = if k == 0 { (pt, true) } else { (pt * 0.84, false) };
+            let mut now = String::new();
+            for w in l.split_whitespace() {
+                let next = if now.is_empty() { w.to_string() } else { format!("{now} {w}") };
+                if !now.is_empty() && p.width(&next, size, bold) > bw - 2.0 * pad {
+                    out.push((std::mem::replace(&mut now, w.to_string()), bold));
+                } else {
+                    now = next;
+                }
+            }
+            out.push((now, bold));
+        }
+        out
+    };
+    let mut pt = 11.0f32;
+    while pt > 5.5
+        && names.iter().any(|t| {
+            let l = lines(p, t, pt);
+            l.len() as f32 * p.pt(pt) * 1.3 > bh - pad || l.iter().any(|l| p.width(&l.0, if l.1 { pt } else { pt * 0.84 }, l.1) > bw - pad)
+        })
+    {
+        pt -= 0.5;
+    }
+    let tall = |p: &Pen, t: &str| (lines(p, t, pt).len() as f32 * p.pt(pt) * 1.3 + 2.4 * pad).min(bh);
+    let mut at = vec![(0.0f32, 0.0f32, 0.0f32); n];
+    for (s, row) in rows.iter().enumerate() {
+        let share = wide / row.len().max(1) as f32;
+        for (k, &i) in row.iter().enumerate() {
+            let (a, b) = ((s as f32 + 0.5) * cell, (k as f32 + 0.5) * share);
+            let (x, y) = if down { (area.left() + b, area.top() + a) } else { (area.left() + a, area.top() + b) };
+            at[i] = (x, y, tall(p, &names[i]));
+        }
+    }
+    let kinds: Vec<String> = {
+        let mut k: Vec<String> = Vec::new();
+        for t in kind.iter().filter(|t| !t.is_empty()) {
+            if !k.contains(t) {
+                k.push(t.clone());
+            }
+        }
+        k
+    };
+    let dim = p.dim();
+    let reach = p.pt(5.0);
+    for &(a, b) in &links {
+        let ((ax, ay, ah), (bx, by, bh)) = (at[a], at[b]);
+        let ahead = step[b] > step[a];
+        // Out of one's far side into the other's near one; a way back goes round under them.
+        let (from, to) = match (down, ahead) {
+            (false, true) => ((ax + bw / 2.0, ay), (bx - bw / 2.0, by)),
+            (true, true) => ((ax, ay + ah / 2.0), (bx, by - bh / 2.0)),
+            (false, false) => ((ax, ay + ah / 2.0), (bx, by + bh / 2.0)),
+            (true, false) => ((ax + bw / 2.0, ay), (bx + bw / 2.0, by)),
+        };
+        let mut pb = PathBuilder::new();
+        pb.move_to(from.0, from.1);
+        let (tip, way) = match (down, ahead) {
+            (false, true) => {
+                let mx = (from.0 + to.0) / 2.0;
+                pb.cubic_to(mx, from.1, mx, to.1, to.0 - reach, to.1);
+                (to, (1.0f32, 0.0f32))
+            }
+            (true, true) => {
+                let my = (from.1 + to.1) / 2.0;
+                pb.cubic_to(from.0, my, to.0, my, to.0, to.1 - reach);
+                (to, (0.0, 1.0))
+            }
+            (false, false) => {
+                let low = from.1.max(to.1) + p.pt(22.0);
+                pb.cubic_to(from.0, low, to.0, low, to.0, to.1 + reach);
+                (to, (0.0, -1.0))
+            }
+            (true, false) => {
+                let out = from.0.max(to.0) + p.pt(22.0);
+                pb.cubic_to(out, from.1, out, to.1, to.0 + reach, to.1);
+                (to, (-1.0, 0.0))
+            }
+        };
+        if let Some(path) = pb.finish() {
+            p.stroke_path(&path, dim, 1.3);
+        }
+        let (across, half) = ((-way.1, way.0), reach * 0.62);
+        let back = (tip.0 - way.0 * reach * 1.3, tip.1 - way.1 * reach * 1.3);
+        let head = [tip, (back.0 + across.0 * half, back.1 + across.1 * half), (back.0 - across.0 * half, back.1 - across.1 * half)];
+        p.polygon(&head, dim, None);
+    }
+    for i in 0..n {
+        let (x, y, h) = at[i];
+        let c = kinds
+            .iter()
+            .position(|k| *k == kind[i])
+            .map_or_else(|| p.cat(if kinds.is_empty() { step[i] } else { kinds.len() }), |k| p.cat(k));
+        let fill = mix(p.ground(), c, if p.dark { 0.34 } else { 0.16 });
+        p.round_rect(x - bw / 2.0, y - h / 2.0, bw, h, p.pt(5.0), fill, Some((c, 1.2)));
+        let said = lines(p, &names[i], pt);
+        let each = p.pt(pt) * 1.3;
+        let mut ty = y - each * (said.len() as f32 - 1.0) / 2.0;
+        let (ink, small) = (p.ink(), p.dim());
+        for (t, bold) in said {
+            p.text(x, ty, &t, if bold { pt } else { pt * 0.84 }, if bold { ink } else { small }, Align::Center, bold);
+            ty += each;
+        }
+    }
+    Ok(())
 }

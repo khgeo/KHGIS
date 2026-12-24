@@ -21,12 +21,14 @@ pub(super) fn draw(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &
     match spec.kind {
         PlotKind::Surface3d => surface(p, area, spec, f, notes),
         PlotKind::Function3d => function(p, area, spec),
-        PlotKind::Bars3d => bars(p, area, spec, f, notes),
+        PlotKind::Bars3d | PlotKind::Cylinders3d | PlotKind::Cones3d | PlotKind::Lollipops3d | PlotKind::StackedBars3d => {
+            bars(p, area, spec, f, notes)
+        }
         PlotKind::Histogram3d => histogram(p, area, spec, f, notes),
         PlotKind::Scatter3d => scatter(p, area, spec, f, notes),
         PlotKind::Path3d => path(p, area, spec, f, notes),
-        PlotKind::Ribbon3d => ribbons(p, area, spec, f, notes),
-        PlotKind::Pie3d => pie(p, area, spec, f, notes),
+        PlotKind::Ribbon3d | PlotKind::Area3d => ribbons(p, area, spec, f, notes),
+        PlotKind::Pie3d | PlotKind::Donut3d => pie(p, area, spec, f, notes),
         PlotKind::Pyramid3d => pyramid(p, area, spec, f, notes),
         PlotKind::Infographic3d => infographic(p, area, spec, f, notes),
         _ => network(p, area, spec, f, notes),
@@ -524,6 +526,37 @@ fn bar(eye: &Eye, (x, y): (f64, f64), (w, d): (f64, f64), (z0, z1): (f64, f64), 
         .collect()
 }
 
+/// An upright round column, `rx` and `ry` half as wide each way; its top `narrow` as wide as its
+/// foot (0: a cone).
+fn round(eye: &Eye, (x, y): (f64, f64), (rx, ry): (f64, f64), (z0, z1): (f64, f64), narrow: f64, fill: Rgba) -> Vec<Thing> {
+    const N: usize = 36;
+    let (z0, z1, foot, head) = if z0 <= z1 { (z0, z1, 1.0, narrow) } else { (z1, z0, narrow, 1.0) };
+    let ring = |k: f64, z: f64| -> Vec<P3> {
+        (0..N).map(|i| i as f64 / N as f64 * std::f64::consts::TAU).map(|a| [x + rx * k * a.cos(), y + ry * k * a.sin(), z]).collect()
+    };
+    let (low, high) = (ring(foot, z0), ring(head, z1));
+    let mut out = Vec::new();
+    for i in 0..N {
+        let j = (i + 1) % N;
+        let q = if head <= 0.0 {
+            vec![low[i], low[j], high[i]]
+        } else if foot <= 0.0 {
+            vec![low[i], high[j], high[i]]
+        } else {
+            vec![low[i], low[j], high[j], high[i]]
+        };
+        if eye.faces(&q) {
+            let fill = lit(fill, eye.light(&q));
+            out.push(Thing::Face { q, fill, edge: Some((fill, 0.5)) });
+        }
+    }
+    if head > 0.0 {
+        let fill = lit(fill, eye.light(&high));
+        out.push(Thing::Face { q: high, fill, edge: Some((mix(fill, Rgba::rgb(255, 255, 255), 0.35), 0.5)) });
+    }
+    out
+}
+
 /// Draws upright boxes whole, the farthest first: none runs into another.
 fn show_bars(p: &mut Pen, eye: &Eye, mut bars: Vec<((f64, f64), Vec<Thing>)>) {
     bars.sort_by(|a, b| {
@@ -538,14 +571,17 @@ fn show_bars(p: &mut Pen, eye: &Eye, mut bars: Vec<((f64, f64), Vec<Thing>)>) {
 /// The categories of `x` (the largest `most`) by those of the group, each cell measured.
 fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
     let m = ranked(&PlotSpec { most: spec.most.min(24), ..spec.clone() }, f, notes)?;
-    let by = spec.group.is_some();
+    let stacked = spec.kind == PlotKind::StackedBars3d;
+    let grouped = spec.group.is_some();
+    // Rows of bars, one behind another.
+    let by = grouped && !stacked;
     let cats = stats::categories(&f.x);
     let groups: Vec<(String, Vec<usize>)> = stats::categories(&f.group).into_iter().take(12).collect();
     let stat = if spec.value.is_some() && spec.stat == Stat::Count { Stat::Sum } else { spec.stat };
     let mut cells: Vec<(usize, usize, f64)> = Vec::new();
     // Three-dimensional bars hide each other the least with the highest at the back.
     let mut names: Vec<String> = m.iter().map(|c| c.0.clone()).collect();
-    if by {
+    if grouped {
         for (i, (name, _)) in m.iter().enumerate() {
             let own = cats.iter().find(|c| c.0 == *name).map(|c| c.1.as_slice());
             for (g, (_, rows)) in groups.iter().enumerate() {
@@ -573,8 +609,22 @@ fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNot
         cells.extend(m.iter().enumerate().map(|(i, c)| (i, 0, c.1)));
     }
     let gnames: Vec<String> = groups.iter().map(|g| g.0.clone()).collect();
-    let area = if by { legend(p, area, &gnames) } else { area };
-    let (lo, hi) = cells.iter().fold((0.0f64, 0.0f64), |a, c| (a.0.min(c.2), a.1.max(c.2)));
+    let area = if grouped { legend(p, area, &gnames) } else { area };
+    // Where each stands: from nought, or on the one under it.
+    let mut up = vec![0.0f64; m.len()];
+    let cells: Vec<(usize, usize, f64, f64)> = cells
+        .into_iter()
+        .filter(|c| !stacked || c.2 > 0.0)
+        .map(|(i, g, v)| match up.get_mut(i) {
+            Some(u) if stacked => {
+                let from = *u;
+                *u += v;
+                (i, g, from, *u)
+            }
+            _ => (i, g, 0.0, v),
+        })
+        .collect();
+    let (lo, hi) = cells.iter().fold((0.0f64, 0.0f64), |a, c| (a.0.min(c.3), a.1.max(c.3)));
     let hi = if hi <= lo { lo + 1.0 } else { hi };
     let deep = if by { (groups.len() as f64 / m.len().max(1) as f64).clamp(0.45, 1.0) } else { (1.2 / m.len() as f64).clamp(0.12, 0.35) };
     let second = Axis::Cats(if by { gnames } else { vec![String::new()] });
@@ -586,16 +636,39 @@ fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNot
     let r = room(p, area, spec, (Axis::Cats(names), second, (lo, hi)), [&xn, &gn, &zn], [1.0, deep, 0.72]);
     let (w, d) = (0.36 * 2.0 / m.len() as f64, 0.36 * 2.0 * deep / if by { groups.len().max(1) as f64 } else { 1.0 });
     let zero = f64::from(r.z.at(0.0));
-    let mut out = Vec::new();
+    let mut out: Vec<((f64, f64), Vec<Thing>)> = Vec::new();
     let mut tops = Vec::new();
-    for (i, g, v) in &cells {
-        let q = r.at(*i as f64, *g as f64, *v);
-        let color = p.cat(if by { *g } else { *i });
-        out.push(((q[0], q[1]), bar(&r.eye, (q[0], q[1]), (w, d), (zero, q[2]), color)));
+    for (i, g, from, v) in &cells {
+        let q = r.at(*i as f64, if by { *g as f64 } else { 0.0 }, *v);
+        let color = p.cat(if grouped { *g } else { *i });
+        let (c, foot) = ((q[0], q[1]), f64::from(r.z.at(*from)));
+        // As round as the room allows.
+        let near = w.min(d);
+        let things = match spec.kind {
+            PlotKind::Cylinders3d => round(&r.eye, c, (near, near), (foot, q[2]), 1.0, color),
+            PlotKind::Cones3d => round(&r.eye, c, (near * 1.15, near * 1.15), (foot, q[2]), 0.0, color),
+            PlotKind::Lollipops3d => {
+                let stem = (near * 0.16).max(0.008);
+                let mut t = round(&r.eye, c, (stem, stem), (foot, q[2]), 1.0, mix(color, Rgba::rgb(0x55, 0x5C, 0x66), 0.55));
+                let ball = (near * 0.8).min(0.13) * r.eye.s / f64::from(p.pt(1.0)).max(0.01);
+                t.push(Thing::Ball { at: q, r: ball as f32, fill: color });
+                t
+            }
+            _ => bar(&r.eye, c, (w, d), (foot, q[2]), color),
+        };
+        match out.last_mut() {
+            // One on another: a single column to sort.
+            Some(last) if stacked && last.0 == c => last.1.extend(things),
+            _ => out.push((c, things)),
+        }
+        if stacked && up.get(*i).is_some_and(|u| u != v) {
+            continue;
+        }
         // Over the farthest corner of its top.
         let (bx, by) = r.eye.back();
         let (over, far) = (r.eye.at([q[0], q[1], q[2].max(zero)]), r.eye.at([q[0] + bx * w, q[1] + by * d, q[2].max(zero)]));
-        tops.push(((over.0, far.1), *v));
+        let high = if spec.kind == PlotKind::Lollipops3d { p.pt(4.0) + (near.min(0.16) * r.eye.s * 0.8) as f32 } else { 0.0 };
+        tops.push(((over.0, far.1 - high), *v));
     }
     show_bars(p, &r.eye, out);
     if !by && m.len() <= 16 {
@@ -806,7 +879,8 @@ fn ribbons(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
     let deep = (n / 8.0).clamp(0.45, 1.0);
     let (xn, gn, zn) = (spec.x.clone().unwrap_or_default(), spec.group.clone().unwrap_or_default(), spec.y.clone().unwrap_or_default());
     let r = room(p, area, spec, (across, Axis::Cats(names), (yl.min(0.0), yh)), [&xn, &gn, &zn], [1.0, deep, 0.72]);
-    let w = 0.3 * 2.0 * deep / n;
+    let solid = spec.kind == PlotKind::Area3d;
+    let w = if solid { 0.26 } else { 0.3 } * 2.0 * deep / n;
     let zero = f64::from(r.z.at(0.0));
     let mut order: Vec<usize> = (0..series.len()).collect();
     if r.eye.cos >= 0.0 {
@@ -816,12 +890,25 @@ fn ribbons(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
     for g in order {
         let fill = p.cat(g);
         let mut things = Vec::new();
+        // The end that shows.
+        let end = if r.eye.sin >= 0.0 { series[g].first() } else { series[g].last() };
+        if let (true, Some(e)) = (solid, end) {
+            let q = r.at(e.0, g as f64, e.1);
+            let face = lit(fill, 0.3);
+            let q = vec![[q[0], q[1] - w, zero], [q[0], q[1] + w, zero], [q[0], q[1] + w, q[2]], [q[0], q[1] - w, q[2]]];
+            things.push(Thing::Face { q, fill: face, edge: Some((face, 0.5)) });
+        }
         for s in series[g].windows(2) {
             let (a, b) = (r.at(s[0].0, g as f64, s[0].1), r.at(s[1].0, g as f64, s[1].1));
             let front = if r.eye.cos >= 0.0 { -w } else { w };
             let curtain =
                 vec![[a[0], a[1] + front, zero], [b[0], b[1] + front, zero], [b[0], b[1] + front, b[2]], [a[0], a[1] + front, a[2]]];
-            things.push(Thing::Face { q: curtain, fill: alpha(fill, 110), edge: None });
+            if solid {
+                let face = lit(fill, 0.55);
+                things.push(Thing::Face { q: curtain, fill: face, edge: Some((face, 0.5)) });
+            } else {
+                things.push(Thing::Face { q: curtain, fill: alpha(fill, 110), edge: None });
+            }
             let top = vec![[a[0], a[1] - w, a[2]], [b[0], b[1] - w, b[2]], [b[0], b[1] + w, b[2]], [a[0], a[1] + w, a[2]]];
             let fill = lit(fill, r.eye.light(&top));
             things.push(Thing::Face { q: top, fill, edge: Some((mix(fill, Rgba::rgb(0, 0, 0), 0.25), 0.4)) });
@@ -833,9 +920,17 @@ fn ribbons(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
 
 // Solids without axes.
 
-/// The slices of a pie `r` large about (`x`, `y`), from `z0` to `z1`: the walls that show from the
+/// The slices of a pie `r` large about (`x`, `y`) with a hole `hole` large, from `z0` to `z1`: the walls that show from the
 /// farthest, then the tops, which nothing of the pie hides.
-fn slices(p: &mut Pen, eye: &Eye, m: &[(String, f64)], (x, y): (f64, f64), r: f64, (z0, z1): (f64, f64), apart: f64) -> Vec<Pt> {
+fn slices(
+    p: &mut Pen,
+    eye: &Eye,
+    m: &[(String, f64)],
+    (x, y): (f64, f64),
+    (r, hole): (f64, f64),
+    (z0, z1): (f64, f64),
+    apart: f64,
+) -> Vec<Pt> {
     let total: f64 = m.iter().map(|c| c.1).sum();
     let mut walls = Vec::new();
     let mut tops = Vec::new();
@@ -853,18 +948,26 @@ fn slices(p: &mut Pen, eye: &Eye, m: &[(String, f64)], (x, y): (f64, f64), r: f6
         let fill = p.cat(i);
         let wall = |a: (f64, f64), b: (f64, f64)| vec![[a.0, a.1, z0], [b.0, b.1, z0], [b.0, b.1, z1], [a.0, a.1, z1]];
         let mut sides: Vec<Vec<P3>> = rim.windows(2).map(|w| wall(w[0], w[1])).collect();
-        if gap > 0.0 {
-            sides.push(wall(c, rim[0]));
-            sides.push(wall(rim[steps], c));
+        // Round the hole, or the point.
+        let inner: Vec<(f64, f64)> = if hole > 0.0 {
+            (0..=steps).map(|k| from + wide * k as f64 / steps as f64).map(|a| (c.0 + hole * a.cos(), c.1 + hole * a.sin())).collect()
+        } else {
+            vec![c]
+        };
+        sides.extend(inner.windows(2).map(|w| wall(w[1], w[0])));
+        if let (true, Some(first), Some(last)) = (gap > 0.0, inner.first(), inner.last()) {
+            sides.push(wall(*first, rim[0]));
+            sides.push(wall(rim[steps], *last));
         }
         for q in sides.into_iter().filter(|q| eye.faces(q)) {
             let fill = lit(mix(fill, Rgba::rgb(0, 0, 0), 0.12), eye.light(&q));
             walls.push(Thing::Face { q, fill, edge: Some((fill, 0.8)) });
         }
         let mut top: Vec<P3> = rim.iter().map(|q| [q.0, q.1, z1]).collect();
-        top.push([c.0, c.1, z1]);
+        top.extend(inner.iter().rev().map(|q| [q.0, q.1, z1]));
         tops.push((top, lit(fill, 0.95)));
-        middles.push(eye.at([c.0 + r * 0.66 * mid.cos(), c.1 + r * 0.66 * mid.sin(), z1]));
+        let half = if hole > 0.0 { (r + hole) / 2.0 } else { r * 0.66 };
+        middles.push(eye.at([c.0 + half * mid.cos(), c.1 + half * mid.sin(), z1]));
         from += wide;
     }
     show(p, eye, walls);
@@ -919,8 +1022,17 @@ fn pie(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNote
     let m = shares(spec, f, notes)?;
     let names: Vec<String> = m.iter().map(|c| format!("{} ({})", c.0, amount(c.1))).collect();
     let area = legend(p, area, &names);
+    let ring = spec.kind == PlotKind::Donut3d;
     let eye = Eye::new(p, area, spec, [0.78, 0.78, 0.2], 6.0);
-    let at = slices(p, &eye, &m, (0.0, 0.0), 1.0, (-0.17, 0.17), if spec.mesh { 0.09 } else { 0.0 });
+    let at = slices(
+        p,
+        &eye,
+        &m,
+        (0.0, 0.0),
+        (1.0, if ring { 0.52 } else { 0.0 }),
+        if ring { (-0.2, 0.2) } else { (-0.17, 0.17) },
+        if spec.mesh { 0.09 } else { 0.0 },
+    );
     percents(p, &m, &at);
     Ok(())
 }
@@ -986,7 +1098,7 @@ fn infographic(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut 
     for (at, v) in tops {
         p.text(at.0, at.1 - p.pt(9.0), &amount(v), 8.5, ink, Align::Center, true);
     }
-    let at = slices(p, &eye, &m, (front.0 * 0.46, front.1 * 0.46), 0.6, (z1, z1 + 0.17), 0.05);
+    let at = slices(p, &eye, &m, (front.0 * 0.46, front.1 * 0.46), (0.6, 0.0), (z1, z1 + 0.17), 0.05);
     percents(p, &m, &at);
     Ok(())
 }

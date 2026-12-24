@@ -6348,3 +6348,76 @@ Automatic order	លំដាប់ស្វ័យប្រវត្តិ
 Largest first	ធំជាងគេមុន
 As in the data	តាមទិន្នន័យ
 By name	តាមឈ្មោះ
+What it is about	អំពីអ្វី
+in all	សរុប
+out of	ក្នុងចំណោម
+A ring shows how much of it there is	រង្វង់បង្ហាញថាបានប៉ុន្មាន
+said under the number	សរសេរក្រោមលេខ
+What it is about\n\nWho you are\nWhere you work	អំពីអ្វី\n\nឈ្មោះអ្នក\nកន្លែងធ្វើការ
+A first page: the title and your name beside the map in view. Its colours go on through the pages after it	ទំព័រដំបូង៖ ចំណងជើង និងឈ្មោះអ្នក នៅក្បែរផែនទីដែលកំពុងមើល។ ពណ៌របស់វាប្រើបន្តលើទំព័របន្ទាប់
+Open ▾	បើក ▾
+Open a File…	បើកឯកសារ…
+Word (.docx), OpenDocument, Markdown, a web page, rich or plain text, to go on writing here; its tables become sheets	Word (.docx) OpenDocument Markdown ទំព័រវេប ឬអត្ថបទ ដើម្បីសរសេរបន្តនៅទីនេះ។ តារាងរបស់វាក្លាយជាសន្លឹក
+Put a File in Here…	បញ្ចូលឯកសារត្រង់នេះ…
+Its text after the cursor	អត្ថបទរបស់វានៅក្រោយទស្សន៍ទ្រនិច
+An empty document in this one's place	ឯកសារទទេជំនួសឯកសារនេះ
+Web page (.html)	ទំព័រវេប (.html)
+Plain text (.txt)	អត្ថបទធម្មតា (.txt)
+Open the Data	បើកទិន្នន័យ
+The sheet or layer it is drawn from: a change there shows here	សន្លឹក ឬស្រទាប់ដែលវាយកមកគូរ៖ កែនៅទីនោះ នឹងឃើញនៅទីនេះ
+Drawn from {name}	គូរពី {name}
+Create Layer	បង្កើតស្រទាប់
+Excel, OpenDocument, CSV, dBASE, JSON, GeoJSON or Parquet: each of its sheets as one here; or the tables of a Word file	Excel OpenDocument CSV dBASE JSON GeoJSON ឬ Parquet៖ សន្លឹកនីមួយៗជាសន្លឹកមួយនៅទីនេះ ឬតារាងក្នុងឯកសារ Word
+Tab-separated (.tsv), this sheet	បំបែកដោយ Tab (.tsv) សន្លឹកនេះ
+JSON, this sheet	JSON សន្លឹកនេះ
+Web page (.html), this sheet	ទំព័រវេប (.html) សន្លឹកនេះ
+Markdown table, this sheet	តារាង Markdown សន្លឹកនេះ
+Excel, OpenDocument, CSV, dBASE, JSON or a document's tables	Excel OpenDocument CSV dBASE JSON ឬតារាងក្នុងឯកសារ
+All sheets	សន្លឹកទាំងអស់
+Earlier sheets	សន្លឹកមុនៗ
+Later sheets	សន្លឹកបន្ទាប់
+New Layer in This Project…	ស្រទាប់ថ្មីក្នុងគម្រោងនេះ…
+New {format}…	{format} ថ្មី…
+New Layer	ស្រទាប់ថ្មី
+Rice fields 2026	ស្រែ ២០២៦
+Kept as	រក្សាទុកជា
+Ready Sets ▾	ឈុតស្រេច ▾
+Add a field	បន្ថែមវាល
+name	ឈ្មោះ
+A Shapefile keeps the first 10 letters of a field's name	Shapefile រក្សាទុកតែ ១០ តួអក្សរដំបូងនៃឈ្មោះវាល
+shown as	បង្ហាញជា
+Download the empty file now	ទាញយកឯកសារទទេឥឡូវនេះ
+The layer is drawn in here either way: Layer, Save As… writes the file with what you drew	អ្នកគូរក្នុងស្រទាប់នៅទីនេះ៖ ស្រទាប់ រក្សាទុកជា… សរសេរឯកសារជាមួយអ្វីដែលអ្នកគូរ
+{name} is ready: draw in it with the drawing tools	{name} រួចរាល់៖ គូរក្នុងវាដោយឧបករណ៍គូរ
+Word, OpenDocument, Markdown, web page or text	Word OpenDocument Markdown ទំព័រវេប ឬអត្ថបទ
+Undo (Ctrl+Z in the Document) brings back the one before.	មិនធ្វើវិញ (Ctrl+Z ក្នុងឯកសារ) យកឯកសារមុនមកវិញ។
+Opened {name}	បានបើក {name}
+{n} pictures of a kind that can't be shown here (EMF, WMF) were left out.	រូបភាព {n} ប្រភេទដែលបង្ហាញមិនបាន (EMF, WMF) ត្រូវទុកចោល។
+{name} has no tables	{name} គ្មានតារាងទេ
+Opened {n} tables of {name}	បានបើកតារាង {n} ពី {name}
+Plain text	អត្ថបទធម្មតា
+No Shapes (a Table)	គ្មានរូបរាង (តារាង)
+Decimal Number	លេខទសភាគ
+Date and Time	កាលបរិច្ឆេទ និងម៉ោង
+Name and Notes	ឈ្មោះ និងកំណត់សម្គាល់
+Rice Fields	ស្រែ
+Training Areas	តំបន់បង្ហាត់
+Field Visit	ចុះពិនិត្យ
+Land Use Parcels	ក្បាលដីប្រើប្រាស់ដី
+Whole Page	ពេញទំព័រ
+Words Only	តែអក្សរ
+Justify	តម្រឹមសងខាង
+3D cylinders	ស៊ីឡាំង 3D
+3D cones	កោណ 3D
+3D pins	ម្ជុល 3D
+3D stacked bars	របារគរ 3D
+3D doughnut	ដូណាត់ 3D
+3D areas	ផ្ទៃ 3D
+Diagram (flowchart)	ដ្យាក្រាមលំហូរ
+Deep blue	ខៀវចាស់
+Earth	ដី
+Plum	ស្វាយ
+Teal	ខៀវបៃតង
+Graphite	ប្រផេះចាស់
+Crimson	ក្រហមចាស់
+Sunset	ថ្ងៃលិច

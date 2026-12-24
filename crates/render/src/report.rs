@@ -814,6 +814,17 @@ fn flow_canvas(doc: &Doc, pages: &[Page], n: usize, dpi: f64, record: bool) -> O
                         2 => margin + (content_w - w).max(0.0),
                         _ => margin,
                     };
+                    // Justified: the room shared between its words, but in a paragraph's last line.
+                    let gaps = l.matches(' ').count();
+                    if *align == 3 && gaps > 0 && row + 1 < it.lines.len() && w > content_w * 0.72 && w < content_w {
+                        let (space, extra) = (width_mm("n n", pt, bold) - width_mm("nn", pt, bold), (content_w - w) / gaps as f64);
+                        let mut x = margin;
+                        for word in l.split(' ') {
+                            text::text_at(&mut pm, word, at(x), mid(row as f64), pt_px(pt), *color, bold, text::Align::Left, false);
+                            x += width_mm(word, pt, bold) + space + extra;
+                        }
+                        continue;
+                    }
                     text::text_at(&mut pm, l, at(x), mid(row as f64), pt_px(pt), *color, bold, text::Align::Left, false);
                 }
             }

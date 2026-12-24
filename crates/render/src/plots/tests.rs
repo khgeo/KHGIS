@@ -47,6 +47,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
                         | PlotKind::Horizon
                         | PlotKind::Gantt
                         | PlotKind::Ribbon3d
+                        | PlotKind::Area3d
                 ) {
                     set("date")
                 } else {
@@ -80,7 +81,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
 
 #[test]
 fn every_kind_is_described_and_parses_back() {
-    assert_eq!(PlotKind::all().count(), 62);
+    assert_eq!(PlotKind::all().count(), 69);
     for k in PlotKind::all() {
         assert_eq!(PlotKind::parse(k.id()), Some(k));
         assert!(!k.what().is_empty() && FAMILIES.contains(&k.family()));
@@ -180,7 +181,7 @@ fn the_3d_charts_on_a_sheet() {
     let Ok(path) = std::env::var("KHGIS_PLOT_SHEET_3D") else { return };
     let layer = sample();
     let kinds: Vec<PlotKind> = PlotKind::all().filter(|k| k.is_3d()).collect();
-    let mut sheet = tiny_skia::Pixmap::new(3 * 640, 4 * 440).unwrap();
+    let mut sheet = tiny_skia::Pixmap::new(3 * 640, 6 * 440).unwrap();
     for (i, k) in kinds.iter().enumerate() {
         let (pm, _) = picture(&layer, &spec_for(*k), 480.0, 330.0, 4.0 / 3.0).unwrap();
         let (x, y) = ((i % 3) as i32 * 640, (i / 3) as i32 * 440);
@@ -291,4 +292,38 @@ fn years_and_months_keep_their_order() {
     assert_eq!(names(&c), ["Forest", "2 rivers", "Paddy"]);
     Order::Name.arrange(&mut c, &[]);
     assert_eq!(names(&c), ["2 rivers", "Forest", "Paddy"]);
+}
+
+#[test]
+fn a_flowchart_stands_in_steps_and_takes_a_loop() {
+    let rows = [
+        ("Sentinel-2\n10 m, 2021 to 2025", "VCI\ngreenness, 0 to 1", "Data"),
+        ("Landsat 8/9\nsurface temperature", "TCI\nheat, 0 to 1", "Data"),
+        ("CHIRPS\nrain since 2000", "Weight\nrank correlation with the rain", "Data"),
+        ("VCI\ngreenness, 0 to 1", "dVHI", "Index"),
+        ("TCI\nheat, 0 to 1", "dVHI", "Index"),
+        ("Weight\nrank correlation with the rain", "dVHI", "Index"),
+        ("dVHI", "Survey\n123 families", "Result"),
+        ("Survey\n123 families", "Weight\nrank correlation with the rain", "Check"),
+    ];
+    let feats: Vec<String> = rows
+        .iter()
+        .map(|(a, b, g)| {
+            let v = serde_json::json!({"type": "Feature", "geometry": null, "properties": {"from": a, "to": b, "kind": g}});
+            v.to_string()
+        })
+        .collect();
+    let text = format!(r#"{{"type":"FeatureCollection","features":[{}]}}"#, feats.join(","));
+    let (ds, _) = rustgis_data::io::read_geojson(&text, "Steps").unwrap();
+    let layer = Layer::new(1, ds);
+    let mut spec = PlotSpec::new(PlotKind::Flowchart);
+    (spec.source, spec.target, spec.group) = (Some("from".into()), Some("to".into()), Some("kind".into()));
+    spec.title = Some(String::new());
+    let (wide, _) = picture(&layer, &spec, 640.0, 300.0, 2.0).unwrap();
+    let (tall, _) = picture(&layer, &spec, 300.0, 520.0, 2.0).unwrap();
+    assert!(wide.data() != tall.data());
+    if let Ok(path) = std::env::var("KHGIS_PLOT_SHEET_FLOW") {
+        wide.save_png(format!("{path}-wide.png")).unwrap();
+        tall.save_png(format!("{path}-tall.png")).unwrap();
+    }
 }

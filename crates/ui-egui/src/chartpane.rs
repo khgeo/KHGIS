@@ -188,7 +188,20 @@ fn takes_order(st: &State) -> bool {
     use PlotKind as K;
     matches!(
         st.kind,
-        K::Bar | K::Lollipop | K::CircularBar | K::GroupedBar | K::StackedBar | K::Pie | K::Doughnut | K::DivergingBar | K::Bars3d
+        K::Bar
+            | K::Lollipop
+            | K::CircularBar
+            | K::GroupedBar
+            | K::StackedBar
+            | K::Pie
+            | K::Doughnut
+            | K::DivergingBar
+            | K::Bars3d
+            | K::Cylinders3d
+            | K::Cones3d
+            | K::Lollipops3d
+            | K::StackedBars3d
+            | K::Donut3d
     )
 }
 
@@ -204,9 +217,15 @@ fn takes_whiskers(st: &State) -> bool {
 /// Why a chart is better another in a paper: what it shows can't be read off it exactly.
 fn doubt(k: PlotKind) -> Option<&'static str> {
     match k {
-        PlotKind::Pie3d | PlotKind::Infographic3d | PlotKind::Pyramid3d | PlotKind::Bars3d => {
-            Some("In a paper, a flat bar chart is safer: depth makes the near parts look larger.")
-        }
+        PlotKind::Pie3d
+        | PlotKind::Donut3d
+        | PlotKind::Infographic3d
+        | PlotKind::Pyramid3d
+        | PlotKind::Bars3d
+        | PlotKind::Cylinders3d
+        | PlotKind::Cones3d
+        | PlotKind::Lollipops3d
+        | PlotKind::StackedBars3d => Some("In a paper, a flat bar chart is safer: depth makes the near parts look larger."),
         PlotKind::Pie | PlotKind::Doughnut => Some("In a paper, bars are read more exactly than slices."),
         PlotKind::Wordcloud => Some("Reviewers can't read numbers off a word cloud: a bar chart shows them."),
         _ => None,
@@ -495,7 +514,7 @@ fn solid(st: &mut State, ui: &mut Ui) {
         PlotKind::Surface3d | PlotKind::Function3d => ("Mesh lines", "Contours below"),
         PlotKind::Scatter3d => ("Fitted plane", "Lines to the floor"),
         PlotKind::Path3d => ("", "Shadow on the floor"),
-        PlotKind::Pie3d => ("Slices apart", ""),
+        PlotKind::Pie3d | PlotKind::Donut3d => ("Slices apart", ""),
         _ => return,
     };
     ui.label(tl!("Show"));

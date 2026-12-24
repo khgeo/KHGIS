@@ -299,6 +299,31 @@ impl<'a> Pen<'a> {
         }
     }
 
+    pub fn stroke_path(&mut self, path: &tiny_skia::Path, color: Rgba, width_pt: f32) {
+        let stroke = tiny_skia::Stroke { width: self.pt(width_pt).max(0.5), ..Default::default() };
+        self.c.stroke_path(path, &paint(color), &stroke, Transform::identity(), None);
+    }
+
+    /// A box with round corners.
+    #[expect(clippy::too_many_arguments, reason = "a box is its place, size, corners and colours")]
+    pub fn round_rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Rgba, edge: Option<(Rgba, f32)>) {
+        let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to(x + r, y);
+        pb.line_to(x + w - r, y);
+        pb.quad_to(x + w, y, x + w, y + r);
+        pb.line_to(x + w, y + h - r);
+        pb.quad_to(x + w, y + h, x + w - r, y + h);
+        pb.line_to(x + r, y + h);
+        pb.quad_to(x, y + h, x, y + h - r);
+        pb.line_to(x, y + r);
+        pb.quad_to(x, y, x + r, y);
+        pb.close();
+        if let Some(path) = pb.finish() {
+            self.fill_path(&path, fill, edge);
+        }
+    }
+
     pub fn circle(&mut self, c: Pt, r: f32, fill: Rgba, edge: Option<(Rgba, f32)>) {
         if let Some(path) = PathBuilder::from_circle(c.0, c.1, r.max(0.3)) {
             self.fill_path(&path, fill, edge);

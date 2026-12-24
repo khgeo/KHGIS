@@ -89,7 +89,13 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if app.session.project.presentations.is_empty() {
         ui.label(egui::RichText::new(tl!("No presentations yet. Publish › New Presentation starts one.")).weak());
         if ui.button(tl!("New Presentation")).clicked() {
-            run(app, "presentation.new", Value::Null);
+            let started = run(app, "presentation.new", Value::Null).is_some();
+            // Its first page a cover: the map in view beside the title.
+            if started
+                && run(app, "presentation.coverPage", json!({"text": tl!("What it is about\n\nWho you are\nWhere you work")})).is_some()
+            {
+                run(app, "presentation.removePage", json!({"page": 1}));
+            }
         }
         return;
     }
@@ -164,6 +170,9 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     // The current page's text only, without its picture.
     let current = app.session.project.presentations.get(i).and_then(|p| p.pages.get(app.docs.page)).map(|p| {
         let body = match &p.kind {
+            _ if matches!(p.show, Some(Show::Cover { .. })) => {
+                p.show.as_ref().and_then(|s| if let Show::Cover { text, .. } = s { Some(text.clone()) } else { None })
+            }
             rustgis_engine::map::presentation::PageKind::Blank { text, .. } if p.show.is_none() => Some(text.clone()),
             _ => None,
         };
@@ -203,6 +212,7 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 app.docs.title = fresh;
             }
         });
+        cover_look(app, ui, i, k);
         if let Some(text) = &body_now {
             let resp = ui.add(egui::TextEdit::multiline(&mut app.docs.body).desired_rows(3).desired_width(ui.available_width()));
             let v = app.docs.body.clone();
@@ -255,6 +265,16 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             app.docs.page = at;
         }
         more_pages(app, ui, i, at);
+        if ui
+            .button(tl!("Cover"))
+            .on_hover_text(tl!(
+                "A first page: the title and your name beside the map in view. Its colours go on through the pages after it"
+            ))
+            .clicked()
+            && run(app, "presentation.coverPage", json!({"presentation": i})).is_some()
+        {
+            app.docs.page = 0;
+        }
         if ui.button(tl!("Blank")).clicked()
             && run(app, "presentation.blankPage", json!({"presentation": i, "at": at, "title": "Title"})).is_some()
         {
@@ -285,6 +305,58 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
         if ui.button(tl!("Save As…")).clicked() {
             let _ = app.run("ui.saveItem", json!({"kind": "presentation"}));
+        }
+    });
+}
+
+/// Grounds and accents that go together, for a cover and the pages after it.
+const COVERS: [(&str, [u8; 3], [u8; 3]); 8] = [
+    ("Deep blue", [0x12, 0x2B, 0x45], [0xF2, 0xA5, 0x41]),
+    ("Forest", [0x14, 0x3D, 0x32], [0x9B, 0xD1, 0x6B]),
+    ("Earth", [0x4A, 0x2A, 0x18], [0xE8, 0xB0, 0x5C]),
+    ("Plum", [0x3B, 0x1F, 0x4A], [0xF0, 0x7F, 0xA6]),
+    ("Teal", [0x0B, 0x4A, 0x55], [0xFF, 0xD1, 0x66]),
+    ("Graphite", [0x24, 0x2A, 0x33], [0x4F, 0xB3, 0xE8]),
+    ("Crimson", [0x5A, 0x14, 0x20], [0xF6, 0xC1, 0x77]),
+    ("Paper", [0xF6, 0xF1, 0xE7], [0xB5, 0x4A, 0x2C]),
+];
+
+/// A cover's layout and colours.
+fn cover_look(app: &mut RustGisApp, ui: &mut Ui, i: usize, k: usize) {
+    use rustgis_engine::map::presentation::{Cover, PageKind};
+    let page = app.session.project.presentations.get(i).and_then(|p| p.pages.get(k));
+    let Some((Some(Show::Cover { style, background, accent, .. }), words)) =
+        page.map(|p| (p.show.clone(), matches!(p.kind, PageKind::Blank { .. })))
+    else {
+        return;
+    };
+    let hex = |c: [u8; 3]| format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
+    ui.horizontal_wrapped(|ui| {
+        if !words {
+            for c in Cover::ALL {
+                if ui.selectable_label(style == c, tl!(c.label())).clicked() {
+                    run(app, "presentation.updatePage", json!({"presentation": i, "page": k, "cover": c.code()}));
+                }
+            }
+            ui.separator();
+        }
+        for (name, ground, bright) in COVERS {
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(26.0, 18.0), egui::Sense::click());
+            let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+            ui.painter().rect_filled(r, 4.0, rgb(ground));
+            let low = egui::Rect::from_min_max(egui::pos2(r.min.x + 3.0, r.max.y - 6.0), egui::pos2(r.max.x - 3.0, r.max.y - 3.0));
+            ui.painter().rect_filled(low, 1.0, rgb(bright));
+            let on = [background.r(), background.g(), background.b()] == ground && [accent.r(), accent.g(), accent.b()] == bright;
+            if on || resp.hovered() {
+                ui.painter().rect_stroke(r.expand(1.5), 5.0, egui::Stroke::new(1.5, rgb(bright)), egui::StrokeKind::Outside);
+            }
+            if resp.on_hover_text(tl!(name)).clicked() {
+                run(
+                    app,
+                    "presentation.updatePage",
+                    json!({"presentation": i, "page": k, "background": hex(ground), "accent": hex(bright)}),
+                );
+            }
         }
     });
 }
@@ -407,7 +479,7 @@ fn changes(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
     let labels: Vec<String> = match show {
         Show::Frames { frames, .. } => frames.iter().map(|f| f.label.clone()).collect(),
         Show::Cards { steps, .. } => steps.iter().map(|s| s.label.clone()).collect(),
-        Show::Layout { .. } => return,
+        Show::Layout { .. } | Show::Cover { .. } => return,
         Show::Turning { on, round, .. } => {
             let (mut on, mut round) = (*on, *round);
             ui.horizontal(|ui| {

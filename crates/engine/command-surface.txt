@@ -279,6 +279,7 @@ layer.color layer? color
 layer.copy layer? group?
 layer.copyPath layer?
 layer.copyStyle layer?
+layer.create name geometry crs? fields?
 layer.defineProjection layer? crs
 layer.definitionQuery layer? where
 layer.diagram layer? kind fields size? startAngle? labels? background? outline?
@@ -535,6 +536,7 @@ portal.search query? portal? url? org? type? dataset? bbox? view? limit?
 presentation.activate presentation
 presentation.blankPage presentation? title? text? background? at?
 presentation.cardsPage presentation? cards steps? link? title? at?
+presentation.coverPage presentation? title? text? style? map? lon? lat? widthM? path? image? data? background? accent? at?
 presentation.export presentation? path dpi?
 presentation.framesPage presentation? map? layers? series? style? legend? seconds? lon? lat? widthM? title? at?
 presentation.imagePage presentation? path? image? data? title? caption? turning? at?
@@ -545,7 +547,7 @@ presentation.new name? title?
 presentation.remove presentation?
 presentation.removePage presentation? page
 presentation.save presentation? path
-presentation.updatePage presentation? page title? text? caption? notes? seconds? background? moveTo? style? legend? turns? round? cards? steps?
+presentation.updatePage presentation? page title? text? caption? notes? seconds? background? moveTo? style? legend? cover? accent? turns? round? cards? steps?
 presentation.videoPage presentation? source poster? posterImage? title? caption? at?
 profile.alongLine layer samples? lines row?
 profile.alongSelected layer samples? lines

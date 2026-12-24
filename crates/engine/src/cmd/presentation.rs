@@ -5,7 +5,7 @@ use rustgis_geom::Coord;
 use rustgis_map::Rgba;
 use rustgis_map::layout::{ElementKind, FrameShape, Layout};
 use rustgis_map::presentation::{
-    Change, Chart, MAX_CAPTION, MAX_PAGES, MAX_SOURCE, MAX_TEXT, MAX_TITLE, Page, PageKind, Presentation, Show, Step,
+    Change, Chart, Cover, MAX_CAPTION, MAX_PAGES, MAX_SOURCE, MAX_TEXT, MAX_TITLE, Page, PageKind, Presentation, Show, Step,
 };
 use serde_json::{Value, json};
 
@@ -160,6 +160,40 @@ pub fn commands() -> Vec<C> {
         }).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_presentation)
         .params(r#"{"presentation"?, "cards": [{"kind": "number"|"bar"|"pie"|"line"|"table"|"map", "title", "number"?, "items"?: [[name, value]] (a map's: [a province's, district's or commune's code, value]), "span": 1 to 4 columns, "tall": bool, "scale"?: [least, greatest]}], "steps"?: [{"label", "cards"}] (shown one after another), "link"?: the Dashboard's cards they are read from, "title"?, "at"?}"#),
+        C::new("presentation.coverPage", "Cover Page", "Publish › Page", |s, p| {
+            let given = ps(p, "style").map(|c| Cover::from_code(c).ok_or("style is \"split\", \"full\" or \"plain\"")).transpose()?;
+            let title = page_title(ps(p, "title").unwrap_or(&s.project.name))?;
+            let text = super::within("text", "a page's text", ps(p, "text").unwrap_or(""), MAX_TEXT)?;
+            let background = super::layout::color(p, "background", Rgba::rgb(0x12, 0x2B, 0x45))?;
+            let accent = super::layout::color(p, "accent", Rgba::rgb(0xF2, 0xA5, 0x41))?;
+            let map = map_page_source(s, p)?;
+            // A picture given, or the map as it is in view; words alone where there is neither.
+            let picture = ["image", "path", "data"].iter().any(|k| p.get(k).is_some_and(|v| !v.is_null()));
+            let empty = ps(p, "map").is_none() && !map.layers.iter().any(|l| l.visible);
+            let (kind, style) = if given == Some(Cover::Plain) || (empty && !picture) {
+                (PageKind::Blank { text: String::new(), background }, Cover::Plain)
+            } else if picture {
+                let image = match ps(p, "data") {
+                    Some(d) => super::graphics::picture(&json!({"image": d}))?,
+                    None => super::graphics::picture(p)?,
+                };
+                (PageKind::Image { image, caption: String::new() }, given.unwrap_or_default())
+            } else {
+                let c = map.center_lonlat();
+                let center = Coord::new(f(p, "lon").unwrap_or(c.x).clamp(-180.0, 180.0), f(p, "lat").unwrap_or(c.y).clamp(-85.0, 85.0));
+                let width_m = f(p, "widthM").unwrap_or(s.view_size.0 * map.ground_res()).clamp(10.0, 4e7);
+                (PageKind::Map { map: map.name.clone(), center, width_m }, given.unwrap_or_default())
+            };
+            let mut p = p.clone();
+            if p.get("at").is_none_or(Value::is_null) {
+                p["at"] = json!(0);
+            }
+            let added = add_page(s, &p, title, kind)?;
+            showing(s, &added, Show::Cover { style, text, background, accent }, None)?;
+            Ok(added)
+        }).inputs(map_page_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+        .when(need_presentation)
+        .params(r##"{"presentation"?, "title"?, "text"?: what it is about, then after an empty line who and where, "style"?: "split" (words beside the map)|"full" (the map over the whole page)|"plain", "map"?: name (default: the active map, at its current view), "lon"?, "lat"?, "widthM"?, "path"?: PNG/JPEG file | "image"?: base64 | "data"?: base64 (a picture in the map's place), "background"?: "#RRGGBB", "accent"?: "#RRGGBB" (the colours the other pages' titles and feet take too), "at"?: page index (default 0)}"##),
         C::new("presentation.layoutPage", "Layout Page", "Publish › Page", |s, p| {
             let name = ps(p, "layout").ok_or("layout is required")?;
             let layout = s.project.layouts.iter().find(|l| l.name.eq_ignore_ascii_case(name)).map(|l| l.name.clone()).ok_or_else(|| format!("no layout '{name}'"))?;
@@ -220,7 +254,7 @@ pub fn commands() -> Vec<C> {
         .when(need_presentation)
         .params(r#"{"presentation"?, "source": video file or URL, "poster"?: PNG/JPEG file, "posterImage"?: base64, "title"?, "caption"?, "at"?}"#),
         C::new("presentation.updatePage", "Page Properties", "Presentation", update_page).inputs(page_inputs).roles(&[]).effects(crate::policy::Effects::NONE).when(need_presentation).params(
-            r##"{"presentation"?, "page": index, "title"? (a map page's title may hold a layer's figure, as mapPage's), "text"?, "caption"?, "notes"?, "seconds"?, "background"?: "#RRGGBB"|"#RRGGBBAA", "moveTo"?: index, "style"?: "fade"|"swipe"|"cut" (a change over time), "legend"?: bool (the same), "turns"?: bool (a 3D chart that turns), "round"?: 4 to 120 seconds once round, "cards"?: a charts page's values (as cardsPage's), "steps"?: the same}"##,
+            r##"{"presentation"?, "page": index, "title"? (a map page's title may hold a layer's figure, as mapPage's), "text"?, "caption"?, "notes"?, "seconds"?, "background"?: "#RRGGBB"|"#RRGGBBAA", "moveTo"?: index, "style"?: "fade"|"swipe"|"cut" (a change over time), "legend"?: bool (the same), "cover"?: "split"|"full"|"plain" (how a cover is laid out), "accent"?: "#RRGGBB" (a cover's), "turns"?: bool (a 3D chart that turns), "round"?: 4 to 120 seconds once round, "cards"?: a charts page's values (as cardsPage's), "steps"?: the same}"##,
         ),
         C::new("presentation.removePage", "Delete Page", "Presentation", |s, p| {
             let (i, k) = page_of(s, p)?;
@@ -384,6 +418,11 @@ fn update_page(s: &mut Session, p: &Value) -> CmdResult {
     let new_caption = checked("caption", "a page's caption", MAX_CAPTION)?;
     let titled = new_title.is_some();
     let style = ps(p, "style").map(|c| Change::from_code(c).ok_or("style is \"fade\", \"swipe\" or \"cut\"")).transpose()?;
+    let cover = ps(p, "cover").map(|c| Cover::from_code(c).ok_or("cover is \"split\", \"full\" or \"plain\"")).transpose()?;
+    let accent = match ps(p, "accent") {
+        Some(_) => Some(super::layout::color(p, "accent", Rgba::rgb(0, 0, 0))?),
+        None => None,
+    };
     let charts = if p.get("cards").is_some() { Some(charts_given(p)?) } else { None };
     let pres = s.project.presentations.get_mut(i).ok_or("no presentation")?;
     let n = pres.pages.len();
@@ -396,6 +435,14 @@ fn update_page(s: &mut Session, p: &Value) -> CmdResult {
     }
     if let Some(v) = f(p, "seconds") {
         page.seconds = v.clamp(0.5, 3600.0);
+    }
+    if let Some(Show::Cover { style, text, background: bg, accent: ac }) = &mut page.show {
+        *style = cover.unwrap_or(*style);
+        *bg = background.unwrap_or(*bg);
+        *ac = accent.unwrap_or(*ac);
+        if let Some(t) = &new_text {
+            text.clone_from(t);
+        }
     }
     match &mut page.kind {
         PageKind::Blank { text, background: bg } => {
@@ -478,6 +525,163 @@ pub fn page_layout(s: &Session, pres: &Presentation, page: &Page) -> Layout {
 
 /// [`page_layout`] of a page that changes, at one of its steps (past the last: the last).
 fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> Layout {
+    if let Some(Show::Cover { style, text, background, accent }) = &page.show {
+        return cover(s, pres, page, *style, text, (*background, *accent));
+    }
+    let mut l = plain_layout(s, pres, page, step);
+    // The cover's colours on the pages after it.
+    let first = pres.pages.first().filter(|p| !matches!(page.show, Some(Show::Layout { .. })) && !std::ptr::eq(*p, page));
+    if let Some((name, Show::Cover { background, accent, .. })) = first.and_then(|p| Some((&p.title, p.show.as_ref()?))) {
+        dressed(&mut l, page, name, (*background, *accent));
+    }
+    l
+}
+
+fn block(l: &mut Layout, name: &str, at: (f64, f64, f64, f64), fill: Rgba, radius: f64) {
+    l.add(name, at, ElementKind::Rectangle { fill, outline: fill, width: 0.0, radius, dash: None });
+}
+
+/// How light a colour is, 0 to 255.
+fn light(c: Rgba) -> f64 {
+    0.299 * f64::from(c.r()) + 0.587 * f64::from(c.g()) + 0.114 * f64::from(c.b())
+}
+
+/// A page's title, rule and foot in the presentation's colours.
+fn dressed(l: &mut Layout, page: &Page, name: &str, (ground, accent): (Rgba, Rgba)) {
+    let (w, h) = (l.width, l.height);
+    let m = w * 0.04;
+    let dark_page = matches!((&page.kind, &page.show), (PageKind::Blank { background, .. }, None) if light(*background) < 140.0);
+    let title = l.elements.iter_mut().find(|e| e.name == "Title");
+    if let (Some(e), false) = (title, dark_page) {
+        // A pale colour can't be read on white.
+        if let (ElementKind::Text { color, .. }, true) = (&mut e.kind, light(ground) < 140.0) {
+            *color = ground;
+        }
+        let y = (e.y - 2.6).max(1.5);
+        block(l, "Accent", (m, y, 15.0, 1.1), accent, 0.0);
+    }
+    if !dark_page {
+        let grey = Rgba::rgb(0x7A, 0x84, 0x90);
+        let (y, high) = (h - m * 0.62, m * 0.5);
+        l.add("Foot", (m, y, w * 0.7, high), ElementKind::text(name, 7.5, grey, false));
+        l.add("Page Number", (w - m - 12.0, y, 12.0, high), ElementKind::text("{page}", 7.5, grey, false));
+        if let Some(ElementKind::Text { align, .. }) = l.elements.last_mut().map(|e| &mut e.kind) {
+            *align = rustgis_map::layout::TextAlign::Right;
+        }
+    }
+}
+
+/// Words that go on in the next line where the box ends.
+fn wrapped(text: &str, size: f64, color: Rgba, bold: bool) -> ElementKind {
+    let mut e = ElementKind::text(text, size, color, bold);
+    if let ElementKind::Text { wrap, .. } = &mut e {
+        *wrap = true;
+    }
+    e
+}
+
+/// The first page: its words, and the page's map or picture.
+fn cover(s: &Session, pres: &Presentation, page: &Page, style: Cover, text: &str, (ground, accent): (Rgba, Rgba)) -> Layout {
+    let (w, h) = (pres.width, pres.height);
+    let mut l = Layout::new(page.title.clone(), w, h);
+    let m = w * 0.05;
+    let on_dark = light(ground) < 150.0;
+    let ink = if on_dark { Rgba::rgb(0xFF, 0xFF, 0xFF) } else { Rgba::rgb(0x1B, 0x24, 0x30) };
+    let soft = ink.lerp(ground, 0.22);
+    let style = if matches!(page.kind, PageKind::Blank { .. }) { Cover::Plain } else { style };
+    let (about, who) = text.trim().split_once("\n\n").map_or((text.trim(), ""), |(a, b)| (a.trim(), b.trim()));
+    // The title as large as its box takes, by about how many lines it makes.
+    let fitted = |t: &str, wide: f64, high: f64, most: f64| -> f64 {
+        let n = t.chars().count().max(1) as f64;
+        let mut pt = most;
+        while pt > 12.0 {
+            let mm = pt * 0.3528;
+            let lines = (n * mm * 0.56 / wide).ceil();
+            if lines * mm * 1.25 <= high && t.split_whitespace().all(|x| x.chars().count() as f64 * mm * 0.6 <= wide) {
+                break;
+            }
+            pt -= 1.0;
+        }
+        pt
+    };
+    let view = |l: &mut Layout, (x, y, fw, fh): (f64, f64, f64, f64)| match &page.kind {
+        PageKind::Map { map, center, width_m } => {
+            let map = page_map(s, map).name.clone();
+            let scale = (width_m / (fw / 1000.0)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
+            l.add(
+                "Map",
+                (x, y, fw, fh),
+                ElementKind::MapFrame {
+                    map,
+                    center: *center,
+                    scale,
+                    shape: FrameShape::Rectangle,
+                    grid: None,
+                    sections: Vec::new(),
+                    extent_of: None,
+                    extent_color: rustgis_map::layout::INDICATOR_COLOR,
+                    extent_width: rustgis_map::layout::INDICATOR_WIDTH,
+                    border_color: rustgis_map::layout::FRAME_BORDER_COLOR,
+                    border_width: 0.0,
+                    bearing: 0.0,
+                    pitch: 0.0,
+                },
+            );
+        }
+        PageKind::Image { image, .. } => {
+            block(l, "Behind", (x, y, fw, fh), Rgba::rgb(0xF4, 0xF6, 0xF9), 0.0);
+            let (iw, ih) = rustgis_render::picture_size(image).unwrap_or((16, 9));
+            let k = (fw / f64::from(iw.max(1))).min(fh / f64::from(ih.max(1)));
+            let (pw, ph) = (f64::from(iw) * k, f64::from(ih) * k);
+            let at = (x + (fw - pw) / 2.0, y + (fh - ph) / 2.0, pw, ph);
+            l.add("Picture", at, ElementKind::Picture { image: image.clone(), source: None });
+        }
+        _ => {}
+    };
+    match style {
+        Cover::Split => {
+            let side = w * 0.46;
+            view(&mut l, (side, 0.0, w - side, h));
+            block(&mut l, "Background", (0.0, 0.0, side, h), ground, 0.0);
+            block(&mut l, "Accent", (side - 1.4, 0.0, 1.4, h), accent, 0.0);
+            let wide = side - 1.75 * m;
+            block(&mut l, "Rule", (m, h * 0.15, 18.0, 1.5), accent, 0.0);
+            let high = h * 0.35;
+            l.add("Title", (m, h * 0.2, wide, high), wrapped(&page.title, fitted(&page.title, wide, high, 34.0), ink, true));
+            l.add("Text", (m, h * 0.57, wide, h * 0.17), wrapped(about, 13.5, soft, false));
+            l.add("Authors", (m, h * 0.76, wide, h * 0.19), wrapped(who, 10.5, soft, false));
+        }
+        Cover::Full => {
+            view(&mut l, (0.0, 0.0, w, h));
+            let top = h * 0.62;
+            block(&mut l, "Background", (0.0, top, w, h - top), ground.with_alpha(232), 0.0);
+            block(&mut l, "Accent", (0.0, top, w, 1.3), accent, 0.0);
+            let (wide, high) = (w * 0.55, h * 0.2);
+            l.add("Title", (m, top + 6.0, wide, high), wrapped(&page.title, fitted(&page.title, wide, high, 30.0), ink, true));
+            l.add("Text", (m, top + h * 0.25, wide, h * 0.11), wrapped(about, 12.0, soft, false));
+            l.add("Authors", (w * 0.66, top + 8.0, w * 0.3, h * 0.3), wrapped(who, 10.5, soft, false));
+        }
+        Cover::Plain => {
+            block(&mut l, "Background", (0.0, 0.0, w, h), ground, 0.0);
+            // Rings, as heights are drawn.
+            for k in (1..=6).rev() {
+                let r = h * 0.13 * f64::from(k);
+                let line = accent.with_alpha(210 - 28 * u8::try_from(k).unwrap_or(6));
+                let kind = ElementKind::Ellipse { fill: accent.with_alpha(9), outline: line, width: 0.9, dash: None };
+                l.add("Ring", (w * 0.87 - r, h * 0.56 - r, 2.0 * r, 2.0 * r), kind);
+            }
+            block(&mut l, "Rule", (m, h * 0.2, 22.0, 1.7), accent, 0.0);
+            let (wide, high) = (w * 0.62, h * 0.34);
+            l.add("Title", (m, h * 0.25, wide, high), wrapped(&page.title, fitted(&page.title, wide, high, 42.0), ink, true));
+            l.add("Text", (m, h * 0.61, wide, h * 0.14), wrapped(about, 16.0, soft, false));
+            l.add("Authors", (m, h * 0.77, wide, h * 0.18), wrapped(who, 11.5, soft, false));
+        }
+    }
+    l.elements.retain(|e| !matches!(&e.kind, ElementKind::Text { text, .. } if text.trim().is_empty()));
+    l
+}
+
+fn plain_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> Layout {
     let (w, h) = (pres.width, pres.height);
     match &page.show {
         Some(Show::Layout { layout }) => {
@@ -521,7 +725,7 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
             if has_title {
                 l.add("Title", (m, m, w - 2.0 * m, h * 0.12), text(&page.title, 30.0, fg, true));
             }
-            l.add("Text", (m, top, w - 2.0 * m, h - top - m), text(body, 20.0, fg, false));
+            l.add("Text", (m, top, w - 2.0 * m, h - top - m), wrapped(body, 20.0, fg, false));
         }
         PageKind::Map { map, center, width_m } => {
             if has_title {

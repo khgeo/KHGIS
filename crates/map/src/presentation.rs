@@ -140,6 +140,17 @@ pub enum Show {
         #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
         link: serde_json::Value,
     },
+    /// The first page: its title and words beside, or over, the page's map or picture. Its colours
+    /// are the presentation's: the other pages' titles, rules and feet take them.
+    Cover {
+        #[serde(default)]
+        style: Cover,
+        /// Under the title: what it is about, then after an empty line who and where.
+        #[serde(default)]
+        text: String,
+        background: Rgba,
+        accent: Rgba,
+    },
     /// A map layout's page.
     Layout { layout: String },
     /// A 3D chart that turns slowly in place of the page's picture of it.
@@ -151,6 +162,43 @@ pub enum Show {
         /// How long once round takes, in seconds.
         round: f64,
     },
+}
+
+/// How a first page is laid out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Cover {
+    /// Words at the left, the map or picture at the right.
+    #[default]
+    Split,
+    /// The map or picture over the whole page, the words on a band at its foot.
+    Full,
+    /// Words alone, on the colour.
+    Plain,
+}
+
+impl Cover {
+    pub const ALL: [Cover; 3] = [Cover::Split, Cover::Full, Cover::Plain];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Cover::Split => "split",
+            Cover::Full => "full",
+            Cover::Plain => "plain",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Cover::Split => "Side by Side",
+            Cover::Full => "Whole Page",
+            Cover::Plain => "Words Only",
+        }
+    }
+
+    pub fn from_code(c: &str) -> Option<Cover> {
+        Cover::ALL.into_iter().find(|x| x.code().eq_ignore_ascii_case(c.trim()))
+    }
 }
 
 /// One step of a change over time.
@@ -288,6 +336,13 @@ impl Show {
                 short(layout);
                 0
             }
+            Show::Cover { text, .. } => {
+                let over = text.chars().count().saturating_sub(MAX_TEXT);
+                if over > 0 {
+                    *text = text.chars().take(MAX_TEXT).collect();
+                }
+                usize::from(over > 0)
+            }
             Show::Turning { chart, round, .. } => {
                 *round = if round.is_finite() { round.clamp(4.0, 120.0) } else { 20.0 };
                 let rows = chart["table"]["rows"].as_array().map_or(0, Vec::len);
@@ -305,7 +360,7 @@ impl Show {
         match self {
             Show::Frames { frames, .. } => frames.len().max(1),
             Show::Cards { steps, .. } => steps.len().max(1),
-            Show::Layout { .. } | Show::Turning { .. } => 1,
+            Show::Layout { .. } | Show::Turning { .. } | Show::Cover { .. } => 1,
         }
     }
 }

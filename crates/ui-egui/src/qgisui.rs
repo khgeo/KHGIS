@@ -528,6 +528,11 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
 fn layer_menu(app: &mut RustGisApp, ui: &mut Ui) {
     ui.set_min_width(260.0);
     menu_item(ui, app, "data_source", "Data Source Manager", "ui.pane.sources", Value::Null);
+    submenu_row(ui, "add_data", tl!("Create Layer"), |ui| {
+        crate::newlayer::menu(app, ui);
+        ui.separator();
+        submenu_row(ui, "add_data", tl!("New Layer From Template"), |ui| crate::ribbon::layer_templates_gallery(ui, app));
+    });
     submenu_row(ui, "add_data", tl!("Add Layer"), |ui| {
         menu_item(ui, app, "add_data", "Add Vector or Raster Layer…", "ui.addData", Value::Null);
         menu_item(ui, app, "add_delimited", "Add Delimited Text Layer…", "ui.addDelimited", Value::Null);

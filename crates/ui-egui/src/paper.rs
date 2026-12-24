@@ -108,6 +108,9 @@ fn unnumbered(t: &str) -> bool {
         "supplementary",
         "keywords",
         "ឯកសារយោង",
+        "សង្ខិត្តន័យ",
+        "មូលន័យសង្ខេប",
+        "ពាក្យគន្លឹះ",
         "សេចក្តីថ្លែងអំណរគុណ",
     ]
     .iter()
@@ -267,7 +270,7 @@ pub(crate) fn columns(head: &[String], rows: &[Vec<String>]) -> (Vec<bool>, Vec<
 }
 
 /// Numbers in a table cell as papers write them: a minus sign, not a hyphen.
-fn cell_text(t: &str) -> String {
+pub(crate) fn cell_text(t: &str) -> String {
     let t = t.trim();
     match t.strip_prefix('-') {
         Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit() || c == '.') => format!("−{rest}"),
@@ -294,7 +297,7 @@ pub(crate) fn to_doc(app: &mut RustGisApp, blocks: &[Block], title: String, (wid
                 r.pt = l.size;
             }
             if l.align > 0 {
-                r.align = l.align;
+                r.align = if l.align == 4 { 0 } else { l.align };
             }
             if let Some(c) = l.color {
                 r.color = rustgis_engine::map::Rgba::rgb(c[0], c[1], c[2]);
@@ -815,6 +818,13 @@ fn added(app: &mut RustGisApp, new: Vec<Reference>) {
 pub(crate) fn picked(app: &mut RustGisApp, name: &str, bytes: &[u8]) {
     let image = bytes.starts_with(b"\x89PNG") || bytes.starts_with(&[0xFF, 0xD8, 0xFF]);
     if !image {
+        let low = name.to_lowercase();
+        // (A `.txt` may be either: references say so.)
+        if rustgis_engine::data::textdoc::is_document(&low)
+            || (low.ends_with(".txt") && citation::read::any(&String::from_utf8_lossy(bytes)).is_err())
+        {
+            return crate::docread::open(app, name.rsplit(['/', '\\']).next().unwrap_or(name), bytes);
+        }
         let text = String::from_utf8_lossy(bytes).into_owned();
         take(app, &text);
         return;
@@ -1257,6 +1267,71 @@ pub(crate) fn job(ui: &Ui, t: &str, px: f32, color: Color32, align: u8) -> egui:
         _ => {}
     }
     job
+}
+
+/// `job` with its lines' ends in line, the room shared between words (egui would part letters
+/// too). The text and its letters' order stay, so a cursor in it is where it should be.
+pub(crate) fn justified(ui: &Ui, mut job: egui::text::LayoutJob, width: f32) -> std::sync::Arc<egui::Galley> {
+    use egui::text::{ByteIndex, LayoutSection};
+    job.justify = false;
+    job.halign = egui::Align::LEFT;
+    job.wrap.max_width = width;
+    // A section from each space on, so a word is shaped the same whatever room is put before it.
+    let mut sections: Vec<LayoutSection> = Vec::new();
+    for s in &job.sections {
+        let (start, end) = (s.byte_range.start.0, s.byte_range.end.0);
+        let text = job.text.get(start..end).unwrap_or_default();
+        let cuts = text.match_indices(' ').map(|(i, _)| start + i).filter(|i| *i > start);
+        let (mut from, mut lead) = (start, s.leading_space);
+        for to in cuts.chain([end]) {
+            if from < to || start == end {
+                sections.push(LayoutSection { leading_space: lead, byte_range: ByteIndex(from)..ByteIndex(to), format: s.format.clone() });
+            }
+            (from, lead) = (to, 0.0);
+        }
+    }
+    job.sections = sections;
+    let plain = ui.fonts_mut(|f| f.layout_job(job.clone()));
+    let n = plain.rows.len();
+    let letters: Vec<(usize, char)> = job.text.char_indices().collect();
+    let held: usize = plain.rows.iter().map(|r| r.char_count_including_newline().0).sum();
+    // (A script whose letters join into fewer signs keeps its lines as they are.)
+    if n < 2 || held != letters.len() {
+        return plain;
+    }
+    // What each space between words takes besides its own width, by its place in the text.
+    let mut extra: std::collections::HashMap<usize, f32> = std::collections::HashMap::new();
+    // (egui wants room for the space a line ends in too.)
+    let mut space = 0.0f32;
+    let mut at = 0;
+    for (k, row) in plain.rows.iter().enumerate() {
+        let count = row.char_count_including_newline().0;
+        let line = letters.get(at..at + count).unwrap_or_default();
+        at += count;
+        space = row.glyphs.iter().filter(|g| g.chr == ' ').map(|g| g.advance_width).fold(space, f32::max);
+        if row.ends_with_newline || k + 1 == n {
+            continue;
+        }
+        let words = line.iter().rposition(|c| !c.1.is_whitespace()).map_or(0, |i| i + 1);
+        let gaps: Vec<usize> = line.iter().take(words).filter(|c| c.1 == ' ').map(|c| c.0).collect();
+        let right = words.checked_sub(1).and_then(|i| row.glyphs.get(i)).map_or(0.0, |g| g.max_x());
+        let left = row.glyphs.first().map_or(0.0, |g| g.pos.x);
+        let room = width - (right - left);
+        if gaps.is_empty() || room <= 0.0 || room > width * 0.4 {
+            continue;
+        }
+        let each = room / gaps.len() as f32;
+        extra.extend(gaps.into_iter().map(|g| (g, each)));
+    }
+    for s in &mut job.sections {
+        if let Some(e) = extra.get(&s.byte_range.start.0) {
+            s.leading_space += e;
+        }
+    }
+    job.wrap.max_width = width + space + 1.5;
+    let set = ui.fonts_mut(|f| f.layout_job(job));
+    // The same words in each line, or left as it was.
+    if set.rows.len() == n { set } else { plain }
 }
 
 #[cfg(test)]

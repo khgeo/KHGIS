@@ -48,6 +48,7 @@ mod digitize;
 #[cfg(not(target_arch = "wasm32"))]
 mod diskwatch;
 mod docpanes;
+mod docread;
 mod doctabs;
 mod document;
 mod docx;
@@ -115,6 +116,7 @@ mod modelbuilder;
 mod modelspane;
 mod motionstudio;
 mod navui;
+mod newlayer;
 mod nldiui;
 mod opendataui;
 mod panes;
@@ -335,6 +337,10 @@ pub const ATTACH_PICK: &str = "\u{1}attach:";
 /// Starts the name of a file that the shell's `"workbook"` picker put in the inbox: a workbook or
 /// a `.csv`, opened in the Spreadsheet.
 pub const WORKBOOK_PICK: &str = "\u{1}workbook:";
+
+/// The endings the Spreadsheet and the Document open.
+pub use docread::EXTENSIONS as DOCUMENT_FILES;
+pub use sheetview::FILES as WORKBOOK_FILES;
 
 /// Starts the name of a survey form's workbook (an XLSForm) the shell's `"xlsform"` picker put in
 /// the inbox: it is made a form to fill in, not added as data.
@@ -1377,6 +1383,8 @@ pub struct UiState {
     pub about: bool,
     /// Help › Report a Problem, while open.
     pub problem_report: Option<problemreport::Window>,
+    /// Layer › Create Layer.
+    pub new_layer: newlayer::State,
     pub shortcuts: bool,
     /// The keyboard shortcuts.
     pub keymap: keymap::Keymap,
@@ -1721,6 +1729,7 @@ impl Default for UiState {
             show_me: None,
             about: false,
             problem_report: None,
+            new_layer: Default::default(),
             shortcuts: false,
             keymap: keymap::Keymap::default(),
             shortcut_editor: shortcutui::Editor::default(),
@@ -3227,6 +3236,11 @@ impl RustGisApp {
             if !name.is_empty() {
                 paper::picked(self, name, bytes);
             }
+            return Ok(Value::Null);
+        }
+        // A written document dropped on the window or opened with the app goes to the Document.
+        if !name.starts_with('\u{1}') && [".docx", ".docm", ".odt", ".md", ".rtf"].iter().any(|e| name.to_lowercase().ends_with(e)) {
+            docread::open(self, name, bytes);
             return Ok(Value::Null);
         }
         if let Some(name) = name.strip_prefix(WORKBOOK_PICK) {
@@ -8846,6 +8860,7 @@ impl RustGisApp {
         chrome::command_search(self, &ctx);
         shortcutui::show(self, &ctx);
         chrome::about(self, &ctx);
+        newlayer::window(self, &ctx);
         problemreport::show(self, &ctx);
         #[cfg(not(target_arch = "wasm32"))]
         agentthreads::windows(self, &ctx);
