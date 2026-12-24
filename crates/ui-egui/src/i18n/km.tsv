@@ -6014,7 +6014,6 @@ As in LaTeX: \frac{a}{b}, x_i, x^2, \sqrt{x}, \sum_{i=1}^{n}, \alpha, \bar{x}, \
 Asks Crossref, where journals register their articles	សួរ Crossref ជាកន្លែងដែលទស្សនាវដ្ដីចុះបញ្ជីអត្ថបទ
 Author, year or title	អ្នកនិពន្ធ ឆ្នាំ ឬចំណងជើង
 Authors	អ្នកនិពន្ធ
-Authors¹, on the next lines (Shift+Enter) ¹Department, University, City, Country; email	អ្នកនិពន្ធ¹, បន្ទាត់បន្ទាប់ (Shift+Enter) ¹ដេប៉ាតឺម៉ង់ សាកលវិទ្យាល័យ ទីក្រុង ប្រទេស; អ៊ីមែល
 Check the Paper	ពិនិត្យអត្ថបទ
 Citation style	រចនាបថដកស្រង់
 Citations go to Word as {Author, Year #Record}: EndNote formats them there with Update Citations and Bibliography	ការដកស្រង់ទៅ Word ជា {Author, Year #Record}៖ EndNote រៀបចំវានៅទីនោះដោយ Update Citations and Bibliography
@@ -6127,3 +6126,75 @@ One column of a journal's page	មួយជួរឈរនៃទំព័រទ�
 A journal's whole page	ពេញទំព័រទស្សនាវដ្ដី
 As wide as the text	ទទឹងស្មើអត្ថបទ
 Full	ពេញ
+All Tabs	ផ្ទាំងទាំងអស់
+All the tabs: find one, or group them	ផ្ទាំងទាំងអស់៖ ស្វែងរក ឬដាក់ជាក្រុម
+Authors, then (Shift+Enter) where they are from	អ្នកនិពន្ធ រួច (Shift+Enter) ស្ថាប័នរបស់ពួកគេ
+Beside, or under	ក្បែរ ឬខាងក្រោម
+Close Other Documents	បិទឯកសារផ្សេងទៀត
+Close Split View	បិទទិដ្ឋភាពពុះ
+Close the split view (its tab stays)	បិទទិដ្ឋភាពពុះ (ផ្ទាំងនៅដដែល)
+Next to the map, layout or document in view; or drag the tab there	ក្បែរផែនទី ប្លង់ ឬឯកសារដែលកំពុងមើល ឬអូសផ្ទាំងទៅទីនោះ
+Split View: Beside	ទិដ្ឋភាពពុះ៖ ក្បែរ
+Split View: Under	ទិដ្ឋភាពពុះ៖ ខាងក្រោម
+Group {n}	ក្រុម {n}
+Tab Group	ក្រុមផ្ទាំង
+Out of Its Group	ចេញពីក្រុម
+Click to show its tabs	ចុចដើម្បីបង្ហាញផ្ទាំង
+Click to fold it; right-click to name it	ចុចដើម្បីបត់ ចុចស្ដាំដើម្បីដាក់ឈ្មោះ
+Group name	ឈ្មោះក្រុម
+Ungroup All	បំបែកក្រុមទាំងអស់
+Find a tab	ស្វែងរកផ្ទាំង
+Group by Kind	ដាក់ជាក្រុមតាមប្រភេទ
+Maps, layouts and documents, a group each	ផែនទី ប្លង់ និងឯកសារ ក្រុមមួយៗ
+Documents	ឯកសារ
+Project Contents	មាតិកាគម្រោង
+All the project keeps: maps, data, results, papers and files, and whether it can be shared	អ្វីៗដែលគម្រោងរក្សា៖ ផែនទី ទិន្នន័យ លទ្ធផល អត្ថបទ និងឯកសារ ហើយអាចចែករំលែកបានឬនៅ
+{name} is too large to keep in the project: 40 MB a file, 150 MB together	{name} ធំពេកសម្រាប់រក្សាក្នុងគម្រោង៖ ឯកសារមួយ 40 MB សរុប 150 MB
+Any file	ឯកសារណាមួយ
+{n} features	{n} វត្ថុ
+{n} cells	{n} ក្រឡា
+{n} cards	{n} កាត
+{n} results	{n} លទ្ធផល
+{n} references	ឯកសារយោង {n}
+{n} pages	{n} ទំព័រ
+A title and the authors	ចំណងជើង និងអ្នកនិពន្ធ
+What was asked and how, in a few lines	សំណួរ និងវិធីសាស្ត្រ ពីរបីបន្ទាត់
+Where the data are from, with their dates	ទិន្នន័យមកពីណា និងកាលបរិច្ឆេទ
+A licence, so others know what they may do with it	អាជ្ញាប័ណ្ណ ដើម្បីឱ្យអ្នកដទៃដឹងថាអាចប្រើយ៉ាងណា
+All the data are in the file	ទិន្នន័យទាំងអស់នៅក្នុងឯកសារ
+Every layer's coordinate system is known	ប្រព័ន្ធកូអរដោនេនៃស្រទាប់ទាំងអស់ត្រូវបានដឹង
+Everything is saved	អ្វីៗបានរក្សាទុក
+The Document says how the results were made	ឯកសារប្រាប់ពីរបៀបធ្វើលទ្ធផល
+The paper has nothing that must be put right	អត្ថបទគ្មានអ្វីដែលត្រូវកែ
+{n} to put right: Paper, Check the Paper	{n} ត្រូវកែ៖ អត្ថបទស្រាវជ្រាវ, ពិនិត្យអត្ថបទ
+How the results were made	របៀបធ្វើលទ្ធផល
+How the Results Were Made	របៀបធ្វើលទ្ធផល
+The steps below were run in {app}, in this order.	ជំហានខាងក្រោមបានធ្វើក្នុង {app} តាមលំដាប់នេះ។
+One file with all its data	ឯកសារមួយមានទិន្នន័យទាំងអស់
+Save as One File	រក្សាទុកជាឯកសារតែមួយ
+The maps, data, sheets, results, paper, slides and files below, in one project file	ផែនទី ទិន្នន័យ សន្លឹក លទ្ធផល អត្ថបទ ស្លាយ និងឯកសារខាងក្រោម ក្នុងឯកសារគម្រោងតែមួយ
+All of it is in the project file.	ទាំងអស់នៅក្នុងឯកសារគម្រោង។
+{n} of these are read from elsewhere: marked below.	{n} ក្នុងនេះអានពីកន្លែងផ្សេង៖ មានសម្គាល់ខាងក្រោម។
+Ready to Share	រួចរាល់សម្រាប់ចែករំលែក
+In This Project	ក្នុងគម្រោងនេះ
+Find by name	ស្វែងរកតាមឈ្មោះ
+In the file	ក្នុងឯកសារ
+From the web	ពីអ៊ីនធឺណិត
+Read from its address as it is drawn: it needs the internet	អានពីអាសយដ្ឋានពេលគូរ៖ ត្រូវការអ៊ីនធឺណិត
+Linked file	ឯកសារភ្ជាប់
+Files	ឯកសារភ្ជាប់មកជាមួយ
+Add a File…	បន្ថែមឯកសារ…
+A questionnaire, a permit, photos, an article, a script: kept in the project file	កម្រងសំណួរ លិខិតអនុញ្ញាត រូបថត អត្ថបទ ស្គ្រីប៖ រក្សាក្នុងឯកសារគម្រោង
+What it is	ជាអ្វី
+A copy on this device	ច្បាប់ចម្លងនៅលើឧបករណ៍នេះ
+About the Research	អំពីការស្រាវជ្រាវ
+What was asked, where, when and how	សំណួរ ទីកន្លែង ពេលវេលា និងវិធីសាស្ត្រ
+Data sources	ប្រភពទិន្នន័យ
+Each with its owner, date and address	ម្ចាស់ កាលបរិច្ឆេទ និងអាសយដ្ឋាននៃប្រភពនីមួយៗ
+Licence	អាជ្ញាប័ណ្ណ
+Contact	ទំនាក់ទំនង
+Take from the Document	យកពីឯកសារ
+Its title, authors, abstract and keywords	ចំណងជើង អ្នកនិពន្ធ មូលន័យសង្ខេប និងពាក្យគន្លឹះ
+The tools and statistics you run are listed here, in order.	ឧបករណ៍ និងស្ថិតិដែលអ្នកប្រើមានរាយនៅទីនេះ តាមលំដាប់។
+Put in the Document	ដាក់ក្នុងឯកសារ
+As a numbered list, so others can do the same again	ជាបញ្ជីមានលេខ ដើម្បីឱ្យអ្នកដទៃធ្វើតាមបាន

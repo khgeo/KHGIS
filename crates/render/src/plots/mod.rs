@@ -21,7 +21,7 @@ use rustgis_map::{Layer, Rgba};
 
 use crate::canvas::Canvas;
 
-pub use stats::{Stat, Whisker};
+pub use stats::{Stat, Whisker, grouped};
 
 /// A chart's kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

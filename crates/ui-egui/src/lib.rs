@@ -100,7 +100,9 @@ pub mod phonegis;
 pub mod phonegps;
 pub mod phonelabs;
 pub mod phonereport;
+mod projecthub;
 pub mod rslabphone;
+mod tabgroups;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod console;
 mod explodeview;
@@ -323,6 +325,10 @@ pub const ENTRIES_PICK: &str = "\u{1}entries:";
 /// Starts the name of a file that the shell's `"references"` and `"figure"` pickers put in the
 /// inbox: references or a picture, for the Document.
 pub const PAPER_PICK: &str = "\u{1}paper:";
+
+/// Starts the name of a file that the shell's `"attach"` picker put in the inbox: any file, kept
+/// with the project.
+pub const ATTACH_PICK: &str = "\u{1}attach:";
 
 /// Starts the name of a file that the shell's `"workbook"` picker put in the inbox: a workbook or
 /// a `.csv`, opened in the Spreadsheet.
@@ -1258,6 +1264,7 @@ pub struct UiState {
     pub right_open: Vec<RightPane>,
     /// Documents open as view tabs beside the maps and layouts ([`doctabs`]).
     pub doc_tabs: doctabs::Docs,
+    pub(crate) hub: projecthub::State,
     /// The Statistics tab, and the sheets read for charts.
     pub(crate) stats: statistics::State,
     pub(crate) plots: plotsend::State,
@@ -1651,6 +1658,7 @@ impl Default for UiState {
     fn default() -> Self {
         UiState {
             doc_tabs: doctabs::Docs::default(),
+            hub: projecthub::State::default(),
             stats: statistics::State::default(),
             plots: plotsend::State::default(),
             sheet: sheetview::State::default(),
@@ -3205,6 +3213,12 @@ impl RustGisApp {
             }
             return Ok(Value::Null);
         }
+        if let Some(name) = name.strip_prefix(ATTACH_PICK) {
+            if !name.is_empty() {
+                projecthub::attach(self, name, bytes);
+            }
+            return Ok(Value::Null);
+        }
         if let Some(name) = name.strip_prefix(PAPER_PICK) {
             if !name.is_empty() {
                 paper::picked(self, name, bytes);
@@ -4227,6 +4241,8 @@ impl RustGisApp {
         dashboard::follow_project(self);
         formview::follow_project(self);
         document::follow_project(self);
+        statistics::follow_project(self);
+        projecthub::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4297,6 +4313,8 @@ impl RustGisApp {
             dashboard::keep_in_project(self);
             formview::keep_in_project(self);
             document::keep_in_project(self);
+            statistics::keep_in_project(self);
+            projecthub::keep_in_project(self);
             self.ui.doc_tabs.forget_unsaved();
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -6587,6 +6605,7 @@ impl RustGisApp {
             }
             "ui.present" => slideshow::start(self, p)?,
             "ui.statistics" => doctabs::open(self, doctabs::Doc::Statistics),
+            "ui.projectContents" => doctabs::open(self, doctabs::Doc::Contents),
             "ui.exportPresentation" => {
                 let i = rustgis_engine::cmd::presentation::index(&self.session, p)?;
                 docpanes::refresh(self, i, None);

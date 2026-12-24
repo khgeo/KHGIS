@@ -33,6 +33,8 @@ struct Answer {
     /// The chart drawn, by what it was drawn for.
     tex: Option<(String, Result<egui::TextureHandle, String>)>,
     open: bool,
+    /// Small enough to keep with the project.
+    small: bool,
 }
 
 pub struct State {
@@ -238,8 +240,11 @@ pub(crate) fn run(app: &mut RustGisApp) {
             for a in &mut st.answers {
                 a.open = false;
             }
-            st.answers
-                .insert(0, Answer { from, title: tl!(test_of(st.test).name).to_string(), asked: q, params: p, v, tex: None, open: true });
+            let small = v.to_string().len() <= MOST;
+            st.answers.insert(
+                0,
+                Answer { small, from, title: tl!(test_of(st.test).name).to_string(), asked: q, params: p, v, tex: None, open: true },
+            );
             st.answers.truncate(30);
         }
         Err(e) => app.ui.stats.error = Some(e),
@@ -458,6 +463,7 @@ fn answer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize) -> bool {
                 v: Value::Null,
                 tex: None,
                 open: false,
+                small: false,
             },
         )
     }) else {
@@ -565,6 +571,74 @@ fn answer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize) -> bool {
         *slot = a;
     }
     keep
+}
+
+/// The project's setting key for the results.
+pub(crate) const KEY: &str = "statistics";
+
+/// The largest result kept with the project, as text.
+const MOST: usize = 2 << 20;
+
+/// What the project keeps of the results when it is saved (none when there are none).
+pub(crate) fn kept(app: &RustGisApp) -> Option<Value> {
+    let one = |a: &Answer| {
+        let (kind, name) = match &a.from {
+            From::Sheet(n) => ("sheet", n),
+            From::Layer(n) => ("layer", n),
+            From::Table(n) => ("table", n),
+        };
+        json!({"from": kind, "name": name, "title": a.title, "asked": a.asked, "params": a.params, "result": a.v})
+    };
+    let all: Vec<Value> = app.ui.stats.answers.iter().filter(|a| a.small).map(one).collect();
+    (!all.is_empty()).then(|| json!({"answers": all}))
+}
+
+/// Keeps the results with the project (when saved).
+pub fn keep_in_project(app: &mut RustGisApp) {
+    let v = kept(app);
+    let settings = &mut app.session.project.tool_settings;
+    match v {
+        None => {
+            settings.remove(KEY);
+        }
+        Some(v) => {
+            settings.insert(KEY.to_string(), v);
+        }
+    }
+}
+
+/// The results the project now open kept.
+pub fn follow_project(app: &mut RustGisApp) {
+    let v = app.session.project.tool_settings.get(KEY).cloned().unwrap_or_default();
+    let text = |a: &Value, k: &str| a[k].as_str().unwrap_or_default().to_string();
+    let answers = v["answers"].as_array().into_iter().flatten().take(30).map(|a| {
+        let name = text(a, "name");
+        let from = match a["from"].as_str() {
+            Some("sheet") => From::Sheet(name),
+            Some("table") => From::Table(name),
+            _ => From::Layer(name),
+        };
+        Answer {
+            from,
+            title: text(a, "title"),
+            asked: text(a, "asked"),
+            params: a["params"].clone(),
+            v: a["result"].clone(),
+            tex: None,
+            open: false,
+            small: true,
+        }
+    });
+    app.ui.stats = State { answers: answers.collect(), ..State::default() };
+}
+
+/// Each result in a line: the test, what was asked of what, and what was found.
+pub(crate) fn findings(app: &RustGisApp) -> Vec<String> {
+    let one = |a: &Answer| {
+        let (From::Sheet(n) | From::Layer(n) | From::Table(n)) = &a.from;
+        format!("{} ({}; {n}): {}", a.title, a.asked, finding(&a.v))
+    };
+    app.ui.stats.answers.iter().rev().map(one).collect()
 }
 
 /// The Statistics tab, filling `ui`.

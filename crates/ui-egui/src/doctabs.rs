@@ -24,10 +24,13 @@ pub enum Doc {
     Report,
     Presentation,
     Notebook,
+    /// What the project holds, and what is said of it.
+    Contents,
 }
 
 impl Doc {
-    pub const ALL: [Doc; 10] = [
+    pub const ALL: [Doc; 11] = [
+        Doc::Contents,
         Doc::Table,
         Doc::Spreadsheet,
         Doc::Dashboard,
@@ -52,6 +55,7 @@ impl Doc {
             Doc::Report => "Report",
             Doc::Presentation => "Presentation",
             Doc::Notebook => "Notebook",
+            Doc::Contents => "Project Contents",
         }
     }
 
@@ -65,6 +69,7 @@ impl Doc {
             Doc::Charts => "chart_gallery",
             Doc::Statistics => "stats",
             Doc::Notebook => "python",
+            Doc::Contents => "folder",
             Doc::Report | Doc::Presentation => "pane",
         }
     }
@@ -81,13 +86,14 @@ impl Doc {
             Doc::Report => "A report of a layer's features: fields, groups, statistics and pictures",
             Doc::Presentation => "Pages to present: maps, layouts and text",
             Doc::Notebook => "Text and command cells, run in place",
+            Doc::Contents => "All the project keeps: maps, data, results, papers and files, and whether it can be shared",
         }
     }
 
     /// The side pane that shows the same document.
     fn pane(self) -> Option<RightPane> {
         match self {
-            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form | Doc::Statistics => None,
+            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form | Doc::Statistics | Doc::Contents => None,
             Doc::Charts => Some(RightPane::Charts),
             Doc::Report => Some(RightPane::Report),
             Doc::Presentation => Some(RightPane::Presentation),
@@ -103,25 +109,66 @@ impl Doc {
 pub struct Docs {
     pub open: Vec<Doc>,
     pub active: Option<Doc>,
+    /// A document beside (or under) what is in view, and which of the two the keyboard is of.
+    pub split: Option<Split>,
+    pub side: bool,
+    /// The tabs' groups, and the names they knew.
+    pub groups: Vec<crate::tabgroups::Group>,
+    pub(crate) names: crate::tabgroups::Names,
     seen: (usize, Option<usize>),
     /// [`tools_unsaved`]'s last answer and when.
     unsaved: std::cell::Cell<Option<(web_time::Instant, bool)>>,
 }
 
-/// Whether `doc` is the document shown in the map's place.
+/// A document shown beside or under what is in view.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Split {
+    pub doc: Doc,
+    pub below: bool,
+    /// The share of the room it takes.
+    pub share: f32,
+}
+
+/// Whether `doc` is shown: in the map's place, or beside it.
 pub fn shows(app: &RustGisApp, doc: Doc) -> bool {
-    app.chrome.is_none() && app.ui.doc_tabs.active == Some(doc)
+    app.chrome.is_none() && (app.ui.doc_tabs.active == Some(doc) || beside(app).is_some_and(|s| s.doc == doc))
+}
+
+/// The document beside what is in view.
+pub(crate) fn beside(app: &RustGisApp) -> Option<Split> {
+    let d = &app.ui.doc_tabs;
+    d.split.filter(|s| app.chrome.is_none() && d.active != Some(s.doc) && d.open.contains(&s.doc))
+}
+
+/// Whether `doc` is shown and the keyboard is its: of two side by side, the one last clicked.
+pub(crate) fn works(app: &RustGisApp, doc: Doc) -> bool {
+    match beside(app) {
+        Some(s) if app.ui.doc_tabs.side => s.doc == doc,
+        _ => app.chrome.is_none() && app.ui.doc_tabs.active == Some(doc),
+    }
+}
+
+/// Shows `doc` beside (or under) what is in view.
+pub(crate) fn split(app: &mut RustGisApp, doc: Doc, below: bool) {
+    open(app, doc);
+    let d = &mut app.ui.doc_tabs;
+    let share = d.split.map_or(0.5, |s| s.share);
+    (d.split, d.side) = (Some(Split { doc, below, share }), true);
+    if d.active == Some(doc) {
+        // The map or layout comes back into view beside it.
+        d.active = None;
+    }
 }
 
 /// A tab shown that keeps its own Undo and Redo (the Spreadsheet, the Document): the toolbar's
 /// Undo and Redo act on it, not on the project.
 pub(crate) fn owns_undo(app: &RustGisApp) -> bool {
-    shows(app, Doc::Spreadsheet) || shows(app, Doc::Document)
+    works(app, Doc::Spreadsheet) || works(app, Doc::Document)
 }
 
 /// Whether that tab has a change to undo (or redo).
 pub(crate) fn can_undo(app: &RustGisApp, redo: bool) -> bool {
-    if shows(app, Doc::Document) {
+    if works(app, Doc::Document) {
         app.ui.document.can_undo(redo)
     } else {
         let b = &app.ui.sheet.book;
@@ -131,7 +178,7 @@ pub(crate) fn can_undo(app: &RustGisApp, redo: bool) -> bool {
 
 /// Undoes (or redoes) the tab's last change.
 pub(crate) fn undo(app: &mut RustGisApp, redo: bool) {
-    if shows(app, Doc::Document) {
+    if works(app, Doc::Document) {
         app.ui.document.undo(redo);
     } else if redo {
         app.ui.sheet.book.redo();
@@ -158,6 +205,12 @@ pub fn open(app: &mut RustGisApp, doc: Doc) {
     if !d.open.contains(&doc) {
         d.open.push(doc);
     }
+    // Beside what is in view already: it stays there.
+    if d.split.is_some_and(|s| s.doc == doc) && d.active != Some(doc) {
+        d.side = true;
+        return;
+    }
+    d.side = false;
     d.active = Some(doc);
     app.mb.active = false;
     app.ui.doc_tabs.seen = view_key(app);
@@ -169,6 +222,9 @@ pub fn close(app: &mut RustGisApp, doc: Doc) {
     d.open.retain(|x| *x != doc);
     if d.active == Some(doc) {
         d.active = None;
+    }
+    if d.split.is_some_and(|s| s.doc == doc) {
+        d.split = None;
     }
 }
 
@@ -199,6 +255,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
         Doc::Document => crate::document::show(app, ui),
         Doc::Form => crate::formview::show(app, ui),
         Doc::Statistics => crate::statistics::show(app, ui),
+        Doc::Contents => crate::projecthub::show(app, ui),
         Doc::Table => {
             if app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
                 egui::Frame::NONE.inner_margin(egui::Margin::same(24)).show(ui, |ui| {
@@ -226,7 +283,13 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
                             Doc::Report => crate::reportpane::report(app, ui, &t),
                             Doc::Presentation => crate::docpanes::presentation(app, ui, &t),
                             Doc::Notebook => crate::docpanes::notebook(app, ui, &t),
-                            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form | Doc::Statistics => {}
+                            Doc::Table
+                            | Doc::Spreadsheet
+                            | Doc::Dashboard
+                            | Doc::Document
+                            | Doc::Form
+                            | Doc::Statistics
+                            | Doc::Contents => {}
                         }
                     });
                 });
@@ -255,12 +318,13 @@ pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// What the Spreadsheet, Dashboard and Document hold, as the project keeps them, with their keys.
-fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 4] {
+fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 5] {
     [
         (crate::sheetview::KEY, crate::sheetview::kept(app)),
         (crate::dashboard::KEY, crate::dashboard::kept(app)),
         (crate::document::KEY, crate::document::kept(app)),
         (crate::formview::KEY, crate::formview::kept(app)),
+        (crate::statistics::KEY, crate::statistics::kept(app)),
     ]
 }
 
@@ -283,7 +347,7 @@ pub fn tools_unsaved(app: &RustGisApp) -> bool {
         return v;
     }
     let settings = &app.session.project.tool_settings;
-    let changed = tools(app).iter().any(|(k, v)| v.as_ref() != settings.get(*k));
+    let changed = crate::projecthub::unsaved(app) || tools(app).iter().any(|(k, v)| v.as_ref() != settings.get(*k));
     app.ui.doc_tabs.unsaved.set(Some((now, changed)));
     changed
 }
@@ -293,9 +357,11 @@ const KEY: &str = "documentTabs";
 
 /// Keeps the tabs open with the project (when saved).
 pub fn keep_in_project(app: &mut RustGisApp) {
-    let v = json!({"open": app.ui.doc_tabs.open});
+    let d = &app.ui.doc_tabs;
+    let v = json!({"open": d.open, "groups": d.groups, "split": d.split});
+    let empty = d.open.is_empty() && d.groups.is_empty();
     let settings = &mut app.session.project.tool_settings;
-    if app.ui.doc_tabs.open.is_empty() {
+    if empty {
         settings.remove(KEY);
     } else if settings.get(KEY) != Some(&v) {
         settings.insert(KEY.to_string(), v);
@@ -306,7 +372,12 @@ pub fn keep_in_project(app: &mut RustGisApp) {
 pub fn follow_project(app: &mut RustGisApp) {
     let open = app.session.project.tool_settings.get(KEY).and_then(|v| serde_json::from_value::<Vec<Doc>>(v["open"].clone()).ok());
     app.ui.doc_tabs.open = open.unwrap_or_default();
-    app.ui.doc_tabs.active = None;
+    let v = app.session.project.tool_settings.get(KEY).cloned().unwrap_or_default();
+    let d = &mut app.ui.doc_tabs;
+    d.groups = serde_json::from_value(v["groups"].clone()).unwrap_or_default();
+    d.split = serde_json::from_value(v["split"].clone()).ok().flatten();
+    d.active = None;
+    d.side = false;
 }
 
 #[cfg(test)]

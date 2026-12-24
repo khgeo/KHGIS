@@ -1534,6 +1534,7 @@ fn services(
                     ("answers", _) => rustgis_ui_egui::ANSWERS_PICK,
                     ("workbook", _) => rustgis_ui_egui::WORKBOOK_PICK,
                     ("entries", _) => rustgis_ui_egui::ENTRIES_PICK,
+                    ("attach", _) => rustgis_ui_egui::ATTACH_PICK,
                     ("references" | "figure", _) => rustgis_ui_egui::PAPER_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
@@ -1548,7 +1549,7 @@ fn services(
                 if exts.is_empty() { rfd::AsyncFileDialog::new() } else { rfd::AsyncFileDialog::new().add_filter(exts.join(", "), &exts) }
             } else if purpose == "shortcuts" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Keyboard shortcuts"), &["json", "rgisshortcuts"])
-            } else if purpose == "survey" {
+            } else if purpose == "survey" || purpose == "attach" {
                 // Any file: a phone's picker greys out an extension it doesn't know.
                 rfd::AsyncFileDialog::new()
             } else if purpose == "xlsform" {

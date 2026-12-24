@@ -445,7 +445,7 @@ impl State {
 /// Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z) while the Document is shown: its own Undo and Redo, in a text
 /// box too (a box's own undo would only know its own text), taken before the app's shortcuts.
 pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
-    if !crate::doctabs::shows(app, crate::doctabs::Doc::Document) {
+    if !crate::doctabs::works(app, crate::doctabs::Doc::Document) {
         return;
     }
     let cmd = egui::Modifiers::COMMAND;
@@ -811,11 +811,14 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             step(app);
             ui.ctx().request_repaint();
         }
+        // The room there is, whatever the toolbar's rows ask for.
+        let room = ui.max_rect();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
+            ui.set_max_width(room.width() - 20.0);
             toolbar(app, ui);
             atlas_bar(app, ui, &t);
         });
-        let avail = ui.available_rect_before_wrap();
+        let avail = ui.available_rect_before_wrap().intersect(room);
         let side = if app.ui.document.preview { (avail.width() * 0.38).clamp(220.0, 520.0) } else { 0.0 };
         let left = Rect::from_min_max(avail.min, pos2(avail.max.x - side, avail.max.y));
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(left));
@@ -1461,7 +1464,7 @@ fn text_block(
             let hint = match b.kind {
                 Kind::Title => tl!("Title"),
                 Kind::Heading => tl!("Heading"),
-                Kind::Authors => tl!("Authors¹, on the next lines (Shift+Enter) ¹Department, University, City, Country; email"),
+                Kind::Authors => tl!("Authors, then (Shift+Enter) where they are from"),
                 Kind::Abstract => tl!("What was asked, what was done, what was found, and what it means"),
                 Kind::Keywords => tl!("four to six, with commas between"),
                 _ => tl!("Write here"),
@@ -1902,7 +1905,8 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
     let Some(i) = focused else { return };
     let Some(mut look) = st.blocks.get(i).map(|b| b.look.clone()) else { return };
     let before = look.clone();
-    ui.horizontal(|ui| {
+    {
+        // In the toolbar's own rows, so it goes on in the next where there is no room.
         ui.spacing_mut().item_spacing.x = 3.0;
         let default = tl!("Default font").to_string();
         let shown = if look.font.is_empty() { default.clone() } else { look.font.clone() };
@@ -1987,7 +1991,8 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
                 look.align = a;
             }
         }
-    });
+        ui.spacing_mut().item_spacing.x = 6.0;
+    }
     if look != before
         && let Some(b) = app.ui.document.blocks.get_mut(i)
     {

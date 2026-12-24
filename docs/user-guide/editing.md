@@ -786,6 +786,31 @@ dots an inch, a long abstract. It doesn't check what the paper says.
 equations. With **Word: EndNote citations** on, citations go as `{Yam, 2024 #12}`, which EndNote formats in Word
 (Update Citations and Bibliography) from the library they came from.
 
+## One project file, and its contents
+
+**Project › Project Contents** (also under **＋** by the map tabs) lists all the project holds: maps and their
+layers, layouts, sheets, the Dashboard, statistics results, the Document with its references, forms, slides and
+notebooks. A click opens one. Each says whether it is in the project file, a file linked on this computer, or read
+from the web as it is drawn. Statistics results are kept with the project from one session to the next.
+
+**Files** keeps anything else with it, up to 40 MB each and 150 MB together: a questionnaire, a permit, photos, an
+article, a script. **About the Research** holds its title, authors, summary, data sources and licence. **Ready to
+Share** says what is still missing, and **How the Results Were Made** lists the tools and tests run, in order, to
+put in the Document.
+
+**Save as One File** saves it all: the project file in the browser, a project package (`.rgispkg`), with linked
+rasters in it, on the desktop. Basemaps and web layers still need the internet.
+
+## Tabs side by side and in groups
+
+Right-click a document's tab for **Split View: Beside** or **Under**, or drag the tab to the right or the foot of the
+view: write in the Document beside the map, or see the Spreadsheet and the Dashboard together. The bar between them
+shares the room; Undo is of the side last clicked.
+
+Right-click any tab for **Tab Group**: a group has a name and a colour, folds to its name with a click, and takes
+tabs dragged onto it. **▾** beside **＋** lists every tab, finds one by name, and groups them by kind. Groups and the
+split are kept with the project.
+
 ## Forms
 
 The **Form** tab (**＋** beside the map tabs) shows a layer's or a table's records one at a time, to

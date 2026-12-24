@@ -958,10 +958,107 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     crate::modelbuilder::follow_view(app);
     crate::doctabs::follow(app);
+    crate::tabgroups::follow(app);
     // A shell with its own interface (the touch interface) switches views itself.
     if app.chrome.is_none() {
         view_tabs(app, ui, &t);
     }
+    let whole = ui.available_rect_before_wrap();
+    if let Some(split) = crate::doctabs::beside(app) {
+        beside(app, ui, &t, split);
+    } else {
+        view(app, ui, &t);
+    }
+    if app.chrome.is_none() {
+        split_drop(app, ui, &t, whole);
+    }
+}
+
+/// What is in view, and a document beside or under it, a bar between them to share the room by.
+fn beside(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, split: crate::doctabs::Split) {
+    const BAR: f32 = 5.0;
+    const HEAD: f32 = 22.0;
+    let whole = ui.available_rect_before_wrap();
+    let share = split.share.clamp(0.15, 0.85);
+    let (main, bar, side) = if split.below {
+        let y = whole.max.y - whole.height() * share;
+        (whole.with_max_y(y), Rect::from_x_y_ranges(whole.x_range(), y..=y + BAR), whole.with_min_y(y + BAR))
+    } else {
+        let x = whole.max.x - whole.width() * share;
+        (whole.with_max_x(x), Rect::from_x_y_ranges(x..=x + BAR, whole.y_range()), whole.with_min_x(x + BAR))
+    };
+    // The one pressed takes the keyboard.
+    if let Some(p) = ui.input(|i| i.pointer.primary_pressed().then(|| i.pointer.interact_pos()).flatten())
+        && whole.contains(p)
+        && ui.ctx().layer_id_at(p) == Some(ui.layer_id())
+    {
+        app.ui.doc_tabs.side = side.contains(p);
+    }
+    let child = |ui: &mut Ui, r: Rect, salt: &str| {
+        let mut c = ui.new_child(egui::UiBuilder::new().id_salt(("view_split", salt)).max_rect(r));
+        c.set_clip_rect(r.intersect(ui.clip_rect()));
+        c
+    };
+    let mut m = child(ui, main, "main");
+    view(app, &mut m, t);
+    // The other's name, and what can be done with it.
+    let head = side.with_max_y(side.min.y + HEAD);
+    ui.painter().rect_filled(head, 0.0, t.tab_strip);
+    let mut h = ui
+        .new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(6.0, 1.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    h.spacing_mut().item_spacing.x = 2.0;
+    h.spacing_mut().button_padding = vec2(4.0, 0.0);
+    let (mut close, mut turn, mut fill) = (false, false, false);
+    close |= h.small_button("✕").on_hover_text(tl!("Close the split view (its tab stays)")).clicked();
+    turn |= h.small_button(if split.below { "◨" } else { "⬓" }).on_hover_text(tl!("Beside, or under")).clicked();
+    fill |= h.small_button("⛶").on_hover_text(tl!("Full size")).clicked();
+    h.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(tl!(split.doc.title())).font(semibold(12.0)).color(t.text)).truncate());
+    });
+    let mut s = child(ui, side.with_min_y(side.min.y + HEAD), "side");
+    crate::doctabs::show(app, &mut s, split.doc);
+    // The bar, over both.
+    let r = ui.interact(bar.expand(1.0), egui::Id::unique("view_split_bar"), Sense::drag());
+    let icon = if split.below { egui::CursorIcon::ResizeRow } else { egui::CursorIcon::ResizeColumn };
+    let r = r.on_hover_cursor(icon);
+    ui.painter().rect_filled(bar, 0.0, if r.hovered() || r.dragged() { t.accent } else { t.border });
+    let now = &mut app.ui.doc_tabs;
+    if let (true, Some(p)) = (r.dragged(), r.interact_pointer_pos()) {
+        let share = if split.below { (whole.max.y - p.y) / whole.height() } else { (whole.max.x - p.x) / whole.width() };
+        now.split = Some(crate::doctabs::Split { share: share.clamp(0.15, 0.85), ..split });
+    }
+    if turn {
+        now.split = Some(crate::doctabs::Split { below: !split.below, ..split });
+    }
+    if close || fill {
+        now.split = None;
+    }
+    if fill {
+        crate::doctabs::open(app, split.doc);
+    }
+    ui.allocate_rect(whole, Sense::hover());
+}
+
+/// While a document's tab is dragged over the view: the half it would take, and when it is let go
+/// there, the split.
+fn split_drop(app: &mut RustGisApp, ui: &Ui, t: &Tokens, whole: Rect) {
+    let Some(doc) = egui::DragAndDrop::payload::<DraggedDoc>(ui.ctx()) else { return };
+    let Some(p) = ui.ctx().pointer_interact_pos().filter(|p| whole.contains(*p)) else { return };
+    let right = p.x > whole.min.x + whole.width() * 0.6;
+    let below = !right && p.y > whole.min.y + whole.height() * 0.6;
+    if !(right || below) {
+        return;
+    }
+    let half = if below { whole.with_min_y(whole.center().y) } else { whole.with_min_x(whole.center().x) };
+    ui.painter().rect_filled(half, 4.0, t.accent.gamma_multiply(0.18));
+    ui.painter().rect_stroke(half.shrink(2.0), 4.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+    if ui.input(|i| i.pointer.primary_released()) {
+        crate::doctabs::split(app, doc.0, below);
+    }
+}
+
+/// What is in view: a map, a layout, a document…
+fn view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     app.ui.in_use.drawn(crate::inuse::Pane::View, ui.layer_id(), ui.available_rect_before_wrap());
     crate::vertexedit::cancel_stale_drag(app);
     crate::vertexedit::say_unplaced(app);
@@ -978,7 +1075,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         return;
     }
     if app.ws.catalog_view {
-        egui::Frame::NONE.inner_margin(egui::Margin::same(16)).show(ui, |ui| crate::workspacepanes::catalog_view(app, ui, &t));
+        egui::Frame::NONE.inner_margin(egui::Margin::same(16)).show(ui, |ui| crate::workspacepanes::catalog_view(app, ui, t));
         return;
     }
     // A text selected on the map opens the Format pane (#516).
@@ -988,14 +1085,14 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     crate::radial::escape(app, ui);
     // The Layer Explorer in the map's place.
     if app.ws.explode.open {
-        crate::explodeview::show(app, ui, &t);
+        crate::explodeview::show(app, ui, t);
         return;
     }
     // Two to four maps at once, each in its view; the active one is the one worked on.
-    if crate::mapviews::show(app, ui, &t) {
+    if crate::mapviews::show(app, ui, t) {
         return;
     }
-    main_view(app, ui, &t);
+    main_view(app, ui, t);
 }
 
 /// Plays the map's animation: the camera moves through the keyframes in real time.
@@ -5496,7 +5593,7 @@ fn navigator(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t
 const NEW_TAB_W: f32 = 22.0;
 
 /// ModelBuilder's view tab, while it is open: its model's name.
-fn model_tab_name(app: &RustGisApp) -> Option<String> {
+pub(crate) fn model_tab_name(app: &RustGisApp) -> Option<String> {
     app.mb.open.then(|| if app.mb.name.trim().is_empty() { tl!("Untitled model").to_string() } else { app.mb.name.trim().to_string() })
 }
 
@@ -5525,31 +5622,26 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.painter().line_segment([pos2(r.min.x, r.max.y - 0.5), pos2(r.max.x, r.max.y - 0.5)], Stroke::new(1.0, t.border));
     // The tabs take the strip but the New Map button's room and the gaps around it.
     let views_w = map_views_button_w(ui);
-    let room = (r.width() - 6.0 - 4.0 - NEW_TAB_W - 4.0 - views_w - 8.0).max(60.0);
-    let p = &app.session.project;
-    let model = model_tab_name(app);
-    let shown_doc = app.ui.doc_tabs.active.and_then(|d| app.ui.doc_tabs.open.iter().position(|x| *x == d));
-    let in_view = if app.mb.shown() {
-        (2, 0)
-    } else if let Some(i) = shown_doc {
-        (3, i)
-    } else {
-        app.session.active_layout.map_or((0, p.active_map), |i| (1, i))
-    };
+    let room = (r.width() - 6.0 - 4.0 - 2.0 * (NEW_TAB_W + 2.0) - 4.0 - views_w - 8.0).max(60.0);
+    let row = crate::tabgroups::row(crate::tabgroups::all(app), &app.ui.doc_tabs.groups, crate::tabgroups::in_view(app).as_ref());
+    let in_view = crate::tabgroups::in_view(app);
     // Where the tab in view starts in the row, and how wide it is: it moves when a tab before it
     // changes width, even when the row's total width doesn't (two names swapped across it).
-    let tabs = p.maps.iter().enumerate().map(|(i, m)| ((0, i), &m.name));
-    let tabs = tabs.chain(p.layouts.iter().enumerate().map(|(i, l)| ((1, i), &l.name))).chain(model.iter().map(|n| ((2, 0), n)));
-    let doc_names: Vec<String> = app.ui.doc_tabs.open.iter().map(|d| tl!(d.title()).to_string()).collect();
-    let tabs = tabs.chain(doc_names.iter().enumerate().map(|(i, n)| ((3, i), n)));
     let (mut start, mut span) = (0.0, (0.0, 0.0));
-    for (tab, n) in tabs {
-        let w = view_tab_w(ui, n) + 2.0;
-        if tab == in_view {
-            span = (start, w);
-        }
+    for slot in &row {
+        let w = match slot {
+            crate::tabgroups::Slot::Chip(g) => app.ui.doc_tabs.groups.get(*g).map_or(0.0, |g| crate::tabgroups::chip_w(ui, g)),
+            crate::tabgroups::Slot::Tab(tab, _) => {
+                let w = view_tab_w(ui, &tab.name());
+                if Some(tab) == in_view.as_ref() {
+                    span = (start, w + 2.0);
+                }
+                w
+            }
+        } + 2.0;
         start += w;
     }
+    let in_view = in_view.map(|t| t.key()).unwrap_or_default();
     let key = (in_view, room.round() as i32, span.0.round() as i32, span.1.round() as i32);
     let follow = crate::ribbon::follow_active(ui, egui::Id::unique("view_tabs_active"), key);
     let strip = Rect::from_min_size(pos2(r.min.x + 6.0, r.min.y), vec2(room, r.height()));
@@ -5560,7 +5652,7 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let strip_area = crate::ribbon::arrow_scroll_area(&mut tabs_ui, t, "view_tabs", area, tips, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-            close = view_tab_row(app, ui, t, follow);
+            close = view_tab_row(app, ui, t, &row, follow);
         });
     });
     crate::widgets::yield_touch_drag(ui.ctx(), strip_area);
@@ -5575,6 +5667,16 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.painter().text(pr.center(), Align2::CENTER_CENTER, "+", regular(15.0), t.text_dim);
     let resp = resp.on_hover_text(tl!("New map, layout or document tab"));
     egui::Popup::menu(&resp).show(|ui| crate::doctabs::new_menu(app, ui));
+    // Every tab in a list, to find one among many.
+    let lr = pr.translate(vec2(NEW_TAB_W + 2.0, 0.0));
+    let resp = ui.interact(lr, egui::Id::unique("maptab_list"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("All Tabs")));
+    if resp.hovered() {
+        ui.painter().rect_filled(lr, CornerRadius::same(4), t.hover);
+    }
+    ui.painter().text(lr.center(), Align2::CENTER_CENTER, "▾", regular(13.0), t.text_dim);
+    let resp = resp.on_hover_text(tl!("All the tabs: find one, or group them"));
+    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| crate::tabgroups::list(app, ui));
     // At the strip's right end: two to four maps at once.
     let vr = Rect::from_min_size(pos2(r.max.x - views_w - 6.0, r.min.y + 4.0), vec2(views_w, 22.0));
     map_views_button(app, ui, t, vr);
@@ -5612,200 +5714,216 @@ fn map_views_button(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, vr: Rect) {
     egui::Popup::menu(&resp).show(|ui| crate::mapviews::menu(ui, app));
 }
 
-/// The view tabs in a row: maps, layouts, then ModelBuilder. The one in view scrolls into sight
-/// while `follow` says so. The map or layout whose close button was clicked, to confirm.
-fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, follow: bool) -> Option<Deletion> {
-    let names: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
-    let doc = app.ui.doc_tabs.active.is_some();
-    let active = if app.session.active_layout.is_some() || app.mb.shown() || doc { usize::MAX } else { app.session.project.active_map };
+/// The view tabs in a row, as [`crate::tabgroups::row`] orders them. The one in view scrolls into
+/// sight while `follow` says so. The map or layout whose close button was clicked, to confirm.
+fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, row: &[crate::tabgroups::Slot], follow: bool) -> Option<Deletion> {
+    use crate::tabgroups::{self, Slot, Tab};
+    let view = tabgroups::in_view(app);
+    let side = crate::doctabs::beside(app).map(|s| Tab::Doc(s.doc));
+    let maps = app.session.project.maps.len();
     // A tab's close button asks to delete its map or layout.
     let mut close: Option<Deletion> = None;
-    let mut map_tabs = Vec::with_capacity(names.len());
-    for (i, n) in names.iter().enumerate() {
-        let tr = next_view_tab(ui, view_tab_w(ui, n));
-        let resp = ui.interact(tr, egui::Id::unique(("maptab", i)), crate::widgets::reorder_sense(ui, true));
+    // The maps' and layouts' tabs as they are dragged among their own kind; not where groups set
+    // the order.
+    let grouped = !app.ui.doc_tabs.groups.is_empty();
+    let (mut map_tabs, mut layout_tabs) = ((Vec::new(), Vec::new()), (Vec::new(), Vec::new()));
+    let mut dropped: Option<(String, Option<usize>)> = None;
+    for slot in row {
+        let (tab, group) = match slot {
+            Slot::Chip(g) => {
+                let Some(w) = app.ui.doc_tabs.groups.get(*g).map(|g| tabgroups::chip_w(ui, g)) else { continue };
+                let r = next_view_tab(ui, w);
+                tabgroups::chip(app, ui, *g, r);
+                if let Some(k) = dropped_on(ui, r) {
+                    dropped = Some((k, Some(*g)));
+                }
+                continue;
+            }
+            Slot::Tab(tab, group) => (tab, *group),
+        };
+        let n = tab.name();
+        let tr = next_view_tab(ui, view_tab_w(ui, &n));
+        let (id, close_id, sense) = match tab {
+            Tab::Map(i, _) => {
+                (egui::Id::unique(("maptab", i)), egui::Id::unique(("maptab_close", i)), crate::widgets::reorder_sense(ui, true))
+            }
+            Tab::Layout(i, _) => {
+                (egui::Id::unique(("layouttab", i)), egui::Id::unique(("layouttab_close", i)), crate::widgets::reorder_sense(ui, true))
+            }
+            Tab::Model(_) => (egui::Id::unique("modeltab"), egui::Id::unique("modeltab_close"), Sense::click()),
+            Tab::Doc(d) => (
+                egui::Id::unique(("doctab", d.title())),
+                egui::Id::unique(("doctab_close", d.title())),
+                crate::widgets::reorder_sense(ui, true),
+            ),
+        };
+        let resp = ui.interact(tr, id, sense);
         // Painted, so named for screen readers (and tests).
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, n));
-        let dragging = drag_tab(ui, &resp, false, n);
-        map_tabs.push(tr);
-        let is = i == active;
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &n));
+        let dragging = match tab {
+            Tab::Map(..) => {
+                map_tabs.0.push(tr);
+                map_tabs.1.push(n.clone());
+                drag_tab(ui, &resp, false, &n)
+            }
+            Tab::Layout(..) => {
+                layout_tabs.0.push(tr);
+                layout_tabs.1.push(n.clone());
+                drag_tab(ui, &resp, true, &n)
+            }
+            Tab::Model(_) => false,
+            Tab::Doc(d) => {
+                if crate::widgets::reorder_drag(ui, &resp, true) {
+                    egui::DragAndDrop::set_payload(ui.ctx(), DraggedDoc(*d));
+                }
+                egui::DragAndDrop::payload::<DraggedDoc>(ui.ctx()).is_some_and(|x| x.0 == *d)
+            }
+        };
+        if let (Some(g), Some(k)) = (group, dropped_on(ui, tr)) {
+            dropped = Some((k, Some(g)));
+        }
+        let is = view.as_ref() == Some(tab);
+        let beside = side.as_ref() == Some(tab);
         if is && follow {
             crate::ribbon::scroll_tab_into_view(ui, tr);
         }
-        // A project keeps at least one map (`map.remove` refuses the last).
-        let last = names.len() < 2;
-        let tip = if last { tl!("A project keeps at least one map") } else { tl!("Delete Map") };
-        if is {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.ribbon);
+        let round = CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 };
+        if is || beside {
+            ui.painter().rect_filled(tr, round, if is { t.ribbon } else { t.ribbon.gamma_multiply(0.6) });
             ui.painter().rect_filled(
                 Rect::from_min_max(tr.min, pos2(tr.max.x, tr.min.y + 2.0)),
-                CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 },
-                t.accent,
+                round,
+                if is { t.accent } else { t.accent.gamma_multiply(0.5) },
             );
         } else if resp.contains_pointer() || dragging {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.hover);
+            ui.painter().rect_filled(tr, round, t.hover);
         }
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(tr.min.x + 15.0, tr.center().y), vec2(15.0, 15.0)), "map", t.icon, t.accent);
+        if let Some(c) = tabgroups::colour(group.and_then(|g| app.ui.doc_tabs.groups.get(g))) {
+            ui.painter().rect_filled(
+                Rect::from_min_max(pos2(tr.min.x - 1.0, tr.max.y - 2.5), pos2(tr.max.x + 1.0, tr.max.y - 0.5)),
+                0.0,
+                c,
+            );
+        }
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(tr.min.x + 15.0, tr.center().y), vec2(15.0, 15.0)),
+            tab.icon(),
+            t.icon,
+            t.accent,
+        );
         ui.painter().text(
             pos2(tr.min.x + 28.0, tr.center().y),
             Align2::LEFT_CENTER,
-            n,
+            &n,
             if is { semibold(12.0) } else { regular(12.0) },
             if is { t.text } else { t.text_dim },
         );
+        // A project keeps at least one map (`map.remove` refuses the last).
+        let (can, tip) = match tab {
+            Tab::Map(..) if maps < 2 => (false, tl!("A project keeps at least one map")),
+            Tab::Map(..) => (true, tl!("Delete Map")),
+            Tab::Layout(..) => (true, tl!("Delete Layout")),
+            Tab::Model(_) => (true, tl!("Close ModelBuilder")),
+            Tab::Doc(_) => (true, tl!("Close")),
+        };
         // Over the tab's fill, so painted after it.
-        if tab_close(ui, t, tr, egui::Id::unique(("maptab_close", i)), is, !last, tip) {
-            close = Some(Deletion::Map(n.clone()));
+        if tab_close(ui, t, tr, close_id, is, can, tip) {
+            match tab {
+                Tab::Map(..) => close = Some(Deletion::Map(n.clone())),
+                Tab::Layout(..) => close = Some(Deletion::Layout(n.clone())),
+                Tab::Model(_) => {
+                    let _ = app.run("ui.modelBuilder", json!({"close": true}));
+                }
+                Tab::Doc(d) => crate::doctabs::close(app, *d),
+            }
+            continue;
         }
         if resp.clicked() && !is {
-            app.mb.active = false;
-            crate::doctabs::leave(app);
-            let _ = app.run("layout.close", Value::Null);
-            let _ = app.run("map.activate", json!({"name": n}));
-            app.map.popup = None;
+            tabgroups::show(app, tab);
         }
         // Right-click for the map's menu, as in the Browser; double-click renames.
-        if resp.double_clicked() {
-            let _ = app.run("ui.dialog", json!({"name": "renameMap", "target": n}));
-        }
-        resp.context_menu(|ui| crate::panes::map_menu(app, ui, n));
-    }
-    // Layouts, after the maps.
-    let layouts: Vec<String> = app.session.project.layouts.iter().map(|l| l.name.clone()).collect();
-    let mut layout_tabs = Vec::with_capacity(layouts.len());
-    for (i, n) in layouts.iter().enumerate() {
-        let tr = next_view_tab(ui, view_tab_w(ui, n));
-        let resp = ui.interact(tr, egui::Id::unique(("layouttab", i)), crate::widgets::reorder_sense(ui, true));
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, n));
-        let dragging = drag_tab(ui, &resp, true, n);
-        layout_tabs.push(tr);
-        let is = app.session.active_layout == Some(i) && !app.mb.shown() && !doc;
-        if is && follow {
-            crate::ribbon::scroll_tab_into_view(ui, tr);
-        }
-        if is {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.ribbon);
-            ui.painter().rect_filled(
-                Rect::from_min_max(tr.min, pos2(tr.max.x, tr.min.y + 2.0)),
-                CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 },
-                t.accent,
-            );
-        } else if resp.contains_pointer() || dragging {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.hover);
-        }
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(tr.min.x + 15.0, tr.center().y), vec2(15.0, 15.0)),
-            "new_layout",
-            t.icon,
-            t.accent,
-        );
-        ui.painter().text(
-            pos2(tr.min.x + 28.0, tr.center().y),
-            Align2::LEFT_CENTER,
-            n,
-            if is { semibold(12.0) } else { regular(12.0) },
-            if is { t.text } else { t.text_dim },
-        );
-        // Over the tab's fill, so painted after it.
-        if tab_close(ui, t, tr, egui::Id::unique(("layouttab_close", i)), is, true, tl!("Delete Layout")) {
-            close = Some(Deletion::Layout(n.clone()));
-        }
-        if resp.clicked() && !is {
-            app.mb.active = false;
-            crate::doctabs::leave(app);
-            let _ = app.run("layout.activate", json!({"name": n}));
-            app.ui.tab = "Publish".into();
-        }
-        if resp.double_clicked() {
-            let _ = app.run("ui.dialog", json!({"name": "renameLayout", "target": n}));
-        }
-        resp.context_menu(|ui| crate::panes::layout_menu(app, ui, n));
-    }
-    // ModelBuilder, after the layouts.
-    if let Some(n) = model_tab_name(app) {
-        let tr = next_view_tab(ui, view_tab_w(ui, &n));
-        let resp = ui.interact(tr, egui::Id::unique("modeltab"), Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &n));
-        let is = app.mb.shown();
-        if is && follow {
-            crate::ribbon::scroll_tab_into_view(ui, tr);
-        }
-        if is {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.ribbon);
-            ui.painter().rect_filled(
-                Rect::from_min_max(tr.min, pos2(tr.max.x, tr.min.y + 2.0)),
-                CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 },
-                t.accent,
-            );
-        } else if resp.contains_pointer() {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.hover);
-        }
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(tr.min.x + 15.0, tr.center().y), vec2(15.0, 15.0)),
-            "modelbuilder",
-            t.icon,
-            t.accent,
-        );
-        ui.painter().text(
-            pos2(tr.min.x + 28.0, tr.center().y),
-            Align2::LEFT_CENTER,
-            &n,
-            if is { semibold(12.0) } else { regular(12.0) },
-            if is { t.text } else { t.text_dim },
-        );
-        if tab_close(ui, t, tr, egui::Id::unique("modeltab_close"), is, true, tl!("Close ModelBuilder")) {
-            let _ = app.run("ui.modelBuilder", json!({"close": true}));
-        }
-        if resp.clicked() && !is {
-            let _ = app.run("ui.modelBuilder", Value::Null);
+        let key = tab.key();
+        match tab {
+            Tab::Map(..) => {
+                if resp.double_clicked() {
+                    let _ = app.run("ui.dialog", json!({"name": "renameMap", "target": n}));
+                }
+                resp.context_menu(|ui| {
+                    tabgroups::menu(app, ui, &key);
+                    ui.separator();
+                    crate::panes::map_menu(app, ui, &n);
+                });
+            }
+            Tab::Layout(..) => {
+                if resp.double_clicked() {
+                    let _ = app.run("ui.dialog", json!({"name": "renameLayout", "target": n}));
+                }
+                resp.context_menu(|ui| {
+                    tabgroups::menu(app, ui, &key);
+                    ui.separator();
+                    crate::panes::layout_menu(app, ui, &n);
+                });
+            }
+            Tab::Model(_) => {}
+            Tab::Doc(d) => {
+                let resp = resp.on_hover_text(tl!(d.tip()));
+                resp.context_menu(|ui| doc_menu(app, ui, *d, &key));
+            }
         }
     }
-    // Documents (the table, charts, report, presentation, notebook), last.
-    for d in app.ui.doc_tabs.open.clone() {
-        let n = tl!(d.title()).to_string();
-        let tr = next_view_tab(ui, view_tab_w(ui, &n));
-        let resp = ui.interact(tr, egui::Id::unique(("doctab", d.title())), Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &n));
-        let is = crate::doctabs::shows(app, d);
-        if is && follow {
-            crate::ribbon::scroll_tab_into_view(ui, tr);
-        }
-        if is {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.ribbon);
-            ui.painter().rect_filled(
-                Rect::from_min_max(tr.min, pos2(tr.max.x, tr.min.y + 2.0)),
-                CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 },
-                t.accent,
-            );
-        } else if resp.contains_pointer() {
-            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.hover);
-        }
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(tr.min.x + 15.0, tr.center().y), vec2(15.0, 15.0)),
-            d.icon(),
-            t.icon,
-            t.accent,
-        );
-        ui.painter().text(
-            pos2(tr.min.x + 28.0, tr.center().y),
-            Align2::LEFT_CENTER,
-            &n,
-            if is { semibold(12.0) } else { regular(12.0) },
-            if is { t.text } else { t.text_dim },
-        );
-        if tab_close(ui, t, tr, egui::Id::unique(("doctab_close", d.title())), is, true, tl!("Close")) {
-            crate::doctabs::close(app, d);
-        } else if resp.on_hover_text(tl!(d.tip())).clicked() && !is {
-            crate::doctabs::open(app, d);
-        }
+    if let Some((key, g)) = dropped {
+        tabgroups::put(app, &key, g);
+        return close;
     }
     let layout = egui::DragAndDrop::payload::<DraggedTab>(ui.ctx()).is_some_and(|d| d.layout);
-    let (tabs, names) = if layout { (layout_tabs, layouts) } else { (map_tabs, names) };
-    tab_drop(app, ui, t, &tabs, &names, layout, false);
+    let (tabs, names) = if layout { layout_tabs } else { map_tabs };
+    if !grouped {
+        tab_drop(app, ui, t, &tabs, &names, layout, false);
+    }
     close
+}
+
+/// A document's tab's menu: beside or under what is in view, its group, closed.
+fn doc_menu(app: &mut RustGisApp, ui: &mut Ui, d: crate::doctabs::Doc, key: &str) {
+    for (below, name) in [(false, tl!("Split View: Beside")), (true, tl!("Split View: Under"))] {
+        if ui.button(name).on_hover_text(tl!("Next to the map, layout or document in view; or drag the tab there")).clicked() {
+            crate::doctabs::split(app, d, below);
+            ui.close();
+        }
+    }
+    if crate::doctabs::beside(app).is_some_and(|s| s.doc == d) && ui.button(tl!("Close Split View")).clicked() {
+        app.ui.doc_tabs.split = None;
+        ui.close();
+    }
+    ui.separator();
+    crate::tabgroups::menu(app, ui, key);
+    if ui.button(tl!("Close")).clicked() {
+        crate::doctabs::close(app, d);
+        ui.close();
+    }
+    if app.ui.doc_tabs.open.len() > 1 && ui.button(tl!("Close Other Documents")).clicked() {
+        for o in app.ui.doc_tabs.open.clone().into_iter().filter(|o| *o != d) {
+            crate::doctabs::close(app, o);
+        }
+        ui.close();
+    }
+}
+
+/// A document's tab being dragged: to a group, or to a side of the view.
+struct DraggedDoc(crate::doctabs::Doc);
+
+/// The tab let go over `r`, by what a group knows it by.
+fn dropped_on(ui: &Ui, r: Rect) -> Option<String> {
+    let ctx = ui.ctx();
+    let key = egui::DragAndDrop::payload::<DraggedDoc>(ctx).map(|d| crate::tabgroups::Tab::Doc(d.0).key()).or_else(|| {
+        egui::DragAndDrop::payload::<DraggedTab>(ctx).map(|d| format!("{}:{}", if d.layout { "layout" } else { "map" }, d.name))
+    })?;
+    let over = ctx.pointer_interact_pos().is_some_and(|p| r.contains(p));
+    if over {
+        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, ui.visuals().selection.bg_fill), egui::StrokeKind::Inside);
+    }
+    (over && ui.input(|i| i.pointer.primary_released())).then_some(key)
 }
 
 /// A map or layout tab, or its row in the Browser (#2829), being dragged to another place among

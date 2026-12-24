@@ -674,7 +674,7 @@ pub(crate) fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
                     ui.selectable_value(&mut p.spacing, v, t);
                 }
                 ui.label(tl!("Size"));
-                ui.add(egui::DragValue::new(&mut p.pt).range(9.0..=14.0).speed(0.05).suffix(" pt"));
+                ui.add(egui::DragValue::new(&mut p.pt).range(9.0..=14.0).speed(0.05).max_decimals(1).suffix(" pt"));
             });
             style_box(p, ui);
             ui.checkbox(&mut p.endnote, tl!("Word: EndNote citations")).on_hover_text(tl!(
@@ -927,51 +927,59 @@ pub(crate) fn windows(app: &mut RustGisApp, ui: &mut Ui) {
         .open(&mut open)
         .default_width(430.0)
         .default_height(460.0)
+        .default_pos(ui.max_rect().right_top() + vec2(-460.0, 90.0))
         .show(&ctx, |ui| {
             references(app, ui);
         });
     app.ui.document.panel.open &= open;
     let mut open = app.ui.document.panel.checking;
-    egui::Window::new(tl!("Check the Paper")).id(egui::Id::unique("paper_check")).open(&mut open).default_width(380.0).show(&ctx, |ui| {
-        let faults = check(app);
-        let words = word_count(app);
-        ui.label(crate::i18n::fmt(
-            "{n} words, {r} works cited",
-            &[
-                ("n", &words.to_string()),
-                ("r", &{
-                    let st = &app.ui.document;
-                    Citer::new(st.paper_look.style, &st.paper_look.refs, st.blocks.iter().map(|b| b.text.as_str()), false).len().to_string()
-                }),
-            ],
-        ));
-        if faults.is_empty() {
-            ui.label(RichText::new(tl!("✔ Nothing to put right was found.")).color(Color32::from_rgb(0x2E, 0x7D, 0x32)));
-        }
-        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-            for f in faults {
-                let (sign, color) =
-                    if f.grave { ("✖", Color32::from_rgb(0xC6, 0x28, 0x28)) } else { ("•", Color32::from_rgb(0xB2, 0x6A, 0x00)) };
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(sign).color(color));
-                    match f.block {
-                        Some(i) => {
-                            if ui
-                                .add(egui::Label::new(&f.text).sense(egui::Sense::click()))
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .clicked()
-                            {
-                                app.ui.document.go_to(i);
+    egui::Window::new(tl!("Check the Paper"))
+        .id(egui::Id::unique("paper_check"))
+        .open(&mut open)
+        .default_width(380.0)
+        .default_pos(ui.max_rect().right_top() + vec2(-410.0, 90.0))
+        .show(&ctx, |ui| {
+            let faults = check(app);
+            let words = word_count(app);
+            ui.label(crate::i18n::fmt(
+                "{n} words, {r} works cited",
+                &[
+                    ("n", &words.to_string()),
+                    ("r", &{
+                        let st = &app.ui.document;
+                        Citer::new(st.paper_look.style, &st.paper_look.refs, st.blocks.iter().map(|b| b.text.as_str()), false)
+                            .len()
+                            .to_string()
+                    }),
+                ],
+            ));
+            if faults.is_empty() {
+                ui.label(RichText::new(tl!("✔ Nothing to put right was found.")).color(Color32::from_rgb(0x2E, 0x7D, 0x32)));
+            }
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for f in faults {
+                    let (sign, color) =
+                        if f.grave { ("✖", Color32::from_rgb(0xC6, 0x28, 0x28)) } else { ("•", Color32::from_rgb(0xB2, 0x6A, 0x00)) };
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(sign).color(color));
+                        match f.block {
+                            Some(i) => {
+                                if ui
+                                    .add(egui::Label::new(&f.text).sense(egui::Sense::click()))
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .clicked()
+                                {
+                                    app.ui.document.go_to(i);
+                                }
+                            }
+                            None => {
+                                ui.label(&f.text);
                             }
                         }
-                        None => {
-                            ui.label(&f.text);
-                        }
-                    }
-                });
-            }
+                    });
+                }
+            });
         });
-    });
     app.ui.document.panel.checking &= open;
 }
 

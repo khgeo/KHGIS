@@ -216,7 +216,7 @@ fn clamp(v: i64, max: u32) -> u32 {
 /// Takes the grid's keys and clipboard events before the app's shortcuts see them, while the
 /// grid has the keyboard (none while a text box has it: it keeps its own).
 pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
-    if !doctabs::shows(app, Doc::Spreadsheet) || !app.ui.sheet.focused || ctx.text_edit_focused() {
+    if !doctabs::works(app, Doc::Spreadsheet) || !app.ui.sheet.focused || ctx.text_edit_focused() {
         return;
     }
     let mut acts = Vec::new();
