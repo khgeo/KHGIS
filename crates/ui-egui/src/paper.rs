@@ -100,6 +100,7 @@ fn unnumbered(t: &str) -> bool {
         "data availability",
         "code availability",
         "author contribution",
+        "credit author",
         "conflict",
         "declaration",
         "competing",

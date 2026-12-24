@@ -446,7 +446,7 @@ pub fn paginate(doc: &Doc) -> Vec<Page> {
                 y += r.before;
             }
             // With what it is the heading or title of; and no line of it left alone.
-            let next = if r.keep { doc.blocks.get(i + 1).map_or(0.0, |n| first_part(n, content_w, content_h)) } else { 0.0 };
+            let next = if r.keep { first_part(doc, i + 1, content_w, content_h) } else { 0.0 };
             let least = if r.keep { all } else { all.min(2) };
             if y + lh * least as f64 + next > bottom + 1e-6 && !cur.is_empty() {
                 flush(&mut pages, &mut cur, &mut y);
@@ -520,7 +520,7 @@ pub fn paginate(doc: &Doc) -> Vec<Page> {
                 .filter(|n| matches!(n, Block::Rich(_)))
                 .map_or(0.0, |n| height(n, content_w, content_h).min(content_h * 0.1))
         } else if let Block::Ruled(Ruled { head: true, .. }) = b {
-            doc.blocks.get(i + 1).map_or(0.0, |n| height(n, content_w, content_h))
+            (first_part(doc, i, content_w, content_h) - h).max(0.0)
         } else {
             0.0
         };
@@ -556,12 +556,25 @@ pub fn paginate(doc: &Doc) -> Vec<Page> {
     pages
 }
 
-/// The least of a block that stays with the heading or title over it.
-fn first_part(b: &Block, content_w: f64, content_h: f64) -> f64 {
+/// The least of block `i` that stays with the heading or title over it.
+fn first_part(doc: &Doc, i: usize, content_w: f64, content_h: f64) -> f64 {
+    let Some(b) = doc.blocks.get(i) else { return 0.0 };
     match b {
         Block::Rich(r) => r.before + rich_line_h(r) * if r.keep { 3.0 } else { 2.0 },
-        // A table's headings and first row.
-        Block::Ruled(_) => (2.0 * height(b, content_w, content_h)).min(content_h / 2.0),
+        // A table that takes less than half a page isn't cut; of a longer one, its headings and
+        // first row.
+        Block::Ruled(_) => {
+            let h = |b: &Block| height(b, content_w, content_h);
+            let mut whole = 0.0;
+            for r in doc.blocks.iter().skip(i) {
+                let Block::Ruled(row) = r else { break };
+                whole += h(r);
+                if row.last || whole > content_h / 2.0 {
+                    break;
+                }
+            }
+            if whole <= content_h / 2.0 { whole } else { h(b) + doc.blocks.get(i + 1).map_or(0.0, h) }
+        }
         _ => height(b, content_w, content_h).min(content_h),
     }
 }
@@ -1096,6 +1109,25 @@ mod tests {
             assert!(lines.iter().all(|l| l.chars().count() == 1 || width_mm(l, 7.0, false) <= w), "every piece fits at {w} mm");
             assert!(measured.get() < 20 * word.len(), "{} letters measured at {w} mm", measured.get());
         }
+    }
+
+    #[test]
+    fn a_short_table_of_a_paper_is_not_cut() {
+        let row = |t: &str, head: bool, last: bool| {
+            Block::Ruled(Ruled { cells: vec![t.into()], shares: vec![1.0], right: vec![false], head, last, pt: 9.0 })
+        };
+        let mut d = doc(0);
+        let cut = |d: &Doc| {
+            let on = |p: &Page| matches!(p, Page::Flow(items) if items.iter().any(|i| matches!(d.blocks[i.block], Block::Ruled(_))));
+            paginate(d).iter().filter(|p| on(p)).count()
+        };
+        for lines in 30..60 {
+            d.blocks = vec![Block::Text(vec!["a line"; lines].join("\n"))];
+            d.blocks.extend((0..8).map(|k| row("x", k == 0, k == 7)));
+            assert_eq!(cut(&d), 1, "after {lines} lines");
+        }
+        d.blocks = (0..150).map(|k| row("x", k == 0, k == 149)).collect();
+        assert!(cut(&d) > 1, "a long one goes on");
     }
 
     #[test]
