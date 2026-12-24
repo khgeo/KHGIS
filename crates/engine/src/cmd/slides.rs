@@ -97,10 +97,8 @@ pub(super) fn frames(
         if layers.len() < 2 {
             return Err("a change needs two layers or more".into());
         }
-        let frames = layers
-            .iter()
-            .map(|l| Frame { label: dated(l).map_or_else(|| l.clone(), |d| d.0), show: vec![l.clone()], date: None })
-            .collect();
+        let labels = said(&layers);
+        let frames = layers.iter().zip(labels).map(|(l, label)| Frame { label, show: vec![l.clone()], date: None }).collect();
         return Ok((layers, frames, String::new()));
     }
     let found = series(&all);
@@ -613,6 +611,20 @@ pub(super) fn cards_on(l: &mut Layout, title: &str, label: &str, cards: &[Chart]
     cards_page(&mut OnPage(l), title, label, cards, size);
 }
 
+/// What layers shown one after another are called: their dates when only those differ, else
+/// their names, without the words they all begin with.
+fn said(layers: &[String]) -> Vec<String> {
+    let dates: Vec<(String, String)> = layers.iter().filter_map(|l| dated(l)).collect();
+    let one = dates.len() == layers.len() && dates.iter().all(|(_, rest)| dates.first().is_some_and(|f| f.1.eq_ignore_ascii_case(rest)));
+    if one {
+        return dates.into_iter().map(|d| d.0).collect();
+    }
+    let words: Vec<Vec<&str>> = layers.iter().map(|l| l.split_whitespace().collect()).collect();
+    let same = |k: usize| words.iter().all(|w| w.len() > k + 1 && w.get(k) == words.first().and_then(|f| f.get(k)));
+    let skip = (0..).take_while(|k| same(*k)).count();
+    words.iter().map(|w| w.get(skip..).unwrap_or_default().join(" ")).collect()
+}
+
 /// A step's label, large, in the corner of the box of a page.
 pub(super) fn label_on(l: &mut Layout, label: &str, [x, y, w, _]: [f64; 4]) {
     if label.trim().is_empty() {
@@ -687,6 +699,10 @@ mod tests {
         let of = |n: &str| all.iter().find(|s| s.name == n).map(|s| s.layers.iter().map(|l| l.0.as_str()).collect::<Vec<_>>());
         assert_eq!(of("NDVI"), Some(vec!["2024-01-15", "2024-02-16"]));
         assert_eq!(of("LULC"), Some(vec!["2015", "2024"]));
+        let of = |l: &[&str]| said(&l.iter().map(ToString::to_string).collect::<Vec<_>>());
+        assert_eq!(of(&["LULC 2015", "LULC_2024"]), ["2015", "2024"]);
+        assert_eq!(of(&["LULC 2025 Random Forest", "LULC 2025 CART"]), ["Random Forest", "CART"]);
+        assert_eq!(of(&["This study", "ESA WorldCover 2021"]), ["This study", "ESA WorldCover 2021"]);
         assert_eq!(dated("flood 2024-09 (radar)"), Some(("2024-09".into(), "flood (radar)".into())));
     }
 

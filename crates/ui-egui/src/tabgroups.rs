@@ -303,16 +303,21 @@ pub(crate) fn list(app: &mut RustGisApp, ui: &mut Ui) {
     let open: Vec<Group> = app.ui.doc_tabs.groups.iter().map(|g| Group { folded: false, ..g.clone() }).collect();
     let mut go = None;
     egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-        for s in row(tabs, &open, None) {
+        let slots: Vec<Slot> = row(tabs, &open, None);
+        let fits = |t: &Tab| low.is_empty() || t.name().to_lowercase().contains(&low);
+        // The groups with a tab found.
+        let shown: Vec<usize> =
+            slots.iter().filter_map(|s| if let Slot::Tab(t, Some(g)) = s { fits(t).then_some(*g) } else { None }).collect();
+        for s in slots {
             match s {
                 Slot::Chip(g) => {
-                    if let Some(g) = open.get(g) {
+                    if let Some(g) = open.get(g).filter(|_| shown.contains(&g)) {
                         ui.label(RichText::new(&g.name).small().strong().color(shade(ui, g.colour)));
                     }
                 }
                 Slot::Tab(t, g) => {
                     let n = t.name();
-                    if !low.is_empty() && !n.to_lowercase().contains(&low) {
+                    if !fits(&t) {
                         continue;
                     }
                     ui.horizontal(|ui| {
