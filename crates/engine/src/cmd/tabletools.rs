@@ -765,7 +765,7 @@ fn add_column(s: &mut Session, p: &Json) -> CmdResult {
                 "percentOfTotal" => {
                     let total: f64 = xs.iter().sum();
                     for &(r, x) in &nums {
-                        set(&mut out, r, (total != 0.0).then(|| x / total * 100.0));
+                        set(&mut out, r, (total != 0.0).then_some(x / total * 100.0));
                     }
                     whole = false;
                 }

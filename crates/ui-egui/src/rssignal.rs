@@ -899,7 +899,7 @@ fn step_cost(a: &Profile, i: usize, b: &Profile, j: usize, w: &[f64; 3]) -> Opti
             den += wg;
         }
     }
-    (den > 0.0).then(|| num / den)
+    (den > 0.0).then_some(num / den)
 }
 
 /// The dynamic-time-warping distance of two profiles, read from `start` (0 is January), each step

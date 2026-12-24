@@ -935,6 +935,9 @@ pub struct PlotSpec {
     pub order: Order,
     /// Each category (of each group) has one row: found when drawn.
     pub plain: bool,
+    /// Colours categories have elsewhere (a map's classes), by their names in small letters: used
+    /// where every one charted has one, so water is as blue in a chart as on the map.
+    pub known: Vec<(String, rustgis_map::Rgba)>,
 }
 
 /// The most histogram bins.
@@ -986,6 +989,7 @@ impl PlotSpec {
             whisker: Whisker::None,
             order: Order::Auto,
             plain: false,
+            known: Vec::new(),
         }
     }
 
@@ -1235,6 +1239,7 @@ pub fn draw(layer: &Layer, spec: &PlotSpec, canvas: &mut Canvas, scale: f32) -> 
     let spec = &PlotSpec { plain: frame.one_each(), ..spec.clone() };
     let mut p = draw::Pen::new(canvas, scale, spec.dark, spec.colors());
     (p.paper, p.names) = (spec.paper, (spec.x_name.clone(), spec.y_name.clone()));
+    p.known.clone_from(&spec.known);
     p.background();
     let plot = p.title(&spec.heading()).ok_or("too small a chart")?;
     kinds::draw(&mut p, plot, spec, &frame, &mut notes)?;

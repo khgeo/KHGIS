@@ -1521,7 +1521,7 @@ impl Smoothed {
                 (sum, weight) = (sum + h * w, weight + w);
             }
         }
-        (weight > 0.0).then(|| sum / weight)
+        (weight > 0.0).then_some(sum / weight)
     }
 }
 

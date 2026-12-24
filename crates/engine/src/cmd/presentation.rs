@@ -607,7 +607,9 @@ fn cover(s: &Session, pres: &Presentation, page: &Page, style: Cover, text: &str
     let view = |l: &mut Layout, (x, y, fw, fh): (f64, f64, f64, f64)| match &page.kind {
         PageKind::Map { map, center, width_m } => {
             let map = page_map(s, map).name.clone();
-            let scale = (width_m / (fw / 1000.0)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
+            // As much ground up and down as beside the words, however wide the page's strip is.
+            let across = width_m / (w * 0.54 / 1000.0);
+            let scale = (across * (h / fh)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
             l.add(
                 "Map",
                 (x, y, fw, fh),
@@ -652,9 +654,9 @@ fn cover(s: &Session, pres: &Presentation, page: &Page, style: Cover, text: &str
             l.add("Authors", (m, h * 0.76, wide, h * 0.19), wrapped(who, 10.5, soft, false));
         }
         Cover::Full => {
-            view(&mut l, (0.0, 0.0, w, h));
             let top = h * 0.62;
-            block(&mut l, "Background", (0.0, top, w, h - top), ground.with_alpha(232), 0.0);
+            view(&mut l, (0.0, 0.0, w, top));
+            block(&mut l, "Background", (0.0, top, w, h - top), ground, 0.0);
             block(&mut l, "Accent", (0.0, top, w, 1.3), accent, 0.0);
             let (wide, high) = (w * 0.55, h * 0.2);
             l.add("Title", (m, top + 6.0, wide, high), wrapped(&page.title, fitted(&page.title, wide, high, 30.0), ink, true));

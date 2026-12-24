@@ -21,6 +21,8 @@ pub struct Pen<'a> {
     pub paper: bool,
     /// The axes' names, where others than the fields' are given.
     pub names: (Option<String>, Option<String>),
+    /// Colours categories have elsewhere, by name.
+    pub known: Vec<(String, Rgba)>,
 }
 
 /// A linear scale from data to pixels.
@@ -68,7 +70,7 @@ pub fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
 
 impl<'a> Pen<'a> {
     pub fn new(c: &'a mut Canvas, s: f32, dark: bool, colors: Vec<Rgba>) -> Pen<'a> {
-        Pen { c, s: s.max(0.25), dark, colors, paper: false, names: (None, None) }
+        Pen { c, s: s.max(0.25), dark, colors, paper: false, names: (None, None), known: Vec::new() }
     }
     pub fn w(&self) -> f32 {
         self.c.width() as f32

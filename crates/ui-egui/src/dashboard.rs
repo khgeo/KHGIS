@@ -359,6 +359,13 @@ fn color_at(app: &RustGisApp, k: usize) -> Color32 {
     hex(c[k % c.len()])
 }
 
+/// The colours the project's maps give their classes, by their names.
+pub(crate) fn class_colors(app: &mut RustGisApp) -> Vec<(String, rustgis_engine::map::Rgba)> {
+    class_color(app, "");
+    let of = |c: &Color32| rustgis_engine::map::Rgba::rgb(c.r(), c.g(), c.b());
+    app.ui.dash.classes.iter().flat_map(|c| c.1.iter().map(|(n, c)| (n.clone(), of(c)))).collect()
+}
+
 /// The colour a class has on the project's maps, so water is blue in a chart as on the map.
 fn class_color(app: &mut RustGisApp, name: &str) -> Option<Color32> {
     let layers: usize = app.session.project.maps.iter().map(|m| m.layers.len() + 1000).sum();

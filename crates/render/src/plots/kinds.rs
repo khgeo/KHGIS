@@ -65,6 +65,16 @@ pub(super) fn grouped(f: &Frame, cells: &[Cell], notes: &mut PlotNotes) -> Vec<(
 }
 
 pub(super) fn legend(p: &mut Pen, area: Rect, names: &[String]) -> Rect {
+    // (`Water Body (54.6)` is Water Body.)
+    let of = |n: &String| {
+        let n = n.trim().to_lowercase();
+        let short = n.rsplit_once(" (").map_or(n.as_str(), |s| s.0);
+        p.known.iter().find(|k| k.0 == n || k.0 == short).map(|k| k.1)
+    };
+    let known: Vec<Rgba> = names.iter().filter_map(of).collect();
+    if names.len() > 1 && known.len() == names.len() {
+        p.colors = known;
+    }
     let items: Vec<(String, Rgba)> = names.iter().enumerate().map(|(i, n)| (n.clone(), p.cat(i))).collect();
     p.legend_top(area, &items)
 }

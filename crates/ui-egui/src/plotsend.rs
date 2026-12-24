@@ -95,7 +95,8 @@ pub(crate) fn picture(app: &mut RustGisApp, from: &From, p: &Value, size: (f32, 
 }
 
 fn pixels(app: &mut RustGisApp, from: &From, p: &Value, (w, h): (f32, f32), ppp: f32) -> Result<rustgis_engine::render::Pixmap, String> {
-    let spec = rustgis_engine::cmd::chart::spec_of(p)?;
+    let mut spec = rustgis_engine::cmd::chart::spec_of(p)?;
+    spec.known = dashboard::class_colors(app);
     let formula = spec.kind == plots::PlotKind::Function3d;
     let own = match p.get("table").filter(|t| !t.is_null()) {
         Some(t) => Some(std::rc::Rc::new(Layer::new(0, rustgis_engine::cmd::chart::table_data(t)?))),

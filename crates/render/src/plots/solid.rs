@@ -673,8 +673,16 @@ fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNot
     show_bars(p, &r.eye, out);
     if !by && m.len() <= 16 {
         let ink = p.ink();
+        // The larger first; one that would lie on another is left out.
+        let mut put: Vec<(Pt, f32)> = Vec::new();
+        tops.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (at, v) in tops {
-            p.text(at.0, at.1 - p.pt(8.0), &amount(v), 8.0, ink, Align::Center, true);
+            let words = amount(v);
+            let half = p.width(&words, 8.0, true) / 2.0 + p.pt(1.5);
+            if put.iter().all(|(o, h)| (o.0 - at.0).abs() > half + h || (o.1 - at.1).abs() > p.pt(8.5)) {
+                p.text(at.0, at.1 - p.pt(8.0), &words, 8.0, ink, Align::Center, true);
+                put.push((at, half));
+            }
         }
     }
     Ok(())

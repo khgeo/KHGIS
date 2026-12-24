@@ -86,7 +86,9 @@ fn decode(bytes: &[u8]) -> String {
         let units: Vec<u16> = bytes
             .get(2..)
             .unwrap_or_default()
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
             .collect();
         String::from_utf16_lossy(&units)
