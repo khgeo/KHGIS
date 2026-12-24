@@ -1905,7 +1905,7 @@ fn filled(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, a: &
         s.tris.iter().for_each(|v| mesh.add_triangle(start + v[0], start + v[1], start + v[2]));
     }
     for f in &a.fills {
-        let c = f.value.map_or(none, &color);
+        let c = f.value.map_or(none, color);
         let c = if any && !is(f) { between(t.pane, c, 0.3) } else { c };
         let start = mesh.vertices.len() as u32;
         for q in &f.shape.pts {

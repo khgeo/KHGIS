@@ -179,7 +179,7 @@ pub(crate) fn contains(f: &Value, lon: f64, lat: f64) -> bool {
     };
     let polygon_has = |rings: &Value| {
         let rings = rings.as_array().map(Vec::as_slice).unwrap_or_default();
-        rings.first().is_some_and(&ring_has) && !rings.iter().skip(1).any(&ring_has)
+        rings.first().is_some_and(ring_has) && !rings.iter().skip(1).any(ring_has)
     };
     let g = &f["geometry"];
     match g["type"].as_str() {
