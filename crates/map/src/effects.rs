@@ -330,7 +330,7 @@ impl Extrusion {
         use crate::roof::{Roof, RoofAt, RoofShape};
         let r = self.roof.as_ref();
         // A feature's own roof field (OSM's roof:shape) comes before its type's roof.
-        let own = r.and_then(|r| c.roof.shape.and_then(|i| RoofShape::parse(&ds.value(row, i).to_string())).map(|shape| (r, shape)));
+        let own = r.zip(c.roof.shape.and_then(|i| RoofShape::parse(&ds.value(row, i).to_string())));
         if let Some((r, shape)) = own {
             if shape == RoofShape::Flat {
                 return None;

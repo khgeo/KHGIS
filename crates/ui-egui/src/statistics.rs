@@ -16,6 +16,8 @@ use crate::theme::Tokens;
 #[derive(Clone, Debug, PartialEq)]
 struct Column {
     name: String,
+    /// Its alias, or its name.
+    said: String,
     numeric: bool,
     /// How many different values, as far as counted (at most 61).
     kinds: usize,
@@ -113,7 +115,13 @@ fn columns(app: &mut RustGisApp, from: &From) -> Vec<Column> {
                 }
                 let low = f.name.to_lowercase();
                 let time = ["year", "date", "month", "ឆ្នាំ", "ខែ"].iter().any(|w| low.contains(w));
-                Column { name: f.name.clone(), numeric: f.ty.is_numeric(), kinds: seen.len(), time }
+                Column {
+                    name: f.name.clone(),
+                    said: f.alias.clone().filter(|a| !a.trim().is_empty()).unwrap_or_else(|| f.name.clone()),
+                    numeric: f.ty.is_numeric(),
+                    kinds: seen.len(),
+                    time,
+                }
             })
             .collect()
     };
@@ -339,15 +347,15 @@ fn caption(ui: &mut Ui, text: &str) -> egui::Response {
     .inner
 }
 
-fn combo(ui: &mut Ui, id: &str, label: &str, now: &mut String, names: &[String]) {
+fn combo(ui: &mut Ui, id: &str, label: &str, now: &mut String, names: &[String], said: &dyn Fn(&str) -> String) {
     ui.horizontal(|ui| {
         caption(ui, label);
         let r = egui::ComboBox::from_id_salt(id)
             .width(170.0)
-            .selected_text(if now.is_empty() { tl!("(pick a column)") } else { now.as_str() })
+            .selected_text(if now.is_empty() { tl!("(pick a column)").to_string() } else { said(now) })
             .show_ui(ui, |ui| {
                 for n in names {
-                    if ui.selectable_label(now == n, n).clicked() {
+                    if ui.selectable_label(now == n, said(n)).clicked() {
                         *now = n.clone();
                     }
                 }
@@ -433,13 +441,15 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let groups: Vec<String> = st.columns.iter().filter(|c| (2..=60).contains(&c.kinds)).map(|c| c.name.clone()).collect();
     let two: Vec<String> = st.columns.iter().filter(|c| c.kinds == 2).map(|c| c.name.clone()).collect();
     let all: Vec<String> = st.columns.iter().map(|c| c.name.clone()).collect();
+    let names: Vec<(String, String)> = st.columns.iter().map(|c| (c.name.clone(), c.said.clone())).collect();
+    let said = |n: &str| names.iter().find(|c| c.0 == n).map_or_else(|| n.to_string(), |c| c.1.clone());
     for n in test.needs {
         match n {
             Need::Y => match st.test {
-                "logistic" => combo(ui, "stats_y", "Yes or no", &mut st.y, &two),
-                "paired" => combo(ui, "stats_y", "Before", &mut st.y, &numbers),
-                "linear" => combo(ui, "stats_y", "To explain", &mut st.y, &numbers),
-                _ => combo(ui, "stats_y", "Values", &mut st.y, &numbers),
+                "logistic" => combo(ui, "stats_y", "Yes or no", &mut st.y, &two, &said),
+                "paired" => combo(ui, "stats_y", "Before", &mut st.y, &numbers, &said),
+                "linear" => combo(ui, "stats_y", "To explain", &mut st.y, &numbers, &said),
+                _ => combo(ui, "stats_y", "Values", &mut st.y, &numbers, &said),
             },
             Need::By => combo(
                 ui,
@@ -451,19 +461,20 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 },
                 &mut st.by,
                 &groups,
+                &said,
             ),
             Need::X => match st.test {
-                "trend" => combo(ui, "stats_x", "Time", &mut st.x, &all),
-                "chisquare" => combo(ui, "stats_x", "With", &mut st.x, &groups),
-                "accuracy" => combo(ui, "stats_x", "In truth", &mut st.x, &groups),
-                _ => combo(ui, "stats_x", "After", &mut st.x, &numbers),
+                "trend" => combo(ui, "stats_x", "Time", &mut st.x, &all, &said),
+                "chisquare" => combo(ui, "stats_x", "With", &mut st.x, &groups, &said),
+                "accuracy" => combo(ui, "stats_x", "In truth", &mut st.x, &groups, &said),
+                _ => combo(ui, "stats_x", "After", &mut st.x, &numbers, &said),
             },
             Need::Fields => {
                 ui.horizontal_wrapped(|ui| {
                     caption(ui, if matches!(st.test, "linear" | "logistic") { "By" } else { "Columns" });
                     for n in numbers.iter().filter(|n| !(test.needs.contains(&Need::Y) && **n == st.y)) {
                         let mut on = st.fields.contains(n);
-                        if ui.toggle_value(&mut on, n).changed() {
+                        if ui.toggle_value(&mut on, said(n)).changed() {
                             if on {
                                 st.fields.push(n.clone());
                             } else {

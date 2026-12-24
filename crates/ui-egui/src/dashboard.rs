@@ -480,6 +480,7 @@ fn work(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Option<&Pi
                         }
                     }
                 }
+                in_turn(card, &mut g);
                 a.groups = g;
                 a.named = true;
             } else {
@@ -658,6 +659,7 @@ fn sheet_answer(app: &mut RustGisApp, card: &Card, selected_only: bool, pick: Op
                     groups.push((tl!("Other").to_string(), sum, rs));
                 }
             }
+            in_turn(card, &mut groups);
             a.groups = groups;
         }
     }
@@ -806,8 +808,17 @@ fn table_answer(card: &Card, t: &Rows, pick: Option<&Pick>) -> Answer {
             }
         }
     }
+    in_turn(card, &mut g);
     a.groups = g;
     a
+}
+
+/// Bars of years, months or other numbers stand as those follow, not by size.
+fn in_turn(card: &Card, g: &mut [(String, f64, Vec<usize>)]) {
+    use rustgis_engine::render::plots::Order;
+    if card.kind == Kind::Bar && g.iter().all(|x| Order::place(&x.0).is_some()) {
+        g.sort_by(|a, b| Order::place(&a.0).unwrap_or(0.0).total_cmp(&Order::place(&b.0).unwrap_or(0.0)));
+    }
 }
 
 /// Fills Cambodia's places that `names` are, each with its values summed up by `stat`; the others

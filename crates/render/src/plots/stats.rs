@@ -272,44 +272,34 @@ impl Order {
         Order::ALL.into_iter().find(|o| o.code().eq_ignore_ascii_case(code.trim()))
     }
 
+    /// Where a category stands in a run of its own kind: a number ("2024"), a leading one
+    /// ("01 Jan"), or a month's name.
+    pub fn place(t: &str) -> Option<f64> {
+        let t = t.trim();
+        let lead: String = t.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect();
+        let month = || {
+            let low = t.to_lowercase();
+            let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+            let full =
+                ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+            months.iter().position(|x| *x == low).or_else(|| full.iter().position(|x| *x == low)).map(|i| i as f64)
+        };
+        lead.parse::<f64>().ok().filter(|_| !lead.is_empty()).or_else(month)
+    }
+
     /// Puts measured categories (largest first) in this order; `given` is theirs in the rows.
     /// The gathered "Other" stays last.
     pub fn arrange(self, m: &mut [(String, f64)], given: &[String]) {
-        let place = |t: &str| -> Option<f64> {
-            let t = t.trim();
-            // A number, a leading one ("01 Jan"), or a month's name.
-            let lead: String = t.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect();
-            let month = || {
-                let low = t.to_lowercase();
-                let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-                let full = [
-                    "january",
-                    "february",
-                    "march",
-                    "april",
-                    "may",
-                    "june",
-                    "july",
-                    "august",
-                    "september",
-                    "october",
-                    "november",
-                    "december",
-                ];
-                months.iter().position(|x| *x == low).or_else(|| full.iter().position(|x| *x == low)).map(|i| i as f64)
-            };
-            lead.parse::<f64>().ok().filter(|_| !lead.is_empty()).or_else(month)
-        };
         let end = m.len() - usize::from(m.last().is_some_and(|c| c.0 == "Other" && !given.iter().any(|g| g == "Other")));
         let Some(m) = m.get_mut(..end) else { return };
         let row = |t: &str| given.iter().position(|g| g == t).unwrap_or(usize::MAX);
         match self {
             Order::Size => {}
             Order::Given => m.sort_by_key(|c| row(&c.0)),
-            Order::Name => m.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase())),
+            Order::Name => m.sort_by_key(|c| c.0.to_lowercase()),
             Order::Auto => {
-                if m.iter().all(|c| place(&c.0).is_some()) {
-                    m.sort_by(|a, b| place(&a.0).unwrap_or(0.0).total_cmp(&place(&b.0).unwrap_or(0.0)));
+                if m.iter().all(|c| Order::place(&c.0).is_some()) {
+                    m.sort_by(|a, b| Order::place(&a.0).unwrap_or(0.0).total_cmp(&Order::place(&b.0).unwrap_or(0.0)));
                 }
             }
         }
