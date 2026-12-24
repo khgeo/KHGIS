@@ -776,7 +776,9 @@ fn terrain(s: &mut Session, p: &Value) -> CmdResult {
         Some(TerrainSource::Layer(l.name.clone()))
     });
     // Relief shows on a tilted Web Mercator map only (the globe and other projections stay flat).
+    // (The interactive globe has its own switch for it, `map.earthLook`'s relief.)
     let mercator = matches!(s.map().projection, rustgis_map::Projection::WebMercator);
+    let globe = s.map().projection.is_globe();
     let flat = s.map().camera.pitch.abs() < 0.5;
     let m = s.map_mut();
     let old_terrain = m.view.terrain.clone();
@@ -1102,7 +1104,9 @@ fn terrain(s: &mut Session, p: &Value) -> CmdResult {
         if let Some(n) = heights_from {
             said.push(format!("heights from '{n}' (its first band, in metres)"));
         }
-        if !mercator {
+        if globe {
+            // Said by the globe itself: its ground stands up, or its switch for it is off.
+        } else if !mercator {
             said.push("relief shows on a tilted Web Mercator map, not on this projection".to_string());
         } else if flat {
             said.push("tilt the map (drag with the right button, or Shift+Up) to see the relief".to_string());

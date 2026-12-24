@@ -272,9 +272,20 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
         if st.kind.is_3d() {
             solid(st, ui);
         }
-        ui.label(tl!("At most"));
-        ui.add(egui::DragValue::new(&mut st.most).range(1..=200).suffix(tl!(" items").to_string()));
-        ui.end_row();
+        // (What draws every feature, or none, has no most.)
+        if !matches!(
+            st.kind,
+            PlotKind::Function3d
+                | PlotKind::Surface3d
+                | PlotKind::Scatter3d
+                | PlotKind::Path3d
+                | PlotKind::Histogram3d
+                | PlotKind::Ribbon3d
+        ) {
+            ui.label(tl!("At most"));
+            ui.add(egui::DragValue::new(&mut st.most).range(1..=200).suffix(tl!(" items").to_string()));
+            ui.end_row();
+        }
         ui.label(tl!("Colours"));
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("chart_palette").selected_text(st.palette.clone()).width(90.0).show_ui(ui, |ui| {

@@ -588,7 +588,10 @@ fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNot
         let q = r.at(*i as f64, *g as f64, *v);
         let color = p.cat(if by { *g } else { *i });
         out.push(((q[0], q[1]), bar(&r.eye, (q[0], q[1]), (w, d), (zero, q[2]), color)));
-        tops.push((r.eye.at([q[0], q[1], q[2].max(zero)]), *v));
+        // Over the farthest corner of its top.
+        let (bx, by) = r.eye.back();
+        let (over, far) = (r.eye.at([q[0], q[1], q[2].max(zero)]), r.eye.at([q[0] + bx * w, q[1] + by * d, q[2].max(zero)]));
+        tops.push(((over.0, far.1), *v));
     }
     show_bars(p, &r.eye, out);
     if !by && m.len() <= 16 {
