@@ -1263,6 +1263,7 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
             Some(m) => {
                 if ui.button(crate::i18n::fmt("Open {name}", &[("name", &m)])).clicked() {
                     app.run("map.activate", json!({"name": m})).ok();
+                    crate::doctabs::stay(app);
                 }
             }
             None => {

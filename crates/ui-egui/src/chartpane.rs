@@ -36,6 +36,8 @@ pub struct State {
     pub x_name: String,
     pub y_name: String,
     pub whisker: plots::Whisker,
+    /// The order the categories stand in.
+    pub order: plots::Order,
     /// A saved file's width in millimetres and its dots an inch.
     width: f64,
     dpi: f64,
@@ -71,6 +73,7 @@ impl Default for State {
             x_name: String::new(),
             y_name: String::new(),
             whisker: plots::Whisker::None,
+            order: plots::Order::Auto,
             width: 170.0,
             dpi: 300.0,
             filled_for: None,
@@ -171,10 +174,22 @@ fn params(st: &State) -> Value {
     if st.whisker != plots::Whisker::None && takes_whiskers(st) {
         p["whiskers"] = json!(st.whisker.code());
     }
+    if st.order != plots::Order::Auto && takes_order(st) {
+        p["order"] = json!(st.order.code());
+    }
     if !st.title.trim().is_empty() {
         p["title"] = json!(st.title);
     }
     p
+}
+
+/// Whether the chart's categories can stand in another order.
+fn takes_order(st: &State) -> bool {
+    use PlotKind as K;
+    matches!(
+        st.kind,
+        K::Bar | K::Lollipop | K::CircularBar | K::GroupedBar | K::StackedBar | K::Pie | K::Doughnut | K::DivergingBar | K::Bars3d
+    )
 }
 
 /// Whether the chart is of means, which whiskers can say more of.
@@ -347,6 +362,15 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
             }
         });
         ui.end_row();
+        if takes_order(st) {
+            ui.label(tl!("Order"));
+            egui::ComboBox::from_id_salt("chart_order").selected_text(tl!(st.order.name())).show_ui(ui, |ui| {
+                for o in plots::Order::ALL {
+                    ui.selectable_value(&mut st.order, o, tl!(o.name()));
+                }
+            });
+            ui.end_row();
+        }
         if takes_whiskers(st) {
             ui.label(tl!("Whiskers"));
             egui::ComboBox::from_id_salt("chart_whiskers").selected_text(tl!(st.whisker.name())).show_ui(ui, |ui| {

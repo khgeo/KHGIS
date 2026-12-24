@@ -588,6 +588,7 @@ pub fn notebook(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             .on_hover_text(tl!("Notebook"));
         if language.is_none() && ui.small_button(tl!("Run All")).clicked() {
             run(app, "notebook.run", json!({"notebook": i}));
+            crate::doctabs::stay(app);
             app.map.invalidate();
         }
         if ui.small_button(tl!("Save As…")).clicked() {
@@ -622,6 +623,7 @@ pub fn notebook(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                         run(app, "notebook.editCell", json!({"notebook": i, "cell": k, "source": text}));
                     }
                     run(app, "notebook.run", json!({"notebook": i, "cell": k}));
+                    crate::doctabs::stay(app);
                     app.map.invalidate();
                 }
                 if ui.small_button(tl!("Delete")).clicked() {

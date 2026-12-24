@@ -253,6 +253,11 @@ pub fn follow(app: &mut RustGisApp) {
     }
 }
 
+/// Keeps the document in view though something it ran showed another map.
+pub(crate) fn stay(app: &mut RustGisApp) {
+    app.ui.doc_tabs.seen = view_key(app);
+}
+
 /// Stops showing a document: a map or layout tab was clicked.
 pub fn leave(app: &mut RustGisApp) {
     app.ui.doc_tabs.active = None;

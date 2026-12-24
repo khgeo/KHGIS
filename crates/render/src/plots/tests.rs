@@ -273,3 +273,22 @@ fn a_chart_is_written_as_a_journal_takes_it() {
     }
     assert!(file::file(&layer, &spec, (600.0, 5.0), file::Format::Png, 1200.0).is_err());
 }
+
+#[test]
+fn years_and_months_keep_their_order() {
+    let m = |l: &[&str]| l.iter().enumerate().map(|(i, n)| (n.to_string(), 100.0 - i as f64)).collect::<Vec<_>>();
+    let names = |m: &[(String, f64)]| m.iter().map(|c| c.0.clone()).collect::<Vec<_>>();
+    let mut y = m(&["2025", "2021", "2023"]);
+    Order::Auto.arrange(&mut y, &[]);
+    assert_eq!(names(&y), ["2021", "2023", "2025"]);
+    let mut y = m(&["Mar", "Jan", "Other"]);
+    Order::Auto.arrange(&mut y, &["Jan".into(), "Mar".into()]);
+    assert_eq!(names(&y), ["Jan", "Mar", "Other"]);
+    let mut c = m(&["Paddy", "Forest", "2 rivers"]);
+    Order::Auto.arrange(&mut c, &[]);
+    assert_eq!(names(&c), ["Paddy", "Forest", "2 rivers"], "largest first");
+    Order::Given.arrange(&mut c, &["Forest".into(), "2 rivers".into(), "Paddy".into()]);
+    assert_eq!(names(&c), ["Forest", "2 rivers", "Paddy"]);
+    Order::Name.arrange(&mut c, &[]);
+    assert_eq!(names(&c), ["2 rivers", "Forest", "Paddy"]);
+}

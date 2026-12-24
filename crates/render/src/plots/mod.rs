@@ -21,7 +21,7 @@ use rustgis_map::{Layer, Rgba};
 
 use crate::canvas::Canvas;
 
-pub use stats::{Stat, Whisker, grouped};
+pub use stats::{Order, Stat, Whisker, grouped};
 
 /// A chart's kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -851,6 +851,10 @@ pub struct PlotSpec {
     pub y_name: Option<String>,
     /// What a mean's whiskers show.
     pub whisker: Whisker,
+    /// The order the categories stand in.
+    pub order: Order,
+    /// Each category (of each group) has one row: found when drawn.
+    pub plain: bool,
 }
 
 /// The most histogram bins.
@@ -900,6 +904,8 @@ impl PlotSpec {
             x_name: None,
             y_name: None,
             whisker: Whisker::None,
+            order: Order::Auto,
+            plain: false,
         }
     }
 
@@ -1055,6 +1061,15 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    /// Whether every category (of every group) has one row, so a value drawn is a row's own.
+    fn one_each(&self) -> bool {
+        let mut seen = std::collections::HashSet::new();
+        let text = |c: &[Cell], r: usize| c.get(r).and_then(Cell::text);
+        !self.value.is_empty()
+            && (!self.x.is_empty() || !self.y.is_empty())
+            && (0..self.rows).all(|r| seen.insert((text(&self.x, r), text(&self.y, r), text(&self.group, r))))
+    }
+
     fn read(layer: &Layer, spec: &PlotSpec) -> Frame {
         let ds = &layer.dataset;
         let n = ds.features.len();
@@ -1137,6 +1152,7 @@ pub fn draw(layer: &Layer, spec: &PlotSpec, canvas: &mut Canvas, scale: f32) -> 
     if frame.rows == 0 && spec.kind != PlotKind::Function3d {
         return Err(format!("'{}' has no features to chart", layer.name));
     }
+    let spec = &PlotSpec { plain: frame.one_each(), ..spec.clone() };
     let mut p = draw::Pen::new(canvas, scale, spec.dark, spec.colors());
     (p.paper, p.names) = (spec.paper, (spec.x_name.clone(), spec.y_name.clone()));
     p.background();

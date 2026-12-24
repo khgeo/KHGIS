@@ -520,15 +520,19 @@ pub(super) fn ranked(spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Resul
     notes.skipped += f.rows - cats.iter().map(|c| c.1.len()).sum::<usize>();
     let stat = if spec.value.is_some() && spec.stat == Stat::Count { Stat::Sum } else { spec.stat };
     let value: &[Cell] = if spec.value.is_some() { &f.value } else { &[] };
-    let m = stats::measured(&cats, value, if spec.value.is_some() { stat } else { Stat::Count }, spec.most.max(1), &mut notes.gathered);
+    let mut m = stats::measured(&cats, value, if spec.value.is_some() { stat } else { Stat::Count }, spec.most.max(1), &mut notes.gathered);
     if m.is_empty() {
         return Err(none_left("a category"));
     }
+    let given: Vec<String> = cats.into_iter().map(|c| c.0).collect();
+    spec.order.arrange(&mut m, &given);
     Ok(m)
 }
 
 pub(super) fn measure_name(spec: &PlotSpec) -> String {
     match &spec.value {
+        // One value each: no statistic is taken.
+        Some(v) if spec.plain => v.clone(),
         Some(v) => {
             let stat = if spec.stat == Stat::Count { Stat::Sum } else { spec.stat };
             format!("{} of {v}", stat.name())

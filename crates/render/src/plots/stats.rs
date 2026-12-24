@@ -235,6 +235,87 @@ pub fn correlation(a: &[super::Cell], b: &[super::Cell]) -> Option<f64> {
     (sxx > 0.0 && syy > 0.0).then(|| sxy / (sxx * syy).sqrt())
 }
 
+/// The order a chart's categories stand in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    /// Years, months and other numbers as they follow; anything else largest first.
+    #[default]
+    Auto,
+    Size,
+    /// As the rows have them.
+    Given,
+    Name,
+}
+
+impl Order {
+    pub const ALL: [Order; 4] = [Order::Auto, Order::Size, Order::Given, Order::Name];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Order::Auto => "auto",
+            Order::Size => "size",
+            Order::Given => "given",
+            Order::Name => "name",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Order::Auto => "Automatic order",
+            Order::Size => "Largest first",
+            Order::Given => "As in the data",
+            Order::Name => "By name",
+        }
+    }
+
+    pub fn parse(code: &str) -> Option<Order> {
+        Order::ALL.into_iter().find(|o| o.code().eq_ignore_ascii_case(code.trim()))
+    }
+
+    /// Puts measured categories (largest first) in this order; `given` is theirs in the rows.
+    /// The gathered "Other" stays last.
+    pub fn arrange(self, m: &mut [(String, f64)], given: &[String]) {
+        let place = |t: &str| -> Option<f64> {
+            let t = t.trim();
+            // A number, a leading one ("01 Jan"), or a month's name.
+            let lead: String = t.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect();
+            let month = || {
+                let low = t.to_lowercase();
+                let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+                let full = [
+                    "january",
+                    "february",
+                    "march",
+                    "april",
+                    "may",
+                    "june",
+                    "july",
+                    "august",
+                    "september",
+                    "october",
+                    "november",
+                    "december",
+                ];
+                months.iter().position(|x| *x == low).or_else(|| full.iter().position(|x| *x == low)).map(|i| i as f64)
+            };
+            lead.parse::<f64>().ok().filter(|_| !lead.is_empty()).or_else(month)
+        };
+        let end = m.len() - usize::from(m.last().is_some_and(|c| c.0 == "Other" && !given.iter().any(|g| g == "Other")));
+        let Some(m) = m.get_mut(..end) else { return };
+        let row = |t: &str| given.iter().position(|g| g == t).unwrap_or(usize::MAX);
+        match self {
+            Order::Size => {}
+            Order::Given => m.sort_by_key(|c| row(&c.0)),
+            Order::Name => m.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase())),
+            Order::Auto => {
+                if m.iter().all(|c| place(&c.0).is_some()) {
+                    m.sort_by(|a, b| place(&a.0).unwrap_or(0.0).total_cmp(&place(&b.0).unwrap_or(0.0)));
+                }
+            }
+        }
+    }
+}
+
 /// What a bar's whisker shows of the values its mean is of.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Whisker {
