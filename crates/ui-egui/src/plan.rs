@@ -878,10 +878,13 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let view = if wide < 560.0 && st.view == View::Both { View::Timeline } else { st.view };
     let cells = view != View::Timeline;
     // The columns: name, who, start, end, done, how it stands.
-    let rest = if cells { 80.0 + 74.0 + 74.0 + 44.0 + 84.0 } else { 0.0 };
+    // (Beside a timeline in little room, without who and how it stands.)
+    let more = view == View::Table || wide >= 840.0;
+    let (who_w, stands_w) = if more { (80.0, 84.0) } else { (0.0, 0.0) };
+    let rest = if cells { who_w + 74.0 + 74.0 + 44.0 + stands_w } else { 0.0 };
     let name_w = match view {
         View::Table => (wide - rest - 12.0).clamp(140.0, 420.0),
-        View::Both => (wide * 0.5 - rest).clamp(120.0, 260.0),
+        View::Both => (wide * 0.5 - rest).clamp(130.0, 260.0),
         View::Timeline => (wide * 0.32).clamp(90.0, 220.0),
     };
     let left = name_w + rest;
@@ -897,8 +900,8 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let p = ui.painter().clone();
     let small = FontId::proportional(10.5);
     let mut at = head.min.x + 4.0;
-    for (name, w) in [("Task", name_w), ("Who", 80.0), ("Start", 74.0), ("End", 74.0), ("Done", 44.0), ("", 84.0)] {
-        if at + w <= head.min.x + left + 5.0 {
+    for (name, w) in [("Task", name_w), ("Who", who_w), ("Start", 74.0), ("End", 74.0), ("Done", 44.0), ("", stands_w)] {
+        if w > 0.0 && at + w <= head.min.x + left + 5.0 {
             p.text(pos2(at, head.bottom() - 9.0), Align2::LEFT_CENTER, tl!(name), small.clone(), t.text_dim);
         }
         at += w;
@@ -1028,8 +1031,8 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 st.picked = Some(task.id);
             }
             if cells {
-                let r = cell(80.0);
-                if !task.phase {
+                let r = cell(who_w);
+                if !task.phase && more {
                     let edit = egui::TextEdit::singleline(&mut task.who).frame(egui::Frame::NONE).font(FontId::proportional(11.5));
                     let e = ui.put(r, edit.align(Align2::LEFT_CENTER).id_salt(("plan_who", task.id)));
                     e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Who")));
@@ -1059,8 +1062,8 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     let e = ui.put(r, egui::DragValue::new(&mut task.done).range(0..=100).suffix("%").speed(1.0));
                     e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tl!("Done")));
                 }
-                let r = cell(84.0);
-                if !task.phase {
+                let r = cell(stands_w);
+                if !task.phase && more {
                     let (text, late) = stands(task, pct, now);
                     let c = if late { t.red } else { t.text_dim };
                     p.with_clip_rect(r.intersect(p.clip_rect())).text(
