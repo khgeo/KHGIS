@@ -607,9 +607,11 @@ fn cover(s: &Session, pres: &Presentation, page: &Page, style: Cover, text: &str
     let view = |l: &mut Layout, (x, y, fw, fh): (f64, f64, f64, f64)| match &page.kind {
         PageKind::Map { map, center, width_m } => {
             let map = page_map(s, map).name.clone();
-            // As much ground up and down as beside the words, however wide the page's strip is.
-            let across = width_m / (w * 0.54 / 1000.0);
-            let scale = (across * (h / fh)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
+            // A map window's height is about two thirds of its width: all of it shows, whether
+            // the place is wide or tall.
+            let scale = (width_m / (fw / 1000.0))
+                .max(width_m * 0.66 / (fh / 1000.0))
+                .clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE);
             l.add(
                 "Map",
                 (x, y, fw, fh),
