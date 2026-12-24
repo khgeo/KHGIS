@@ -993,6 +993,89 @@ pub(crate) fn extrude_tilted(
     }
 }
 
+/// A layer's drop shadow: its pixels' coverage in the shadow's colour, blurred by three box
+/// passes (close to a Gaussian of `blur` points), as a picture the size of the layer's; placed
+/// moved by its offset under the layer. `None` for a layer with nothing drawn.
+pub(crate) fn shadow_of(target: &Pixmap, sh: &rustgis_map::effects::DropShadow, ppp: f32) -> Option<Pixmap> {
+    let (w, h) = (target.width() as usize, target.height() as usize);
+    let mut alpha: Vec<f32> = target.pixels().iter().map(|p| p.alpha() as f32).collect();
+    if alpha.iter().all(|a| *a == 0.0) {
+        return None;
+    }
+    let r = ((sh.blur.max(0.0) * ppp) / 2.0).round() as usize;
+    if r > 0 {
+        for _ in 0..3 {
+            running_blur(&mut alpha, w, h, r.min(64));
+        }
+    }
+    let mut out = Pixmap::new(w as u32, h as u32)?;
+    let c = sh.color;
+    for (px, a) in out.pixels_mut().iter_mut().zip(alpha) {
+        let oa = (a * c.a() as f32 / 255.0).round().clamp(0.0, 255.0) as u8;
+        if oa > 0 {
+            *px = tiny_skia::ColorU8::from_rgba(c.r(), c.g(), c.b(), oa).premultiply();
+        }
+    }
+    Some(out)
+}
+
+/// A box blur `r` cells either way, rows then columns, by running sums (each cell's cost is the
+/// same whatever `r` is).
+fn running_blur(v: &mut [f32], w: usize, h: usize, r: usize) {
+    if w == 0 || h == 0 {
+        return;
+    }
+    let n = (2 * r + 1) as f32;
+    let mut line = vec![0f32; w.max(h)];
+    for y in 0..h {
+        let row = y * w;
+        let mut sum = 0f32;
+        for i in 0..=r.min(w - 1) {
+            sum += v.get(row + i).copied().unwrap_or(0.0);
+        }
+        for x in 0..w {
+            if let Some(l) = line.get_mut(x) {
+                *l = sum / n;
+            }
+            let add = x + r + 1;
+            if add < w {
+                sum += v.get(row + add).copied().unwrap_or(0.0);
+            }
+            if x >= r {
+                sum -= v.get(row + x - r).copied().unwrap_or(0.0);
+            }
+        }
+        for x in 0..w {
+            if let (Some(d), Some(s)) = (v.get_mut(row + x), line.get(x)) {
+                *d = *s;
+            }
+        }
+    }
+    for x in 0..w {
+        let mut sum = 0f32;
+        for j in 0..=r.min(h - 1) {
+            sum += v.get(j * w + x).copied().unwrap_or(0.0);
+        }
+        for y in 0..h {
+            if let Some(l) = line.get_mut(y) {
+                *l = sum / n;
+            }
+            let add = y + r + 1;
+            if add < h {
+                sum += v.get(add * w + x).copied().unwrap_or(0.0);
+            }
+            if y >= r {
+                sum -= v.get((y - r) * w + x).copied().unwrap_or(0.0);
+            }
+        }
+        for y in 0..h {
+            if let (Some(d), Some(s)) = (v.get_mut(y * w + x), line.get(y)) {
+                *d = *s;
+            }
+        }
+    }
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod spool_tests {
     use super::*;
@@ -1138,88 +1221,5 @@ mod spool_tests {
         extrude_tilted(&mut pm_clean, &view, &ds, &[Some(&clean)], &[true], &x, |_| 1.0, Rgba::rgb(255, 255, 255), |_| symbol);
         extrude_tilted(&mut pm_dirty, &view, &ds, &[Some(&dirty)], &[true], &x, |_| 1.0, Rgba::rgb(255, 255, 255), |_| symbol);
         assert!(pm_dirty.data() == pm_clean.data(), "skipping NaN vertex matches clean polygon");
-    }
-}
-
-/// A layer's drop shadow: its pixels' coverage in the shadow's colour, blurred by three box
-/// passes (close to a Gaussian of `blur` points), as a picture the size of the layer's; placed
-/// moved by its offset under the layer. `None` for a layer with nothing drawn.
-pub(crate) fn shadow_of(target: &Pixmap, sh: &rustgis_map::effects::DropShadow, ppp: f32) -> Option<Pixmap> {
-    let (w, h) = (target.width() as usize, target.height() as usize);
-    let mut alpha: Vec<f32> = target.pixels().iter().map(|p| p.alpha() as f32).collect();
-    if alpha.iter().all(|a| *a == 0.0) {
-        return None;
-    }
-    let r = ((sh.blur.max(0.0) * ppp) / 2.0).round() as usize;
-    if r > 0 {
-        for _ in 0..3 {
-            running_blur(&mut alpha, w, h, r.min(64));
-        }
-    }
-    let mut out = Pixmap::new(w as u32, h as u32)?;
-    let c = sh.color;
-    for (px, a) in out.pixels_mut().iter_mut().zip(alpha) {
-        let oa = (a * c.a() as f32 / 255.0).round().clamp(0.0, 255.0) as u8;
-        if oa > 0 {
-            *px = tiny_skia::ColorU8::from_rgba(c.r(), c.g(), c.b(), oa).premultiply();
-        }
-    }
-    Some(out)
-}
-
-/// A box blur `r` cells either way, rows then columns, by running sums (each cell's cost is the
-/// same whatever `r` is).
-fn running_blur(v: &mut [f32], w: usize, h: usize, r: usize) {
-    if w == 0 || h == 0 {
-        return;
-    }
-    let n = (2 * r + 1) as f32;
-    let mut line = vec![0f32; w.max(h)];
-    for y in 0..h {
-        let row = y * w;
-        let mut sum = 0f32;
-        for i in 0..=r.min(w - 1) {
-            sum += v.get(row + i).copied().unwrap_or(0.0);
-        }
-        for x in 0..w {
-            if let Some(l) = line.get_mut(x) {
-                *l = sum / n;
-            }
-            let add = x + r + 1;
-            if add < w {
-                sum += v.get(row + add).copied().unwrap_or(0.0);
-            }
-            if x >= r {
-                sum -= v.get(row + x - r).copied().unwrap_or(0.0);
-            }
-        }
-        for x in 0..w {
-            if let (Some(d), Some(s)) = (v.get_mut(row + x), line.get(x)) {
-                *d = *s;
-            }
-        }
-    }
-    for x in 0..w {
-        let mut sum = 0f32;
-        for j in 0..=r.min(h - 1) {
-            sum += v.get(j * w + x).copied().unwrap_or(0.0);
-        }
-        for y in 0..h {
-            if let Some(l) = line.get_mut(y) {
-                *l = sum / n;
-            }
-            let add = y + r + 1;
-            if add < h {
-                sum += v.get(add * w + x).copied().unwrap_or(0.0);
-            }
-            if y >= r {
-                sum -= v.get((y - r) * w + x).copied().unwrap_or(0.0);
-            }
-        }
-        for y in 0..h {
-            if let (Some(d), Some(s)) = (v.get_mut(y * w + x), line.get(y)) {
-                *d = *s;
-            }
-        }
     }
 }
