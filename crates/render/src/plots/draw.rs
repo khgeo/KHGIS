@@ -42,10 +42,15 @@ impl Scale {
     }
     /// Spans its ticks: widened out to round numbers.
     pub fn nice(lo: f64, hi: f64, a: f32, b: f32) -> Scale {
-        let t = stats::ticks(lo, hi, 5);
-        let step = if t.len() > 1 { t[1] - t[0] } else { 0.0 };
-        let lo = if step > 0.0 { (lo / step).floor() * step } else { lo };
-        let hi = if step > 0.0 { (hi / step).ceil() * step } else { hi };
+        let widened = |want: usize| {
+            let t = stats::ticks(lo, hi, want);
+            let step = if t.len() > 1 { t[1] - t[0] } else { 0.0 };
+            if step > 0.0 { ((lo / step).floor() * step, (hi / step).ceil() * step) } else { (lo, hi) }
+        };
+        // Percentages with room for their labels end at 120, not at 150: a finer step when the
+        // round number is far past the data.
+        let wide = widened(5);
+        let (lo, hi) = if (wide.1 - wide.0) > 1.25 * (hi - lo) { widened(10) } else { wide };
         Scale::new(lo, hi, a, b)
     }
 }
@@ -347,7 +352,7 @@ impl<'a> Pen<'a> {
         let (x_name, y_name) = (x_own.as_deref().unwrap_or(x_name), y_own.as_deref().unwrap_or(y_name));
         let paper = self.paper;
         let y_text_w = match &y {
-            Axis::Num(lo, hi) => stats::ticks(*lo, *hi, 5)
+            Axis::Num(lo, hi) => stats::ticks(*lo, *hi, 6)
                 .iter()
                 .map(|t| self.width(&stats::tick_text(*t, (hi - lo) / 5.0), tick, false))
                 .fold(0.0, f32::max),
@@ -421,7 +426,7 @@ impl<'a> Pen<'a> {
         // Up.
         match &y {
             Axis::Num(..) | Axis::Dates(..) => {
-                let t = stats::ticks(ys.lo, ys.hi, 5);
+                let t = stats::ticks(ys.lo, ys.hi, 6);
                 let step = if t.len() > 1 { t[1] - t[0] } else { 1.0 };
                 for v in t {
                     let py = ys.at(v);
