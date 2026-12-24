@@ -274,7 +274,11 @@ fn points(app: &RustGisApp, items: &[Item], data: &[crate::datapackage::Thing]) 
         out.push(point(bare == 0, "Every column of the data is described", said));
     }
     if results || !p.gp_history.is_empty() {
-        let told = app.ui.document.blocks.iter().any(|b| b.text.starts_with(tl!("How the results were made")));
+        // Its own part, or a paper's methods.
+        let methods = |b: &crate::document::Block| {
+            b.kind == crate::document::Kind::Heading && (b.text.to_lowercase().contains("method") || b.text.contains("វិធីសាស្ត្រ"))
+        };
+        let told = app.ui.document.blocks.iter().any(|b| b.text.starts_with(tl!("How the results were made")) || methods(b));
         out.push(point(told, "The Document says how the results were made", String::new()));
     }
     out.push(point(!unsaved_all(app), "Everything is saved", String::new()));

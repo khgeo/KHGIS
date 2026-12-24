@@ -383,7 +383,9 @@ fn preview(app: &mut RustGisApp, ui: &mut Ui, i: usize, t: &Tokens) {
     let Some((_, tex, total)) = &app.reports.preview else { return };
     let (tex, total) = (tex.clone(), *total);
     let size = tex.size_vec2();
-    let w = ui.available_width().min(300.0);
+    // As large as reading it needs, on a screen it fits.
+    let tall = (ui.ctx().content_rect().height() * 0.55).max(200.0);
+    let w = ui.available_width().min(900.0).min(tall * size.x / size.y.max(1.0));
     let h = w * size.y / size.x.max(1.0);
     egui::Frame::NONE.stroke(egui::Stroke::new(1.0, t.border)).show(ui, |ui| {
         ui.image((tex.id(), vec2(w, h)));

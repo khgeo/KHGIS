@@ -692,6 +692,12 @@ fn cell(ds: &rustgis_data::Dataset, row: usize, fi: Option<usize>) -> String {
     }
 }
 
+/// A field as people read it: its alias, else its name.
+fn said(ds: &rustgis_data::Dataset, field: &str) -> String {
+    let alias = ds.field_index(field).and_then(|i| ds.fields.get(i)).and_then(|f| f.alias.clone());
+    alias.filter(|a| !a.trim().is_empty()).unwrap_or_else(|| field.to_string())
+}
+
 /// Statistic lines for some records.
 fn stat_lines(r: &Report, ds: &rustgis_data::Dataset, rows: &[usize]) -> Vec<String> {
     let mut out = vec![format!("{} records", rows.len())];
@@ -699,7 +705,7 @@ fn stat_lines(r: &Report, ds: &rustgis_data::Dataset, rows: &[usize]) -> Vec<Str
         let fi = ds.field_index(&st.field);
         let vals: Vec<f64> = rows.iter().filter_map(|&row| fi.and_then(|fi| ds.value(row, fi).as_f64())).collect();
         let v = st.kind.apply(&vals, rows.len()).map(fmt_num).unwrap_or_else(|| "–".into());
-        out.push(format!("{} of {}: {v}", st.kind.label(), st.field));
+        out.push(format!("{} of {}: {v}", st.kind.label(), said(ds, &st.field)));
     }
     out
 }
@@ -843,7 +849,7 @@ fn blocks(s: &Session, i: usize, out: &mut Vec<Block>, seen: &mut Vec<usize>, de
     }
     out.push(Block::Text(about));
     let fi: Vec<Option<usize>> = r.fields.iter().map(|n| ds.field_index(n)).collect();
-    let columns = Block::Columns(r.fields.clone());
+    let columns = Block::Columns(r.fields.iter().map(|n| said(ds, n)).collect());
     let pic = r.picture_field.as_deref().and_then(|n| ds.field_index(n));
     let att = r.attachments_field.as_deref().and_then(|n| ds.field_index(n));
     let mut pictures = 0usize;
@@ -898,7 +904,7 @@ fn blocks(s: &Session, i: usize, out: &mut Vec<Block>, seen: &mut Vec<usize>, de
         if let Some(changed) = (0..vals.len()).find(|&l| open.get(l) != vals.get(l)) {
             close(out, changed, &mut open, &mut group_rows);
             for (l, v) in vals.iter().enumerate().skip(changed) {
-                let label = r.groups.get(l).cloned().unwrap_or_default();
+                let label = r.groups.get(l).map(|g| said(ds, g)).unwrap_or_default();
                 out.push(Block::Heading {
                     level: l.min(255) as u8,
                     text: format!("{label}: {}", if v.is_empty() { "(blank)" } else { v }),
