@@ -1256,7 +1256,19 @@ impl State {
 fn fill(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
     if data(app, &form.source).is_none() {
         ui.label(RichText::new(crate::i18n::fmt("{name} isn't in the map in view.", &[("name", &form.source.name)])).color(t.amber));
-        ui.label(tl!("Open its map, or choose another layer under Design."));
+        // The map that holds it, a press away.
+        let maps = &app.session.project.maps;
+        let there = maps.iter().find(|m| !form.source.table && m.layers.iter().any(|l| l.name == form.source.name)).map(|m| m.name.clone());
+        match there {
+            Some(m) => {
+                if ui.button(crate::i18n::fmt("Open {name}", &[("name", &m)])).clicked() {
+                    app.run("map.activate", json!({"name": m})).ok();
+                }
+            }
+            None => {
+                ui.label(tl!("Open its map, or choose another layer under Design."));
+            }
+        }
         return;
     }
     take_photo(app);
