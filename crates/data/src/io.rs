@@ -5105,6 +5105,13 @@ pub(crate) fn read_shapefile_parts(parts: ShapefileParts, name: &str, crs: Optio
     // can't be found, so the pairing stops there, and the records after it are said.
     let records = dbf.header().num_records as usize;
     let indexed = shapes.shape_count().is_ok();
+    // What the file says it holds: all there is to go by in one nothing has been drawn in yet.
+    let meant = match shapes.header().shape_type as i32 {
+        1 | 8 | 11 | 18 | 21 | 28 => GeometryType::Point,
+        3 | 13 | 23 => GeometryType::Polyline,
+        5 | 15 | 25 => GeometryType::Polygon,
+        _ => GeometryType::None,
+    };
     let mut lost_extra = false;
     let (mut shape_iter, mut record_iter) = (shapes.iter_shapes(), dbf.iter_records());
     let (mut pairs, mut extra_shapes, mut extra_unreadable, mut lost_track) = (0usize, 0usize, 0usize, false);
@@ -5234,6 +5241,8 @@ pub(crate) fn read_shapefile_parts(parts: ShapefileParts, name: &str, crs: Optio
     // attribute-only table.
     if ds.geometry_type == GeometryType::None && not_numbers > 0 {
         ds.geometry_type = source_kind;
+    } else if pairs == 0 && extra_shapes == 0 && records == 0 {
+        ds.geometry_type = meant;
     }
     integral_numeric_to_integer(&mut ds, &decimals);
     // Held in its own system when it has one KHGIS converts; only coordinates read as
@@ -7087,10 +7096,18 @@ fn shapefile_parts_within(
                 left_out += 1;
             }
         }
-        if written == 0 {
+        // A new layer's file is empty, and holds what is to be drawn in it.
+        let empty = ds.features.is_empty() && ds.geometry_type != GeometryType::None;
+        if written == 0 && !empty {
             let what = if ds.geometry_type == GeometryType::None { "a table without geometry" } else { "a layer with no features to draw" };
             return Err(DataError::Unsupported(format!("{what} as a Shapefile")));
         }
+    }
+    let (mut shp, mut shx) = (shp.into_inner(), shx.into_inner());
+    if ds.features.is_empty() {
+        // Nothing drawn, so the writer didn't learn which kind of shape the file is for.
+        shp = empty_shapefile(ds.geometry_type);
+        shx.clone_from(&shp);
     }
     let prj = if crs == Crs::LonLat { Some(WGS84_PRJ.to_string()) } else { crate::raster::wkt::to_wkt(crs) };
     let mut dbf = dbf.into_inner();
@@ -7108,10 +7125,28 @@ fn shapefile_parts_within(
             }
         }
     }
-    let mut parts = vec![("shp", shp.into_inner()), ("shx", shx.into_inner()), ("dbf", dbf)];
+    let mut parts = vec![("shp", shp), ("shx", shx), ("dbf", dbf)];
     parts.extend(prj.map(|p| ("prj", p.into_bytes())));
     parts.push(("cpg", b"UTF-8".to_vec()));
     Ok((parts, left_out, widened))
+}
+
+/// The header of a `.shp` or `.shx` file of `gt` shapes with none in it yet.
+fn empty_shapefile(gt: GeometryType) -> Vec<u8> {
+    let shape: i32 = match gt {
+        GeometryType::Polyline => 3,
+        GeometryType::Polygon => 5,
+        _ => 1,
+    };
+    let mut b = Vec::with_capacity(SHAPEFILE_HEADER);
+    b.extend(9994_i32.to_be_bytes());
+    b.extend([0; 20]);
+    // Its length in 16-bit words.
+    b.extend(50_i32.to_be_bytes());
+    b.extend(1000_i32.to_le_bytes());
+    b.extend(shape.to_le_bytes());
+    b.resize(SHAPEFILE_HEADER, 0);
+    b
 }
 
 /// The bytes of a `.shp` file's header, and of a `.shx` file's.
@@ -7184,6 +7219,24 @@ pub(crate) fn group_rings(rings: Vec<(Vec<Coord>, bool)>) -> Geometry {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    /// A new layer's Shapefile, with nothing drawn yet, keeps its kind of shape and its fields.
+    #[test]
+    fn an_empty_layer_is_a_shapefile() {
+        for gt in [GeometryType::Point, GeometryType::Polyline, GeometryType::Polygon] {
+            let ds = Dataset::new("new", gt, vec![Field::new("name", FieldType::Text), Field::new("width", FieldType::Double)]);
+            let (parts, _) = shapefile_parts_in(&ds, Crs::LonLat).unwrap();
+            let dir = std::env::temp_dir().join(format!("khgis-empty-shp-{}-{gt:?}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            for (e, b) in &parts {
+                std::fs::write(dir.join(format!("new.{e}")), b).unwrap();
+            }
+            let (back, _) = read_path(&dir.join("new.shp")).unwrap();
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert_eq!((back.geometry_type, back.features.len()), (gt, 0));
+            assert_eq!(back.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["name", "width"]);
+        }
+    }
 
     /// A Shapefile's `.dbf` header holds the day it was written, which `dbase` takes from `time`'s
     /// clock: std's unless `time`'s `wasm-bindgen` feature is on, and std's clock panics on

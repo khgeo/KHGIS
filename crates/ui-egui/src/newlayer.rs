@@ -36,6 +36,12 @@ impl Default for State {
     }
 }
 
+/// Whether a file with nothing drawn in it yet keeps the layer's fields and kind of shape. The
+/// others are written once there is something to write, with Save As.
+fn holds_empty(format: &str, table: bool) -> bool {
+    matches!(format, "shp" | "gpkg") || (table && format == "csv")
+}
+
 /// The formats a new layer is kept in, by the ending of its file.
 const FORMATS: [(&str, &str); 9] = [
     ("", "In This Project"),
@@ -252,7 +258,9 @@ fn body(app: &mut RustGisApp, ui: &mut Ui) {
     } else if let Some(i) = up {
         st.fields.swap(i, i - 1);
     }
-    if web && !st.format.is_empty() {
+    if !st.format.is_empty() && !holds_empty(st.format, st.geometry == "none") {
+        ui.label(RichText::new(tl!("Draw first: Layer, Save As… then writes the file")).small().color(t.text_dim));
+    } else if web && !st.format.is_empty() {
         ui.checkbox(&mut st.save, tl!("Download the empty file now"))
             .on_hover_text(tl!("The layer is drawn in here either way: Layer, Save As… writes the file with what you drew"));
     }
@@ -290,7 +298,7 @@ fn create(app: &mut RustGisApp) -> Result<(), String> {
     let crs = if matches!(format, "kml" | "gpx") { "EPSG:4326".to_string() } else { st.crs.trim().to_string() };
     let made = app.run("layer.create", json!({"name": name, "geometry": geometry, "crs": crs, "fields": fields}))?;
     let table = geometry == "none";
-    if !format.is_empty() {
+    if !format.is_empty() && holds_empty(format, table) {
         let (command, key) = if table { ("share.exportTable", "table") } else { ("share.exportLayer", "layer") };
         let id = made[key].clone();
         if app.services.download.is_some() {
@@ -300,7 +308,8 @@ fn create(app: &mut RustGisApp) -> Result<(), String> {
         } else if let Some(path) = crate::dialogs::pick_save(&format!("{name}.{format}"), &[format], tl!("New Layer")) {
             app.run(command, json!({key: id, "path": path}))?;
             // The file's own layer in the first one's place.
-            if !table && app.run("layer.addData", json!({"path": path, "name": name})).is_ok() {
+            let add = if format == "gpkg" { "gpkg.addLayer" } else { "layer.addData" };
+            if !table && app.run(add, json!({"path": path, "name": name})).is_ok() {
                 let _ = app.run("layer.remove", json!({"layer": id}));
             }
         }

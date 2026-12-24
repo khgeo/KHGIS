@@ -2323,7 +2323,10 @@ fn writes_points_lines_kmz_and_zipped_shapefiles() {
     let empty = Dataset::new("e", GeometryType::Point, vec![]);
     assert!(crate::io::write_bytes(&empty, "parquet").is_ok());
     crate::io::write_path(&empty, &d.join("e.gpkg")).unwrap();
-    assert!(crate::io::write_bytes(&empty, "shp").is_err());
+    assert!(crate::io::write_bytes(&empty, "shp").is_ok());
+    // A table has no shapes for one.
+    let table = Dataset::new("t", GeometryType::None, vec![]);
+    assert!(crate::io::write_bytes(&table, "shp").is_err());
 }
 
 /// Compares the browser's GeoPackage reader with SQLite on every table of every `.gpkg` in

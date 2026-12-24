@@ -68220,7 +68220,7 @@ fn contours_colour_by_height_and_glow() {
 fn chart_plot_draws_the_gallery_s_kinds_of_a_layer() {
     let mut s = world();
     let kinds = s.run("chart.kinds", &json!({})).unwrap();
-    assert_eq!(kinds["kinds"].as_array().unwrap().len(), 62);
+    assert_eq!(kinds["kinds"].as_array().unwrap().len(), 69);
     let png = |out: &Value| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, out["png"].as_str().unwrap()).unwrap();
     let out = s
         .run(
