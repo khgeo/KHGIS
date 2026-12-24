@@ -503,7 +503,7 @@ fn entries(s: &mut Session, p: &Json) -> CmdResult {
             only_there.push(if Some(by) == k {
                 numbers.get(i).cloned().unwrap_or_default()
             } else {
-                values.get(by).map(&shown).unwrap_or_default()
+                values.get(by).map(shown).unwrap_or_default()
             });
             continue;
         };
