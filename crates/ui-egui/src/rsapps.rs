@@ -752,6 +752,7 @@ fn area_ui(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button(egui::RichText::new(tl!("3 Estimate the Areas")).strong()).clicked() {
             let (r, f) = (app.ui.rslab.reference.clone(), app.ui.rslab.ref_field.clone());
             if let Some(v) = crate::rslab::now(app, "raster.accuracy", json!({"layer": map, "reference": r, "classField": f})) {
+                crate::statistics::add_accuracy(app, &map, &app.ui.rslab.reference.clone(), &v);
                 crate::rslab::keep_result(app, "accuracy", v);
             }
         }
@@ -783,6 +784,7 @@ fn area_ui(app: &mut RustGisApp, ui: &mut Ui) {
         egui::CollapsingHeader::new(tl!("Error matrix and accuracy"))
             .id_salt("rsapps_acc")
             .show(ui, |ui| crate::rslab::accuracy_tables(ui, &v));
+        crate::rslab::accuracy_send(app, ui, &map, &v);
     }
 }
 

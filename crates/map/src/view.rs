@@ -11,9 +11,9 @@ pub enum DegreeFormat {
     /// `N10.5°`
     #[default]
     Decimal,
-    /// `N10°30′00″`, without the parts that are nothing
+    /// `N10°30′00″`
     Dms,
-    /// `N10°30.5′`
+    /// `N10°30.0′`
     Minutes,
 }
 

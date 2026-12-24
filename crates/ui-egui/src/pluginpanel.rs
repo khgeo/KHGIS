@@ -1033,7 +1033,7 @@ fn tabs(app: &mut RustGisApp, ui: &mut Ui, pid: &str, item: &PanelItemDecl, stat
 
 /// The weekday of a date, 0 for Monday. A month outside 1 to 12 (callers pass only those) gives
 /// some weekday rather than failing.
-fn weekday(y: i32, m: u32, d: u32) -> u32 {
+pub(crate) fn weekday(y: i32, m: u32, d: u32) -> u32 {
     // Sakamoto's method, which counts from Sunday.
     const T: [i64; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     let y = i64::from(y) - i64::from(m < 3);
@@ -1043,7 +1043,7 @@ fn weekday(y: i32, m: u32, d: u32) -> u32 {
 }
 
 /// The month before (`by` -1) or after (`by` 1) year `y`, month `m`, kept within years 1 to 9999.
-fn month_step(y: i32, m: u32, by: i32) -> (i32, u32) {
+pub(crate) fn month_step(y: i32, m: u32, by: i32) -> (i32, u32) {
     let k = (y * 12 + m as i32 - 1 + by).clamp(12, 9999 * 12 + 11);
     (k / 12, (k % 12) as u32 + 1)
 }

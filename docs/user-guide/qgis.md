@@ -318,7 +318,10 @@ plot (the density of two bands' values against each other).
   moves on, and the map's class can be hidden for blind labelling. Then **Compute accuracy**: error matrix, overall accuracy,
   kappa, user's and producer's accuracy, and area-adjusted estimates with 95 % confidence
   intervals (Olofsson et al. 2014). Polygons of known classes work as reference too. **Export CSV**
-  saves the error matrix and the figures.
+  saves the error matrix and the figures. **Send to: Document** puts them as a paper has them: each class's user's and
+  producer's accuracy and area with 95 % intervals, and the error matrix in samples and as shares of the area. The
+  result is kept in the **Statistics** tab, whose **Accuracy of a Classification** does the same for a table with the
+  map's class and the true one (with the classes' mapped areas when you give them).
 
 
 <figure markdown="span">

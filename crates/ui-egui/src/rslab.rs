@@ -3698,12 +3698,14 @@ pub(crate) fn accuracy_section(app: &mut RustGisApp, ui: &mut Ui, rs: &[String],
             if ui.button(egui::RichText::new(tl!("Compute accuracy")).strong()).clicked() {
                 let (r, f) = (app.ui.rslab.reference.clone(), app.ui.rslab.ref_field.clone());
                 if let Some(v) = now(app, "raster.accuracy", json!({"layer": map, "reference": r, "classField": f})) {
+                    crate::statistics::add_accuracy(app, &map, &app.ui.rslab.reference.clone(), &v);
                     keep_result(app, "accuracy", v);
                 }
             }
         }
         if let Some(v) = result(app, "accuracy").cloned() {
             accuracy_tables(ui, &v);
+            accuracy_send(app, ui, &map, &v);
             if ui.button(tl!("Export CSV")).on_hover_text(tl!("The error matrix and the accuracy figures, as a table")).clicked() {
                 crate::rsclasses::export_accuracy(app);
             }
@@ -3711,12 +3713,23 @@ pub(crate) fn accuracy_section(app: &mut RustGisApp, ui: &mut Ui, rs: &[String],
     });
 }
 
+/// The accuracy's tables for a paper, sent to the Document, the Spreadsheet and the rest.
+pub(crate) fn accuracy_send(app: &mut RustGisApp, ui: &mut Ui, map: &str, v: &Value) {
+    if v["tables"].is_array() {
+        ui.horizontal_wrapped(|ui| {
+            let from = crate::tablemap::From::Layer(app.ui.rslab.reference.clone());
+            let title = tl!("Accuracy of a Classification");
+            crate::plotsend::buttons(app, ui, &|| crate::statistics::piece(&from, title, map, v));
+        });
+    }
+}
+
 pub(crate) fn accuracy_tables(ui: &mut Ui, v: &Value) {
     let classes: Vec<String> =
         v["classes"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let f = |k: &str| v[k].as_f64().unwrap_or(0.0);
     ui.label(crate::i18n::fmt(
-        "Overall accuracy {oa}% · kappa {k} · area-weighted {w}% · {n} samples",
+        "Overall accuracy {oa}%, kappa {k}, area-weighted {w}%, {n} samples",
         &[
             ("oa", &format!("{:.1}", f("overall") * 100.0)),
             ("k", &format!("{:.3}", f("kappa"))),

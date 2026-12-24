@@ -481,7 +481,9 @@ pub(crate) fn circle_colour(map: &Map) -> Rgba {
     if map.dark_backdrop() { Rgba::rgb(0xFF, 0xEE, 0x00) } else { Rgba::rgb(0xB8, 0x86, 0x00) }
 }
 
-/// A latitude or longitude as a grid's label: `N10°`, `E104.5°`, `E104°30′`.
+/// A latitude or longitude as a grid's label: `N10°`, `E104.5°`; with minutes `E104°30.0′` and with
+/// seconds `E104°30′00″`, whose parts are written though they are nothing: on whole degrees the
+/// formats would read alike without them.
 fn degree_label(v: f64, lat: bool, format: DegreeFormat) -> String {
     let v = if lat || v.abs() <= 180.0 { v } else { (v + 180.0).rem_euclid(360.0) - 180.0 };
     let tenths = (v.abs() * 36_000.0).round() as i64;
@@ -496,10 +498,13 @@ fn degree_label(v: f64, lat: bool, format: DegreeFormat) -> String {
     let trim = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
     match format {
         DegreeFormat::Decimal => format!("{letter}{}°", trim(format!("{:.4}", v.abs()))),
-        _ if rest == 0 => format!("{letter}{d}°"),
-        DegreeFormat::Minutes => format!("{letter}{d}°{}′", trim(format!("{:.3}", rest as f64 / 600.0))),
-        DegreeFormat::Dms if rest % 600 == 0 => format!("{letter}{d}°{:02}′", rest / 600),
-        DegreeFormat::Dms => format!("{letter}{d}°{:02}′{}″", rest / 600, trim(format!("{:.1}", (rest % 600) as f64 / 10.0))),
+        DegreeFormat::Minutes => {
+            let m = format!("{:06.3}", rest as f64 / 600.0);
+            let m = m.strip_suffix("00").or_else(|| m.strip_suffix('0')).unwrap_or(&m);
+            format!("{letter}{d}°{m}′")
+        }
+        DegreeFormat::Dms if rest % 10 == 0 => format!("{letter}{d}°{:02}′{:02}″", rest / 600, rest % 600 / 10),
+        DegreeFormat::Dms => format!("{letter}{d}°{:02}′{:04.1}″", rest / 600, (rest % 600) as f64 / 10.0),
     }
 }
 
@@ -710,12 +715,16 @@ mod tests {
         for (v, lat, f, want) in [
             (10.0, true, Decimal, "N10°"),
             (-12.5, true, Decimal, "S12.5°"),
-            (104.916_666, false, Dms, "E104°55′"),
+            (104.916_666, false, Dms, "E104°55′00″"),
             (104.508_333_333, false, Dms, "E104°30′30″"),
             (11.508_333_333, true, Minutes, "N11°30.5′"),
-            (0.0, true, Dms, "0°"),
+            (10.0, true, Dms, "N10°00′00″"),
+            (10.0, true, Minutes, "N10°00.0′"),
+            (0.0, true, Dms, "0°00′00″"),
+            (104.508_472, false, Dms, "E104°30′30.5″"),
             (180.0, false, Decimal, "180°"),
-            (-70.0, false, Minutes, "W70°"),
+            (-70.0, false, Minutes, "W70°00.0′"),
+            (104.087_5, false, Minutes, "E104°05.25′"),
         ] {
             assert_eq!(degree_label(v, lat, f), want);
         }

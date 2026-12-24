@@ -76,6 +76,7 @@ pub enum PlotKind {
     Bump,
     Calendar,
     Horizon,
+    Gantt,
     Surface3d,
     Function3d,
     Bars3d,
@@ -134,7 +135,7 @@ struct About {
 
 use Role::*;
 
-const ABOUT: [(PlotKind, About); 61] = [
+const ABOUT: [(PlotKind, About); 62] = [
     (
         PlotKind::Histogram,
         About {
@@ -636,6 +637,16 @@ const ABOUT: [(PlotKind, About); 61] = [
         },
     ),
     (
+        PlotKind::Gantt,
+        About {
+            id: "gantt",
+            name: "Gantt (plan)",
+            family: 4,
+            roles: &[(Label, true, ' '), (X, true, ' '), (Y, true, ' '), (Group, false, '@'), (Value, false, '#')],
+            what: "Tasks as bars from the day each starts (x) to the day it ends (y), filled as far as they are done; one that ends as it starts is a milestone.",
+        },
+    ),
+    (
         PlotKind::Surface3d,
         About {
             id: "surface3d",
@@ -788,6 +799,7 @@ impl PlotKind {
                 "mosaic" => Some(PlotKind::Marimekko),
                 "wind rose" | "windrose" => Some(PlotKind::PolarArea),
                 "hexbin" => Some(PlotKind::Density2d),
+                "timeline" | "plan" => Some(PlotKind::Gantt),
                 "surface" | "mesh" => Some(PlotKind::Surface3d),
                 "function" | "formula" => Some(PlotKind::Function3d),
                 _ => None,
@@ -1034,8 +1046,9 @@ pub(crate) struct Frame {
     pub source: Vec<Cell>,
     pub target: Vec<Cell>,
     pub fields: Vec<(String, Vec<Cell>)>,
-    /// Whether `x` holds dates (days since 1970).
+    /// Whether `x` holds dates (days since 1970), and whether `y` does.
     pub x_dates: bool,
+    pub y_dates: bool,
     /// Where each feature is (longitude, latitude), read for a 3D chart without fields across
     /// and along.
     pub place: Vec<Option<(f64, f64)>>,
@@ -1053,12 +1066,12 @@ impl Frame {
                 None => Vec::new(),
             }
         };
-        let x_dates = spec
-            .x
-            .as_deref()
-            .and_then(|f| ds.field_index(f))
-            .and_then(|i| ds.fields.get(i))
-            .is_some_and(|f| matches!(f.ty, rustgis_data::FieldType::Date | rustgis_data::FieldType::DateTime));
+        let dates = |f: &Option<String>| {
+            f.as_deref()
+                .and_then(|f| ds.field_index(f))
+                .and_then(|i| ds.fields.get(i))
+                .is_some_and(|f| matches!(f.ty, rustgis_data::FieldType::Date | rustgis_data::FieldType::DateTime))
+        };
         let wanted: Vec<String> = match spec.kind {
             PlotKind::Table if spec.fields.is_empty() => ds.fields.iter().take(6).map(|f| f.name.clone()).collect(),
             PlotKind::Table => spec.fields.clone(),
@@ -1090,7 +1103,8 @@ impl Frame {
             source: col(spec.source.as_deref()),
             target: col(spec.target.as_deref()),
             fields: wanted.iter().map(|f| (f.clone(), col(Some(f)))).collect(),
-            x_dates,
+            x_dates: dates(&spec.x),
+            y_dates: dates(&spec.y),
         }
     }
 }

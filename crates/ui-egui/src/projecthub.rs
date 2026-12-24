@@ -31,6 +31,9 @@ pub struct About {
     pub sources: String,
     pub licence: String,
     pub contact: String,
+    /// Its DOI, once a repository gave one, and its version.
+    pub doi: String,
+    pub version: String,
 }
 
 /// A file put with the project.
@@ -47,16 +50,29 @@ impl File {
     fn size(&self) -> usize {
         self.data.len() / 4 * 3
     }
+
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        base64::engine::general_purpose::STANDARD.decode(&self.data).unwrap_or_default()
+    }
 }
 
 #[derive(Default)]
 pub struct State {
     pub about: About,
     pub files: Vec<File>,
+    pub pack: crate::datapackage::Pack,
+    pub(crate) packed: crate::datapackage::Kept,
     find: String,
     /// Changes made, and those the project has (its files are too large to compare every second).
     changes: u64,
     kept: u64,
+}
+
+impl State {
+    /// Something of it was changed.
+    pub(crate) fn touch(&mut self) {
+        self.changes += 1;
+    }
 }
 
 /// Whether what is here changed since the project was saved.
@@ -70,8 +86,8 @@ pub fn keep_in_project(app: &mut RustGisApp) {
         return;
     }
     let st = &app.ui.hub;
-    let empty = st.about == About::default() && st.files.is_empty();
-    let v = json!({"about": st.about, "files": st.files});
+    let empty = st.about == About::default() && st.files.is_empty() && st.pack == crate::datapackage::Pack::default();
+    let v = json!({"about": st.about, "files": st.files, "pack": st.pack});
     let settings = &mut app.session.project.tool_settings;
     if empty {
         settings.remove(KEY);
@@ -87,6 +103,7 @@ pub fn follow_project(app: &mut RustGisApp) {
     app.ui.hub = State {
         about: serde_json::from_value(v["about"].clone()).unwrap_or_default(),
         files: serde_json::from_value(v["files"].clone()).unwrap_or_default(),
+        pack: serde_json::from_value(v["pack"].clone()).unwrap_or_default(),
         ..State::default()
     };
 }
@@ -187,6 +204,10 @@ fn items(app: &RustGisApp) -> Vec<Item> {
     for s in app.ui.sheet.book.sheets.iter().filter(|s| !s.cells.is_empty()) {
         add("Sheet", s.name.clone(), fmt("{n} cells", &[("n", &n(s.cells.len()))]), Go::Doc(Doc::Spreadsheet));
     }
+    if !app.ui.plan.tasks.is_empty() {
+        let k = app.ui.plan.tasks.iter().filter(|t| !t.phase).count();
+        add("Plan", tl!("Project Plan").to_string(), fmt("{n} tasks", &[("n", &n(k))]), Go::Doc(Doc::Plan));
+    }
     if !app.ui.dash.cards.is_empty() {
         let about = fmt("{n} cards", &[("n", &n(app.ui.dash.cards.len()))]);
         add("Dashboard", app.ui.dash.title.clone(), about, Go::Doc(Doc::Dashboard));
@@ -226,7 +247,7 @@ struct Point {
     more: String,
 }
 
-fn points(app: &RustGisApp, items: &[Item]) -> Vec<Point> {
+fn points(app: &RustGisApp, items: &[Item], data: &[crate::datapackage::Thing]) -> Vec<Point> {
     let a = &app.ui.hub.about;
     let p = &app.session.project;
     let outside: Vec<&str> = items.iter().filter(|i| matches!(i.place, Place::Linked(_))).map(|i| i.name.as_str()).collect();
@@ -244,12 +265,19 @@ fn points(app: &RustGisApp, items: &[Item]) -> Vec<Point> {
         point(!a.licence.trim().is_empty(), "A licence, so others know what they may do with it", "CC BY 4.0".into()),
         point(outside.is_empty(), "All the data are in the file", few(&outside)),
         point(unplaced.is_empty(), "Every layer's coordinate system is known", few(&unplaced)),
-        point(!unsaved_all(app), "Everything is saved", String::new()),
     ];
+    if !data.is_empty() {
+        let (n, bare, people) = crate::datapackage::left(&app.ui.hub.pack, data);
+        let few = few(&people.iter().map(String::as_str).collect::<Vec<_>>());
+        out.push(point(people.is_empty(), "No column that may name people is packed", few));
+        let said = fmt("{n} of {all} are: Data Package, below", &[("n", &(n - bare).to_string()), ("all", &n.to_string())]);
+        out.push(point(bare == 0, "Every column of the data is described", said));
+    }
     if results || !p.gp_history.is_empty() {
         let told = app.ui.document.blocks.iter().any(|b| b.text.starts_with(tl!("How the results were made")));
         out.push(point(told, "The Document says how the results were made", String::new()));
     }
+    out.push(point(!unsaved_all(app), "Everything is saved", String::new()));
     if paper {
         out.push(point(
             faults == 0,
@@ -265,7 +293,7 @@ fn unsaved_all(app: &RustGisApp) -> bool {
 }
 
 /// What was done to the data and what was found, in order.
-fn record(app: &RustGisApp) -> Vec<String> {
+pub(crate) fn record(app: &RustGisApp) -> Vec<String> {
     let done = app.session.project.gp_history.iter().filter(|g| g.ok).map(|g| {
         let made = if g.outputs.is_empty() { String::new() } else { format!(" → {}", g.outputs.join(", ")) };
         // Its settings, shortly.
@@ -335,6 +363,7 @@ fn size(n: usize) -> String {
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let items = items(app);
+    let data = crate::datapackage::things(app);
     egui::Frame::NONE.fill(t.pane).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
         egui::ScrollArea::vertical().id_salt("project_contents").auto_shrink([false, false]).show(ui, |ui| {
@@ -357,10 +386,12 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 };
                 ui.label(RichText::new(said).small().color(t.text_dim));
                 ui.add_space(4.0);
-                ready(app, ui, &t, &items);
+                plan(app, ui, &t);
+                ready(app, ui, &t, &items, &data);
                 contents(app, ui, &t, &items);
                 files(app, ui, &t);
                 about(app, ui);
+                section(ui, "package", tl!("Data Package"), false, |ui| crate::datapackage::panel(app, ui, &t));
                 history(app, ui, &t);
             });
         });
@@ -371,23 +402,57 @@ fn section(ui: &mut Ui, id: &str, name: &str, open: bool, inside: impl FnOnce(&m
     egui::CollapsingHeader::new(RichText::new(name).strong()).id_salt(("hub", id)).default_open(open).show(ui, inside);
 }
 
-fn ready(app: &RustGisApp, ui: &mut Ui, t: &Tokens, items: &[Item]) {
-    let all = points(app, items);
+/// How the plan stands, and the way to it.
+fn plan(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    section(ui, "plan", tl!("Project Plan"), true, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let s = crate::plan::standing(app);
+            if ui.button(tl!(if s.is_some() { "Open the Plan" } else { "Make a Plan" })).clicked() {
+                doctabs::open(app, Doc::Plan);
+            }
+            let Some(s) = s else {
+                ui.label(RichText::new(tl!("Tasks on a timeline, with who does them and how far they are")).small().color(t.text_dim));
+                return;
+            };
+            ui.add(egui::ProgressBar::new(s.percent as f32 / 100.0).desired_width(120.0).desired_height(8.0));
+            ui.label(RichText::new(format!("{:.0}%", s.percent)).small().strong());
+            if !s.late.is_empty() {
+                let n = fmt("{n} late", &[("n", &s.late.len().to_string())]);
+                ui.label(RichText::new(n).small().color(t.red)).on_hover_text(s.late.join("\n"));
+            }
+            for (name, end) in s.next.iter().take(3) {
+                ui.label(RichText::new(format!("{name} ({})", crate::plan::said(*end))).small().color(t.text_dim));
+            }
+        });
+    });
+}
+
+fn ready(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, items: &[Item], data: &[crate::datapackage::Thing]) {
+    let all = points(app, items, data);
     let done = all.iter().filter(|p| p.done).count();
     let name = format!("{} {done}/{}", tl!("Ready to Share"), all.len());
+    let mut plan = false;
     section(ui, "ready", &name, true, |ui| {
-        for p in all {
+        if done < all.len() {
+            plan = ui.small_button(tl!("Put What Is Missing in the Plan")).clicked();
+        }
+        for p in &all {
             let (sign, c) =
                 if p.done { ("✔", Color32::from_rgb(0x2E, 0x7D, 0x32)) } else { ("○", Color32::from_rgb(0xB2, 0x6A, 0x00)) };
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(sign).color(c));
                 ui.label(tl!(p.text));
                 if !p.more.is_empty() {
-                    ui.label(RichText::new(p.more).small().color(t.text_dim));
+                    ui.label(RichText::new(&p.more).small().color(t.text_dim));
                 }
             });
         }
     });
+    if plan {
+        let names: Vec<String> = all.iter().filter(|p| !p.done).map(|p| tl!(p.text).to_string()).collect();
+        crate::plan::add_named(app, tl!("Before sharing"), &names);
+        doctabs::open(app, Doc::Plan);
+    }
 }
 
 fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, items: &[Item]) {
@@ -473,7 +538,7 @@ fn files(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     if let Some(f) = open.and_then(|i| app.ui.hub.files.get(i).cloned()) {
-        let bytes = base64::engine::general_purpose::STANDARD.decode(&f.data).unwrap_or_default();
+        let bytes = f.bytes();
         let ending = f.name.rsplit_once('.').map_or("", |e| e.1).to_string();
         crate::document::save(app, &f.name, &ending, &f.name, bytes);
     }
@@ -495,6 +560,8 @@ fn about(app: &mut RustGisApp, ui: &mut Ui) {
                 ("Data sources", "Each with its owner, date and address", 2, &mut a.sources),
                 ("Licence", "CC BY 4.0", 1, &mut a.licence),
                 ("Contact", "", 1, &mut a.contact),
+                ("Version", "1.0", 1, &mut a.version),
+                ("DOI", "10.5281/zenodo.1234567", 1, &mut a.doi),
             ] {
                 ui.label(tl!(name));
                 let w = (ui.available_width() - 10.0).clamp(160.0, 560.0);
@@ -557,7 +624,8 @@ mod tests {
         assert!(unsaved(&app) && app.ui.hub.files.len() == 1);
         let list = items(&app);
         assert!(list.iter().any(|i| i.kind == "Map") && list.iter().any(|i| i.kind == "Layer"));
-        let left = points(&app, &list);
+        let data = crate::datapackage::things(&mut app);
+        let left = points(&app, &list, &data);
         assert!(
             left.iter().any(|p| !p.done && p.text.starts_with("A title")) && left.iter().any(|p| p.done && p.text.starts_with("A licence"))
         );

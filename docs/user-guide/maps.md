@@ -1037,7 +1037,7 @@ a virtual globe shows (`map.earthLook`):
 
 - the grid with its numbers, at a spacing that suits the view or one you pick, and the Equator, the
   tropics and the polar circles by name, in English or Khmer;
-- how places are written on the grid and in the status bar: decimal degrees, degrees, minutes and
+- how places are written on the grid and in the status bar (`N10°`, `N10°00′00″` or `N10°00.0′`): decimal degrees, degrees, minutes and
   seconds, degrees and decimal minutes, UTM or MGRS;
 - the atmosphere and the stars, and the sunlight now or at an hour and a season you choose;
 - **Terrain: 3D**, the ground standing up from 1 to 20 times its height, with slopes shaded, by the

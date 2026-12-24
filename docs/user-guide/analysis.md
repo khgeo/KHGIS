@@ -256,7 +256,7 @@ a made-up street to try it on (`pc.sample`); `pc.info` reads what a cloud's head
 
 The Chart Gallery (the toolbar's chart button, or View › Panels; `ui.pane.charts`) draws the
 active layer's attributes as the [R Graph Gallery](https://r-graph-gallery.com/) sorts its
-charts, 61 kinds in seven families (`chart.plot` with `kind`; `chart.kinds` lists them with the
+charts, 62 kinds in seven families (`chart.plot` with `kind`; `chart.kinds` lists them with the
 fields each takes):
 
 | Family | Charts |
@@ -265,7 +265,7 @@ fields each takes):
 | Correlation | Scatter (with its trend line), Bubble, Connected scatter, 2D density (hexagons), Heatmap, Correlogram |
 | Ranking | Barplot, Lollipop, Circular barplot, Spider / Radar, Parallel, Wordcloud, Table |
 | Part of a whole | Grouped and Stacked barplot, Pie chart, Doughnut, Treemap, Waffle, Dendrogram, Circular packing |
-| Evolution | Line plot (a time series with a date field across), Area, Stacked area, Streamchart |
+| Evolution | Line plot (a time series with a date field across), Area, Stacked area, Streamchart, Slope, Bump, Calendar, Horizon, Gantt (tasks from the day each starts to the day it ends) |
 | Flow | Sankey, Chord diagram, Arc diagram, Network, Edge bundling (from a source and a target field) |
 | 3D | Surface (with contours), Function (a formula of x and y), Bars, Histogram, Scatter (with a fitted plane), Path, Ribbons, Pie, Pyramid, Infographic (a pie and bars on a disc), Network |
 

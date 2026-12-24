@@ -66,6 +66,13 @@ pub const TESTS: &[Test] = &[
     t("anova", "ANOVA with Tukey", "Compare", "Whether the means of several groups differ, and which", &[Y, By]),
     t("kruskal", "Kruskal-Wallis with Dunn", "Compare", "Whether several groups differ, for values that aren't normal", &[Y, By]),
     t("chisquare", "Chi-square", "Compare", "Whether two columns of categories go together", &[By, X]),
+    t(
+        "accuracy",
+        "Accuracy of a Classification",
+        "Compare",
+        "How well a map's or a model's classes match the true ones: error matrix, user's and producer's accuracy, areas with their error",
+        &[By, X],
+    ),
     t("correlation", "Correlation", "Relate", "How columns of numbers rise and fall together (Pearson, Spearman, Kendall)", &[Fields]),
     t("linear", "Linear Regression", "Relate", "How much of a number others explain, and by how much each", &[Y, Fields]),
     t("logistic", "Logistic Regression", "Relate", "What makes a yes or no more likely", &[Y, Fields]),
@@ -87,7 +94,7 @@ pub const TESTS: &[Test] = &[
 ];
 
 pub fn commands() -> Vec<C> {
-    const PARAMS: &str = r#"{"test": a test's id (stats.tests lists them and what each needs), "layer"?: name|id (default the active one) | "table"?: {"name", "heads": [text], "rows": [[text]]} (a sheet's), "y"?: a column of numbers, "by"?: a column of categories, "x"?: a second column, "fields"?: [columns of numbers], "mu"?: the value a mean is tested against, "k"?: groups, 2 to 12, "neighbours"?: "touching" (areas that share an edge or corner; the default for polygons)|"nearest" (the default for points)|"distance", "nearest"?: how many (default 8), "reach"?: metres, "method"?: "pearson"|"spearman"|"kendall", "area"?: square metres the places could be in (nearest neighbour; default their hull's), "alpha"?: the level found significant (default 0.05), "selected"?: bool (only the selected features)}"#;
+    const PARAMS: &str = r#"{"test": a test's id (stats.tests lists them and what each needs), "layer"?: name|id (default the active one) | "table"?: {"name", "heads": [text], "rows": [[text]]} (a sheet's), "y"?: a column of numbers, "by"?: a column of categories, "x"?: a second column, "fields"?: [columns of numbers], "mu"?: the value a mean is tested against, "k"?: groups, 2 to 12, "neighbours"?: "touching" (areas that share an edge or corner; the default for polygons)|"nearest" (the default for points)|"distance", "nearest"?: how many (default 8), "reach"?: metres, "method"?: "pearson"|"spearman"|"kendall", "areas"?: {class: hectares the map gives it} (accuracy: weights by them and estimates the areas), "area"?: square metres the places could be in (nearest neighbour; default their hull's), "alpha"?: the level found significant (default 0.05), "selected"?: bool (only the selected features)}"#;
     vec![
         C::new("stats.run", "Run Statistics", "Analyze › Statistics", |s, p| Ok(run(s, p)?.answer())).roles(&[]).effects(crate::policy::Effects::NONE).view().params(PARAMS),
         C::new("stats.toLayer", "Statistics to a Layer", "Analyze › Statistics", to_layer).roles(&[]).effects(crate::policy::Effects::NONE)
@@ -162,7 +169,7 @@ type Got = (String, FieldType, Vec<(usize, V)>);
 
 /// What a test found.
 #[derive(Default)]
-struct Found {
+pub(crate) struct Found {
     title: String,
     /// Sentences: templates with what goes in them, so each language says its own.
     say: Vec<(&'static str, Vec<(&'static str, String)>)>,
@@ -183,11 +190,16 @@ impl Found {
         self.say.push((text, with));
     }
 
+    /// Something to beware of.
+    pub(crate) fn caution(&mut self, text: &'static str) {
+        self.say(text, Vec::new());
+    }
+
     fn table(&mut self, title: &'static str, heads: &[&str], rows: Vec<Vec<String>>) {
         self.tables.push(Table { title, heads: heads.iter().map(|h| (*h).to_string()).collect(), rows });
     }
 
-    fn answer(self) -> Value {
+    pub(crate) fn answer(self) -> Value {
         let filled = |t: &str, with: &[(&str, String)]| with.iter().fold(t.to_string(), |t, (k, v)| t.replace(&format!("{{{k}}}"), v));
         json!({
             "title": self.title,
@@ -332,6 +344,7 @@ fn run(s: &Session, p: &Value) -> Result<Found, String> {
         "anova" => many_groups(&d, &field(p, "y")?, &field(p, "by")?, alpha, true),
         "kruskal" => many_groups(&d, &field(p, "y")?, &field(p, "by")?, alpha, false),
         "chisquare" => chi_square(&d, &field(p, "by")?, &field(p, "x")?, alpha),
+        "accuracy" => accuracy(&d, &field(p, "by")?, &field(p, "x")?, p),
         "correlation" => correlation(&d, &fields(p, 2)?, ps(p, "method"), alpha),
         "linear" => linear(&d, &field(p, "y")?, &fields(p, 1)?, alpha),
         "logistic" => logistic(&d, &field(p, "y")?, &fields(p, 1)?, alpha),
@@ -673,6 +686,195 @@ fn chi_square(d: &Data, a: &str, b: &str, alpha: f64) -> Result<Found, String> {
     out.table("Counts", &heads, body);
     out.chart = Some(json!({"kind": "stackedBar", "x": a, "group": b, "statistic": "count"}));
     Ok(out)
+}
+
+/// A map's or a model's classes against the true ones, row by row.
+fn accuracy(d: &Data, map: &str, truth: &str, p: &Value) -> Result<Found, String> {
+    let (x, y) = (d.texts(map)?, d.texts(truth)?);
+    let same = |a: &str, b: &str| {
+        a.eq_ignore_ascii_case(b) || a.parse::<f64>().ok().zip(b.parse::<f64>().ok()).is_some_and(|(a, b)| (a - b).abs() < 1e-9)
+    };
+    let mut classes: Vec<String> = Vec::new();
+    for t in x.iter().chain(&y).filter(|t| !t.is_empty()) {
+        if !classes.iter().any(|c| same(c, t)) {
+            classes.push(t.clone());
+        }
+        if classes.len() > 40 {
+            return Err("a column has more than 40 classes: pick the map's class and the true one".into());
+        }
+    }
+    classes.sort_by(|a, b| match (a.parse::<f64>(), b.parse::<f64>()) {
+        (Ok(a), Ok(b)) => a.total_cmp(&b),
+        _ => a.to_lowercase().cmp(&b.to_lowercase()),
+    });
+    let at = |t: &String| if t.is_empty() { None } else { classes.iter().position(|c| same(c, t)) };
+    let pairs: Vec<(usize, usize)> = x.iter().zip(&y).filter_map(|(a, b)| at(a).zip(at(b))).collect();
+    if pairs.is_empty() || classes.len() < 2 {
+        return Err("two classes are needed at least, in both columns".into());
+    }
+    let mut areas = Vec::new();
+    if let Some(given) = p.get("areas").and_then(Value::as_object).filter(|a| !a.is_empty()) {
+        for (name, v) in given {
+            if !classes.iter().any(|c| same(c, name.trim())) {
+                return Err(format!("no class '{name}' in the data"));
+            }
+            v.as_f64().filter(|v| v.is_finite() && *v >= 0.0).ok_or_else(|| format!("the area of {name} is a number of hectares"))?;
+        }
+        areas =
+            classes.iter().map(|c| given.iter().find(|(n, _)| same(c, n.trim())).and_then(|(_, v)| v.as_f64()).unwrap_or(0.0)).collect();
+    }
+    let mut out = accuracy_found(&rustgis_analysis::rslab::accuracy(&classes, &pairs, &areas));
+    out.skipped = d.len() - pairs.len();
+    Ok(out)
+}
+
+/// An accuracy assessment as a paper gives it: the matrix, each class's user's and producer's
+/// accuracy and area with their 95 % intervals, and what they rest on.
+pub(crate) fn accuracy_found(a: &rustgis_analysis::rslab::Accuracy) -> Found {
+    let k = a.classes.len();
+    let row = |i: usize| a.matrix.get(i).map_or(0, |r| r.iter().sum::<usize>());
+    let col = |j: usize| a.matrix.iter().filter_map(|r| r.get(j)).sum::<usize>();
+    let n: usize = (0..k).map(row).sum();
+    let weighted = a.weighted();
+    let total: f64 = a.mapped_ha.iter().sum();
+    let share = |i: usize| if weighted { a.mapped_ha.get(i).copied().unwrap_or(0.0) / total } else { 0.0 };
+    let pc = |v: f64, ci: Option<f64>| match ci {
+        Some(ci) => format!("{:.1} ± {:.1}", v * 100.0, ci * 100.0),
+        None => format!("{:.1}", v * 100.0),
+    };
+    let mut out = Found { title: "Accuracy of a Classification".into(), used: n, ..Found::default() };
+    let overall = if weighted { a.weighted_overall } else { a.overall };
+    out.say(
+        match (weighted, a.overall_ci.is_some()) {
+            (true, true) => {
+                "Overall accuracy is {all}% ± {ci}% (95% confidence) from {n} reference samples, each class weighted by its mapped area (Olofsson et al. 2014)."
+            }
+            (true, false) => "Overall accuracy is {all}% from {n} reference samples, each class weighted by its mapped area (Olofsson et al. 2014).",
+            (false, _) => {
+                "Overall accuracy is {all}% ± {ci}% (95% confidence) from {n} reference samples, as those of a simple random sample: the classes' mapped areas aren't given."
+            }
+        },
+        vec![
+            ("all", format!("{:.1}", overall * 100.0)),
+            ("ci", format!("{:.1}", a.overall_ci.unwrap_or(0.0) * 100.0)),
+            ("n", fig(n as f64)),
+        ],
+    );
+    let shown: Vec<usize> = (0..k).filter(|i| row(*i) + col(*i) > 0).collect();
+    let producers = if weighted { &a.weighted_producers } else { &a.producers };
+    let value = |v: &[f64], i: usize| v.get(i).copied().unwrap_or(0.0);
+    let half = |v: &[Option<f64>], i: usize| v.get(i).copied().flatten();
+    // The class most often wrong on the map, and the one most often missed.
+    let least = |v: &[f64], of: &dyn Fn(usize) -> usize| {
+        shown.iter().copied().filter(|i| of(*i) > 0).min_by(|x, y| value(v, *x).total_cmp(&value(v, *y)))
+    };
+    if let (Some(u), Some(q)) = (least(&a.users, &row), least(producers, &col))
+        && (value(&a.users, u) < 0.999 || value(producers, q) < 0.999)
+    {
+        out.say(
+            "The map is least right where it says {wrong} (user's accuracy {u}%) and misses most of {missed} (producer's accuracy {p}%).",
+            vec![
+                ("wrong", a.classes.get(u).cloned().unwrap_or_default()),
+                ("u", format!("{:.1}", value(&a.users, u) * 100.0)),
+                ("missed", a.classes.get(q).cloned().unwrap_or_default()),
+                ("p", format!("{:.1}", value(producers, q) * 100.0)),
+            ],
+        );
+    }
+    let names = |v: Vec<usize>| v.iter().filter_map(|i| a.classes.get(*i).cloned()).collect::<Vec<_>>().join(", ");
+    let few: Vec<usize> = (0..k).filter(|i| (1..30).contains(&row(*i))).collect();
+    if !few.is_empty() {
+        out.say("Fewer than 30 samples: {classes}. Their intervals are rough.", vec![("classes", names(few))]);
+    }
+    if (0..k).any(|i| row(i) > 0 && value(&a.users, i) >= 1.0) {
+        out.say("Where every sample agrees the interval comes out as 0: that is how it is worked out, not proof of no error.", Vec::new());
+    }
+    let unseen: Vec<usize> = (0..k).filter(|i| row(*i) == 0 && share(*i) > 0.0).collect();
+    if !unseen.is_empty() {
+        let part: f64 = unseen.iter().map(|i| share(*i)).sum();
+        out.say(
+            "No sample lies on {classes}, {part}% of the map: the weighted figures count it as wrong and its area is missing from the estimates.",
+            vec![("classes", names(unseen)), ("part", format!("{:.1}", part * 100.0))],
+        );
+    }
+    let mut heads = vec!["Class", "User's accuracy (%)", "Producer's accuracy (%)", "Samples on the map", "Samples in truth"];
+    if weighted {
+        heads.extend(["Mapped area (ha)", "Estimated area (ha)"]);
+    }
+    let mut rows: Vec<Vec<String>> = shown
+        .iter()
+        .map(|&i| {
+            let none = || "–".to_string();
+            let mut r = vec![
+                a.classes.get(i).cloned().unwrap_or_default(),
+                if row(i) > 0 { pc(value(&a.users, i), half(&a.users_ci, i)) } else { none() },
+                if col(i) > 0 { pc(value(producers, i), half(&a.producers_ci, i)) } else { none() },
+                fig(row(i) as f64),
+                fig(col(i) as f64),
+            ];
+            if weighted {
+                r.push(fig(value(&a.mapped_ha, i).round()));
+                r.push(format!("{} ± {}", fig(value(&a.estimated_ha, i).round()), fig(value(&a.ci95_ha, i).round())));
+            }
+            r
+        })
+        .collect();
+    let mut last = vec!["Overall".to_string(), pc(overall, a.overall_ci), String::new(), fig(n as f64), fig(n as f64)];
+    if weighted {
+        last.extend([fig(total.round()), String::new()]);
+    }
+    rows.push(last);
+    out.table("Accuracy with 95% confidence intervals", &heads, rows);
+    // Rows are the map's classes and columns the true ones.
+    let across: Vec<&str> = std::iter::once("Map \\ Truth")
+        .chain(shown.iter().filter_map(|i| a.classes.get(*i).map(String::as_str)))
+        .chain(["Total"])
+        .collect();
+    let mut counts: Vec<Vec<String>> = shown
+        .iter()
+        .map(|&i| {
+            let cells = shown.iter().map(|&j| fig(a.matrix.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0) as f64));
+            std::iter::once(a.classes.get(i).cloned().unwrap_or_default()).chain(cells).chain([fig(row(i) as f64)]).collect()
+        })
+        .collect();
+    counts.push(std::iter::once("Total".to_string()).chain(shown.iter().map(|&j| fig(col(j) as f64))).chain([fig(n as f64)]).collect());
+    out.table("Error matrix (samples)", &across, counts);
+    if weighted {
+        let mut parts: Vec<Vec<String>> = shown
+            .iter()
+            .map(|&i| {
+                let cells = shown.iter().map(|&j| {
+                    let c = a.matrix.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0) as f64;
+                    format!("{:.4}", if row(i) > 0 { share(i) * c / row(i) as f64 } else { 0.0 })
+                });
+                std::iter::once(a.classes.get(i).cloned().unwrap_or_default()).chain(cells).chain([format!("{:.4}", share(i))]).collect()
+            })
+            .collect();
+        let down = |j: usize| -> f64 { value(&a.estimated_ha, j) / total };
+        parts.push(
+            std::iter::once("Total".to_string())
+                .chain(shown.iter().map(|&j| format!("{:.4}", down(j))))
+                .chain([format!("{:.4}", shown.iter().map(|&j| down(j)).sum::<f64>())])
+                .collect(),
+        );
+        out.table("Error matrix (share of the area)", &across, parts);
+    }
+    out.table(
+        "Other figures",
+        &["Kappa", "Overall accuracy of the samples (%)", "Samples"],
+        vec![vec![format!("{:.3}", a.kappa), format!("{:.1}", a.overall * 100.0), fig(n as f64)]],
+    );
+    let class = |i: usize| a.classes.get(i).cloned().unwrap_or_default();
+    let cells: Vec<Value> = shown
+        .iter()
+        .flat_map(|&i| shown.iter().map(move |&j| (i, j)))
+        .map(|(i, j)| json!([class(i), class(j), a.matrix.get(i).and_then(|r| r.get(j)).copied().unwrap_or(0).to_string()]))
+        .collect();
+    out.chart = Some(json!({
+        "kind": "heatmap", "title": "Error matrix (samples)", "x": "Truth", "y": "Map", "value": "Samples", "statistic": "sum",
+        "table": {"name": "Error matrix", "heads": ["Map", "Truth", "Samples"], "rows": cells},
+    }));
+    out
 }
 
 fn correlation(d: &Data, names: &[String], how: Option<&str>, alpha: f64) -> Result<Found, String> {
@@ -1466,6 +1668,25 @@ mod tests {
             c["table"] = t.clone();
             s.run("chart.plot", &c).unwrap_or_else(|e| panic!("{test}: {c}: {e}"));
         }
+        // A map's classes against the true ones, with the areas and without.
+        let mut rows = vec![json!(["Forest", ""])];
+        for (map, truth, n) in [("Forest", "Forest", 45), ("Forest", "Rice", 5), ("Rice", "rice", 38), ("Rice", "Forest", 2)] {
+            rows.extend(std::iter::repeat_n(json!([map, truth]), n));
+        }
+        let c = json!({"name": "Checked", "heads": ["Map", "Seen"], "rows": rows});
+        let mut p = json!({"test": "accuracy", "table": c, "by": "Map", "x": "Seen"});
+        let r = ask(&mut s, p.clone());
+        assert!(r["finding"].as_str().unwrap_or_default().starts_with("Overall accuracy is 92.2% ± 5.6%"), "{}", r["finding"]);
+        assert_eq!((r["skipped"].as_u64(), r["tables"][1]["rows"][0].clone()), (Some(1), json!(["Forest", "45", "5", "50"])));
+        p["areas"] = json!({"Forest": 900, "rice": 100});
+        let r = ask(&mut s, p.clone());
+        // 0.9 × 0.9 + 0.1 × 0.95, and 900 × 0.9 + 100 × 0.05 hectares of forest.
+        assert!(r["finding"].as_str().unwrap_or_default().starts_with("Overall accuracy is 90.5%"), "{}", r["finding"]);
+        assert!(r["tables"][0]["rows"][0][6].as_str().is_some_and(|t| t.starts_with("815 ± ")), "{r}");
+        assert_eq!(r["tables"].as_array().map(Vec::len), Some(4));
+        s.run("chart.plot", &r["chart"]).unwrap();
+        p["areas"] = json!({"Water": 900});
+        assert!(s.run("stats.run", &p).unwrap_err().contains("no class 'Water'"));
         assert!(s.run("stats.run", &json!({"test": "ttest", "table": t, "y": "Yield", "by": "Province"})).unwrap_err().contains("ANOVA"));
         assert!(s.run("stats.run", &json!({"test": "moran", "table": t, "y": "Yield"})).unwrap_err().contains("places"));
         assert_eq!((fig(1_234_567.0), fig(0.123_45), fig(-1500.5)), ("1,234,567".into(), "0.123".into(), "-1,500.5".into()));

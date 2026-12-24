@@ -1540,6 +1540,19 @@ pub struct Accuracy {
     pub estimated_ha: Vec<f64>,
     pub ci95_ha: Vec<f64>,
     pub mapped_ha: Vec<f64>,
+    /// The 95 % confidence intervals, as ± the figure (a share; `None` where fewer than two
+    /// samples tell of it): of the weighted overall and producer's accuracies when the classes'
+    /// areas are known, else of the counted ones; and of the user's accuracies.
+    pub overall_ci: Option<f64>,
+    pub users_ci: Vec<Option<f64>>,
+    pub producers_ci: Vec<Option<f64>>,
+}
+
+impl Accuracy {
+    /// Whether the classes' mapped areas are known, so the figures are weighted by them.
+    pub fn weighted(&self) -> bool {
+        self.mapped_ha.iter().sum::<f64>() > 0.0
+    }
 }
 
 /// The accuracy of `pairs` (map class, reference class) given the mapped area of each class (ha,
@@ -1585,7 +1598,40 @@ pub fn accuracy(classes: &[String], pairs: &[(usize, usize)], mapped_ha: &[f64])
             1.96 * var.sqrt() * total_ha
         })
         .collect();
+    // Olofsson et al. (2014), equations 5 to 7; without areas, those of a simple random sample.
+    let weighted = total_ha > 0.0;
+    let share = |x: usize, n: usize| if n >= 2 { Some(x as f64 / n as f64) } else { None };
+    let spread = |x: usize, n: usize| share(x, n).map(|f| f * (1.0 - f) / (n as f64 - 1.0));
+    let ci = |v: f64| 1.96 * v.max(0.0).sqrt();
+    let users_ci = (0..k).map(|i| spread(matrix[i][i], row(i)).map(ci)).collect();
+    let overall_ci = if weighted {
+        // (A class of one sample has a spread nobody knows.)
+        let known: Option<Vec<f64>> =
+            (0..k).filter(|i| row(*i) > 0).map(|i| spread(matrix[i][i], row(i)).map(|v| wi[i] * wi[i] * v)).collect();
+        known.filter(|v| !v.is_empty()).map(|v| ci(v.iter().sum()))
+    } else {
+        spread(diag, n).map(ci)
+    };
+    let producers_ci = (0..k)
+        .map(|j| {
+            if !weighted {
+                return spread(matrix[j][j], col(j)).map(ci);
+            }
+            if pj[j] <= 0.0 {
+                return None;
+            }
+            let pa = p(j, j) / pj[j];
+            let mut v = wi[j].powi(2) * (1.0 - pa).powi(2) * spread(matrix[j][j], row(j)).or_else(|| (wi[j] <= 0.0).then_some(0.0))?;
+            for i in (0..k).filter(|i| *i != j && matrix[*i][j] > 0) {
+                v += pa * pa * wi[i].powi(2) * spread(matrix[i][j], row(i))?;
+            }
+            Some(ci(v / pj[j].powi(2)))
+        })
+        .collect();
     Accuracy {
+        overall_ci,
+        users_ci,
+        producers_ci,
         classes: classes.to_vec(),
         matrix,
         overall,
@@ -2150,6 +2196,32 @@ mod tests {
         assert!((a.estimated_ha[0] - 358_615.27).abs() < 0.1, "{:?}", a.estimated_ha);
         assert!((a.ci95_ha[0] - 108_857.86).abs() < 0.1, "{:?}", a.ci95_ha);
         assert!((a.overall - 587.0 / 640.0).abs() < 1e-12);
+    }
+
+    /// The worked example of Olofsson et al. (2014), section 5, by their equations 5 to 7 (worked out
+    /// apart from this code too).
+    #[test]
+    fn accuracy_gives_olofssons_intervals() {
+        let classes: Vec<String> = ["Deforestation", "Forest gain", "Stable forest", "Stable non-forest"].map(String::from).to_vec();
+        let m = [[66, 0, 5, 4], [0, 55, 8, 12], [1, 0, 153, 11], [2, 1, 9, 313]];
+        let mut pairs = Vec::new();
+        for (i, row) in m.iter().enumerate() {
+            for (j, n) in row.iter().enumerate() {
+                pairs.extend(std::iter::repeat_n((i, j), *n));
+            }
+        }
+        let a = accuracy(&classes, &pairs, &[200_000.0, 150_000.0, 3_200_000.0, 6_450_000.0]);
+        let two = |v: f64| (v * 100.0).round() as i64;
+        let both = |v: &[f64], ci: &[Option<f64>]| v.iter().zip(ci).map(|(v, c)| (two(*v), two(c.unwrap()))).collect::<Vec<_>>();
+        assert!(a.weighted());
+        assert_eq!((two(a.weighted_overall), two(a.overall_ci.unwrap())), (95, 2));
+        assert_eq!(both(&a.users, &a.users_ci), [(88, 7), (73, 10), (93, 4), (96, 2)]);
+        assert_eq!(both(&a.weighted_producers, &a.producers_ci), [(75, 21), (85, 25), (93, 3), (96, 2)]);
+        // Without the areas, those of a simple random sample; and one sample tells of no spread.
+        let plain = accuracy(&classes, &pairs, &[]);
+        assert!(!plain.weighted() && (plain.overall_ci.unwrap() - 0.0215).abs() < 5e-4, "{plain:?}");
+        let one = accuracy(&classes, &[(0, 0), (1, 1), (1, 1)], &[1.0, 1.0]);
+        assert_eq!((one.overall_ci, one.users_ci[0], one.users_ci[1]), (None, None, Some(0.0)));
     }
 
     #[test]

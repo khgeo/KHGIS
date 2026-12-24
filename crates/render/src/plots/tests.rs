@@ -45,6 +45,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
                         | PlotKind::Stream
                         | PlotKind::Calendar
                         | PlotKind::Horizon
+                        | PlotKind::Gantt
                         | PlotKind::Ribbon3d
                 ) {
                     set("date")
@@ -52,6 +53,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
                     set("area")
                 }
             }
+            Role::Y if kind == PlotKind::Gantt => s.y = set("date"),
             Role::Y => s.y = if ty == '@' { set("kind") } else { set("yield") },
             Role::Group => s.group = set(if kind == PlotKind::EdgeBundling { "region" } else { "kind" }),
             Role::Size => s.size = set("pop"),
@@ -78,7 +80,7 @@ fn spec_for(kind: PlotKind) -> PlotSpec {
 
 #[test]
 fn every_kind_is_described_and_parses_back() {
-    assert_eq!(PlotKind::all().count(), 61);
+    assert_eq!(PlotKind::all().count(), 62);
     for k in PlotKind::all() {
         assert_eq!(PlotKind::parse(k.id()), Some(k));
         assert!(!k.what().is_empty() && FAMILIES.contains(&k.family()));

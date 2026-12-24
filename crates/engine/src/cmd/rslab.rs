@@ -87,7 +87,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .view()
-            .params(r#"{"layer": class raster, "reference": point or polygon layer, "classField": its field of the true class (a class name or value)} → error matrix, overall accuracy, kappa, user's and producer's accuracy, and area-adjusted estimates with 95% confidence intervals (Olofsson et al. 2014)"#),
+            .params(r#"{"layer": class raster, "reference": point or polygon layer, "classField": its field of the true class (a class name or value)} → error matrix, overall accuracy, kappa, user's and producer's accuracy, and area-adjusted estimates with 95% confidence intervals (Olofsson et al. 2014), also as sentences ("say") and tables ("tables") for a paper"#),
         C::new("raster.samplePoints", "Create Accuracy Points", "Analyze › Image Classification", sample_points)
             .inputs(one_input)
             .roles(&[])
@@ -1168,6 +1168,7 @@ fn accuracy(s: &mut Session, p: &Value) -> CmdResult {
             }
         }
     }
+    let areas = l.dataset.features.rows().any(|r| matches!(r.geometry(), Some(Geometry::Polygon(_))));
     if pairs.is_empty() {
         return Err(format!("no reference sample of {reference} falls on a classified pixel of {} (fill in {field} first)", r.name));
     }
@@ -1178,7 +1179,16 @@ fn accuracy(s: &mut Session, p: &Value) -> CmdResult {
         s.notify(format!("Accuracy: {unlabelled} reference feature(s) with no {field}, left out"), false);
     }
     let a = rslab::accuracy(&classes, &pairs, &mapped);
+    let mut told = super::statistics::accuracy_found(&a);
+    if areas {
+        told.caution(
+            "Every pixel in the reference polygons is counted as a sample; neighbours are alike, so the true intervals are wider: points picked at random are better.",
+        );
+    }
+    let told = told.answer();
     Ok(json!({
+        "title": told["title"], "say": told["say"], "chart": told["chart"], "tables": told["tables"],
+        "overallCi95": a.overall_ci, "usersCi95": a.users_ci, "producersCi95": a.producers_ci,
         "classes": a.classes, "matrix": a.matrix, "samples": pairs.len(),
         "overall": a.overall, "kappa": a.kappa, "users": a.users, "producers": a.producers,
         "weightedOverall": a.weighted_overall, "weightedProducers": a.weighted_producers,

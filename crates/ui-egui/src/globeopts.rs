@@ -160,7 +160,7 @@ pub(crate) fn panel(app: &mut RustGisApp, ui: &mut Ui) {
         (GraticuleType::Measured, _) => "",
         (_, f) => f.code(),
     };
-    let names = [("decimal", "104.5°"), ("dms", "104°30′0″"), ("minutes", "104°30.0′"), ("utm", "UTM"), ("mgrs", "MGRS")];
+    let names = [("decimal", "104.5°"), ("dms", "104°30′00″"), ("minutes", "104°30.0′"), ("utm", "UTM"), ("mgrs", "MGRS")];
     row(ui, "Lat/Long", |ui| {
         if let Some(to) = pick(ui, written, &names) {
             match DegreeFormat::from_code(to) {

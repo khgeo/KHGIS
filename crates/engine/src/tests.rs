@@ -67070,6 +67070,7 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     let acc = s.run("raster.accuracy", &json!({"layer": "knn", "reference": "training", "classField": "class"})).unwrap();
     assert!(acc["overall"].as_f64().unwrap() > 0.9, "{acc}");
     assert_eq!(acc["matrix"].as_array().unwrap().len(), 2);
+    assert!(acc["say"][0][0].as_str().unwrap().contains("Olofsson") && acc["tables"].as_array().unwrap().len() == 4, "{acc}");
     // The magic wand grows a training area from a click and adds it.
     s.run("layer.template", &json!({"template": "polygons", "name": "wand"})).unwrap();
     let wand = s
@@ -68219,7 +68220,7 @@ fn contours_colour_by_height_and_glow() {
 fn chart_plot_draws_the_gallery_s_kinds_of_a_layer() {
     let mut s = world();
     let kinds = s.run("chart.kinds", &json!({})).unwrap();
-    assert_eq!(kinds["kinds"].as_array().unwrap().len(), 61);
+    assert_eq!(kinds["kinds"].as_array().unwrap().len(), 62);
     let png = |out: &Value| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, out["png"].as_str().unwrap()).unwrap();
     let out = s
         .run(

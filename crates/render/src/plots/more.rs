@@ -1,6 +1,6 @@
 //! Charts after D3's gallery and R's: quantile and cumulative plots, contours, diverging bars and
-//! pyramids, marimekko, sunburst, icicle, tree and polar area, slopes, ranks, a calendar and a
-//! horizon chart.
+//! pyramids, marimekko, sunburst, icicle, tree and polar area, slopes, ranks, a calendar, a
+//! horizon chart and a plan's timeline.
 
 use rustgis_map::Rgba;
 use tiny_skia::Rect;
@@ -25,6 +25,7 @@ pub(super) fn draw(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &
         PlotKind::PolarArea => polar(p, area, spec, f, notes),
         PlotKind::Slope | PlotKind::Bump => slope(p, area, spec, f, notes),
         PlotKind::Calendar => calendar(p, area, spec, f, notes),
+        PlotKind::Gantt => gantt(p, area, spec, f, notes),
         _ => horizon(p, area, spec, f, notes),
     }
 }
@@ -700,6 +701,99 @@ fn calendar(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plo
         }
     }
     scale(p, area, lo, hi, true);
+    Ok(())
+}
+
+/// Tasks as bars from the day each starts to the day it ends, in the order they are given, as far
+/// as they are done filled; one that ends as it starts a diamond.
+fn gantt(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
+    let day = |c: Option<&Cell>, dates: bool| match c {
+        Some(Cell::Num(n)) if dates => Some(n.floor()),
+        Some(Cell::Text(t)) => super::draw::day_of(t).map(|d| d as f64),
+        _ => None,
+    };
+    struct Bar {
+        name: String,
+        from: f64,
+        to: f64,
+        group: String,
+        done: Option<f64>,
+    }
+    let mut bars = Vec::new();
+    for r in 0..f.rows {
+        let (a, b) = (day(f.x.get(r), f.x_dates), day(f.y.get(r), f.y_dates));
+        let (Some(a), Some(b)) = (a.or(b), b.or(a)) else {
+            notes.skipped += 1;
+            continue;
+        };
+        if bars.len() >= spec.most {
+            notes.gathered += 1;
+            continue;
+        }
+        bars.push(Bar {
+            name: f.label.get(r).and_then(Cell::text).unwrap_or_default(),
+            from: a.min(b),
+            to: a.max(b),
+            group: f.group.get(r).and_then(Cell::text).unwrap_or_default(),
+            done: f.value.get(r).and_then(Cell::num).map(|v| (v / 100.0).clamp(0.0, 1.0)),
+        });
+    }
+    let first = bars.iter().map(|b| b.from).fold(f64::INFINITY, f64::min);
+    let last = bars.iter().map(|b| b.to).fold(f64::NEG_INFINITY, f64::max) + 1.0;
+    if bars.is_empty() {
+        return Err(none_left("a day it starts and one it ends"));
+    }
+    let mut groups: Vec<String> = Vec::new();
+    for b in &bars {
+        if !b.group.is_empty() && !groups.contains(&b.group) {
+            groups.push(b.group.clone());
+        }
+    }
+    let area = legend(p, area, &groups);
+    let (dim, ink, grid) = (p.dim(), p.ink(), p.grid());
+    let names = bars.iter().map(|b| p.width(&b.name, 8.5, false)).fold(0.0, f32::max).min(area.width() * 0.38) + p.pt(8.0);
+    let (left, right) = (area.left() + names, area.right() - p.pt(6.0));
+    let (top, bottom) = (area.top() + p.pt(4.0), area.bottom() - p.pt(16.0));
+    let tall = ((bottom - top) / bars.len() as f32).min(p.pt(30.0));
+    let foot = top + tall * bars.len() as f32;
+    let x = |d: f64| left + (right - left) * ((d - first) / (last - first)) as f32;
+    let mut free = f32::NEG_INFINITY;
+    for (d, t) in super::draw::date_ticks(first, last) {
+        p.line((x(d), top), (x(d), foot), grid, 0.8);
+        let w = p.width(&t, 8.0, false);
+        let at = x(d).clamp(left + w / 2.0, right - w / 2.0);
+        if at - w / 2.0 > free {
+            p.text(at, foot + p.pt(9.0), &t, 8.0, dim, Align::Center, false);
+            free = at + w / 2.0 + p.pt(6.0);
+        }
+    }
+    for (i, b) in bars.iter().enumerate() {
+        let mid = top + tall * (i as f32 + 0.5);
+        let c = p.cat(groups.iter().position(|g| *g == b.group).unwrap_or(0));
+        let name = p.fit(&b.name, p.pt(8.5), names - p.pt(8.0), false);
+        p.text(left - p.pt(6.0), mid, &name, 8.5, ink, Align::Right, false);
+        let h = (tall * 0.62).min(p.pt(15.0));
+        if b.from == b.to {
+            let (cx, r) = ((x(b.from) + x(b.from + 1.0)) / 2.0, h * 0.55);
+            p.polygon(&[(cx, mid - r), (cx + r, mid), (cx, mid + r), (cx - r, mid)], ink, None);
+            continue;
+        }
+        let (x0, x1) = (x(b.from), x(b.to + 1.0));
+        match b.done {
+            Some(done) => {
+                let ground = p.ground();
+                p.rect_xywh(x0, mid - h / 2.0, x1 - x0, h, mix(ground, c, 0.35));
+                p.rect_xywh(x0, mid - h / 2.0, (x1 - x0) * done as f32, h, c);
+            }
+            None => p.rect_xywh(x0, mid - h / 2.0, x1 - x0, h, c),
+        }
+    }
+    if bars.iter().any(|b| b.done.is_some_and(|d| d > 0.0)) {
+        notes.words.push("darker: done".into());
+    }
+    if bars.iter().any(|b| b.from == b.to) {
+        notes.words.push("diamonds: milestones".into());
+    }
     Ok(())
 }
 

@@ -2474,7 +2474,7 @@ Maximum	អតិបរមា
 Minimum	អប្បបរមា
 Moisture in plants	សំណើមក្នុងរុក្ខជាតិ
 Open water	ផ្ទៃទឹក
-Overall accuracy {oa}% · kappa {k} · area-weighted {w}% · {n} samples	ភាពត្រឹមត្រូវរួម {oa}% · kappa {k} · តាមទម្ងន់ផ្ទៃ {w}% · {n} គំរូ
+Overall accuracy {oa}%, kappa {k}, area-weighted {w}%, {n} samples	ភាពត្រឹមត្រូវរួម {oa}%, kappa {k}, តាមទម្ងន់ផ្ទៃ {w}%, {n} គំរូ
 Percent clip (2%)	កាត់ភាគរយ (2%)
 Province / district / commune	ខេត្ត / ស្រុក / ឃុំ
 Save class names	រក្សាឈ្មោះថ្នាក់
@@ -6198,3 +6198,147 @@ Its title, authors, abstract and keywords	ចំណងជើង អ្នកន�
 The tools and statistics you run are listed here, in order.	ឧបករណ៍ និងស្ថិតិដែលអ្នកប្រើមានរាយនៅទីនេះ តាមលំដាប់។
 Put in the Document	ដាក់ក្នុងឯកសារ
 As a numbered list, so others can do the same again	ជាបញ្ជីមានលេខ ដើម្បីឱ្យអ្នកដទៃធ្វើតាមបាន
+(by hand)	(បញ្ចូលដោយដៃ)
+(nothing)	(គ្មាន)
++ Milestone	+ ចំណុចសំខាន់
++ Phase	+ ជំហាន
++ Task	+ កិច្ចការ
+A day something is ready or due	ថ្ងៃដែលអ្វីមួយរួចរាល់ ឬដល់កំណត់
+Accuracy of a Classification	ភាពត្រឹមត្រូវនៃចំណាត់ថ្នាក់
+As PDF, with its references	ជា PDF រួមទាំងឯកសារយោង
+Before sharing	មុនចែករំលែក
+Calendar File	ឯកសារប្រតិទិន
+Data Package	កញ្ចប់ទិន្នន័យ
+Each class's area on the map: the accuracy is weighted by it and the true areas are estimated	ផ្ទៃនៃថ្នាក់នីមួយៗលើផែនទី៖ ភាពត្រឹមត្រូវត្រូវថ្លឹងតាមផ្ទៃនេះ ហើយផ្ទៃពិតត្រូវបានប៉ាន់ស្មាន
+Everyone	ទាំងអស់គ្នា
+Fit	ល្មម
+For a phone's or a computer's calendar (.ics)	សម្រាប់ប្រតិទិនក្នុងទូរស័ព្ទ ឬកុំព្យូទ័រ (.ics)
+How many are planned	ចំនួនដែលគ្រោងទុក
+In {n} days	ក្នុង {n} ថ្ងៃទៀត
+It starts when that one has ended, and moves with it	ចាប់ផ្តើមពេលកិច្ចការនោះចប់ ហើយរំកិលតាមវា
+Late: {tasks}.	យឺត៖ {tasks}។
+May say who somebody is: leave it out before sharing	អាចបង្ហាញអត្តសញ្ញាណបុគ្គល៖ សូមដកចេញមុនចែករំលែក
+Mo	ច័ន្ទ
+Tu	អង្គារ
+We	ពុធ
+Th	ព្រហ
+Fr	សុក្រ
+Sa	សៅរ៍
+Su	អាទិត្យ
+Move the Whole Plan to Start Today	រំកិលផែនការទាំងមូលឱ្យចាប់ផ្តើមថ្ងៃនេះ
+New Milestone	ចំណុចសំខាន់ថ្មី
+New Phase	ជំហានថ្មី
+New Task	កិច្ចការថ្មី
+Next: {task}, {day}	បន្ទាប់៖ {task}, {day}
+No layer, table or sheet is in the project yet.	មិនទាន់មានស្រទាប់ តារាង ឬសន្លឹកក្នុងគម្រោងនេះទេ។
+On {day} the work is {n}% done; it ends on {end}.	នៅថ្ងៃ {day} ការងារសម្រេចបាន {n}% ហើយនឹងចប់នៅ {end}។
+One zip for Zenodo, Dataverse or Figshare: the data, what each column is, the licence and the citation	ឯកសារ zip មួយសម្រាប់ Zenodo, Dataverse ឬ Figshare៖ ទិន្នន័យ អត្ថន័យនៃជួរឈរ អាជ្ញាបណ្ណ និងរបៀបដកស្រង់
+Progress from a layer's records: interviews done of those planned	វឌ្ឍនភាពរាប់ពីកំណត់ត្រាក្នុងស្រទាប់៖ ចំនួនសម្ភាសដែលបានធ្វើ ធៀបនឹងចំនួនគ្រោង
+Project Plan	ផែនការគម្រោង
+Put What Is Missing in the Plan	ដាក់អ្វីដែលខ្វះទៅក្នុងផែនការ
+Rounded, so a household is harder to find by its place	បង្គត់ទីតាំង ដើម្បីឱ្យពិបាករកឃើញគ្រួសារតាមទីតាំង
+Save Data Package…	រក្សាទុកកញ្ចប់ទិន្នន័យ…
+Send to ▾	ផ្ញើទៅ ▾
+Start again from a ready plan	ចាប់ផ្តើមឡើងវិញពីផែនការគំរូ
+Start from a ready plan, from today, or an empty one	ចាប់ផ្តើមពីផែនការគំរូ គិតពីថ្ងៃនេះ ឬផែនការទទេ
+Tasks on a timeline, with who does them and how far they are	កិច្ចការលើខ្សែពេលវេលា ជាមួយអ្នកទទួលខុសត្រូវ និងវឌ្ឍនភាព
+The whole plan	ផែនការទាំងមូល
+There is no data to pack: tick a layer, a table or a sheet	គ្មានទិន្នន័យសម្រាប់វេចខ្ចប់៖ សូមគូសយកស្រទាប់ តារាង ឬសន្លឹក
+Who	អ្នកធ្វើ
+With the Document	រួមទាំងឯកសារ
+Zoom in	ពង្រីក
+Zoom out	បង្រួម
+{n} days	{n} ថ្ងៃ
+{n} days late	យឺត {n} ថ្ងៃ
+{n} days left	នៅ {n} ថ្ងៃ
+{n} late	យឺត {n}
+{n} may name people	{n} អាចបង្ហាញឈ្មោះមនុស្ស
+{n} not described	{n} មិនទាន់ពណ៌នា
+{n} of {all} are: Data Package, below	បាន {n} ក្នុង {all}៖ មើលកញ្ចប់ទិន្នន័យខាងក្រោម
+{n} tasks	{n} កិច្ចការ
+Research Project	គម្រោងស្រាវជ្រាវ
+Household Survey	ការអង្កេតគ្រួសារ
+Mapping Project	គម្រោងធ្វើផែនទី
+Question and objectives	សំណួរ និងគោលបំណង
+Read what is known	អានអ្វីដែលគេដឹងហើយ
+Proposal and budget	សំណើគម្រោង និងថវិកា
+Permissions and ethics	ការអនុញ្ញាត និងក្រមសីលធម៌
+Collect	ប្រមូលទិន្នន័យ
+Existing maps and satellite images	ផែនទីដែលមានស្រាប់ និងរូបភាពផ្កាយរណប
+Questionnaire and pilot	កម្រងសំណួរ និងការសាកល្បង
+Fieldwork	ការងារវាល
+Clean the data	សម្អាតទិន្នន័យ
+Analyse	វិភាគ
+Accuracy of the maps	ភាពត្រឹមត្រូវនៃផែនទី
+Write and share	សរសេរ និងចែករំលែក
+First draft	សេចក្តីព្រាងដំបូង
+Comments and changes	មតិយោបល់ និងការកែសម្រួល
+Data package	កញ្ចប់ទិន្នន័យ
+Submit	ដាក់ស្នើ
+Objectives and indicators	គោលបំណង និងសូចនាករ
+Sample	គំរូ
+Questionnaire	កម្រងសំណួរ
+Form on the phone	ទម្រង់លើទូរស័ព្ទ
+Train the interviewers	បណ្តុះបណ្តាលអ្នកសម្ភាស
+Pilot	ការសាកល្បង
+Interviews	ការសម្ភាស
+Tables and maps	តារាង និងផែនទី
+Presentation of the results	បទបង្ហាញលទ្ធផល
+Area, classes and scale	តំបន់ ថ្នាក់ និងមាត្រដ្ឋាន
+Satellite images and other data	រូបភាពផ្កាយរណប និងទិន្នន័យផ្សេងទៀត
+Training samples	គំរូសម្រាប់បង្រៀន
+Classification	ការចាត់ថ្នាក់
+Correction by eye	ការកែតម្រូវដោយភ្នែក
+Check	ពិនិត្យ
+Reference points	ចំណុចយោង
+Ground check	ការពិនិត្យនៅវាល
+Deliver	ប្រគល់
+Map layouts	ប្លង់ផែនទី
+Hand over	ប្រគល់ការងារ
+Days	ថ្ងៃ
+Done (%)	សម្រេច (%)
+Up	ឡើងលើ
+Down	ចុះក្រោម
+Previous month	ខែមុន
+Next month	ខែបន្ទាប់
+Open the Plan	បើកផែនការ
+Make a Plan	បង្កើតផែនការ
+Phases, tasks and milestones on a timeline: who does what by when, and how far it is	ជំហាន កិច្ចការ និងចំណុចសំខាន់លើខ្សែពេលវេលា៖ អ្នកណាធ្វើអ្វី ត្រឹមពេលណា និងដល់ណា
+No column that may name people is packed	គ្មានជួរឈរដែលអាចបង្ហាញឈ្មោះមនុស្សត្រូវបានវេចខ្ចប់
+Every column of the data is described	ជួរឈរទាំងអស់នៃទិន្នន័យមានការពណ៌នា
+To about 100 m	ប្រហែល 100 ម
+To about 1 km	ប្រហែល 1 គម
+Missing	ខ្វះ
+integer	ចំនួនគត់
+text	អក្សរ
+yes or no	បាទ/ចាស ឬទេ
+date	កាលបរិច្ឆេទ
+date and time	កាលបរិច្ឆេទ និងម៉ោង
+In truth	តាមពិត
+Areas (ha)	ផ្ទៃលើផែនទី (ហត)
+Gantt (plan)	Gantt (ផែនការ)
+Tasks as bars from the day each starts (x) to the day it ends (y), filled as far as they are done; one that ends as it starts is a milestone.	កិច្ចការជារបារពីថ្ងៃចាប់ផ្តើម (x) ដល់ថ្ងៃបញ្ចប់ (y) បំពេញតាមវឌ្ឍនភាព; កិច្ចការដែលចប់នៅថ្ងៃចាប់ផ្តើមជាចំណុចសំខាន់។
+How well a map's or a model's classes match the true ones: error matrix, user's and producer's accuracy, areas with their error	ថ្នាក់ក្នុងផែនទី ឬម៉ូដែលត្រូវនឹងថ្នាក់ពិតកម្រិតណា៖ ម៉ាទ្រីសកំហុស ភាពត្រឹមត្រូវអ្នកប្រើ និងអ្នកផលិត ផ្ទៃជាមួយកម្រិតលម្អៀង
+Overall accuracy is {all}% ± {ci}% (95% confidence) from {n} reference samples, each class weighted by its mapped area (Olofsson et al. 2014).	ភាពត្រឹមត្រូវរួមគឺ {all}% ± {ci}% (កម្រិតទុកចិត្ត 95%) ពីគំរូយោង {n} ដោយថ្លឹងថ្នាក់នីមួយៗតាមផ្ទៃលើផែនទី (Olofsson et al. 2014)។
+Overall accuracy is {all}% from {n} reference samples, each class weighted by its mapped area (Olofsson et al. 2014).	ភាពត្រឹមត្រូវរួមគឺ {all}% ពីគំរូយោង {n} ដោយថ្លឹងថ្នាក់នីមួយៗតាមផ្ទៃលើផែនទី (Olofsson et al. 2014)។
+Overall accuracy is {all}% ± {ci}% (95% confidence) from {n} reference samples, as those of a simple random sample: the classes' mapped areas aren't given.	ភាពត្រឹមត្រូវរួមគឺ {all}% ± {ci}% (កម្រិតទុកចិត្ត 95%) ពីគំរូយោង {n} ដោយគិតជាគំរូចៃដន្យសាមញ្ញ៖ មិនបានផ្តល់ផ្ទៃនៃថ្នាក់លើផែនទីទេ។
+The map is least right where it says {wrong} (user's accuracy {u}%) and misses most of {missed} (producer's accuracy {p}%).	ផែនទីខុសច្រើនជាងគេនៅកន្លែងដែលវាដាក់ថា {wrong} (ភាពត្រឹមត្រូវអ្នកប្រើ {u}%) ហើយខកខានច្រើនជាងគេលើ {missed} (ភាពត្រឹមត្រូវអ្នកផលិត {p}%)។
+Fewer than 30 samples: {classes}. Their intervals are rough.	គំរូតិចជាង 30៖ {classes}។ ចន្លោះទុកចិត្តរបស់វាមិនសូវច្បាស់។
+No sample lies on {classes}, {part}% of the map: the weighted figures count it as wrong and its area is missing from the estimates.	គ្មានគំរូនៅលើ {classes} ដែលស្មើ {part}% នៃផែនទី៖ តួលេខថ្លឹងរាប់វាជាកំហុស ហើយផ្ទៃរបស់វាខ្វះក្នុងការប៉ាន់ស្មាន។
+Every pixel in the reference polygons is counted as a sample; neighbours are alike, so the true intervals are wider: points picked at random are better.	ភីកសែលនីមួយៗក្នុងពហុកោណយោងត្រូវបានរាប់ជាគំរូមួយ; ភីកសែលជាប់គ្នាស្រដៀងគ្នា ដូច្នេះចន្លោះទុកចិត្តពិតធំជាងនេះ៖ ចំណុចជ្រើសដោយចៃដន្យល្អជាង។
+Accuracy with 95% confidence intervals	ភាពត្រឹមត្រូវជាមួយចន្លោះទុកចិត្ត 95%
+Error matrix (samples)	ម៉ាទ្រីសកំហុស (គំរូ)
+Error matrix (share of the area)	ម៉ាទ្រីសកំហុស (ចំណែកនៃផ្ទៃ)
+Other figures	តួលេខផ្សេងទៀត
+User's accuracy (%)	ភាពត្រឹមត្រូវអ្នកប្រើ (%)
+Producer's accuracy (%)	ភាពត្រឹមត្រូវអ្នកផលិត (%)
+Samples on the map	គំរូលើផែនទី
+Samples in truth	គំរូតាមពិត
+Mapped area (ha)	ផ្ទៃលើផែនទី (ហត)
+Estimated area (ha)	ផ្ទៃប៉ាន់ស្មាន (ហត)
+Overall	រួម
+Map \ Truth	ផែនទី \ ពិត
+Overall accuracy of the samples (%)	ភាពត្រឹមត្រូវរួមនៃគំរូ (%)
+Samples	គំរូ
+{n} of {all}	{n} ក្នុង {all}
+Where every sample agrees the interval comes out as 0: that is how it is worked out, not proof of no error.	កន្លែងដែលគំរូទាំងអស់ត្រឹមត្រូវ ចន្លោះទុកចិត្តចេញ 0៖ នេះមកពីរបៀបគណនា មិនមែនភស្តុតាងថាគ្មានកំហុសទេ។

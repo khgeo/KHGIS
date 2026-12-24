@@ -51,6 +51,8 @@ pub struct State {
     reach: f64,
     method: &'static str,
     selected: bool,
+    /// The classes' mapped areas, as `Forest 1200; Rice 800`.
+    areas: String,
     columns: Vec<Column>,
     /// The sheet's rows of totals, left out.
     totals: usize,
@@ -76,6 +78,7 @@ impl Default for State {
             reach: 5000.0,
             method: "pearson",
             selected: false,
+            areas: String::new(),
             columns: Vec::new(),
             totals: 0,
             at: String::new(),
@@ -135,13 +138,24 @@ fn fill(st: &mut State) {
     if !has(st, &st.y, if logistic { None } else { Some(true) }) || logistic && st.columns.iter().any(|c| c.name == st.y && c.kinds != 2) {
         st.y = if logistic { two.clone().unwrap_or_default() } else { measures.first().or(any.first()).cloned().unwrap_or_default() };
     }
+    if st.test == "accuracy" && !(groups.contains(&st.by) && st.by != st.x && groups.contains(&st.x)) {
+        // The true class goes by a name that says so, of columns with alike values.
+        let truth = groups.iter().find(|g| {
+            let g = g.to_lowercase();
+            ["ref", "truth", "true", "actual", "observed", "ground", "field"].iter().any(|w| g.contains(w))
+        });
+        if let Some(truth) = truth.cloned() {
+            st.by = groups.iter().find(|g| **g != truth).cloned().unwrap_or_default();
+            st.x = truth;
+        }
+    }
     if !has(st, &st.by, None) {
         let pick = if matches!(st.test, "ttest" | "mannwhitney") { two } else { None };
         st.by = pick.or_else(|| groups.first().cloned()).unwrap_or_default();
     }
     let x_ok = match st.test {
         "trend" => st.columns.iter().any(|c| c.name == st.x && c.time),
-        "chisquare" => st.x != st.by && groups.contains(&st.x),
+        "chisquare" | "accuracy" => st.x != st.by && groups.contains(&st.x),
         _ => st.x != st.y && has(st, &st.x, Some(true)),
     };
     if !x_ok {
@@ -149,7 +163,7 @@ fn fill(st: &mut State) {
             "trend" => {
                 st.columns.iter().find(|c| c.time).or(st.columns.iter().find(|c| c.numeric && c.name != st.y)).map(|c| c.name.clone())
             }
-            "chisquare" => groups.iter().find(|g| **g != st.by).cloned(),
+            "chisquare" | "accuracy" => groups.iter().find(|g| **g != st.by).cloned(),
             _ => measures.iter().find(|m| **m != st.y).cloned(),
         }
         .unwrap_or_default();
@@ -188,10 +202,28 @@ fn params(st: &State) -> Value {
     if st.test == "correlation" {
         p["method"] = json!(st.method);
     }
+    if st.test == "accuracy" && !st.areas.trim().is_empty() {
+        p["areas"] = areas(&st.areas);
+    }
     if st.selected {
         p["selected"] = json!(true);
     }
     p
+}
+
+/// `Forest 1200; Rice 800.5` as classes and their hectares (one written wrong as it is, for the
+/// test to say so).
+fn areas(text: &str) -> Value {
+    let one = |part: &str| {
+        let part = part.trim();
+        let (name, n) = part.rsplit_once([' ', '=', ':', '\t']).unwrap_or((part, ""));
+        let n = n.replace(',', "");
+        (!part.is_empty()).then(|| {
+            let v = n.parse::<f64>().map_or_else(|_| json!(n), |n| json!(n));
+            (name.trim().trim_end_matches(['=', ':']).trim().to_string(), v)
+        })
+    };
+    Value::Object(text.split([';', '\n']).filter_map(one).collect())
 }
 
 /// `p` with its data: the layer, or the sheet's rows (only the columns asked about).
@@ -223,6 +255,45 @@ fn finding(v: &Value) -> String {
     said.collect::<Vec<_>>().join(" ")
 }
 
+/// A result as something to put elsewhere.
+pub(crate) fn piece(from: &From, title: &str, asked: &str, v: &Value) -> Piece {
+    let row = |v: &Value| v.as_array().into_iter().flatten().map(|c| tl!(c.as_str().unwrap_or("")).to_string()).collect::<Vec<_>>();
+    let table = |t: &Value| {
+        let rows = std::iter::once(row(&t["heads"])).chain(t["rows"].as_array().into_iter().flatten().map(row)).collect();
+        (tl!(t["title"].as_str().unwrap_or("")).to_string(), rows)
+    };
+    Piece {
+        from: from.clone(),
+        title: if asked.is_empty() { title.to_string() } else { format!("{title}: {asked}") },
+        caption: finding(v),
+        chart: v["chart"].is_object().then(|| v["chart"].clone()),
+        tables: v["tables"].as_array().into_iter().flatten().map(table).collect(),
+    }
+}
+
+/// Puts a map's accuracy, assessed elsewhere (LEE RS Lab), among the results, in place of an
+/// earlier one of the same map and points.
+pub(crate) fn add_accuracy(app: &mut RustGisApp, map: &str, reference: &str, v: &Value) {
+    if !v["tables"].is_array() {
+        return;
+    }
+    let asked = format!("{map}, {reference}");
+    let answer = Answer {
+        small: v.to_string().len() <= MOST,
+        from: From::Layer(reference.to_string()),
+        title: tl!(test_of("accuracy").name).to_string(),
+        asked,
+        params: Value::Null,
+        v: v.clone(),
+        tex: None,
+        open: true,
+    };
+    let list = &mut app.ui.stats.answers;
+    list.retain(|a| a.title != answer.title || a.asked != answer.asked);
+    list.insert(0, answer);
+    list.truncate(30);
+}
+
 pub(crate) fn run(app: &mut RustGisApp) {
     let Some(from) = app.ui.stats.from.clone() else { return };
     let p = params(&app.ui.stats);
@@ -232,8 +303,15 @@ pub(crate) fn run(app: &mut RustGisApp) {
             let mut said: Vec<String> = ["y", "x"].iter().filter_map(|k| p[*k].as_str()).map(str::to_string).collect();
             said.extend(p["fields"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
             let mut q = said.join(", ");
+            let st_test = app.ui.stats.test;
             if let Some(by) = p["by"].as_str() {
-                q = if q.is_empty() { by.to_string() } else { crate::i18n::fmt("{what} by {group}", &[("what", &q), ("group", by)]) };
+                q = if q.is_empty() {
+                    by.to_string()
+                } else if st_test == "accuracy" {
+                    format!("{by}, {q}")
+                } else {
+                    crate::i18n::fmt("{what} by {group}", &[("what", &q), ("group", by)])
+                };
             }
             let st = &mut app.ui.stats;
             st.error = None;
@@ -363,10 +441,21 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 "linear" => combo(ui, "stats_y", "To explain", &mut st.y, &numbers),
                 _ => combo(ui, "stats_y", "Values", &mut st.y, &numbers),
             },
-            Need::By => combo(ui, "stats_by", if st.test == "chisquare" { "Category" } else { "Groups" }, &mut st.by, &groups),
+            Need::By => combo(
+                ui,
+                "stats_by",
+                match st.test {
+                    "chisquare" => "Category",
+                    "accuracy" => "On the map",
+                    _ => "Groups",
+                },
+                &mut st.by,
+                &groups,
+            ),
             Need::X => match st.test {
                 "trend" => combo(ui, "stats_x", "Time", &mut st.x, &all),
                 "chisquare" => combo(ui, "stats_x", "With", &mut st.x, &groups),
+                "accuracy" => combo(ui, "stats_x", "In truth", &mut st.x, &groups),
                 _ => combo(ui, "stats_x", "After", &mut st.x, &numbers),
             },
             Need::Fields => {
@@ -424,6 +513,14 @@ fn needs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             for (id, name) in METHODS {
                 ui.selectable_value(&mut st.method, id, tl!(name));
             }
+        });
+    }
+    if st.test == "accuracy" {
+        ui.horizontal(|ui| {
+            let l = caption(ui, "Areas (ha)");
+            let r = ui.add(egui::TextEdit::singleline(&mut st.areas).hint_text("Forest 1200; Rice 800").desired_width(170.0));
+            r.labelled_by(l.id)
+                .on_hover_text(tl!("Each class's area on the map: the accuracy is weighted by it and the true areas are estimated"));
         });
     }
     if let From::Layer(n) = &from {
@@ -534,25 +631,7 @@ fn answer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize) -> bool {
                     let b = egui::Button::new(RichText::new(tl!("Show on the Map")).color(t.on_accent)).fill(t.accent).small();
                     map_it = ui.add(b).on_hover_text(tl!("A new layer with what each feature got, coloured by it")).clicked();
                 }
-                let piece = || Piece {
-                    from: a.from.clone(),
-                    title: if a.asked.is_empty() { a.title.clone() } else { format!("{}: {}", a.title, a.asked) },
-                    caption: said.clone(),
-                    chart: a.v["chart"].is_object().then(|| a.v["chart"].clone()),
-                    tables: a.v["tables"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|t| {
-                            let row = |v: &Value| {
-                                v.as_array().into_iter().flatten().map(|c| tl!(c.as_str().unwrap_or("")).to_string()).collect::<Vec<_>>()
-                            };
-                            let rows =
-                                std::iter::once(row(&t["heads"])).chain(t["rows"].as_array().into_iter().flatten().map(row)).collect();
-                            (tl!(t["title"].as_str().unwrap_or("")).to_string(), rows)
-                        })
-                        .collect(),
-                };
+                let piece = || piece(&a.from, &a.title, &a.asked, &a.v);
                 plotsend::buttons(app, ui, &piece);
                 if ui.small_button(tl!("Copy")).on_hover_text(tl!("What was found, as text")).clicked() {
                     ui.ctx().copy_text(said.clone());
@@ -747,6 +826,7 @@ mod tests {
         // Every test finds columns of the layer to begin with.
         let id = app.session.map().layers.iter().find(|l| !l.is_raster()).map(|l| l.name.clone()).unwrap();
         app.ui.stats.columns = columns(&mut app, &From::Layer(id));
+        assert_eq!(areas("Dense forest 1,200; Rice = 80.5"), json!({"Dense forest": 1200.0, "Rice": 80.5}));
         for t in TESTS {
             app.ui.stats.test = t.id;
             fill(&mut app.ui.stats);

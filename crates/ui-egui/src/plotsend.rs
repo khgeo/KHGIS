@@ -115,6 +115,7 @@ pub(crate) fn rotate(resp: &egui::Response, p: &mut Value) -> bool {
 }
 
 /// Something to put elsewhere: a chart, what it shows in words, and its tables.
+#[derive(Clone)]
 pub(crate) struct Piece {
     pub from: From,
     pub title: String,

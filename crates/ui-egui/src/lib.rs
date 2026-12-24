@@ -41,6 +41,7 @@ mod crspicker;
 mod cswui;
 mod cubesui;
 mod dashboard;
+mod datapackage;
 mod diagnosticlog;
 mod dialogs;
 mod digitize;
@@ -100,6 +101,7 @@ pub mod phonegis;
 pub mod phonegps;
 pub mod phonelabs;
 pub mod phonereport;
+mod plan;
 mod projecthub;
 pub mod rslabphone;
 mod tabgroups;
@@ -1265,6 +1267,7 @@ pub struct UiState {
     /// Documents open as view tabs beside the maps and layouts ([`doctabs`]).
     pub doc_tabs: doctabs::Docs,
     pub(crate) hub: projecthub::State,
+    pub(crate) plan: plan::State,
     /// The Statistics tab, and the sheets read for charts.
     pub(crate) stats: statistics::State,
     pub(crate) plots: plotsend::State,
@@ -1659,6 +1662,7 @@ impl Default for UiState {
         UiState {
             doc_tabs: doctabs::Docs::default(),
             hub: projecthub::State::default(),
+            plan: plan::State::default(),
             stats: statistics::State::default(),
             plots: plotsend::State::default(),
             sheet: sheetview::State::default(),
@@ -4243,6 +4247,7 @@ impl RustGisApp {
         document::follow_project(self);
         statistics::follow_project(self);
         projecthub::follow_project(self);
+        plan::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4315,6 +4320,7 @@ impl RustGisApp {
             document::keep_in_project(self);
             statistics::keep_in_project(self);
             projecthub::keep_in_project(self);
+            plan::keep_in_project(self);
             self.ui.doc_tabs.forget_unsaved();
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -6606,6 +6612,7 @@ impl RustGisApp {
             "ui.present" => slideshow::start(self, p)?,
             "ui.statistics" => doctabs::open(self, doctabs::Doc::Statistics),
             "ui.projectContents" => doctabs::open(self, doctabs::Doc::Contents),
+            "ui.projectPlan" => doctabs::open(self, doctabs::Doc::Plan),
             "ui.exportPresentation" => {
                 let i = rustgis_engine::cmd::presentation::index(&self.session, p)?;
                 docpanes::refresh(self, i, None);

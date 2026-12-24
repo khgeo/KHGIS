@@ -801,6 +801,38 @@ put in the Document.
 **Save as One File** saves it all: the project file in the browser, a project package (`.rgispkg`), with linked
 rasters in it, on the desktop. Basemaps and web layers still need the internet.
 
+## Project plan
+
+**Project › Project Plan** (also under **＋**) keeps the work's phases, tasks and milestones, in a table beside a
+timeline. Start from a ready plan (a research project, a household survey, a mapping project) or an empty one. Click a
+date for a calendar; drag a bar to move the task, or its right end to make it longer. The wheel pans and Ctrl with it
+zooms; **Fit** shows it all. The red line is today, and a task past its last day and not done is outlined in red.
+
+Click a row for the rest: the task it comes **After** (it starts when that one has ended, and moves with it), a note,
+and **Count**, which takes its progress from a layer's records: 120 interviews of the 400 planned are 30%. Several
+people in **Who** are parted by commas, and the list above shows one person's tasks.
+
+**Send to ▾** puts the timeline and its table in the Document, on a slide, in the Spreadsheet or on a layout, or
+writes a calendar file (`.ics`) for a phone's calendar. In Project Contents, **Put What Is Missing in the Plan**
+makes tasks of what Ready to Share still lacks.
+
+## Data package for a repository
+
+**Data Package**, in Project Contents, makes one zip as Zenodo, Dataverse and Figshare take it:
+
+- `data/`: layers as GeoJSON in longitude and latitude (points as CSV too), rasters as GeoTIFF with all their bands,
+  tables and sheets as CSV
+- `README.md` and `data_dictionary.csv`: each file, each column's type, unit, meaning, missing values and range, where
+  the data are from, how the results were made, and how to cite them
+- `CITATION.cff`, `.zenodo.json` and `datapackage.json`, the same facts for repositories and programs, and the licence
+- `files/`: the files kept with the project; with **With the Document**, the paper as PDF and its references
+
+Open a layer or a sheet there to say what its columns hold and in what unit, and untick what stays out: a whole
+file or a column. Columns whose names say they may tell who somebody is (names, telephone numbers, birth dates) are in
+red; this goes by the names of the columns only, so look at the data too. **Points** rounds places to about 100 m or
+1 km, so a household is harder to find by them; where homes stand far apart that may not be enough. Web layers and what was left out are listed in the README. The package is
+made on your computer; nothing is sent anywhere until you upload it.
+
 ## Tabs side by side and in groups
 
 Right-click a document's tab for **Split View: Beside** or **Under**, or drag the tab to the right or the foot of the
