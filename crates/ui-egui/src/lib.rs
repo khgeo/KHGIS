@@ -93,6 +93,7 @@ mod mapviews;
 mod markerimages;
 mod markerpick;
 mod nightsky;
+mod paper;
 mod pcpane;
 pub mod phonegee;
 pub mod phonegis;
@@ -318,6 +319,10 @@ pub const ANSWERS_PICK: &str = "\u{1}answers:";
 /// Starts the name of a file that the shell's `"entries"` picker put in the inbox: the records of
 /// the form shown entered again, or a list, to compare them with.
 pub const ENTRIES_PICK: &str = "\u{1}entries:";
+
+/// Starts the name of a file that the shell's `"references"` and `"figure"` pickers put in the
+/// inbox: references or a picture, for the Document.
+pub const PAPER_PICK: &str = "\u{1}paper:";
 
 /// Starts the name of a file that the shell's `"workbook"` picker put in the inbox: a workbook or
 /// a `.csv`, opened in the Spreadsheet.
@@ -3197,6 +3202,12 @@ impl RustGisApp {
         if let Some(name) = name.strip_prefix(ENTRIES_PICK) {
             if !name.is_empty() {
                 surveyclean::picked(self, name, bytes);
+            }
+            return Ok(Value::Null);
+        }
+        if let Some(name) = name.strip_prefix(PAPER_PICK) {
+            if !name.is_empty() {
+                paper::picked(self, name, bytes);
             }
             return Ok(Value::Null);
         }

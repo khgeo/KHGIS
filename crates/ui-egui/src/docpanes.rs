@@ -408,6 +408,19 @@ fn changes(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
         Show::Frames { frames, .. } => frames.iter().map(|f| f.label.clone()).collect(),
         Show::Cards { steps, .. } => steps.iter().map(|s| s.label.clone()).collect(),
         Show::Layout { .. } => return,
+        Show::Turning { on, round, .. } => {
+            let (mut on, mut round) = (*on, *round);
+            ui.horizontal(|ui| {
+                let r =
+                    ui.checkbox(&mut on, tl!("The chart turns")).on_hover_text(tl!("In the full-screen show, and in the slideshow file"));
+                let s =
+                    ui.add_enabled(on, egui::DragValue::new(&mut round).range(4.0..=120.0).suffix(" s")).on_hover_text(tl!("Once round"));
+                if r.changed() || s.changed() {
+                    run(app, "presentation.updatePage", json!({"presentation": i, "page": k, "turns": on, "round": round}));
+                }
+            });
+            return;
+        }
     };
     let look = match show {
         Show::Frames { style, legend, layers, .. } => Some((*style, *legend, !layers.is_empty())),

@@ -6002,3 +6002,128 @@ A thick pie, its slices pulled apart. Tilting makes the nearer slices look large
 A pyramid cut in layers, each as high as its category's share, the largest at the foot.	ពីរ៉ាមីតកាត់ជាស្រទាប់ តាមចំណែកនៃប្រភេទនីមួយៗ។
 A pie and bars of the same categories standing on one disc, for a poster or a title slide.	ក្រាបចំណិត និងរបារនៅលើថាសតែមួយ សម្រាប់ផ្ទាំងរូបភាព ឬស្លាយ។
 Places on a ball, joined by the flows between them.	ទីកន្លែងលើបាល់ ភ្ជាប់ដោយលំហូររវាងគ្នា។
+A PNG or JPEG as a figure	រូបភាព PNG ឬ JPEG ជារូប
+A cross reference is to a figure, table or equation that is gone	ឯកសារយោងខ្វែងមួយសំដៅទៅរូប តារាង ឬសមីការដែលលែងមាន
+A heading is empty	ចំណងជើងមួយនៅទទេ
+A title, authors, an abstract, and the sections most journals ask for	ចំណងជើង អ្នកនិពន្ធ មូលន័យសង្ខេប និងផ្នែកដែលទស្សនាវដ្ដីភាគច្រើនត្រូវការ
+Abstract	មូលន័យសង្ខេប
+Add These	បន្ថែមទាំងនេះ
+Also those the text doesn't cite	រួមទាំងឯកសារដែលអត្ថបទមិនបានដកស្រង់
+An equation: click to write it	សមីការ៖ ចុចដើម្បីសរសេរ
+As in LaTeX: \frac{a}{b}, x_i, x^2, \sqrt{x}, \sum_{i=1}^{n}, \alpha, \bar{x}, \times	ដូចក្នុង LaTeX៖ \frac{a}{b}, x_i, x^2, \sqrt{x}, \sum_{i=1}^{n}, \alpha, \bar{x}, \times
+Asks Crossref, where journals register their articles	សួរ Crossref ជាកន្លែងដែលទស្សនាវដ្ដីចុះបញ្ជីអត្ថបទ
+Author, year or title	អ្នកនិពន្ធ ឆ្នាំ ឬចំណងជើង
+Authors	អ្នកនិពន្ធ
+Authors¹, on the next lines (Shift+Enter) ¹Department, University, City, Country; email	អ្នកនិពន្ធ¹, បន្ទាត់បន្ទាប់ (Shift+Enter) ¹ដេប៉ាតឺម៉ង់ សាកលវិទ្យាល័យ ទីក្រុង ប្រទេស; អ៊ីមែល
+Check the Paper	ពិនិត្យអត្ថបទ
+Citation style	រចនាបថដកស្រង់
+Citations go to Word as {Author, Year #Record}: EndNote formats them there with Update Citations and Bibliography	ការដកស្រង់ទៅ Word ជា {Author, Year #Record}៖ EndNote រៀបចំវានៅទីនោះដោយ Update Citations and Bibliography
+Cite	ដកស្រង់
+Cite a work where the cursor is	ដកស្រង់ស្នាដៃនៅកន្លែងទស្សន៍ទ្រនិច
+Cite ▾	ដកស្រង់ ▾
+Cross-reference ▾	យោងខ្វែង ▾
+Crossref didn't answer: {e}	Crossref មិនបានឆ្លើយ៖ {e}
+Dots an inch	ចំណុចក្នុងមួយអ៊ីញ
+Editors	អ្នកកែសម្រួល
+EndNote (XML, .enw), RIS (Zotero, Mendeley), BibTeX, PubMed (.nbib)	EndNote (XML, .enw), RIS (Zotero, Mendeley), BibTeX, PubMed (.nbib)
+Equation	សមីការ
+Equation {n}: {e}	សមីការ {n}៖ {e}
+Family, Given: one a line	នាមត្រកូល, នាមខ្លួន៖ ម្នាក់មួយបន្ទាត់
+Figures, tables, equations and sections are listed here.	រូប តារាង សមីការ និងផ្នែក មានរាយនៅទីនេះ។
+Find online	ស្វែងរកតាមអ៊ីនធឺណិត
+Find online: a DOI, or a title	ស្វែងរកតាមអ៊ីនធឺណិត៖ DOI ឬចំណងជើង
+For a journal	សម្រាប់ទស្សនាវដ្ដី
+From EndNote, Zotero, Mendeley, PubMed or a DOI	ពី EndNote, Zotero, Mendeley, PubMed ឬ DOI
+How works are cited and listed	របៀបដកស្រង់ និងរាយឯកសារ
+Import…	នាំចូល…
+In EndNote: File, Export, as XML or RIS. In Zotero: Export Library, as RIS.	ក្នុង EndNote៖ File, Export ជា XML ឬ RIS។ ក្នុង Zotero៖ Export Library ជា RIS។
+In the full-screen show, and in the slideshow file	ពេលបង្ហាញពេញអេក្រង់ និងក្នុងឯកសារបញ្ចាំងស្លាយ
+Keywords	ពាក្យគន្លឹះ
+Line numbers	លេខបន្ទាត់
+List all	រាយទាំងអស់
+New Research Paper	អត្ថបទស្រាវជ្រាវថ្មី
+No reference is cited yet.	មិនទាន់មានឯកសារណាត្រូវបានដកស្រង់ទេ។
+Nothing was found.	រកមិនឃើញអ្វីទេ។
+Number the headings	ដាក់លេខចំណងជើង
+Numbered List	បញ្ជីមានលេខ
+Once round	មួយជុំ
+Paper ▾	អត្ថបទស្រាវជ្រាវ ▾
+Picture File…	ឯកសាររូបភាព…
+Put the cursor in the text first.	សូមដាក់ទស្សន៍ទ្រនិចក្នុងអត្ថបទជាមុនសិន។
+RIS, BibTeX or EndNote text copied from a journal's page	អត្ថបទ RIS, BibTeX ឬ EndNote ដែលចម្លងពីទំព័រទស្សនាវដ្ដី
+Ready ones	មានស្រាប់
+References…	ឯកសារយោង…
+Save ▾	រក្សាទុក ▾
+Search the references	ស្វែងរកក្នុងឯកសារយោង
+Set as a paper	រៀបចំជាអត្ថបទស្រាវជ្រាវ
+Speak of a figure, table, equation or section: its number follows as they move	និយាយពីរូប តារាង សមីការ ឬផ្នែក៖ លេខរបស់វាប្ដូរតាមពេលផ្លាស់ទី
+The abstract has {n} words: most journals take 250	មូលន័យសង្ខេបមាន {n} ពាក្យ៖ ទស្សនាវដ្ដីភាគច្រើនទទួល 250
+The chart turns	គំនូសតាងវិល
+The works you cite are listed here: Paper, References…, then Cite.	ស្នាដៃដែលអ្នកដកស្រង់មានរាយនៅទីនេះ៖ អត្ថបទស្រាវជ្រាវ, ឯកសារយោង… រួចដកស្រង់។
+There are no references yet.	មិនទាន់មានឯកសារយោងទេ។
+Title of the table	ចំណងជើងតារាង
+What a reviewer or an editor would send it back for	អ្វីដែលអ្នកវាយតម្លៃ ឬនិពន្ធនាយកអាចបញ្ជូនត្រឡប់មកវិញ
+What was asked, what was done, what was found, and what it means	សំណួរអ្វី ធ្វើអ្វី រកឃើញអ្វី និងមានន័យដូចម្តេច
+Whiskers	របារកំហុស
+White, black axes, colours everyone can tell apart, no title (its caption says it), and a line's equation, R² and p	ផ្ទៃស អ័ក្សខ្មៅ ពណ៌ដែលគ្រប់គ្នាបែងចែកបាន គ្មានចំណងជើង (ចំណងរូបប្រាប់) និងសមីការបន្ទាត់ R² និង p
+Word: EndNote citations	Word៖ ការដកស្រង់ EndNote
+Works are cited, but there is no list of references: Insert, References	មានការដកស្រង់ តែគ្មានបញ្ជីឯកសារយោង៖ បញ្ចូល, ឯកសារយោង
+Writing for a journal: references, numbers, checks	សរសេរសម្រាប់ទស្សនាវដ្ដី៖ ឯកសារយោង លេខ ការពិនិត្យ
+[@{key}] is cited but isn't among the references	[@{key}] ត្រូវបានដកស្រង់ តែមិនមានក្នុងឯកសារយោង
+four to six, with commas between	បួនទៅប្រាំមួយ ដាក់ក្បៀសចន្លោះ
+with its unit: Area (ha)	ជាមួយឯកតា៖ ផ្ទៃដី (ha)
+{figure} has no caption	{figure} គ្មានចំណងរូប
+{figure} isn't spoken of in the text: Cross-reference	{figure} មិនបានលើកឡើងក្នុងអត្ថបទ៖ យោងខ្វែង
+{figure} prints at {dpi} dots an inch: journals ask for 300	{figure} បោះពុម្ពនៅ {dpi} ចំណុចក្នុងមួយអ៊ីញ៖ ទស្សនាវដ្ដីត្រូវការ 300
+{key} has no DOI	{key} គ្មាន DOI
+{key} lacks: {list}	{key} ខ្វះ៖ {list}
+{name} can't be read as a picture.	{name} មិនអាចអានជារូបភាពបានទេ។
+{n} references added	បានបន្ថែមឯកសារយោង {n}
+{n} were here already	{n} មានរួចហើយ
+{n} words, {r} works cited	{n} ពាក្យ ដកស្រង់ {r} ស្នាដៃ
+✔ Nothing to put right was found.	✔ រកមិនឃើញអ្វីត្រូវកែទេ។
+The paper has no title	អត្ថបទគ្មានចំណងជើង
+The authors aren't named	មិនទាន់ដាក់ឈ្មោះអ្នកនិពន្ធ
+The paper has no abstract	អត្ថបទគ្មានមូលន័យសង្ខេប
+The paper has no keywords	អត្ថបទគ្មានពាក្យគន្លឹះ
+author	អ្នកនិពន្ធ
+title	ចំណងជើង
+year	ឆ្នាំ
+journal	ទស្សនាវដ្ដី
+volume	ភាគ
+pages	ទំព័រ
+book or proceedings	សៀវភៅ ឬកំណត់ហេតុសន្និសីទ
+publisher	អ្នកបោះពុម្ព
+web address	អាសយដ្ឋានវេប
+Journal article	អត្ថបទទស្សនាវដ្ដី
+Book	សៀវភៅ
+Book chapter	ជំពូកសៀវភៅ
+Conference paper	អត្ថបទសន្និសីទ
+Thesis	និក្ខេបបទ
+Web page	ទំព័រវេប
+Software	កម្មវិធី
+Journal	ទស្សនាវដ្ដី
+Book or proceedings	សៀវភៅ ឬកំណត់ហេតុសន្និសីទ
+Degree	សញ្ញាបត្រ
+Version	កំណែ
+Short name	ឈ្មោះខ្លី
+Issue	លេខ
+Pages or article number	ទំព័រ ឬលេខអត្ថបទ
+Edition	បោះពុម្ពលើកទី
+Publisher or university	អ្នកបោះពុម្ព ឬសាកលវិទ្យាល័យ
+City	ទីក្រុង
+DOI	DOI
+Web address	អាសយដ្ឋានវេប
+Read on	អាននៅថ្ងៃ
+Key	កូន
+Name of x	ឈ្មោះអ័ក្ស x
+Name of y	ឈ្មោះអ័ក្ស y
+Standard error	កំហុសស្តង់ដារ
+95% confidence interval	ចន្លោះទំនុកចិត្ត 95%
+In a paper, a flat bar chart is safer: depth makes the near parts look larger.	ក្នុងអត្ថបទស្រាវជ្រាវ គំនូសតាងរបាររាបល្អជាង៖ ជម្រៅធ្វើឱ្យផ្នែកជិតមើលទៅធំ។
+In a paper, bars are read more exactly than slices.	ក្នុងអត្ថបទស្រាវជ្រាវ របារអានបានច្បាស់ជាងចំណិត។
+Reviewers can't read numbers off a word cloud: a bar chart shows them.	អ្នកវាយតម្លៃមិនអាចអានលេខពីពពកពាក្យបានទេ៖ គំនូសតាងរបារបង្ហាញវា។
+One column of a journal's page	មួយជួរឈរនៃទំព័រទស្សនាវដ្ដី
+A journal's whole page	ពេញទំព័រទស្សនាវដ្ដី
+As wide as the text	ទទឹងស្មើអត្ថបទ
+Full	ពេញ

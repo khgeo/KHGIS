@@ -9,8 +9,8 @@ use serde_json::Value;
 use crate::RustGisApp;
 use crate::placemap;
 use rustgis_engine::cmd::slides::{self, Canvas};
-use rustgis_engine::map::Rgba;
 use rustgis_engine::map::presentation::{Change, Chart, Show};
+use rustgis_engine::map::{Layer, Rgba};
 
 /// A step drawn, and what had landed (tiles, streamed layers) when it was.
 struct Drawn {
@@ -37,6 +37,14 @@ pub struct Playing {
     /// The size they were drawn for.
     wide: f32,
     pointer: f64,
+    turning: Option<Turning>,
+}
+
+/// A 3D chart turning on a page: its data where it isn't a layer's, and the side last drawn.
+struct Turning {
+    page: usize,
+    own: Option<Layer>,
+    tex: Option<(egui::TextureHandle, f64)>,
 }
 
 /// How long a change takes, in seconds.
@@ -66,6 +74,7 @@ pub(crate) fn start(app: &mut RustGisApp, p: &Value) -> Result<(), String> {
         drawn: HashMap::new(),
         wide: 0.0,
         pointer: f64::NAN,
+        turning: None,
     });
     full(app, None, true);
     Ok(())
@@ -143,6 +152,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) -> bool {
     }
     ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
     draw(app, ui, &mut s, screen, now);
+    turn_chart(app, ui, &mut s, screen, now);
     if bar_on {
         asks.extend(controls(app, ui, &mut s, bar, pages, now));
     } else {
@@ -382,6 +392,56 @@ fn draw(app: &mut RustGisApp, ui: &Ui, s: &mut Playing, screen: Rect, now: f64) 
         let g = p.layout(page.notes.clone(), FontId::proportional(17.0), Color32::from_gray(225), r.width());
         p.with_clip_rect(r).galley(r.min, g, Color32::WHITE);
     }
+}
+
+/// Seconds between a turning chart's sides.
+const SIDE_S: f64 = 0.05;
+
+/// Draws a page's 3D chart over its picture, further round as time goes.
+fn turn_chart(app: &RustGisApp, ui: &Ui, s: &mut Playing, screen: Rect, now: f64) {
+    let Some(pres) = app.session.project.presentations.get(s.presentation) else { return };
+    let Some(page) = pres.pages.get(s.page) else { return };
+    let Some(Show::Turning { chart, on: true, round }) = &page.show else {
+        s.turning = None;
+        return;
+    };
+    let since = now - s.since - CHANGE_S;
+    // Its picture alone while the page comes in.
+    let Some(Drawn { tex: Ok(under), .. }) = s.drawn.get(&(s.page, s.step)).filter(|_| since > 0.0) else { return };
+    let Some([x, y, w, h]) = rustgis_engine::cmd::presentation::picture_place(&app.session, pres, page) else { return };
+    let room = if s.notes && !page.notes.is_empty() { screen.with_max_y(screen.max.y - screen.height() * 0.2) } else { screen };
+    let r = fitted(room, f64::from(under.size_vec2().x), f64::from(under.size_vec2().y));
+    let k = r.width() / pres.width.max(1.0) as f32;
+    let at = Rect::from_min_size(r.min + vec2(x as f32, y as f32) * k, vec2(w as f32, h as f32) * k);
+    if s.turning.as_ref().is_none_or(|t| t.page != s.page) {
+        let Ok(own) = rustgis_engine::cmd::chart::own_data(chart) else { return };
+        s.turning = Some(Turning { page: s.page, own, tex: None });
+    }
+    let Some(t) = &mut s.turning else { return };
+    if t.tex.as_ref().is_none_or(|x| now - x.1 >= SIDE_S) {
+        let wide = rustgis_engine::cmd::presentation::CHART_POINTS;
+        let ppp = (at.width() * ui.ctx().pixels_per_point() / wide).clamp(0.5, 2.5);
+        let size = (wide, wide * at.height() / at.width().max(1.0), ppp);
+        let by = since / round.max(1.0) * 360.0;
+        match rustgis_engine::cmd::chart::turned(&app.session.project.maps, t.own.as_ref(), chart, by, size) {
+            Ok(pm) => {
+                let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
+                match &mut t.tex {
+                    Some((tex, when)) => {
+                        tex.set(img, egui::TextureOptions::LINEAR);
+                        *when = now;
+                    }
+                    None => t.tex = Some((ui.ctx().load_texture("turning_chart", img, egui::TextureOptions::LINEAR), now)),
+                }
+            }
+            // Its layer gone: the picture stands.
+            Err(_) => return,
+        }
+    }
+    if let Some((tex, _)) = &t.tex {
+        ui.painter_at(screen).image(tex.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
 }
 
 /// The bar along the bottom, while the pointer moves.

@@ -758,6 +758,34 @@ its cluster, hot spot or residual. Neighbours are areas that touch, the nearest 
 **Send to** puts a result, or any chart of the **Chart Gallery**, on the Map Layout, in the Document, on a slide, on
 the Dashboard (drawn again as the data changes) or in the Spreadsheet. The gallery charts sheets as well as layers.
 
+## Research papers
+
+In the **Document** tab, **Paper ▾ › New Research Paper** lays out a paper: title, authors, abstract, keywords,
+the usual sections and the references, in a serif face with a journal's margins. **Set as a paper** does the same
+to a document already written.
+
+**References…** keeps the paper's library. **Import** reads EndNote (XML, `.enw`), RIS (Zotero, Mendeley, journals'
+pages), BibTeX and PubMed (`.nbib`) files; a work already there isn't added twice, only what it lacked is. **Find**
+asks Crossref for a DOI or a title. **Export** writes RIS or BibTeX.
+
+**Cite ▾** puts a work where the cursor is: `[@Yam2024]` in the text, `(Yam et al., 2024)` or `[1]` on the page.
+`[@Yam2024, p. 12; @Lee2023]` cites a page and several works, `[-@Yam2024]` the year alone, `@Yam2024` reads
+`Yam et al. (2024)`. The list of references follows by itself, in APA 7, Harvard, Chicago, Elsevier Harvard,
+IEEE, MDPI, Vancouver or Nature style. `*italic*`, `**bold**`, `km^2^` and `CO~2~` are set as they read.
+
+Figures, tables, equations and headings are numbered; **Cross-reference ▾** speaks of one (`Figure 2`), and the
+number follows when it moves. An **Equation** is typed as in LaTeX, or picked from ready ones (NDVI, EVI, kappa,
+RMSE, Moran's I…). Tables are ruled as journals rule them, charts drawn for a journal, map pictures taken at 300
+dots an inch, 85 mm (a column) or as wide as the text.
+
+**Check the Paper** lists what a reviewer or an editor would send it back for: works cited but not in the library,
+references that lack a year, a journal or a DOI, figures without a caption or never spoken of, pictures under 300
+dots an inch, a long abstract. It doesn't check what the paper says.
+
+**Export Word** keeps the numbers, captions and cross references as Word's own fields and the equations as Word
+equations. With **Word: EndNote citations** on, citations go as `{Yam, 2024 #12}`, which EndNote formats in Word
+(Update Citations and Bibliography) from the library they came from.
+
 ## Forms
 
 The **Form** tab (**＋** beside the map tabs) shows a layer's or a table's records one at a time, to

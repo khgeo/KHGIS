@@ -184,6 +184,8 @@ fn ball(p: &mut Pen, at: Pt, r: f32, fill: Rgba) {
 fn ramp(p: &Pen, spec: &PlotSpec) -> Vec<Rgba> {
     match spec.palette.as_str() {
         "viridis" | "magma" => p.colors.clone(),
+        // Even in lightness, so it reads in print and to everyone.
+        _ if spec.paper => (0..=8).map(|i| p.seq(f64::from(i) / 8.0)).collect(),
         _ => TURBO.iter().map(|c| Rgba::rgb((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect(),
     }
 }
@@ -218,6 +220,8 @@ impl Room {
 /// The box with its floor and two back walls, their grid, ticks and names.
 fn room(p: &mut Pen, area: Rect, spec: &PlotSpec, axes: (Axis, Axis, (f64, f64)), names: [&str; 3], half: P3) -> Room {
     let eye = Eye::new(p, area, spec, half, 27.0);
+    let own = p.names.clone();
+    let names = [own.0.as_deref().unwrap_or(names[0]), own.1.as_deref().unwrap_or(names[1]), names[2]];
     let scale = |a: &Axis, h: f64| match a {
         Axis::Num(lo, hi) | Axis::Dates(lo, hi) => Scale::new(*lo, *hi, -h as f32, h as f32),
         Axis::Cats(c) => Scale::new(-0.5, c.len() as f64 - 0.5, -h as f32, h as f32),

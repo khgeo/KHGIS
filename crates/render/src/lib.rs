@@ -14,6 +14,7 @@ pub mod cancel;
 mod canvas;
 mod diagrams;
 mod effects;
+pub mod equation;
 pub mod families;
 pub mod fonts;
 mod glyphs;

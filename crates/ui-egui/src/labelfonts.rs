@@ -60,6 +60,24 @@ pub(crate) fn family(ctx: &egui::Context, font: Option<u16>, bold: bool, italic:
     None
 }
 
+/// The egui family of a font the app brings, set the first time it is asked for; none until it is.
+pub(crate) fn own(ctx: &egui::Context, name: &str, bytes: &'static [u8]) -> Option<FontFamily> {
+    let key = format!("own-font:{name}");
+    let family = FontFamily::Name(key.as_str().into());
+    if ctx.fonts(|f| f.definitions().families.contains_key(&family)) {
+        return Some(family);
+    }
+    let id = egui::Id::unique("label-fonts");
+    ctx.data_mut(|d| {
+        let p = &mut d.get_temp_mut_or_default::<Pending>(id).0;
+        if !p.iter().any(|x| x.0 == key) {
+            p.push((key, bytes, 0, false));
+        }
+    });
+    ctx.request_repaint();
+    None
+}
+
 /// Sets the label fonts the last pass asked for, in one go, each with the interface fonts after it
 /// for the characters it lacks. Called once a frame, before the labels are drawn and after the
 /// interface fonts are installed.

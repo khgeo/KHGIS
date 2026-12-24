@@ -7,7 +7,8 @@
 // Charts index parallel columns (values, places, colours) by row and node.
 #![allow(clippy::needless_range_loop, reason = "the charts index several parallel columns by row and node")]
 
-mod draw;
+pub(crate) mod draw;
+pub mod file;
 mod flow;
 pub mod formula;
 mod kinds;
@@ -20,7 +21,7 @@ use rustgis_map::{Layer, Rgba};
 
 use crate::canvas::Canvas;
 
-pub use stats::Stat;
+pub use stats::{Stat, Whisker};
 
 /// A chart's kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -830,6 +831,14 @@ pub struct PlotSpec {
     /// The function drawn, and how far from nought each way.
     pub formula: String,
     pub span: f64,
+    /// Drawn as journals ask: white, black axes, colours everyone can tell apart, no title, what
+    /// was measured written on it.
+    pub paper: bool,
+    /// The axes' names, with their units, in place of the fields'.
+    pub x_name: Option<String>,
+    pub y_name: Option<String>,
+    /// What a mean's whiskers show.
+    pub whisker: Whisker,
 }
 
 /// The most histogram bins.
@@ -837,7 +846,10 @@ pub const MAX_BINS: usize = 200;
 /// The most features read: a sample spread evenly through bigger layers.
 pub const MOST_ROWS: usize = 200_000;
 /// The named palettes.
-pub const PALETTES: [(&str, &[u32]); 7] = [
+pub const PALETTES: [(&str, &[u32]); 9] = [
+    // Okabe and Ito's: told apart whatever one's sight for colours.
+    ("okabe", &[0x0072B2, 0xD55E00, 0x009E73, 0xE69F00, 0x56B4E9, 0xCC79A7, 0xF0E442, 0x000000]),
+    ("greys", &[0x252525, 0x969696, 0x525252, 0xBDBDBD, 0x737373, 0xD9D9D9]),
     ("gallery", &[0x69b3a2, 0x404080, 0xE69F00, 0xD55E00, 0x0072B2, 0xCC79A7, 0x56B4E9, 0x009E73, 0xF0E442, 0x999999, 0x8E6C8A, 0xB15928]),
     ("viridis", &[0x440154, 0x482878, 0x3E4A89, 0x31688E, 0x26828E, 0x1F9E89, 0x35B779, 0x6DCD59, 0xB4DE2C, 0xFDE725]),
     ("magma", &[0x000004, 0x1D1147, 0x51127C, 0x822681, 0xB63679, 0xE65164, 0xFB8861, 0xFEC287, 0xFCFDBF]),
@@ -872,6 +884,10 @@ impl PlotSpec {
             contours: true,
             formula: formula::READY[0].1.into(),
             span: formula::READY[0].2,
+            paper: false,
+            x_name: None,
+            y_name: None,
+            whisker: Whisker::None,
         }
     }
 
@@ -921,7 +937,10 @@ impl PlotSpec {
     }
 
     fn colors(&self) -> Vec<Rgba> {
-        let p = PALETTES.iter().find(|(n, _)| n.eq_ignore_ascii_case(&self.palette)).unwrap_or(&PALETTES[0]).1;
+        // The gallery's own colours aren't all told apart by everyone.
+        let name = if self.paper && self.palette == "gallery" { "okabe" } else { self.palette.as_str() };
+        let named = |n: &str| PALETTES.iter().find(|p| p.0.eq_ignore_ascii_case(n)).map(|p| p.1);
+        let p = named(name).or_else(|| named("gallery")).unwrap_or(&[]);
         p.iter().map(|c| Rgba::rgb((c >> 16) as u8, (c >> 8) as u8, *c as u8)).collect()
     }
 
@@ -1086,6 +1105,9 @@ pub struct PlotNotes {
     pub skipped: usize,
     /// Categories past `most`, gathered in "Other" or left out.
     pub gathered: usize,
+    /// What a caption has to say of it: how many it is of, what its marks and whiskers are, a
+    /// line's equation and how good it is.
+    pub words: Vec<String>,
 }
 
 /// Draws `spec`'s chart of `layer` on a `width` × `height` pixel canvas at `scale` pixels to the
@@ -1102,9 +1124,23 @@ pub fn draw(layer: &Layer, spec: &PlotSpec, canvas: &mut Canvas, scale: f32) -> 
         return Err(format!("'{}' has no features to chart", layer.name));
     }
     let mut p = draw::Pen::new(canvas, scale, spec.dark, spec.colors());
+    (p.paper, p.names) = (spec.paper, (spec.x_name.clone(), spec.y_name.clone()));
     p.background();
     let plot = p.title(&spec.heading()).ok_or("too small a chart")?;
     kinds::draw(&mut p, plot, spec, &frame, &mut notes)?;
+    if spec.kind != PlotKind::Function3d {
+        let read = frame.rows.saturating_sub(notes.skipped);
+        notes.words.insert(0, format!("n = {}", stats::grouped(read)));
+        if notes.skipped > 0 {
+            notes.words.push(format!("{} without a value left out", stats::grouped(notes.skipped)));
+        }
+        if notes.gathered > 0 {
+            notes.words.push(format!("{} smaller categories gathered in Other or left out", stats::grouped(notes.gathered)));
+        }
+        if frame.sampled {
+            notes.words.push(format!("a sample of {}", stats::grouped(layer.dataset.features.len())));
+        }
+    }
     if frame.sampled {
         p.note(&format!("a sample of {} features", frame.rows));
     }

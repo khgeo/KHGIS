@@ -740,6 +740,7 @@ pub fn build(s: &Session, i: usize) -> Result<Doc, String> {
         width: r.width,
         height: r.height,
         blocks: Vec::new(),
+        paper: None,
     };
     let mut seen = vec![i];
     blocks(s, i, &mut doc.blocks, &mut seen, 0)?;

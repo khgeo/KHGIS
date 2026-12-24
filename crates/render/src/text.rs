@@ -866,6 +866,14 @@ pub(crate) fn styled_bounds(text: &str, px: f32, face: Face, spacing: f32) -> Op
     Rect::from_ltrb(lo, top, hi, bottom)
 }
 
+/// How far under a line's centre its baseline is, in pixels, in `face` at `px`: what
+/// [`styled_at`]'s `cy` is above the baseline of the text it draws.
+pub fn baseline_drop(px: f32, face: Face) -> f32 {
+    let Some((f, _)) = face_font(face) else { return px * 0.35 };
+    let sf = f.as_scaled(em(f, px));
+    (sf.ascent() + sf.descent()) / 2.0
+}
+
 /// Draws `text` from `left` (pixels), its line centred on `cy`, at `px` in `face` with `spacing`
 /// pixels between letters: italic in the family's italic face where it has one, else slanted.
 /// Plain (sans, no spacing, upright) it draws as [`text_at`] does from the left.

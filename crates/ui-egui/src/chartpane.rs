@@ -31,6 +31,14 @@ pub struct State {
     pub contours: bool,
     pub formula: String,
     pub span: f64,
+    /// Drawn as journals ask, the axes' names with their units, and what a mean's whiskers show.
+    pub paper: bool,
+    pub x_name: String,
+    pub y_name: String,
+    pub whisker: plots::Whisker,
+    /// A saved file's width in millimetres and its dots an inch.
+    width: f64,
+    dpi: f64,
     /// The layer the roles were filled for: another one fills them again.
     filled_for: Option<(From, PlotKind)>,
     /// The layer or sheet picked; none for the active layer.
@@ -59,6 +67,12 @@ impl Default for State {
             dark: false,
             palette: "gallery".into(),
             title: String::new(),
+            paper: false,
+            x_name: String::new(),
+            y_name: String::new(),
+            whisker: plots::Whisker::None,
+            width: 170.0,
+            dpi: 300.0,
             filled_for: None,
             from: None,
             preview: None,
@@ -145,10 +159,43 @@ fn params(st: &State) -> Value {
     if st.kind == PlotKind::Function3d {
         (p["formula"], p["span"]) = (json!(st.formula), json!(st.span));
     }
+    if st.paper {
+        p["paper"] = json!(true);
+        p["dark"] = json!(false);
+        for (k, v) in [("xName", &st.x_name), ("yName", &st.y_name)] {
+            if !v.trim().is_empty() {
+                p[k] = json!(v.trim());
+            }
+        }
+    }
+    if st.whisker != plots::Whisker::None && takes_whiskers(st) {
+        p["whiskers"] = json!(st.whisker.code());
+    }
     if !st.title.trim().is_empty() {
         p["title"] = json!(st.title);
     }
     p
+}
+
+/// Whether the chart is of means, which whiskers can say more of.
+fn takes_whiskers(st: &State) -> bool {
+    match st.kind {
+        PlotKind::Bar | PlotKind::GroupedBar => st.stat == Stat::Mean && st.roles.contains_key(Role::Value.name()),
+        PlotKind::Line => true,
+        _ => false,
+    }
+}
+
+/// Why a chart is better another in a paper: what it shows can't be read off it exactly.
+fn doubt(k: PlotKind) -> Option<&'static str> {
+    match k {
+        PlotKind::Pie3d | PlotKind::Infographic3d | PlotKind::Pyramid3d | PlotKind::Bars3d => {
+            Some("In a paper, a flat bar chart is safer: depth makes the near parts look larger.")
+        }
+        PlotKind::Pie | PlotKind::Doughnut => Some("In a paper, bars are read more exactly than slices."),
+        PlotKind::Wordcloud => Some("Reviewers can't read numbers off a word cloud: a bar chart shows them."),
+        _ => None,
+    }
 }
 
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
@@ -295,9 +342,33 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
                     }
                 }
             });
-            ui.checkbox(&mut st.dark, tl!("Dark"));
+            if !st.paper {
+                ui.checkbox(&mut st.dark, tl!("Dark"));
+            }
         });
         ui.end_row();
+        if takes_whiskers(st) {
+            ui.label(tl!("Whiskers"));
+            egui::ComboBox::from_id_salt("chart_whiskers").selected_text(tl!(st.whisker.name())).show_ui(ui, |ui| {
+                for w in plots::Whisker::ALL {
+                    ui.selectable_value(&mut st.whisker, w, tl!(w.name()));
+                }
+            });
+            ui.end_row();
+        }
+        ui.label(tl!("Style"));
+        ui.checkbox(&mut st.paper, tl!("For a journal")).on_hover_text(tl!(
+            "White, black axes, colours everyone can tell apart, no title (its caption says it), and a line's equation, R² and p"
+        ));
+        ui.end_row();
+        if st.paper {
+            for (label, v) in [("Name of x", &mut st.x_name), ("Name of y", &mut st.y_name)] {
+                ui.label(tl!(label));
+                let r = ui.add(egui::TextEdit::singleline(v).hint_text(tl!("with its unit: Area (ha)")).desired_width(160.0));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!(label)));
+                ui.end_row();
+            }
+        }
         ui.label(tl!("Title"));
         ui.add(egui::TextEdit::singleline(&mut st.title).hint_text(tl!("(from its fields)")).desired_width(160.0));
         ui.end_row();
@@ -305,12 +376,44 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     ui.add_space(6.0);
     let p = params(&app.ui.chart);
     preview(app, ui, &from, &p);
+    if let Some(why) = doubt(app.ui.chart.kind).filter(|_| app.ui.chart.paper || app.ui.document.paper_look.on) {
+        ui.label(egui::RichText::new(tl!(why)).small().color(egui::Color32::from_rgb(0xB2, 0x6A, 0x00)));
+    }
     let title = app.ui.chart.title.trim().to_string();
     let title = if title.is_empty() { rustgis_engine::cmd::chart::spec_of(&p).map(|s| s.heading()).unwrap_or_default() } else { title };
     let piece = || Piece { from: from.clone(), title: title.clone(), caption: String::new(), chart: Some(p.clone()), tables: Vec::new() };
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button(tl!("Save PNG…")).on_hover_text(tl!("Save the chart as a picture")).clicked() {
-            plotsend::save(app, &piece());
+        let mut save = None;
+        ui.scope(|ui| {
+            let small = egui::TextStyle::Small.resolve(ui.style());
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button, small);
+            let keep = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            egui::containers::menu::MenuButton::new(tl!("Save ▾")).config(keep).ui(ui, |ui| {
+                let st = &mut app.ui.chart;
+                ui.horizontal(|ui| {
+                    ui.label(tl!("Width"));
+                    for (w, tip) in [(85.0, "One column of a journal's page"), (170.0, "A journal's whole page")] {
+                        ui.selectable_value(&mut st.width, w, format!("{w} mm")).on_hover_text(tl!(tip));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(tl!("Dots an inch"));
+                    for d in [300.0, 600.0] {
+                        ui.selectable_value(&mut st.dpi, d, format!("{d}"));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    for f in plots::file::Format::ALL {
+                        if ui.button(f.name()).clicked() {
+                            save = Some((st.width, f, st.dpi));
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        });
+        if let Some(as_) = save {
+            plotsend::save(app, &piece(), as_);
         }
         plotsend::buttons(app, ui, &piece);
     });

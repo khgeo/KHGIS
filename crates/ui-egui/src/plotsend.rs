@@ -2,7 +2,6 @@
 //! Dashboard, and put where they are wanted: a map layout, the Document, a slide, a Dashboard
 //! card, the Spreadsheet.
 
-use base64::Engine as _;
 use egui::Ui;
 use rustgis_engine::cmd::fromtable::Rows;
 use rustgis_engine::map::Layer;
@@ -127,17 +126,22 @@ pub(crate) struct Piece {
 }
 
 impl Piece {
-    /// The chart's PNG (base64) and size, drawn `w` × `h` points large: the smaller, the larger its
-    /// words beside it.
-    fn png(&self, app: &mut RustGisApp, (w, h): (u32, u32)) -> Result<Option<(String, u32, u32)>, String> {
-        let Some(c) = &self.chart else { return Ok(None) };
-        let mut c = c.clone();
+    /// The chart's parameters with its data.
+    fn whole(&self, app: &mut RustGisApp) -> Option<Value> {
+        let mut c = self.chart.clone()?;
         if c.get("table").is_none_or(Value::is_null) && c["kind"] != "function3d" {
             match &self.from {
                 From::Sheet(n) => c["table"] = table_of(app, n),
                 From::Layer(n) | From::Table(n) => c["layer"] = json!(n),
             }
         }
+        Some(c)
+    }
+
+    /// The chart's PNG (base64) and size, drawn `w` × `h` points large: the smaller, the larger its
+    /// words beside it.
+    fn png(&self, app: &mut RustGisApp, (w, h): (u32, u32)) -> Result<Option<(String, u32, u32)>, String> {
+        let Some(mut c) = self.whole(app) else { return Ok(None) };
         (c["width"], c["height"], c["scale"]) = (json!(w), json!(h), json!(4));
         let out = app.run("chart.plot", c)?;
         let side = |k: &str| out[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
@@ -237,14 +241,56 @@ fn to_sheet(app: &mut RustGisApp, piece: &Piece) -> (String, Vec<String>) {
     (name, ranges)
 }
 
+/// Puts a piece in a paper: its chart as journals ask, numbered, with a caption that says what it
+/// is of; its tables ruled, with titles.
+fn to_paper(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
+    let mut blocks = Vec::new();
+    if let Some(mut c) = piece.whole(app) {
+        (c["paper"], c["dark"]) = (json!(true), json!(false));
+        // (17 cm wide at 300 dots an inch, its words 7 to 8 points high.)
+        (c["width"], c["height"], c["scale"]) = (json!(480), json!(320), json!(4));
+        let out = app.run("chart.plot", c)?;
+        let words: Vec<String> = out["words"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        let mut text = piece.title.trim_end_matches('.').to_string();
+        for w in [piece.caption.trim().trim_end_matches('.').to_string(), words.join("; ")].iter().filter(|w| !w.is_empty()) {
+            let mut c = w.chars();
+            let first: String = c.next().into_iter().flat_map(char::to_uppercase).collect();
+            // (`n = 240` stays as it is.)
+            let w = if w.starts_with("n = ") { w.clone() } else { format!("{first}{}", c.as_str()) };
+            text = format!("{text}. {w}");
+        }
+        let side = |k: &str| out[k].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(1);
+        let image = out["png"].as_str().unwrap_or_default().to_string();
+        let map = crate::document::FILE_SOURCE.to_string();
+        blocks.push(Block { image, size: (side("width"), side("height")), text: format!("{text}."), map, ..Block::new(DocKind::Map) });
+    }
+    if !piece.tables.is_empty() {
+        let (_, ranges) = to_sheet(app, piece);
+        for (range, (title, _)) in ranges.into_iter().zip(&piece.tables) {
+            blocks.push(Block { range, rows: 60, text: format!("{}: {title}.", piece.title), ..Block::new(DocKind::Table) });
+        }
+    }
+    let st = &mut app.ui.document;
+    // Before the references.
+    let at = st.blocks.iter().rposition(|b| b.kind == DocKind::References).unwrap_or(st.blocks.len());
+    let first = at;
+    st.blocks.splice(at..at, blocks);
+    st.go_to(first);
+    crate::doctabs::open(app, crate::doctabs::Doc::Document);
+    Ok(())
+}
+
 fn to_document(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
+    if app.ui.document.paper_look.on {
+        return to_paper(app, piece);
+    }
     let png = piece.png(app, (560, 370))?;
     let mut blocks = vec![Block { text: piece.title.clone(), level: 2, ..Block::new(DocKind::Heading) }];
     if !piece.caption.is_empty() {
         blocks.push(Block { text: piece.caption.clone(), ..Block::new(DocKind::Text) });
     }
     if let Some((image, w, h)) = png {
-        blocks.push(Block { image, size: (w, h), ..Block::new(DocKind::Map) });
+        blocks.push(Block { image, size: (w, h), map: crate::document::FILE_SOURCE.into(), ..Block::new(DocKind::Map) });
     }
     if !piece.tables.is_empty() {
         let (_, ranges) = to_sheet(app, piece);
@@ -265,7 +311,16 @@ fn to_slide(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
     }
     let added = match png {
         Some((image, _, _)) => {
-            app.run("presentation.imagePage", json!({"title": piece.title, "image": image, "caption": piece.caption}))?
+            let mut p = json!({"title": piece.title, "image": image, "caption": piece.caption});
+            // A 3D one turns as the page shows (one of few enough rows to keep with it).
+            let solid = piece.chart.as_ref().and_then(|c| c["kind"].as_str()).and_then(plots::PlotKind::parse).is_some_and(|k| k.is_3d());
+            if solid
+                && let Some(c) = piece.whole(app)
+                && c["table"]["rows"].as_array().map_or(0, Vec::len) <= rustgis_engine::map::presentation::MAX_TURNING
+            {
+                p["turning"] = c;
+            }
+            app.run("presentation.imagePage", p)?
         }
         None => app.run("presentation.blankPage", json!({"title": piece.title, "text": piece.caption}))?,
     };
@@ -323,24 +378,38 @@ pub(crate) fn buttons(app: &mut RustGisApp, ui: &mut Ui, piece: &dyn Fn() -> Pie
     }
 }
 
-/// Saves a chart as a PNG.
-pub(crate) fn save(app: &mut RustGisApp, piece: &Piece) {
-    let bytes = match piece.png(app, (560, 370)) {
-        Ok(Some((png, _, _))) => base64::engine::general_purpose::STANDARD.decode(png).unwrap_or_default(),
-        Ok(None) => return,
+/// A chart as a file `width` millimetres wide, `dpi` dots an inch where it is dots.
+fn written(app: &RustGisApp, chart: &Value, width: f64, format: plots::file::Format, dpi: f64) -> Result<Vec<u8>, String> {
+    let spec = rustgis_engine::cmd::chart::spec_of(chart)?;
+    let own = rustgis_engine::cmd::chart::own_data(chart)?;
+    let layer = match (&own, chart["layer"].as_str()) {
+        (Some(l), _) => l,
+        (None, Some(n)) => {
+            dashboard::layer_named(app, n).ok_or_else(|| crate::i18n::fmt("{name} is no longer in the map.", &[("name", n)]))?
+        }
+        _ => return Err("no data".into()),
+    };
+    plots::file::file(layer, &spec, (width, 0.7), format, dpi)
+}
+
+/// Saves a chart as a file: its width in millimetres, what it is, and its dots an inch.
+pub(crate) fn save(app: &mut RustGisApp, piece: &Piece, (width, format, dpi): (f64, plots::file::Format, f64)) {
+    let Some(chart) = piece.whole(app) else { return };
+    let bytes = match written(app, &chart, width, format, dpi) {
+        Ok(b) => b,
         Err(e) => return app.session.notify(e, true),
     };
-    let file = format!("{}.png", piece.title.replace(['/', '\\', ':'], " "));
+    let file = format!("{}.{}", piece.title.replace(['/', '\\', ':'], " "), format.ending());
     if app.services.download.is_some() {
         app.download_bytes(&file, bytes);
     } else {
-        to_disk(app, &file, &bytes);
+        to_disk(app, &file, format.ending(), &bytes);
     }
 }
 
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-fn to_disk(app: &mut RustGisApp, file: &str, bytes: &[u8]) {
-    if let Some(path) = crate::dialogs::pick_save(file, &["png"], "PNG picture") {
+fn to_disk(app: &mut RustGisApp, file: &str, ending: &str, bytes: &[u8]) {
+    if let Some(path) = crate::dialogs::pick_save(file, &[ending], tl!("Chart")) {
         match std::fs::write(&path, bytes) {
             Ok(()) => app.session.notify(crate::i18n::fmt("Chart saved: {path}", &[("path", &path)]), false),
             Err(e) => app.session.notify(e.to_string(), true),
@@ -349,7 +418,7 @@ fn to_disk(app: &mut RustGisApp, file: &str, bytes: &[u8]) {
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
-fn to_disk(_: &mut RustGisApp, _: &str, _: &[u8]) {}
+fn to_disk(_: &mut RustGisApp, _: &str, _: &str, _: &[u8]) {}
 
 #[cfg(test)]
 pub(crate) fn send_all_for_tests(app: &mut RustGisApp, piece: &Piece) {

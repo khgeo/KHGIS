@@ -112,6 +112,8 @@ pub struct Page {
 pub const MAX_FRAMES: usize = 200;
 pub const MAX_CARDS: usize = 40;
 pub const MAX_ITEMS: usize = 2_000;
+/// Most rows of a table a turning chart keeps with it.
+pub const MAX_TURNING: usize = 5_000;
 
 /// A page linked to something else of the project, or that changes while it shows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -140,6 +142,15 @@ pub enum Show {
     },
     /// A map layout's page.
     Layout { layout: String },
+    /// A 3D chart that turns slowly in place of the page's picture of it.
+    Turning {
+        /// `chart.plot`'s parameters, its data with them (`layer` or `table`).
+        chart: serde_json::Value,
+        /// Whether it turns, or stands as its picture does.
+        on: bool,
+        /// How long once round takes, in seconds.
+        round: f64,
+    },
 }
 
 /// One step of a change over time.
@@ -277,6 +288,15 @@ impl Show {
                 short(layout);
                 0
             }
+            Show::Turning { chart, round, .. } => {
+                *round = if round.is_finite() { round.clamp(4.0, 120.0) } else { 20.0 };
+                let rows = chart["table"]["rows"].as_array().map_or(0, Vec::len);
+                if rows > MAX_TURNING {
+                    // Its picture stands in its place.
+                    *chart = serde_json::Value::Null;
+                }
+                usize::from(rows > MAX_TURNING)
+            }
         }
     }
 
@@ -285,7 +305,7 @@ impl Show {
         match self {
             Show::Frames { frames, .. } => frames.len().max(1),
             Show::Cards { steps, .. } => steps.len().max(1),
-            Show::Layout { .. } => 1,
+            Show::Layout { .. } | Show::Turning { .. } => 1,
         }
     }
 }

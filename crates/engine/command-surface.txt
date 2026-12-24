@@ -38,7 +38,7 @@ cache.emptyIndexes
 cache.fill
 catalog.search url query? bbox? start? bboxCrs? text? connection? anonymous?
 chart.kinds
-chart.plot layer? table? kind x? y? group? size? value? label? source? target? fields? statistic? bins? most? title? dark? palette? turn? tilt? mesh? contours? formula? span? width? height? scale? path?
+chart.plot layer? table? kind x? y? group? size? value? label? source? target? fields? statistic? bins? most? title? dark? palette? turn? tilt? mesh? contours? formula? span? paper? xName? yName? whiskers? width? height? scale? path?
 connection.browse id node? probe? answer? documents?
 connection.cancelToken id
 connection.duplicate id name?
@@ -537,7 +537,7 @@ presentation.blankPage presentation? title? text? background? at?
 presentation.cardsPage presentation? cards steps? link? title? at?
 presentation.export presentation? path dpi?
 presentation.framesPage presentation? map? layers? series? style? legend? seconds? lon? lat? widthM? title? at?
-presentation.imagePage presentation? path? image? data? title? caption? at?
+presentation.imagePage presentation? path? image? data? title? caption? turning? at?
 presentation.import path? text? data?
 presentation.layoutPage presentation? layout title? at?
 presentation.mapPage presentation? map? lon? lat? widthM? title? at?
@@ -545,7 +545,7 @@ presentation.new name? title?
 presentation.remove presentation?
 presentation.removePage presentation? page
 presentation.save presentation? path
-presentation.updatePage presentation? page title? text? caption? notes? seconds? background? moveTo? style? legend? cards? steps?
+presentation.updatePage presentation? page title? text? caption? notes? seconds? background? moveTo? style? legend? turns? round? cards? steps?
 presentation.videoPage presentation? source poster? posterImage? title? caption? at?
 profile.alongLine layer samples? lines row?
 profile.alongSelected layer samples? lines

@@ -235,6 +235,175 @@ pub fn correlation(a: &[super::Cell], b: &[super::Cell]) -> Option<f64> {
     (sxx > 0.0 && syy > 0.0).then(|| sxy / (sxx * syy).sqrt())
 }
 
+/// What a bar's whisker shows of the values its mean is of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Whisker {
+    #[default]
+    None,
+    /// The standard deviation: how the values spread.
+    Sd,
+    /// The standard error of the mean.
+    Se,
+    /// The mean's 95% confidence interval, by Student's t.
+    Ci,
+}
+
+impl Whisker {
+    pub const ALL: [Whisker; 4] = [Whisker::None, Whisker::Sd, Whisker::Se, Whisker::Ci];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Whisker::None => "none",
+            Whisker::Sd => "sd",
+            Whisker::Se => "se",
+            Whisker::Ci => "ci",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Whisker::None => "None",
+            Whisker::Sd => "Standard deviation",
+            Whisker::Se => "Standard error",
+            Whisker::Ci => "95% confidence interval",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Whisker> {
+        Whisker::ALL.into_iter().find(|w| w.code().eq_ignore_ascii_case(s.trim()))
+    }
+
+    /// How far it goes from the mean of `v`, each way; none for fewer than two values.
+    pub fn of(self, v: &[f64]) -> Option<f64> {
+        let n = v.len() as f64;
+        if self == Whisker::None || v.len() < 2 {
+            return None;
+        }
+        let mean = v.iter().sum::<f64>() / n;
+        let sd = (v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
+        Some(match self {
+            Whisker::Sd => sd,
+            Whisker::Se => sd / n.sqrt(),
+            _ => t_within(0.95, n - 1.0) * sd / n.sqrt(),
+        })
+    }
+}
+
+/// The logarithm of the gamma function (Lanczos).
+fn ln_gamma(x: f64) -> f64 {
+    const C: [f64; 6] = [
+        76.180_091_729_471_46,
+        -86.505_320_329_416_77,
+        24.014_098_240_830_91,
+        -1.231_739_572_450_155,
+        0.001_208_650_973_866_179,
+        -0.000_005_395_239_384_953,
+    ];
+    let t = x + 5.5 - (x + 0.5) * (x + 5.5).ln();
+    let sum = C.iter().enumerate().fold(1.000_000_000_190_015, |s, (i, c)| s + c / (x + 1.0 + i as f64));
+    (2.506_628_274_631_000_5 * sum / x).ln() - t
+}
+
+/// The regularised incomplete beta function (its continued fraction).
+fn beta_in(a: f64, b: f64, x: f64) -> f64 {
+    if x <= 0.0 || x >= 1.0 {
+        return x.clamp(0.0, 1.0);
+    }
+    if x > (a + 1.0) / (a + b + 2.0) {
+        return 1.0 - beta_in(b, a, 1.0 - x);
+    }
+    let front = (ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * x.ln() + b * (1.0 - x).ln()).exp() / a;
+    let tiny = 1e-300;
+    let keep = |v: f64| if v.abs() < tiny { tiny } else { v };
+    let mut c = 1.0;
+    let mut d = 1.0 / keep(1.0 - (a + b) * x / (a + 1.0));
+    let mut h = d;
+    for m in 1..=300 {
+        let m = f64::from(m);
+        for k in
+            [m * (b - m) * x / ((a + 2.0 * m - 1.0) * (a + 2.0 * m)), -(a + m) * (a + b + m) * x / ((a + 2.0 * m) * (a + 2.0 * m + 1.0))]
+        {
+            d = 1.0 / keep(1.0 + k * d);
+            c = keep(1.0 + k / c);
+            h *= d * c;
+        }
+        if (d * c - 1.0).abs() < 1e-14 {
+            break;
+        }
+    }
+    front * h
+}
+
+/// The chance of a Student's t at least as far from nought as `t`, both ways.
+pub fn t_beyond(t: f64, df: f64) -> f64 {
+    if !t.is_finite() { 0.0 } else { beta_in(df / 2.0, 0.5, df / (df + t * t)) }
+}
+
+/// How far from nought a Student's t is `share` (0.95) of the time.
+pub fn t_within(share: f64, df: f64) -> f64 {
+    let (mut lo, mut hi) = (0.0, 1e4);
+    for _ in 0..200 {
+        let mid = (lo + hi) / 2.0;
+        if t_beyond(mid, df) > 1.0 - share { lo = mid } else { hi = mid }
+    }
+    (lo + hi) / 2.0
+}
+
+/// A least-squares line and how good it is.
+#[derive(Clone, Copy, Debug)]
+pub struct Fit {
+    pub slope: f64,
+    pub at_0: f64,
+    pub r2: f64,
+    /// Of a slope as steep by chance.
+    pub p: f64,
+    pub n: usize,
+}
+
+/// The line through the pairs, with its R² and the p-value of its slope.
+pub fn fit(pairs: &[(f64, f64)]) -> Option<Fit> {
+    let (slope, at_0) = trend(pairs)?;
+    let n = pairs.len();
+    let my = pairs.iter().map(|p| p.1).sum::<f64>() / n as f64;
+    let all: f64 = pairs.iter().map(|p| (p.1 - my).powi(2)).sum();
+    let left: f64 = pairs.iter().map(|p| (p.1 - slope * p.0 - at_0).powi(2)).sum();
+    if n < 3 || all <= 0.0 {
+        return None;
+    }
+    let r2 = (1.0 - left / all).clamp(0.0, 1.0);
+    let df = n as f64 - 2.0;
+    let t = (r2 * df / (1.0 - r2).max(1e-300)).sqrt();
+    Some(Fit { slope, at_0, r2, p: t_beyond(t, df), n })
+}
+
+/// A number with three figures that count: `0.112`, `2.35`, `1,240`.
+pub fn figures(v: f64) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return format!("{v}");
+    }
+    let places = (2 - v.abs().log10().floor() as i32).clamp(0, 8) as usize;
+    let s = if v.abs() < 1e-6 || v.abs() >= 1e9 { format!("{v:.2e}") } else { format!("{v:.places$}") };
+    s.replace('-', "−")
+}
+
+/// A count with its thousands parted: `12,430`.
+pub fn grouped(n: usize) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A p-value as papers write it.
+pub fn p_text(p: f64) -> String {
+    if p < 0.001 { "p < 0.001".into() } else { format!("p = {p:.3}") }
+}
+
 /// The least-squares line through the pairs: slope and intercept.
 pub fn trend(pairs: &[(f64, f64)]) -> Option<(f64, f64)> {
     if pairs.len() < 3 {

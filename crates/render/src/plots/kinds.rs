@@ -18,7 +18,7 @@ pub(super) fn draw(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &
         Scatter | Bubble | ConnectedScatter => scatter(p, area, spec, f, notes),
         Density2d => hexbin(p, area, spec, f, notes),
         Heatmap => heatmap(p, area, spec, f, notes),
-        Correlogram => correlogram(p, area, f),
+        Correlogram => correlogram(p, area, f, notes),
         Bar | Lollipop => bars(p, area, spec, f, notes),
         CircularBar => circular_bars(p, area, spec, f, notes),
         Radar => radar(p, area, spec, f, notes),
@@ -73,6 +73,12 @@ pub(super) fn alpha(c: Rgba, a: u8) -> Rgba {
     c.with_alpha(a)
 }
 
+/// Black or white, whichever is read best over `c`.
+pub(super) fn over(c: Rgba) -> Rgba {
+    let light = 0.299 * f32::from(c.r()) + 0.587 * f32::from(c.g()) + 0.114 * f32::from(c.b());
+    if light > 150.0 { Rgba::rgb(0x1A, 0x1A, 0x1A) } else { Rgba::rgb(0xFF, 0xFF, 0xFF) }
+}
+
 pub(super) fn none_left(what: &str) -> String {
     format!("no feature has {what} to chart")
 }
@@ -112,6 +118,7 @@ fn histogram(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
             p.line((x0, y1), (x0, y0), edge, 0.6);
         }
     }
+    notes.words.push(format!("{bins} bins of equal width ({})", stats::figures(w)));
     Ok(())
 }
 
@@ -133,6 +140,7 @@ fn density(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
         p.polygon(&pts, alpha(col, 90), None);
         p.polyline(&line, col, 1.4);
     }
+    notes.words.push("Gaussian kernel density, Silverman's bandwidth".into());
     Ok(())
 }
 
@@ -145,7 +153,27 @@ fn boxes(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNo
     }
     let (lo, hi) = stats::range(groups.iter().flat_map(|g| g.1.iter().copied())).ok_or_else(|| none_left("a number"))?;
     let pad = (hi - lo) * 0.05;
-    let names: Vec<String> = groups.iter().map(|g| if g.0.is_empty() { spec.y.clone().unwrap_or_default() } else { g.0.clone() }).collect();
+    let names: Vec<String> = groups
+        .iter()
+        .map(|g| match (g.0.is_empty(), spec.paper) {
+            (true, true) => String::new(),
+            (true, false) => spec.y.clone().unwrap_or_default(),
+            // How many each is of.
+            (false, true) => format!("{} ({})", g.0, stats::grouped(g.1.len())),
+            (false, false) => g.0.clone(),
+        })
+        .collect();
+    notes.words.push(
+        match spec.kind {
+            PlotKind::Violin => "violins: Gaussian kernel density; lines: the quartiles; circles: the medians",
+            PlotKind::Beeswarm => "each dot is one value",
+            _ => "boxes: the median and quartiles; whiskers: up to 1.5 times the interquartile range; circles: values beyond them",
+        }
+        .into(),
+    );
+    if spec.paper && groups.len() > 1 {
+        notes.words.push("the number of values in brackets".into());
+    }
     let (plot, xs, ys) = p.axes(
         area,
         Axis::Cats(names),
@@ -237,6 +265,9 @@ fn ridgeline(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
     let (lo, hi) = stats::range(groups.iter().flat_map(|g| g.1.iter().copied())).ok_or_else(|| none_left("a number"))?;
     let pad = (hi - lo) * 0.08;
     let names: Vec<String> = groups.iter().map(|g| g.0.clone()).collect();
+    // The back one rises over its band, where a title would be.
+    let over = if spec.paper { area.height() * 0.3 / groups.len().max(1) as f32 } else { 0.0 };
+    let area = Rect::from_ltrb(area.left(), area.top() + over, area.right(), area.bottom()).unwrap_or(area);
     let (plot, xs, ys) = p.axes(area, Axis::Num(lo - pad, hi + pad), Axis::Cats(names), spec.x.as_deref().unwrap_or(""), "");
     let band = plot.height() / groups.len().max(1) as f32;
     let ground = p.ground();
@@ -276,7 +307,7 @@ fn scatter(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
     let names: Vec<String> = cats.iter().take(12).map(|c| c.0.clone()).collect();
     let area = if names.len() > 1 { legend(p, area, &names) } else { area };
     let x_axis = if f.x_dates { Axis::Dates(xl, xh) } else { Axis::Num(xl, xh) };
-    let (_, xs, ys) = p.axes(area, x_axis, Axis::Num(yl, yh), spec.x.as_deref().unwrap_or(""), spec.y.as_deref().unwrap_or(""));
+    let (plot, xs, ys) = p.axes(area, x_axis, Axis::Num(yl, yh), spec.x.as_deref().unwrap_or(""), spec.y.as_deref().unwrap_or(""));
     let ink = p.ink();
     let sizes: Option<(f64, f64)> = (spec.kind == PlotKind::Bubble)
         .then(|| stats::range(rows.iter().filter_map(|&i| f.size.get(i).and_then(Cell::num)).map(f64::abs)).unwrap_or((0.0, 1.0)));
@@ -322,6 +353,20 @@ fn scatter(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
         if let Some((m, b)) = stats::trend(&pairs) {
             p.line((xs.at(xl), ys.at(m * xl + b)), (xs.at(xh), ys.at(m * xh + b)), alpha(ink, 170), 1.1);
         }
+        if let Some(f) = stats::fit(&pairs).filter(|_| !f.x_dates) {
+            let sign = if f.at_0 < 0.0 { "−" } else { "+" };
+            let line = format!("y = {}x {sign} {}", stats::figures(f.slope), stats::figures(f.at_0.abs()));
+            let good = format!("R² = {:.2}, {}", f.r2, stats::p_text(f.p));
+            if spec.paper {
+                let (x, y) = (plot.left() + p.pt(6.0), plot.top() + p.pt(6.0));
+                // Clear of the dots: on white.
+                let w = p.width(&line, 8.0, false).max(p.width(&good, 8.0, false));
+                p.rect_xywh(x - p.pt(2.0), y - p.pt(5.0), w + p.pt(4.0), p.pt(21.0), alpha(p.ground(), 215));
+                p.text(x, y, &line, 8.0, ink, Align::Left, false);
+                p.text(x, y + p.pt(10.5), &good, 8.0, ink, Align::Left, false);
+            }
+            notes.words.push(format!("line: least-squares fit, {line} ({good}, n = {})", stats::grouped(f.n)));
+        }
     }
     if !f.label.is_empty() && rows.len() <= 80 {
         let dim = p.dim();
@@ -342,6 +387,9 @@ fn hexbin(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotN
     }
     let (xl, xh) = stats::range(pairs.iter().map(|p| p.0)).unwrap_or((0.0, 1.0));
     let (yl, yh) = stats::range(pairs.iter().map(|p| p.1)).unwrap_or((0.0, 1.0));
+    // Room for the scale of colours, drawn once the counts are known.
+    let whole = area;
+    let area = Rect::from_ltrb(area.left(), area.top(), area.right() - p.pt(50.0), area.bottom()).unwrap_or(area);
     let (plot, xs, ys) =
         p.axes(area, Axis::Num(xl, xh), Axis::Num(yl, yh), spec.x.as_deref().unwrap_or(""), spec.y.as_deref().unwrap_or(""));
     // Hexagons in pixels, pointy-topped, about 30 across.
@@ -356,6 +404,8 @@ fn hexbin(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotN
         *counts.entry((col, row)).or_insert(0) += 1;
     }
     let top = counts.values().copied().max().unwrap_or(1) as f64;
+    // (The colours go by the logarithm, the scale's numbers by the count.)
+    p.colour_bar(whole, 0.0, top, "count", &|p, t| p.seq((t * top).ln_1p() / top.ln_1p()));
     for ((col, row), n) in counts {
         let shift = if row.rem_euclid(2) == 1 { dx / 2.0 } else { 0.0 };
         let c = (plot.left() + col as f32 * dx + shift, plot.top() + row as f32 * dy);
@@ -404,6 +454,8 @@ fn heatmap(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
         .filter_map(|(k, mut v)| (if spec.value.is_none() { Some(v.len() as f64) } else { stat.of(&mut v) }).map(|x| (k, x)))
         .collect();
     let (lo, hi) = stats::range(vals.values().copied()).unwrap_or((0.0, 1.0));
+    let name = measure_name(spec);
+    let area = p.colour_bar(area, lo, hi, &name, &|p, t| p.seq(t));
     let (plot, xs, ys) =
         p.axes(area, Axis::Cats(xc.clone()), Axis::Cats(yc.clone()), spec.x.as_deref().unwrap_or(""), spec.y.as_deref().unwrap_or(""));
     let (cw, ch) = (plot.width() / xc.len() as f32, plot.height() / yc.len() as f32);
@@ -420,12 +472,13 @@ fn heatmap(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
     Ok(())
 }
 
-fn correlogram(p: &mut Pen, area: Rect, f: &Frame) -> Result<(), String> {
+fn correlogram(p: &mut Pen, area: Rect, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
     let n = f.fields.len();
     if n < 2 {
         return Err("a correlogram needs two or more numeric fields".into());
     }
     let names: Vec<String> = f.fields.iter().map(|x| x.0.clone()).collect();
+    let area = p.colour_bar(area, -1.0, 1.0, "Pearson's r", &|p, t| p.div(t * 2.0 - 1.0));
     let label_w = names.iter().map(|t| p.width(t, 8.0, false)).fold(0.0, f32::max).min(area.width() * 0.3) + p.pt(6.0);
     let side = (area.width() - label_w).min(area.height() - p.pt(14.0)).max(10.0);
     let cell = side / n as f32;
@@ -455,6 +508,7 @@ fn correlogram(p: &mut Pen, area: Rect, f: &Frame) -> Result<(), String> {
         let t = p.fit(name, p.pt(7.5), cell, false);
         p.text(x0 + cell * (j as f32 + 0.5), y0 + side + p.pt(7.0), &t, 7.5, dim, Align::Center, false);
     }
+    notes.words.push("Pearson's correlation of each pair, of the rows that have both".into());
     Ok(())
 }
 
@@ -483,10 +537,31 @@ pub(super) fn measure_name(spec: &PlotSpec) -> String {
     }
 }
 
+/// Whether means are drawn with whiskers.
+fn whiskers(spec: &PlotSpec, notes: &mut PlotNotes) -> bool {
+    let on = spec.whisker != stats::Whisker::None && spec.value.is_some() && spec.stat == Stat::Mean;
+    if on {
+        notes.words.push(format!("bars: the means; whiskers: {}", spec.whisker.name().to_lowercase().replace("95% c", "the 95% c")));
+    }
+    on
+}
+
 fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
     let m = ranked(spec, f, notes)?;
-    let lo = m.iter().map(|c| c.1).fold(0.0, f64::min);
-    let hi = m.iter().map(|c| c.1).fold(0.0, f64::max);
+    let far: Vec<Option<f64>> = if whiskers(spec, notes) {
+        let cats = stats::categories(&f.x);
+        let of = |name: &String| {
+            let rows = &cats.iter().find(|c| c.0 == *name)?.1;
+            let v: Vec<f64> = rows.iter().filter_map(|&r| f.value.get(r).and_then(Cell::num)).collect();
+            spec.whisker.of(&v)
+        };
+        m.iter().map(|c| of(&c.0)).collect()
+    } else {
+        vec![None; m.len()]
+    };
+    let ends = || m.iter().zip(&far).flat_map(|(c, w)| [c.1 - w.unwrap_or(0.0), c.1 + w.unwrap_or(0.0)]);
+    let lo = ends().fold(0.0, f64::min);
+    let hi = ends().fold(0.0, f64::max);
     // The largest at the top.
     let names: Vec<String> = m.iter().rev().map(|c| c.0.clone()).collect();
     let (plot, xs, ys) = p.axes(area, Axis::Num(lo, hi * 1.08), Axis::Cats(names), &measure_name(spec), spec.x.as_deref().unwrap_or(""));
@@ -502,8 +577,16 @@ fn bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNot
         } else {
             p.rect_xywh(x0, cy - each * 0.38, x1 - x0, each * 0.76, col);
         }
+        let mut end = x1;
+        if let Some(w) = far.get(m.len() - 1 - k).copied().flatten() {
+            let (a, b, half) = (xs.at(v - w), xs.at(v + w), (each * 0.2).min(p.pt(4.0)));
+            p.line((a, cy), (b, cy), ink, 0.9);
+            p.line((a, cy - half), (a, cy + half), ink, 0.9);
+            p.line((b, cy - half), (b, cy + half), ink, 0.9);
+            end = end.max(b);
+        }
         if each > p.pt(9.0) {
-            p.text(x1 + p.pt(4.0), cy, &stats::short(*v), 7.5, p.dim(), Align::Left, false);
+            p.text(end + p.pt(4.0), cy, &stats::short(*v), 7.5, p.dim(), Align::Left, false);
         }
     }
     Ok(())
@@ -748,12 +831,17 @@ fn grouped_bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut
     };
     let stat = if spec.value.is_some() && spec.stat == Stat::Count { Stat::Sum } else { spec.stat };
     let mut v = vec![vec![0.0f64; groups.len()]; xs_cats.len()];
+    let mut far = vec![vec![None; groups.len()]; xs_cats.len()];
+    let spread = spec.kind == PlotKind::GroupedBar && whiskers(spec, notes);
     for (ci, (cat, _)) in xs_cats.iter().enumerate() {
         for (gi, g) in groups.iter().enumerate() {
             let mut vals: Vec<f64> = (0..f.rows)
                 .filter(|&r| f.x[r].text().as_deref() == Some(cat) && f.group.get(r).and_then(Cell::text).as_deref() == Some(g))
                 .filter_map(|r| if spec.value.is_some() { f.value.get(r).and_then(Cell::num) } else { Some(1.0) })
                 .collect();
+            if spread {
+                far[ci][gi] = spec.whisker.of(&vals);
+            }
             v[ci][gi] = if spec.value.is_none() { vals.len() as f64 } else { stat.of(&mut vals).unwrap_or(0.0) };
         }
     }
@@ -762,6 +850,7 @@ fn grouped_bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut
         .iter()
         .map(|row| if stacked { row.iter().filter(|x| **x > 0.0).sum::<f64>() } else { row.iter().copied().fold(0.0, f64::max) })
         .fold(0.0, f64::max);
+    let hi = v.iter().flatten().zip(far.iter().flatten()).map(|(a, w)| a + w.unwrap_or(0.0)).fold(hi, f64::max);
     let area = legend(p, area, &groups);
     let names: Vec<String> = xs_cats.iter().map(|c| c.0.clone()).collect();
     let (plot, xs, ys) = p.axes(area, Axis::Cats(names), Axis::Num(0.0, hi * 1.06), spec.x.as_deref().unwrap_or(""), &measure_name(spec));
@@ -780,6 +869,13 @@ fn grouped_bars(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut
                 let x = cx - each * 0.4 + w * gi as f32;
                 let (y0, y1) = (ys.at(0.0), ys.at(*val));
                 p.rect_xywh(x, y1, w * 0.92, y0 - y1, col);
+                if let Some(s) = far[ci][gi] {
+                    let (cx, a, b, ink) = (x + w * 0.46, ys.at((val - s).max(0.0)), ys.at(val + s), p.ink());
+                    let half = (w * 0.25).min(p.pt(4.0));
+                    p.line((cx, a), (cx, b), ink, 0.9);
+                    p.line((cx - half, a), (cx + half, a), ink, 0.9);
+                    p.line((cx - half, b), (cx + half, b), ink, 0.9);
+                }
             }
         }
     }
@@ -811,7 +907,7 @@ fn pie(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNote
                 c.1 - lr * mid.cos(),
                 &format!("{:.0}%", 100.0 * v / total),
                 8.0,
-                Rgba::rgb(0xFF, 0xFF, 0xFF),
+                over(p.cat(k)),
                 Align::Center,
                 true,
             );
@@ -1136,10 +1232,23 @@ fn packing(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Plot
 
 fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut PlotNotes) -> Result<(), String> {
     // Across: numbers (dates as days), or texts in the order they come.
-    let text_x = f.x.iter().any(|c| matches!(c, Cell::Text(_))) && !f.x.iter().any(|c| matches!(c, Cell::Num(_)));
-    let order: Vec<String> = if text_x { stats::categories(&f.x).into_iter().map(|c| c.0).collect() } else { Vec::new() };
+    // Dates written as text are dates: apart as they are in time.
+    let days: Option<Vec<Cell>> = (!f.x_dates && f.x.iter().any(|c| matches!(c, Cell::Text(_))))
+        .then(|| {
+            let of = |c: &Cell| match c {
+                Cell::Text(t) => super::draw::day_of(t).map(|d| Cell::Num(d as f64)),
+                Cell::None => Some(Cell::None),
+                Cell::Num(_) => None,
+            };
+            f.x.iter().map(of).collect()
+        })
+        .flatten();
+    let x_dates = f.x_dates || days.is_some();
+    let x = days.as_ref().unwrap_or(&f.x);
+    let text_x = x.iter().any(|c| matches!(c, Cell::Text(_))) && !x.iter().any(|c| matches!(c, Cell::Num(_)));
+    let order: Vec<String> = if text_x { stats::categories(x).into_iter().map(|c| c.0).collect() } else { Vec::new() };
     let x_of = |i: usize| -> Option<f64> {
-        if text_x { f.x[i].text().and_then(|t| order.iter().position(|o| *o == t)).map(|k| k as f64) } else { f.x[i].num() }
+        if text_x { x[i].text().and_then(|t| order.iter().position(|o| *o == t)).map(|k| k as f64) } else { x[i].num() }
     };
     let gcats = stats::categories(&f.group);
     let groups: Vec<(String, Vec<usize>)> =
@@ -1149,9 +1258,12 @@ fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
     } else {
         spec.stat
     };
-    // Each group's value at each x (the statistic of its features there).
+    // Each group's value at each x (the statistic of its features there), and its whisker.
+    let spread = spec.kind == PlotKind::Line && stat == Stat::Mean && spec.whisker != stats::Whisker::None;
+    let mut far: Vec<std::collections::BTreeMap<i64, f64>> = Vec::new();
     let mut series: Vec<std::collections::BTreeMap<i64, f64>> = Vec::new();
     let mut read = 0usize;
+    let mut several = false;
     const GRAIN: f64 = 1e6;
     for (_, rows) in &groups {
         let mut at: std::collections::BTreeMap<i64, Vec<f64>> = std::collections::BTreeMap::new();
@@ -1161,6 +1273,8 @@ fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
                 read += 1;
             }
         }
+        far.push(if spread { at.iter().filter_map(|(k, v)| spec.whisker.of(v).map(|w| (*k, w))).collect() } else { Default::default() });
+        several |= at.values().any(|v| v.len() > 1);
         series.push(at.into_iter().filter_map(|(k, mut v)| stat.of(&mut v).map(|s| (k, s))).collect());
     }
     notes.skipped += f.rows.saturating_sub(read);
@@ -1172,6 +1286,12 @@ fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
     };
     if xs_all.is_empty() {
         return Err(none_left("an x and a y"));
+    }
+    if several {
+        notes.words.push(format!("the {} of the values at each step", stat.name()));
+    }
+    if spread {
+        notes.words.push(format!("whiskers: {}", spec.whisker.name().to_lowercase()));
     }
     let xv = |k: i64| k as f64 / GRAIN;
     let stacked = matches!(spec.kind, PlotKind::StackedArea | PlotKind::Stream);
@@ -1194,7 +1314,13 @@ fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
     let (ylo, yhi) = if stacked {
         stats::range(layers.iter().flatten().flat_map(|l| [l.1, l.2])).unwrap_or((0.0, 1.0))
     } else {
-        let (a, b) = stats::range(series.iter().flat_map(|s| s.values().copied())).unwrap_or((0.0, 1.0));
+        let ends = series.iter().zip(&far).flat_map(|(s, w)| {
+            s.iter().flat_map(|(k, v)| {
+                let w = w.get(k).copied().unwrap_or(0.0);
+                [v - w, v + w]
+            })
+        });
+        let (a, b) = stats::range(ends).unwrap_or((0.0, 1.0));
         if spec.kind == PlotKind::Area { (a.min(0.0), b) } else { (a, b) }
     };
     let names: Vec<String> = groups.iter().map(|g| g.0.clone()).collect();
@@ -1202,7 +1328,7 @@ fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
     let (xl, xh) = (xv(xs_all[0]), xv(xs_all[xs_all.len() - 1]));
     let x_axis = if text_x {
         Axis::Cats(order.clone())
-    } else if f.x_dates {
+    } else if x_dates {
         Axis::Dates(xl, xh)
     } else {
         Axis::Num(xl, xh)
@@ -1226,6 +1352,13 @@ fn evolution(p: &mut Pen, area: Rect, spec: &PlotSpec, f: &Frame, notes: &mut Pl
             poly.push((pts[pts.len() - 1].0, ys.at(0.0)));
             poly.push((pts[0].0, ys.at(0.0)));
             p.polygon(&poly, alpha(col, if series.len() > 1 { 90 } else { 150 }), None);
+        }
+        for (k, w) in far.get(g).into_iter().flatten() {
+            let (Some(v), x, half) = (s.get(k), xs.at(xv(*k)), p.pt(2.5)) else { continue };
+            let (a, b) = (ys.at(v - w), ys.at(v + w));
+            p.line((x, a), (x, b), col, 0.8);
+            p.line((x - half, a), (x + half, a), col, 0.8);
+            p.line((x - half, b), (x + half, b), col, 0.8);
         }
         p.polyline(&pts, col, 1.6);
         if pts.len() <= 60 {

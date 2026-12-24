@@ -186,3 +186,88 @@ fn the_3d_charts_on_a_sheet() {
     }
     sheet.save_png(path).unwrap();
 }
+
+/// Student's t, a line's R² and p, and the whiskers, against SciPy's answers.
+#[test]
+fn the_statistics_written_on_charts_are_right() {
+    for (df, t) in [(1.0, 12.7062), (10.0, 2.2281), (30.0, 2.0423), (200.0, 1.9719)] {
+        assert!((stats::t_within(0.95, df) - t).abs() < 1e-3, "{df}: {}", stats::t_within(0.95, df));
+        assert!((stats::t_beyond(t, df) - 0.05).abs() < 1e-4);
+    }
+    // scipy.stats.linregress of x = 1..8.
+    let y = [2.1, 3.9, 6.2, 7.8, 10.1, 12.2, 13.8, 16.1];
+    let pairs: Vec<(f64, f64)> = y.iter().enumerate().map(|(i, y)| (i as f64 + 1.0, *y)).collect();
+    let f = stats::fit(&pairs).unwrap();
+    assert!(
+        (f.slope - 1.997_619).abs() < 1e-5
+            && (f.at_0 - 0.035_714).abs() < 1e-5
+            && (f.r2 - 0.998_839).abs() < 1e-5
+            && (f.p / 4.888_934e-10 - 1.0).abs() < 1e-3,
+        "{f:?}"
+    );
+    let noisy = [(1.0, 2.0), (2.0, 1.0), (3.0, 4.0), (4.0, 3.0), (5.0, 5.0)];
+    let f = stats::fit(&noisy).unwrap();
+    assert!((f.r2 - 0.64).abs() < 1e-9 && (f.p - 0.104_088).abs() < 1e-5, "{f:?}");
+    let v = [4.0, 5.0, 6.0, 7.0, 8.0];
+    assert!((Whisker::Sd.of(&v).unwrap() - 1.581_139).abs() < 1e-5);
+    assert!((Whisker::Se.of(&v).unwrap() - 0.5f64.sqrt()).abs() < 1e-5);
+    assert!((Whisker::Ci.of(&v).unwrap() - 1.963_243).abs() < 1e-4);
+    assert_eq!(Whisker::Ci.of(&[1.0]), None);
+    assert_eq!(
+        (stats::figures(0.112_34), stats::figures(-1240.4), stats::p_text(0.0004)),
+        ("0.112".into(), "−1240".into(), "p < 0.001".into())
+    );
+}
+
+/// Every chart as a journal has it: white to its edges, without a title, saying what it is of.
+#[test]
+fn the_charts_for_a_paper() {
+    let layer = sample();
+    let mut sheet = tiny_skia::Pixmap::new(6 * 360, 11 * 260).unwrap();
+    sheet.fill(tiny_skia::Color::WHITE);
+    for (i, k) in PlotKind::all().enumerate() {
+        let mut spec = PlotSpec { paper: true, title: Some("never drawn".into()), ..spec_for(k) };
+        if matches!(k, PlotKind::Bar | PlotKind::GroupedBar | PlotKind::Line) {
+            (spec.stat, spec.whisker) = (Stat::Mean, Whisker::Ci);
+            spec.y_name = Some("Area (ha)".into());
+        }
+        let (pm, notes) = picture(&layer, &spec, 360.0, 260.0, 1.0).unwrap_or_else(|e| panic!("{}: {e}", k.id()));
+        let white = |x: u32, y: u32| pm.pixel(x, y).is_some_and(|p| p.red() > 250 && p.green() > 250 && p.blue() > 250);
+        assert!([(0, 0), (359, 0), (0, 259), (359, 259)].iter().all(|p| white(p.0, p.1)), "{}", k.id());
+        assert!(k == PlotKind::Function3d || notes.words[0].starts_with("n = "), "{}: {:?}", k.id(), notes.words);
+        if spec.whisker != Whisker::None {
+            assert!(notes.words.iter().any(|w| w.contains("95% confidence interval")), "{:?}", notes.words);
+        }
+        let at = tiny_skia::Transform::identity();
+        sheet.draw_pixmap((i % 6) as i32 * 360, (i / 6) as i32 * 260, pm.as_ref(), &Default::default(), at, None);
+    }
+    if let Ok(path) = std::env::var("KHGIS_PLOT_SHEET_PAPER") {
+        sheet.save_png(path).unwrap();
+    }
+}
+
+/// A chart's files: as wide as asked, saying how many dots an inch they are.
+#[test]
+fn a_chart_is_written_as_a_journal_takes_it() {
+    let layer = sample();
+    let spec = PlotSpec { paper: true, ..spec_for(PlotKind::Scatter) };
+    let dir = std::env::var_os("KHGIS_CHART_FILES").map(std::path::PathBuf::from);
+    for f in file::Format::ALL {
+        let b = file::file(&layer, &spec, (85.0, 0.72), f, 600.0).unwrap();
+        let starts: &[u8] = match f {
+            file::Format::Png => b"\x89PNG",
+            file::Format::Tiff => b"II*\0",
+            file::Format::Pdf => b"%PDF",
+            file::Format::Svg => b"<?xml",
+        };
+        assert!(b.starts_with(starts), "{f:?}");
+        if f == file::Format::Png {
+            let pm = tiny_skia::Pixmap::decode_png(&b).unwrap();
+            assert_eq!(pm.width(), 2008);
+        }
+        if let Some(d) = &dir {
+            std::fs::write(d.join(format!("chart.{}", f.ending())), &b).unwrap();
+        }
+    }
+    assert!(file::file(&layer, &spec, (600.0, 5.0), file::Format::Png, 1200.0).is_err());
+}

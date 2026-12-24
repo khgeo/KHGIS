@@ -238,6 +238,69 @@ pub struct Doc {
     pub width: f64,
     pub height: f64,
     pub blocks: Vec<Block>,
+    /// Set as a paper for a journal: wider margins, its tables ruled, only a page number at the foot.
+    pub paper: Option<PaperLook>,
+}
+
+/// How a paper's pages are set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaperLook {
+    /// All four margins, in millimetres.
+    pub margin: f64,
+    /// Lines numbered down the left margin, as reviewers ask for.
+    pub line_numbers: bool,
+}
+
+/// A paragraph with marks in it ([`crate::markup`]), in the papers' serif.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rich {
+    pub text: String,
+    /// Points, and the lines' distance as a multiple of single spacing.
+    pub pt: f32,
+    pub spacing: f64,
+    /// 0 left, 1 centred, 2 right, 3 justified.
+    pub align: u8,
+    /// A list's sign or number, at the left of its first line.
+    pub label: String,
+    /// Millimetres in from the left: every line, and the first more (or, below 0, less).
+    pub left: f64,
+    pub first: f64,
+    /// Millimetres over and under it.
+    pub before: f64,
+    pub after: f64,
+    /// Kept on a page with what follows: a heading, a table's title.
+    pub keep: bool,
+    pub color: crate::Rgba,
+}
+
+impl Default for Rich {
+    fn default() -> Self {
+        Rich {
+            text: String::new(),
+            pt: 12.0,
+            spacing: 1.0,
+            align: 0,
+            label: String::new(),
+            left: 0.0,
+            first: 0.0,
+            before: 0.0,
+            after: 2.0,
+            keep: false,
+            color: crate::Rgba::rgb(0, 0, 0),
+        }
+    }
+}
+
+/// A row of a paper's table: ruled over and under its headings and under its last row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ruled {
+    pub cells: Vec<String>,
+    /// Each column's share of the width, and whether it is set to the right (numbers).
+    pub shares: Vec<f64>,
+    pub right: Vec<bool>,
+    pub head: bool,
+    pub last: bool,
+    pub pt: f32,
 }
 
 /// One piece of a report.
@@ -268,6 +331,14 @@ pub enum Block {
     /// Text in a look of its own: its size in points, bold, colour and alignment (0 left, 1
     /// centred, 2 right), wrapped to the page.
     Styled { text: String, pt: f32, bold: bool, color: crate::Rgba, align: u8 },
+    /// A paragraph with marks in it.
+    Rich(Rich),
+    /// A row of a paper's table.
+    Ruled(Ruled),
+    /// A picture as wide as said, in the middle (base64, its size in pixels, millimetres).
+    Figure { image: String, width: u32, height: u32, wide: f64 },
+    /// An equation as typed, and its number at the right (empty: none).
+    Equation { typed: String, number: String, pt: f32 },
     /// Starts a new page.
     PageBreak,
     /// A page layout (the project's layout at this index) as a whole page.

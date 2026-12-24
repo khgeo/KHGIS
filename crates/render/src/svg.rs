@@ -22,6 +22,27 @@ pub fn layout_svg(layout: &Layout, maps: &mut [Map], dpi: f64, info: &PageInfo) 
     layout_svg_within(layout, maps, dpi, info, &Limit::none())
 }
 
+/// A drawing of its own as an SVG document `width_mm` wide; `None` when it can't be written.
+pub fn drawing_svg(drawing: crate::vector::Drawing, width_mm: f64) -> Option<String> {
+    if drawing.overflowed() {
+        return None;
+    }
+    let (w, h, items) = drawing.finish();
+    let mut defs = vectors::Defs::default();
+    let mut body = String::new();
+    vectors::items(&mut body, &mut defs, &items)?;
+    let high = width_mm * f64::from(h) / f64::from(w.max(1.0));
+    let mut s = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{width_mm:.2}mm\" height=\"{high:.2}mm\" viewBox=\"0 0 {w} {h}\">\n"
+    );
+    if !defs.text.is_empty() {
+        let _ = write!(s, "<defs>\n{}</defs>\n", defs.text);
+    }
+    s.push_str(&body);
+    s.push_str("</svg>\n");
+    Some(s)
+}
+
 /// [`layout_svg`] for a document held to `limit`, such as a download: what is made of it is held
 /// to that as it is made, element by element, and it is stopped as it passes it, which the limit
 /// then says ([`Limit::passed`]).

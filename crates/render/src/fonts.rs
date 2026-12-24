@@ -259,8 +259,8 @@ pub struct SerifFonts {
     pub source: String,
 }
 
-/// The installed serif, found once: `None` when there is none (the web app, a bare Linux box),
-/// or with `RUSTGIS_BUILTIN_FONTS` set, so tests draw alike on every machine. Text asking for a
+/// The installed serif, found once, else the one the app brings; `None` with
+/// `RUSTGIS_BUILTIN_FONTS` set, so tests draw alike on every machine. Text asking for a
 /// serif is then drawn in the sans.
 pub fn serif_fonts() -> Option<&'static SerifFonts> {
     static F: OnceLock<Option<SerifFonts>> = OnceLock::new();
@@ -296,10 +296,33 @@ pub fn serif_fonts() -> Option<&'static SerifFonts> {
         // 1) static preferred serifs (`SERIF_CANDIDATES`: Georgia, Times New Roman, static Noto Serif),
         // 2) variable Noto Serif across all roots (`serif_font_roots`),
         // 3) fallback serifs (`SERIF_LAST`: DejaVu Serif, Liberation Serif).
-        find_fixed(SERIF_CANDIDATES).or_else(|| variable_noto_serif(&serif_font_roots(&roots))).or_else(|| find_fixed(SERIF_LAST))
+        find_fixed(SERIF_CANDIDATES)
+            .or_else(|| variable_noto_serif(&serif_font_roots(&roots)))
+            .or_else(|| find_fixed(SERIF_LAST))
+            .or_else(bundled_serif)
     })
     .as_ref()
 }
+
+/// The serif the app brings (Liberation Serif's Latin, Greek and mathematical letters, as wide as
+/// Times New Roman's), for the browser and a machine with none.
+fn bundled_serif() -> Option<SerifFonts> {
+    Some(SerifFonts {
+        regular: PAPER_FONTS[0].1.to_vec(),
+        bold: Some(PAPER_FONTS[1].1.to_vec()),
+        italic: Some(PAPER_FONTS[2].1.to_vec()),
+        bold_italic: None,
+        variable: false,
+        source: "KHGIS Serif".into(),
+    })
+}
+
+/// The faces papers are written in, by name: regular, bold and italic.
+pub const PAPER_FONTS: [(&str, &[u8]); 3] = [
+    ("KHGIS Serif", include_bytes!("../fonts/KhgisSerif-Regular.ttf")),
+    ("KHGIS Serif Bold", include_bytes!("../fonts/KhgisSerif-Bold.ttf")),
+    ("KHGIS Serif Italic", include_bytes!("../fonts/KhgisSerif-Italic.ttf")),
+];
 
 /// System font directory whose relative paths are expanded across Linux, Flatpak host, and XDG roots.
 const LINUX_SYSTEM_FONTS: &str = "/usr/share/fonts/";

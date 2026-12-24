@@ -1534,6 +1534,7 @@ fn services(
                     ("answers", _) => rustgis_ui_egui::ANSWERS_PICK,
                     ("workbook", _) => rustgis_ui_egui::WORKBOOK_PICK,
                     ("entries", _) => rustgis_ui_egui::ENTRIES_PICK,
+                    ("references" | "figure", _) => rustgis_ui_egui::PAPER_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
                     ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
                     ("assistantPicture", _) => rustgis_ui_egui::ASSISTANT_PICK,
@@ -1557,6 +1558,11 @@ fn services(
             } else if purpose == "workbook" {
                 rfd::AsyncFileDialog::new()
                     .add_filter("Excel, OpenDocument, CSV", &["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv", "txt"])
+            } else if purpose == "references" {
+                rfd::AsyncFileDialog::new()
+                    .add_filter("EndNote, RIS, BibTeX, PubMed", &rustgis_ui_egui::rustgis_engine::map::citation::read::EXTENSIONS)
+            } else if purpose == "figure" {
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Pictures"), &["png", "jpg", "jpeg"])
             } else if purpose == "entries" {
                 rfd::AsyncFileDialog::new().add_filter("Excel, CSV", &["xlsx", "xls", "csv"])
             } else if purpose == "script" {

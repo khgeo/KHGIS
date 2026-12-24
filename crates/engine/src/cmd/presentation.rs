@@ -187,10 +187,20 @@ pub fn commands() -> Vec<C> {
                 Some(d) => super::graphics::picture(&json!({"image": d}))?,
                 None => super::graphics::picture(p)?,
             };
-            add_page(s, p, title, PageKind::Image { image, caption })
+            let chart = p.get("turning").filter(|c| c.is_object()).cloned();
+            if let Some(c) = &chart
+                && !super::chart::spec_of(c)?.kind.is_3d()
+            {
+                return Err("turning is a 3D chart's chart.plot parameters".into());
+            }
+            let added = add_page(s, p, title, PageKind::Image { image, caption })?;
+            if let Some(chart) = chart {
+                showing(s, &added, Show::Turning { chart, on: true, round: 20.0 }, Some(20.0))?;
+            }
+            Ok(added)
         }).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
         .when(need_presentation)
-        .params(r#"{"presentation"?, "path"?: PNG/JPEG file, "image"?: base64, "data"?: base64, "title"?, "caption"?, "at"?}"#),
+        .params(r#"{"presentation"?, "path"?: PNG/JPEG file, "image"?: base64, "data"?: base64, "title"?, "caption"?, "turning"?: a 3D chart's chart.plot parameters with their layer or table (it turns slowly in the picture's place), "at"?}"#),
         C::new("presentation.videoPage", "Video Page", "Publish › Page", |s, p| {
             let source = ps(p, "source").map(str::trim).filter(|v| !v.is_empty()).ok_or("source is required (a video file or URL)")?;
             let source = super::within("source", "a video page's source", source, MAX_SOURCE)?;
@@ -210,7 +220,7 @@ pub fn commands() -> Vec<C> {
         .when(need_presentation)
         .params(r#"{"presentation"?, "source": video file or URL, "poster"?: PNG/JPEG file, "posterImage"?: base64, "title"?, "caption"?, "at"?}"#),
         C::new("presentation.updatePage", "Page Properties", "Presentation", update_page).inputs(page_inputs).roles(&[]).effects(crate::policy::Effects::NONE).when(need_presentation).params(
-            r##"{"presentation"?, "page": index, "title"? (a map page's title may hold a layer's figure, as mapPage's), "text"?, "caption"?, "notes"?, "seconds"?, "background"?: "#RRGGBB"|"#RRGGBBAA", "moveTo"?: index, "style"?: "fade"|"swipe"|"cut" (a change over time), "legend"?: bool (the same), "cards"?: a charts page's values (as cardsPage's), "steps"?: the same}"##,
+            r##"{"presentation"?, "page": index, "title"? (a map page's title may hold a layer's figure, as mapPage's), "text"?, "caption"?, "notes"?, "seconds"?, "background"?: "#RRGGBB"|"#RRGGBBAA", "moveTo"?: index, "style"?: "fade"|"swipe"|"cut" (a change over time), "legend"?: bool (the same), "turns"?: bool (a 3D chart that turns), "round"?: 4 to 120 seconds once round, "cards"?: a charts page's values (as cardsPage's), "steps"?: the same}"##,
         ),
         C::new("presentation.removePage", "Delete Page", "Presentation", |s, p| {
             let (i, k) = page_of(s, p)?;
@@ -413,6 +423,10 @@ fn update_page(s: &mut Session, p: &Value) -> CmdResult {
                 (*cards, *steps) = (c, s);
             }
         }
+        Some(Show::Turning { on, round, .. }) => {
+            *on = super::b(p, "turns").unwrap_or(*on);
+            *round = f(p, "round").map_or(*round, |v| v.clamp(4.0, 120.0));
+        }
         _ => {}
     }
     let mut at = k;
@@ -603,6 +617,55 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
     l
 }
 
+/// The sides a turning chart is drawn from in a slideshow file.
+const SIDES: usize = 60;
+
+/// A page's title, notes and seconds, how long its chart takes to go round, and the page drawn
+/// with the chart from each side.
+type Turning = (String, String, f64, f64, Vec<rustgis_render::Pixmap>);
+
+/// Page `k` where a chart turns on it.
+fn turning(s: &mut Session, i: usize, k: usize, dpi: f64) -> Result<Option<Turning>, String> {
+    let Some(pres) = s.project.presentations.get(i) else { return Ok(None) };
+    let Some(page) = pres.pages.get(k) else { return Ok(None) };
+    let Some(Show::Turning { chart, on: true, round }) = page.show.clone().filter(|_| matches!(page.kind, PageKind::Image { .. })) else {
+        return Ok(None);
+    };
+    let Ok(own) = super::chart::own_data(&chart) else { return Ok(None) };
+    let (title, notes, seconds) = (page.title.clone(), page.notes.clone(), page.seconds);
+    let Some([_, _, w, h]) = picture_place(s, pres, page) else { return Ok(None) };
+    // No sharper than a screen.
+    let dpi = dpi.min(110.0);
+    let (pw, ph) = (CHART_POINTS, CHART_POINTS * (h / w.max(1.0)) as f32);
+    let ppp = (w / 25.4 * dpi) as f32 / pw;
+    let mut out = Vec::with_capacity(SIDES);
+    for n in 0..SIDES {
+        let by = 360.0 * n as f64 / SIDES as f64;
+        // Its layer gone: the picture stands.
+        let Ok(pm) = super::chart::turned(&s.project.maps, own.as_ref(), &chart, by, (pw, ph, ppp)) else { return Ok(None) };
+        let png = pm.encode_png().map_err(|e| e.to_string())?;
+        let image = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, png);
+        let Some(pres) = s.project.presentations.get(i) else { return Ok(None) };
+        let Some(mut page) = pres.pages.get(k).cloned() else { return Ok(None) };
+        if let PageKind::Image { image: now, .. } = &mut page.kind {
+            *now = image;
+        }
+        let layout = step_layout(s, pres, &page, 0);
+        let info = rustgis_render::layout::PageInfo { page: k + 1, pages: pres.pages.len(), page_name: title.clone() };
+        out.push(rustgis_render::layout::render(&layout, &mut s.project.maps, dpi, &info)?);
+    }
+    Ok(Some((title, notes, seconds, round, out)))
+}
+
+/// How wide a turning chart is, in points: the smaller, the larger its words.
+pub const CHART_POINTS: f32 = 500.0;
+
+/// Where a page's picture is on it, in millimetres.
+pub fn picture_place(s: &Session, pres: &Presentation, page: &Page) -> Option<[f64; 4]> {
+    let l = step_layout(s, pres, page, 0);
+    l.elements.iter().find(|e| matches!(e.kind, ElementKind::Picture { .. })).map(|e| [e.x, e.y, e.w, e.h])
+}
+
 /// Draws page `k` at `dpi`, one that changes at its last step.
 pub fn draw_page(s: &mut Session, i: usize, k: usize, dpi: f64) -> Result<rustgis_render::Pixmap, String> {
     draw_step(s, i, k, usize::MAX, dpi)
@@ -729,13 +792,32 @@ fn export_bytes_inner(
                     return Err(format!("the export passed {} MB at page {}; export at a lower dpi", BUDGET >> 20, k + 1));
                 }
             }
+        } else if let Some((title, notes, seconds, round, frames)) = turning(s, i, k, dpi)? {
+            // Its picture from each side, one after another, round and round.
+            let mut body = String::new();
+            for img in frames {
+                let png = out.held_to(|limit| rustgis_render::png::base64_within(&img, limit, slides.len() + body.len()))?;
+                held += png.len();
+                if held > BUDGET {
+                    return Err(format!("the export passed {} MB at page {}; export at a lower dpi", BUDGET >> 20, k + 1));
+                }
+                body.push_str(&format!(
+                    "<div class=\"step\"><img alt=\"{}\" src=\"data:image/png;base64,{png}\"></div>",
+                    html_escape(&title)
+                ));
+                out.check(slides.len() + body.len())?;
+            }
+            let notes = if notes.is_empty() { String::new() } else { format!("<aside>{}</aside>", html_escape(&notes)) };
+            slides.push_str(&format!(
+                "<section data-seconds=\"{seconds}\" data-round=\"{round}\"><div class=\"steps\" data-style=\"cut\">{body}</div>{notes}</section>\n"
+            ));
         } else if let Some(show) = s
             .project
             .presentations
             .get(i)
             .and_then(|p| p.pages.get(k))
             .and_then(|p| p.show.clone())
-            .filter(|x| !matches!(x, Show::Layout { .. }))
+            .filter(|x| !matches!(x, Show::Layout { .. } | Show::Turning { .. }))
         {
             let n = show.steps();
             let mut body = String::new();
@@ -836,6 +918,7 @@ nav{{position:fixed;bottom:1vh;right:2vw;opacity:.6;font-size:14px}}
 <script>
 const s=[...document.querySelectorAll('section')];let i=0,t=null,u=null;
 function run(){{clearInterval(u);const p=[...s[i].querySelectorAll('.step')];if(!p.length)return;let k=0;const at=n=>p.forEach((x,j)=>x.className='step'+(j<n?' past':j===n?' at':''));at(0);
+const r=s[i].dataset.round;if(r){{u=setInterval(()=>at(k=(k+1)%p.length),1000*r/p.length);return}}
 if(p.length>1)u=setInterval(()=>{{if(++k<p.length)at(k);else clearInterval(u)}},1000*s[i].dataset.seconds/p.length)}}
 function go(k){{i=Math.max(0,Math.min(s.length-1,k));s.forEach((x,j)=>x.classList.toggle('on',j===i));document.getElementById('n').textContent=(i+1)+' / '+s.length;run()}}
 function play(){{if(t){{clearTimeout(t);t=null;return}}const next=()=>{{if(i<s.length-1){{go(i+1);t=setTimeout(next,1000*s[i].dataset.seconds)}}else t=null}};t=setTimeout(next,1000*s[i].dataset.seconds)}}

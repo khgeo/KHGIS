@@ -273,18 +273,26 @@ Picking a chart fills its fields with ones that suit it (numbers where it needs 
 categories where it needs categories); each can be changed, with what a category measures (the
 count of its features, or the sum, mean, median, least or most of a value field), how many
 categories are drawn (the rest gathered in Other), the colours (gallery, viridis, magma, set2,
-neon, earth, turbo), a dark ground and a title. The preview follows each change. **Save PNG** writes the
-chart (`path`; in the browser, a download), and **Put on Layout** adds it to the layout in view as
-a picture. Features without the values a chart needs are left out and the categories gathered
+neon, earth, turbo, okabe, greys), a dark ground and a title. The preview follows each change. **Save**
+writes the chart as PNG, TIFF, PDF or SVG, one column (85 mm) or a page (170 mm) wide, at 300 or 600 dots
+an inch, its words 7 to 9 points high. Features without the values a chart needs are left out and the categories gathered
 are said, and a layer of more than 200,000 features is charted from an even sample of them, which
 the chart and a notice say.
+
+**For a journal** (`paper`) draws any of them as journals ask: white, black axes with their names (give
+them units: `Area (ha)`), Okabe and Ito's colours, which everyone can tell apart, and viridis for
+amounts, no title (its caption says it), and on a scatter the fitted line's equation, R² and p-value.
+**Whiskers** on means (bars, grouped bars, lines) show the standard deviation, the standard error or the
+95% confidence interval (Student's t). What a caption has to say (n, what boxes and whiskers are, the
+test) comes with the chart when it is sent to a paper in the Document.
 
 Drag a **3D** chart to turn and tilt it, here and on a Dashboard card. A surface, a scatter or a
 path without fields for x and y uses the features' own places. The surface fills in between the
 features by their distance (inverse distance weighting), so far from any feature it is a guess. A
 function needs no data: pick a ready one (peaks, waves, a saddle…) or write a formula such as
 `sin(r)/r`. In 3D the nearer parts look larger, so read amounts from the numbers, or use the flat
-chart when they matter.
+chart when they matter. Sent to a slide, a 3D chart turns slowly while the page shows, full screen and
+in the slideshow file (**The chart turns** in the Presentation pane stops it or sets its pace).
 
 The gallery's maps are KHGIS's own: choropleths (graduated symbology), bubble maps (Graduated
 Circles), hexagon grids (Data › DGGS), pie and bar diagrams on the map, and flows drawn as lines.

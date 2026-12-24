@@ -29,14 +29,25 @@ pub enum Kind {
     Layout,
     PageBreak,
     Summary,
+    Numbered,
+    /// A paper's parts.
+    Authors,
+    Abstract,
+    Keywords,
+    Equation,
+    References,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    /// The parts of a research paper.
+    pub const PAPER: [Kind; 5] = [Kind::Authors, Kind::Abstract, Kind::Keywords, Kind::Equation, Kind::References];
+
+    pub const ALL: [Kind; 12] = [
         Kind::Title,
         Kind::Heading,
         Kind::Text,
         Kind::Bullets,
+        Kind::Numbered,
         Kind::Summary,
         Kind::Table,
         Kind::Stats,
@@ -59,6 +70,12 @@ impl Kind {
             Kind::Layout => "Layout Page",
             Kind::PageBreak => "Page Break",
             Kind::Summary => "Summary Text",
+            Kind::Numbered => "Numbered List",
+            Kind::Authors => "Authors",
+            Kind::Abstract => "Abstract",
+            Kind::Keywords => "Keywords",
+            Kind::Equation => "Equation",
+            Kind::References => "References",
         }
     }
 }
@@ -118,6 +135,12 @@ pub struct Block {
     pub legend_below: bool,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub legend_text: f32,
+    /// What cross references call it by (none: none yet), and a figure's width in millimetres (0:
+    /// as wide as the text), in a paper.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+    #[serde(default, skip_serializing_if = "no_width")]
+    pub wide: f64,
 }
 
 fn is_zero_u8(v: &u8) -> bool {
@@ -193,6 +216,9 @@ fn style_pt(b: &Block) -> f32 {
     }
 }
 
+fn no_width(w: &f64) -> bool {
+    *w <= 0.0
+}
 fn one() -> u8 {
     1
 }
@@ -225,6 +251,8 @@ impl Block {
             legend_columns: 0,
             legend_below: false,
             legend_text: 0.0,
+            tag: String::new(),
+            wide: 0.0,
         }
     }
 }
@@ -251,6 +279,13 @@ pub struct State {
     pub paper: Paper,
     pub landscape: bool,
     pub blocks: Vec<Block>,
+    /// Set as a research paper, and its references.
+    pub paper_look: crate::paper::Paper,
+    pub(crate) panel: crate::paper::Panel,
+    /// Where the cursor was last: the block, its list item, and the letter.
+    pub(crate) cursor: (usize, usize, usize),
+    /// Equations drawn, by what is typed.
+    equations: std::collections::HashMap<String, Result<egui::TextureHandle, String>>,
     preview: bool,
     /// The pages drawn, and what they were drawn from.
     pages: Vec<egui::TextureHandle>,
@@ -268,6 +303,7 @@ pub struct State {
     focused: Option<usize>,
     selected: Option<usize>,
     focus_req: Option<(usize, usize)>,
+    scroll_to: Option<usize>,
     /// The page's zoom (none: fitted to the width), and the zoom it was drawn at.
     zoom: Option<f32>,
     shown_zoom: f32,
@@ -290,6 +326,10 @@ impl Default for State {
             paper: Paper::A4,
             landscape: false,
             blocks: Vec::new(),
+            paper_look: Default::default(),
+            panel: Default::default(),
+            cursor: (usize::MAX, 0, 0),
+            equations: Default::default(),
             preview: false,
             pages: Vec::new(),
             drawn: String::new(),
@@ -301,6 +341,7 @@ impl Default for State {
             focused: None,
             selected: None,
             focus_req: None,
+            scroll_to: None,
             zoom: None,
             shown_zoom: 1.0,
             run: None,
@@ -315,13 +356,34 @@ impl Default for State {
 }
 
 impl State {
+    /// Puts the cursor in block `i`.
+    pub(crate) fn focus_block(&mut self, i: usize) {
+        self.focus_req = Some((i, 0));
+    }
+
+    /// Shows block `i`: the cursor in its text, or its settings open.
+    pub(crate) fn go_to(&mut self, i: usize) {
+        self.scroll_to = Some(i);
+        if self.blocks.get(i).is_some_and(|b| is_text(b.kind)) {
+            self.focus_req = Some((i, 0));
+        } else {
+            self.selected = Some(i);
+        }
+    }
+
+    /// The place after the block the cursor was last in, else the end.
+    pub(crate) fn after_cursor(&self) -> usize {
+        let i = self.focused.or(self.selected).unwrap_or(self.cursor.0);
+        if i < self.blocks.len() { i + 1 } else { self.blocks.len() }
+    }
+
     fn page_mm(&self) -> (f64, f64) {
         let (w, h) = self.paper.size();
         if self.landscape { (h, w) } else { (w, h) }
     }
 
     fn key(&self) -> String {
-        serde_json::to_string(&(&self.title, self.paper, self.landscape, &self.blocks, &self.atlas)).unwrap_or_default()
+        serde_json::to_string(&(&self.title, self.paper, self.landscape, &self.blocks, &self.atlas, &self.paper_look)).unwrap_or_default()
     }
 
     /// Notes a change for Undo, looked at a few times a second: typing with less than a second
@@ -347,8 +409,10 @@ impl State {
     }
 
     fn restore(&mut self, k: &str) {
-        if let Ok((title, paper, landscape, blocks, atlas)) = serde_json::from_str::<(String, Paper, bool, Vec<Block>, Atlas)>(k) {
+        type Kept = (String, Paper, bool, Vec<Block>, Atlas, crate::paper::Paper);
+        if let Ok((title, paper, landscape, blocks, atlas, look)) = serde_json::from_str::<Kept>(k) {
             (self.title, self.paper, self.landscape, self.blocks, self.atlas) = (title, paper, landscape, blocks, atlas);
+            self.paper_look = look;
             self.selected = None;
             self.focused = None;
             self.thumbs.clear();
@@ -418,7 +482,7 @@ fn field_names(app: &RustGisApp, layer: &str) -> Vec<String> {
 }
 
 /// A table's header and rows, from its layer or Spreadsheet range.
-fn table_rows(app: &mut RustGisApp, b: &Block) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
+pub(crate) fn table_rows(app: &mut RustGisApp, b: &Block) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
     if b.layer.is_empty() {
         let mut rows = app.ui.sheet.book.range_rows(&b.range)?;
         if rows.is_empty() {
@@ -453,7 +517,7 @@ fn table_rows(app: &mut RustGisApp, b: &Block) -> Result<(Vec<String>, Vec<Vec<S
 }
 
 /// Statistics lines of a field: count, sum, average, minimum and maximum.
-fn stats_lines(app: &mut RustGisApp, b: &Block) -> Result<Vec<String>, String> {
+pub(crate) fn stats_lines(app: &mut RustGisApp, b: &Block) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for s in [Stat::Count, Stat::Sum, Stat::Mean, Stat::Min, Stat::Max] {
         if s != Stat::Count && b.field.is_empty() {
@@ -494,10 +558,13 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
     let (width, height) = st.page_mm();
     let title = fill(&st.title, &context(app));
     let blocks = resolved_blocks(app);
+    if app.ui.document.paper_look.on {
+        return crate::paper::to_doc(app, &blocks, title, (width, height));
+    }
     let mut out = Vec::new();
     let warn = |e: String| RBlock::Text(format!("⚠ {e}"));
     for b in &blocks {
-        if is_text(b.kind) && b.kind != Kind::Bullets && !b.look.is_plain() {
+        if is_text(b.kind) && !is_list(b.kind) && !b.look.is_plain() {
             // A look of its own: printed as it is set, its style's size and weight unless given.
             let l = &b.look;
             let heading = matches!(b.kind, Kind::Title | Kind::Heading);
@@ -520,6 +587,15 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
                 let items: Vec<String> = b.text.lines().filter(|l| !l.trim().is_empty()).map(|l| format!("•  {}", l.trim())).collect();
                 out.push(RBlock::Text(items.join("\n")));
             }
+            Kind::Numbered => {
+                let items: Vec<String> =
+                    b.text.lines().filter(|l| !l.trim().is_empty()).enumerate().map(|(n, l)| format!("{}.  {}", n + 1, l.trim())).collect();
+                out.push(RBlock::Text(items.join("\n")));
+            }
+            Kind::Authors | Kind::Abstract | Kind::Keywords => out.push(RBlock::Text(keep_spaces(&b.text))),
+            Kind::Equation => out.push(RBlock::Equation { typed: b.text.clone(), number: String::new(), pt: 11.0 }),
+            // (Only a paper lists them.)
+            Kind::References => {}
             Kind::Table => match table_rows(app, b) {
                 Ok((head, rows)) => {
                     out.push(RBlock::Columns(head));
@@ -556,7 +632,7 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
             },
         }
     }
-    RDoc { title, width, height, blocks: out }
+    RDoc { title, width, height, blocks: out, paper: None }
 }
 
 /// Text with its indents and runs of spaces kept as typed when printed: a tab is four spaces, and
@@ -591,6 +667,8 @@ pub(crate) fn keep_spaces(s: &str) -> String {
 
 /// A Map block's source that is a layout's page rather than a map: this, then the layout's name.
 const LAYOUT_SOURCE: &str = "layout:";
+/// A Map block's source that is a picture put in as it is: a file, a chart.
+pub(crate) const FILE_SOURCE: &str = "file:";
 
 /// The active map's view as a picture for a Map block.
 fn capture(app: &mut RustGisApp, i: usize) {
@@ -602,13 +680,18 @@ fn capture(app: &mut RustGisApp, i: usize) {
         .get(i)
         .map(|b| (b.map.clone(), b.legend, (b.legend_columns, b.legend_below, b.legend_text)))
         .unwrap_or_default();
+    if name.starts_with(FILE_SOURCE) {
+        return;
+    }
+    // As sharp as journals ask, for a paper.
+    let dpi: f64 = if app.ui.document.paper_look.on { 300.0 } else { 120.0 };
     // A layout's page, already laid out with its own legend, scale and grid.
     if let Some(layout) = name.strip_prefix(LAYOUT_SOURCE) {
         let Some(li) = app.session.project.layouts.iter().position(|l| l.name == layout) else {
             app.session.notify(crate::i18n::fmt("No layout is named {name}", &[("name", layout)]), true);
             return;
         };
-        match rustgis_engine::cmd::layout::layout_png(&mut app.session, li, 150.0, None) {
+        match rustgis_engine::cmd::layout::layout_png(&mut app.session, li, dpi.max(150.0), None) {
             Ok(png) => {
                 let size = image::load_from_memory(&png).map(|im| (im.width(), im.height())).unwrap_or((800, 600));
                 if let Some(b) = app.ui.document.blocks.get_mut(i) {
@@ -623,9 +706,9 @@ fn capture(app: &mut RustGisApp, i: usize) {
     let shown = app.session.project.active_map;
     let target = if name.is_empty() { shown } else { app.session.project.maps.iter().position(|m| m.name == name).unwrap_or(shown) };
     app.session.project.active_map = target;
-    let png = rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 120.0);
+    let png = rustgis_engine::cmd::share::map_png_fitted(&mut app.session, dpi);
     let png = match png {
-        Ok(png) if legend => match with_legend(app, target, &png, look) {
+        Ok(png) if legend => match with_legend(app, target, &png, look, dpi) {
             Ok(both) => Ok(both),
             Err(e) => {
                 app.session.notify(crate::i18n::fmt("The map's legend isn't drawn: {e}", &[("e", &e)]), false);
@@ -648,11 +731,10 @@ fn capture(app: &mut RustGisApp, i: usize) {
 }
 
 /// The map picture `png` with the legend of map `m` beside it, on white, as one picture.
-fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8], (columns, below, text): (u8, bool, f32)) -> Result<Vec<u8>, String> {
+fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8], (columns, below, text): (u8, bool, f32), dpi: f64) -> Result<Vec<u8>, String> {
     use rustgis_engine::map::layout::{ElementKind, Layout};
-    const DPI: f64 = 120.0;
     let map_img = image::load_from_memory(png).map_err(|e| e.to_string())?.to_rgba8();
-    let mm = |px: u32| f64::from(px) / DPI * 25.4;
+    let mm = |px: u32| f64::from(px) / dpi * 25.4;
     let (map_w, map_h) = (mm(map_img.width()), mm(map_img.height()));
     let map = app.session.project.maps.get(m).ok_or("no map")?;
     let (name, c) = (map.name.clone(), map.camera.center);
@@ -684,7 +766,7 @@ fn with_legend(app: &mut RustGisApp, m: usize, png: &[u8], (columns, below, text
     let legend = serde_json::from_value::<ElementKind>(legend).map_err(|e| e.to_string())?;
     l.add("Legend", (2.0, 2.0, bw, bh), legend);
     let info = rustgis_engine::render::layout::PageInfo { page: 1, pages: 1, page_name: String::new() };
-    let pm = rustgis_engine::render::layout::render(&l, &mut app.session.project.maps, DPI, &info)?;
+    let pm = rustgis_engine::render::layout::render(&l, &mut app.session.project.maps, dpi, &info)?;
     let legend = image::RgbaImage::from_raw(pm.width(), pm.height(), pm.data().to_vec()).ok_or("legend image")?;
     // Cut to what is drawn: the white round it left out.
     let (mut x1, mut y1) = (0u32, 0u32);
@@ -755,6 +837,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
+    crate::paper::windows(app, ui);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         let st = &mut app.ui.document;
@@ -771,7 +854,14 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         style_menu(app, ui);
         look_bar(app, ui);
         ui.menu_button(tl!("Insert ▾"), |ui| {
-            for k in Kind::ALL {
+            if ui.button(tl!("Picture File…")).on_hover_text(tl!("A PNG or JPEG as a figure")).clicked() {
+                crate::paper::pick_figure(app);
+                ui.close();
+            }
+            for (n, k) in Kind::ALL.into_iter().chain(Kind::PAPER).enumerate() {
+                if n == Kind::ALL.len() {
+                    ui.separator();
+                }
                 if ui.button(tl!(k.label())).clicked() {
                     let after = app.ui.document.focused.or(app.ui.document.selected);
                     add(app, k, after);
@@ -787,6 +877,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         })
         .response
         .on_hover_text(tl!("Insert after the cursor: text, a table, a chart, a map…"));
+        crate::paper::toolbar(app, ui);
         if ui.button(tl!("Outline")).on_hover_text(tl!("A title, headings, a table, a chart and a map of the active layer")).clicked() {
             outline(app);
         }
@@ -935,6 +1026,13 @@ fn blocks(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 app.ui.document.start_layer = (!pick.is_empty()).then_some(pick);
                 ui.label(tl!("or"));
             }
+            if ui
+                .button(tl!("New Research Paper"))
+                .on_hover_text(tl!("A title, authors, an abstract, and the sections most journals ask for"))
+                .clicked()
+            {
+                crate::paper::start(app);
+            }
             if ui.button(tl!("Blank Report")).on_hover_text(tl!("A title, headings and paragraphs to write in")).clicked() {
                 blank(app);
             }
@@ -945,8 +1043,13 @@ fn blocks(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 }
 
 /// Kinds that are written on the page (the rest show their data, and settings when picked).
-fn is_text(k: Kind) -> bool {
-    matches!(k, Kind::Title | Kind::Heading | Kind::Text | Kind::Bullets)
+pub(crate) fn is_text(k: Kind) -> bool {
+    matches!(k, Kind::Title | Kind::Heading | Kind::Text | Kind::Authors | Kind::Abstract | Kind::Keywords) || is_list(k)
+}
+
+/// Kinds of a line an item.
+pub(crate) fn is_list(k: Kind) -> bool {
+    matches!(k, Kind::Bullets | Kind::Numbered)
 }
 
 /// The id of block `i`'s text box (`line`: a list item's).
@@ -988,7 +1091,7 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     let zoom = app.ui.document.zoom.unwrap_or(fit);
     app.ui.document.shown_zoom = zoom;
     let page_w = pw as f32 * px_mm * zoom;
-    let margin = 20.0 * px_mm * zoom;
+    let margin = if app.ui.document.paper_look.on { crate::paper::MARGIN as f32 } else { 20.0 } * px_mm * zoom;
     let content_w = page_w - 2.0 * margin;
     let mut act: Option<PageAct> = None;
     let rulers = app.ui.document.rulers;
@@ -1005,15 +1108,26 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     pg.set_width(content_w);
     let lt = Tokens::light();
     let n = app.ui.document.blocks.len();
+    // A paper's citations and numbers, worked out afresh: they follow what is typed.
+    let written = if app.ui.document.paper_look.on {
+        let blocks = resolved_blocks(app);
+        crate::paper::written(&app.ui.document.paper_look, &blocks, crate::paper::For::Print)
+    } else {
+        Default::default()
+    };
     for i in 0..n {
         let Some(mut b) = app.ui.document.blocks.get(i).cloned() else { continue };
         let y = pg.cursor().min.y;
         if is_text(b.kind) {
-            text_block(app, &mut pg, i, &mut b, zoom, content_w, &mut act);
+            text_block(app, &mut pg, i, &mut b, (zoom, content_w), &written, &mut act);
         } else {
-            data_block(app, &mut pg, &lt, i, &mut b, content_w, &mut act);
+            data_block(app, &mut pg, &lt, i, &mut b, (zoom, content_w), &written, &mut act);
         }
         let rect = Rect::from_min_max(pos2(area.min.x, y), pos2(area.max.x, pg.cursor().min.y));
+        if app.ui.document.scroll_to == Some(i) {
+            app.ui.document.scroll_to = None;
+            pg.scroll_to_rect(rect, Some(egui::Align::Center));
+        }
         handle(&mut pg, i, rect, margin, &mut act);
         if app.ui.document.blocks.get(i) != Some(&b)
             && let Some(slot) = app.ui.document.blocks.get_mut(i)
@@ -1163,10 +1277,23 @@ fn zoom_bar(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// A title, heading, paragraph or list written on the page.
-fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: f32, width: f32, act: &mut Option<PageAct>) {
-    let ink = Color32::from_gray(30);
+fn text_block(
+    app: &mut RustGisApp,
+    ui: &mut Ui,
+    i: usize,
+    b: &mut Block,
+    (zoom, width): (f32, f32),
+    written: &crate::paper::Written,
+    act: &mut Option<PageAct>,
+) {
+    let paper = app.ui.document.paper_look.on;
+    let pt = app.ui.document.paper_look.pt * 1.33;
+    let ink = if paper { Color32::BLACK } else { Color32::from_gray(30) };
     let accent = Color32::from_rgb(0x3B, 0x82, 0xC4);
     let (size, color, gap) = match b.kind {
+        Kind::Title if paper => (pt + 6.6, ink, 8.0),
+        Kind::Heading if paper => (if b.level <= 1 { pt + 1.33 } else { pt }, ink, 9.0),
+        _ if paper => (pt, ink, 5.0),
         Kind::Title => (26.0, ink, 10.0),
         Kind::Heading if b.level <= 1 => (19.0, accent, 12.0),
         Kind::Heading => (15.5, ink, 8.0),
@@ -1177,7 +1304,11 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
     let size = if look.size > 0.0 { look.size * 1.33 } else { size };
     let color = look.color.map_or(color, |c| Color32::from_rgb(c[0], c[1], c[2]));
     let bold = look.bold || matches!(b.kind, Kind::Title | Kind::Heading);
-    let family = font_family(ui.ctx(), &look.font, bold, look.italic);
+    let family = if paper {
+        Some(crate::paper::face(ui.ctx(), bold || matches!(b.kind, Kind::Title | Kind::Heading), look.italic).0)
+    } else {
+        font_family(ui.ctx(), &look.font, bold, look.italic)
+    };
     // Bold where the face has no bold of its own (the browser's built-in one): the text drawn
     // again a little to the right, as a word processor makes a bold it lacks.
     let faux_bold = bold && family.is_none() && !has_semibold();
@@ -1192,7 +1323,8 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
             ui.painter_at(out.response.rect.expand(dx)).galley(out.galley_pos + vec2(dx, 0.0), out.galley.clone(), color);
         }
     };
-    let align = match look.align {
+    let centred = paper && matches!(b.kind, Kind::Title | Kind::Authors) && look.align == 0;
+    let align = match if centred { 1 } else { look.align } {
         1 => egui::Align::Center,
         2 => egui::Align::Max,
         _ => egui::Align::Min,
@@ -1213,6 +1345,57 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
     if want.is_some() {
         app.ui.document.focus_req = None;
     }
+    if paper {
+        let number = written.number.get(i).map_or("", String::as_str);
+        let label = |ui: &mut Ui, t: &str| {
+            let (f, _) = crate::paper::face(ui.ctx(), true, false);
+            ui.label(RichText::new(t).font(egui::FontId::new(size * zoom, f)).color(ink));
+        };
+        match b.kind {
+            Kind::Abstract => label(ui, "Abstract"),
+            Kind::Keywords => label(ui, "Keywords:"),
+            _ => {}
+        }
+        // Its citations, numbers and marks as they print, until the cursor is in it.
+        let typed = b.text.as_str();
+        let shown = written.text.get(i).map_or("", String::as_str);
+        let writing = want.is_some() || (0..typed.split('\n').count().min(200)).any(|l| ui.memory(|m| m.has_focus(text_id(i, l))));
+        if !writing && !typed.trim().is_empty() && (shown != typed || !number.is_empty()) {
+            use rustgis_engine::map::markup::{BOLD, ITALIC};
+            let mut marks = String::new();
+            if bold {
+                marks.push(BOLD);
+            }
+            if look.italic || (b.kind == Kind::Heading && b.level > 1) {
+                marks.push(ITALIC);
+            }
+            let n = if number.is_empty() { String::new() } else { format!("{number}.\u{a0}") };
+            let at = if centred { 1 } else { look.align };
+            let lines: Vec<String> = if is_list(b.kind) {
+                let sign = |k: usize| if b.kind == Kind::Bullets { "•".to_string() } else { format!("{}.", k + 1) };
+                shown.lines().enumerate().map(|(k, l)| format!("   {}\u{a0}\u{a0}{l}", sign(k))).collect()
+            } else {
+                vec![format!("{marks}{n}{shown}{marks}")]
+            };
+            let mut clicked = None;
+            for (l, t) in lines.iter().enumerate() {
+                let job = crate::paper::job(ui, t, size * zoom, color, at);
+                let r = ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(align), |ui| {
+                    ui.add(egui::Label::new(job).sense(egui::Sense::click()).selectable(false))
+                });
+                let r = r.inner.on_hover_cursor(egui::CursorIcon::Text);
+                if r.clicked() {
+                    clicked = Some(l);
+                }
+            }
+            if let Some(l) = clicked {
+                app.ui.document.focus_req = Some((i, l));
+                app.ui.document.selected = None;
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
+    }
     let focus_here = |ui: &Ui, id: egui::Id, out: &mut egui::text_edit::TextEditOutput, line: usize| {
         if want == Some((i, line)) {
             out.response.request_focus();
@@ -1228,7 +1411,8 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
     };
     let backspace = |ui: &Ui, id: egui::Id| ui.memory(|m| m.has_focus(id)) && ui.input(|inp| inp.key_pressed(egui::Key::Backspace));
     match b.kind {
-        Kind::Bullets => {
+        Kind::Bullets | Kind::Numbered => {
+            let numbered = b.kind == Kind::Numbered;
             let mut items: Vec<String> = b.text.split('\n').map(str::to_string).collect();
             if items.is_empty() {
                 items.push(String::new());
@@ -1240,7 +1424,8 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                 let pressed_back = backspace(ui, id) && was_empty;
                 ui.horizontal(|ui| {
                     ui.add_space(10.0 * zoom);
-                    ui.label(egui::RichText::new("•").font(font.clone()).color(ink));
+                    let sign = if numbered { format!("{}.", line + 1) } else { "•".to_string() };
+                    ui.label(egui::RichText::new(sign).font(font.clone()).color(ink));
                     let edit = egui::TextEdit::multiline(item).desired_rows(1).lock_focus(true);
                     let edit = if italic { edit.layouter(&mut slanted) } else { edit };
                     let mut out = edit
@@ -1255,6 +1440,9 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                     embolden(ui, &out, item);
                     if out.response.has_focus() {
                         app.ui.document.focused = Some(i);
+                        if let Some(c) = out.cursor_range {
+                            app.ui.document.cursor = (i, line, c.primary.index.0);
+                        }
                     }
                 });
                 if pressed_enter {
@@ -1273,6 +1461,9 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
             let hint = match b.kind {
                 Kind::Title => tl!("Title"),
                 Kind::Heading => tl!("Heading"),
+                Kind::Authors => tl!("Authors¹, on the next lines (Shift+Enter) ¹Department, University, City, Country; email"),
+                Kind::Abstract => tl!("What was asked, what was done, what was found, and what it means"),
+                Kind::Keywords => tl!("four to six, with commas between"),
                 _ => tl!("Write here"),
             };
             let edit =
@@ -1284,8 +1475,11 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
             if out.response.has_focus() {
                 app.ui.document.focused = Some(i);
                 app.ui.document.selected = None;
+                if let Some(c) = out.cursor_range {
+                    app.ui.document.cursor = (i, 0, c.primary.index.0);
+                }
             }
-            if b.kind == Kind::Title {
+            if b.kind == Kind::Title && !paper {
                 let r = out.response.rect;
                 ui.painter().hline(r.x_range(), r.max.y + 3.0, Stroke::new(1.5, accent));
                 ui.add_space(6.0 * zoom);
@@ -1301,7 +1495,30 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
 
 /// A table, chart, statistics, summary, map, layout page or page break on the page: shown, and
 /// its settings when clicked.
-fn data_block(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut Block, content_w: f32, act: &mut Option<PageAct>) {
+#[expect(clippy::too_many_arguments, reason = "a block is drawn from the page, its place on it, and what the page works out")]
+fn data_block(
+    app: &mut RustGisApp,
+    ui: &mut Ui,
+    t: &Tokens,
+    i: usize,
+    b: &mut Block,
+    (zoom, content_w): (f32, f32),
+    written: &crate::paper::Written,
+    act: &mut Option<PageAct>,
+) {
+    let paper = app.ui.document.paper_look.on;
+    let pt = app.ui.document.paper_look.pt * 1.33 * zoom;
+    // A figure's or table's title, numbered: over a table, under a figure.
+    let title = (paper && matches!(b.kind, Kind::Table | Kind::Chart | Kind::Map)).then(|| {
+        let of = |v: &[String]| v.get(i).cloned().unwrap_or_default();
+        crate::paper::caption(&of(&written.number), &of(&written.text))
+    });
+    let titled = |ui: &mut Ui| {
+        if let Some(t) = &title {
+            let job = crate::paper::job(ui, t, pt * 0.84, Color32::BLACK, 0);
+            ui.label(job);
+        }
+    };
     ui.add_space(6.0);
     let picked = app.ui.document.selected == Some(i);
     let resp = egui::Frame::NONE
@@ -1311,7 +1528,23 @@ fn data_block(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut B
         .show(ui, |ui| {
             ui.set_width(content_w - if picked { 12.0 } else { 0.0 });
             if picked {
+                if paper && b.kind == Kind::Table {
+                    let r =
+                        ui.add(egui::TextEdit::singleline(&mut b.text).hint_text(tl!("Title of the table")).desired_width(f32::INFINITY));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Title of the table")));
+                }
                 block_editor(app, ui, t, i, b);
+                if paper && matches!(b.kind, Kind::Map | Kind::Chart) {
+                    ui.horizontal(|ui| {
+                        ui.label(tl!("Width"));
+                        for (w, name, tip) in [(85.0, "85 mm", "One column of a journal's page"), (0.0, "Full", "As wide as the text")] {
+                            if ui.selectable_label((b.wide - w).abs() < 0.1, tl!(name)).on_hover_text(tl!(tip)).clicked() {
+                                b.wide = w;
+                            }
+                        }
+                        ui.add(egui::DragValue::new(&mut b.wide).range(0.0..=250.0).suffix(" mm"));
+                    });
+                }
                 ui.horizontal(|ui| {
                     if ui.small_button(tl!("Done")).clicked() {
                         app.ui.document.selected = None;
@@ -1321,7 +1554,17 @@ fn data_block(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut B
                     }
                 });
             } else {
-                data_view(app, ui, t, i, b, content_w);
+                if b.kind == Kind::Table {
+                    titled(ui);
+                }
+                match b.kind {
+                    Kind::Equation => equation_view(app, ui, b, content_w, pt, written.number.get(i).filter(|_| paper)),
+                    Kind::References => references_view(ui, b, written, pt),
+                    _ => data_view(app, ui, t, i, b, content_w),
+                }
+                if b.kind != Kind::Table {
+                    titled(ui);
+                }
             }
         })
         .response;
@@ -1341,6 +1584,65 @@ fn data_block(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut B
         }
     }
     ui.add_space(6.0);
+}
+
+/// An equation, its number at the right.
+fn equation_view(app: &mut RustGisApp, ui: &mut Ui, b: &Block, content_w: f32, pt: f32, number: Option<&String>) {
+    let px = pt * ui.ctx().pixels_per_point();
+    let key = format!("{px:.1}|{}", b.text);
+    let kept = &mut app.ui.document.equations;
+    if kept.len() > 200 {
+        kept.clear();
+    }
+    let made = kept.entry(key).or_insert_with(|| {
+        let pm = rustgis_engine::render::equation::picture(&b.text, px, rustgis_engine::map::Rgba::rgb(0, 0, 0))?;
+        let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
+        Ok(ui.ctx().load_texture("document_equation", img, egui::TextureOptions::LINEAR))
+    });
+    match made {
+        Ok(tex) => {
+            let size = tex.size_vec2() / ui.ctx().pixels_per_point();
+            let size = size * ((content_w - 60.0) / size.x.max(1.0)).min(1.0);
+            let (r, _) = ui.allocate_exact_size(vec2(content_w, size.y + 6.0), egui::Sense::hover());
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            ui.painter().image(tex.id(), Rect::from_center_size(r.center(), size), uv, Color32::WHITE);
+            if let Some(n) = number {
+                let (f, _) = crate::paper::face(ui.ctx(), false, false);
+                ui.painter().text(r.right_center(), egui::Align2::RIGHT_CENTER, n, egui::FontId::new(pt, f), Color32::BLACK);
+            }
+        }
+        Err(e) => {
+            let said = if b.text.trim().is_empty() { tl!("An equation: click to write it").to_string() } else { format!("⚠ {e}") };
+            ui.label(RichText::new(said).color(Color32::from_rgb(0xB0, 0x5A, 0x00)));
+        }
+    }
+}
+
+/// The list of the works cited, as it prints.
+fn references_view(ui: &mut Ui, b: &Block, written: &crate::paper::Written, pt: f32) {
+    use rustgis_engine::map::markup::BOLD;
+    let head = if b.text.trim().is_empty() { "References" } else { b.text.trim() };
+    let job = crate::paper::job(ui, &format!("{BOLD}{head}{BOLD}"), pt * 1.08, Color32::BLACK, 0);
+    ui.label(job);
+    if written.list.is_empty() {
+        ui.label(RichText::new(tl!("The works you cite are listed here: Paper, References…, then Cite.")).color(Color32::from_gray(120)));
+    }
+    for (label, entry) in &written.list {
+        ui.horizontal_top(|ui| {
+            let room = pt * 2.0;
+            if let Some(l) = label {
+                let (f, _) = crate::paper::face(ui.ctx(), false, false);
+                ui.add_sized(
+                    vec2(room, pt),
+                    egui::Label::new(RichText::new(l).font(egui::FontId::new(pt * 0.92, f)).color(Color32::BLACK)),
+                );
+            }
+            ui.vertical(|ui| {
+                let job = crate::paper::job(ui, entry, pt * 0.92, Color32::BLACK, 0);
+                ui.label(job);
+            });
+        });
+    }
 }
 
 /// A data block as it prints, small.
@@ -1365,7 +1667,9 @@ fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block,
         },
         Kind::Chart => match dashboard::card_bars(app, &chart_card(&shown)) {
             Ok(bars) => {
-                ui.label(RichText::new(chart_title(&shown)).strong().color(Color32::from_gray(40)));
+                if !app.ui.document.paper_look.on {
+                    ui.label(RichText::new(chart_title(&shown)).strong().color(Color32::from_gray(40)));
+                }
                 mini_bars(ui, t, &bars, content_w);
             }
             Err(e) => note(ui, e),
@@ -1380,12 +1684,14 @@ fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block,
             if b.image.is_empty() {
                 note(ui, tl!("No map picture yet: Capture the Map.").to_string());
             } else {
-                let w = content_w;
+                let paper = app.ui.document.paper_look.on;
+                let page = app.ui.document.page_mm().0 as f32 - 2.0 * crate::paper::MARGIN as f32;
+                let w = if paper && b.wide > 0.0 { content_w * (b.wide as f32 / page).min(1.0) } else { content_w };
                 let h = w * b.size.1.max(1) as f32 / b.size.0.max(1) as f32;
                 if let Some(tex) = thumb(app, ui, i, b) {
-                    ui.add(egui::Image::new((tex.id(), vec2(w, h))));
+                    ui.vertical_centered(|ui| ui.add(egui::Image::new((tex.id(), vec2(w, h)))));
                 }
-                if !shown.text.trim().is_empty() {
+                if !shown.text.trim().is_empty() && !paper {
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new(&shown.text).italics().size(11.5).color(Color32::from_gray(100)));
                     });
@@ -1458,7 +1764,7 @@ fn handle(ui: &mut Ui, i: usize, rect: Rect, margin: f32, act: &mut Option<PageA
         }
         ui.separator();
         ui.label(RichText::new(tl!("Add below")).size(11.0).weak());
-        for k in Kind::ALL {
+        for k in Kind::ALL.into_iter().chain(Kind::PAPER) {
             if ui.button(tl!(k.label())).clicked() {
                 *act = Some(PageAct::Insert(i, k));
             }
@@ -1479,12 +1785,7 @@ fn page_act(app: &mut RustGisApp, a: PageAct) {
                 st.blocks.remove(i);
                 let prev = (0..i).rev().find(|j| st.blocks.get(*j).is_some_and(|b| is_text(b.kind)));
                 st.focus_req = prev.map(|j| {
-                    (
-                        j,
-                        st.blocks
-                            .get(j)
-                            .map_or(0, |b| if b.kind == Kind::Bullets { b.text.split('\n').count().saturating_sub(1) } else { 0 }),
-                    )
+                    (j, st.blocks.get(j).map_or(0, |b| if is_list(b.kind) { b.text.split('\n').count().saturating_sub(1) } else { 0 }))
                 });
             }
         }
@@ -1559,7 +1860,7 @@ fn style_menu(app: &mut RustGisApp, ui: &mut Ui) {
         Kind::Title => tl!("Title").to_string(),
         Kind::Heading if b.level <= 1 => tl!("Heading 1").to_string(),
         Kind::Heading => tl!("Heading 2").to_string(),
-        Kind::Bullets => tl!("Bullet List").to_string(),
+        Kind::Bullets | Kind::Numbered | Kind::Authors | Kind::Abstract | Kind::Keywords => tl!(b.kind.label()).to_string(),
         _ => tl!("Paragraph").to_string(),
     };
     let now = focused.and_then(|i| st.blocks.get(i)).map_or_else(|| tl!("Style").to_string(), label);
@@ -1574,6 +1875,10 @@ fn style_menu(app: &mut RustGisApp, ui: &mut Ui) {
                     (Kind::Heading, 2, tl!("Heading 2")),
                     (Kind::Text, 1, tl!("Paragraph")),
                     (Kind::Bullets, 1, tl!("Bullet List")),
+                    (Kind::Numbered, 1, tl!("Numbered List")),
+                    (Kind::Authors, 1, tl!("Authors")),
+                    (Kind::Abstract, 1, tl!("Abstract")),
+                    (Kind::Keywords, 1, tl!("Keywords")),
                 ] {
                     if ui.button(name).clicked()
                         && let Some(i) = focused
@@ -1756,7 +2061,51 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
         Kind::Text => {
             ui.add(egui::TextEdit::multiline(&mut b.text).hint_text(tl!("Write here")).desired_rows(3).desired_width(f32::INFINITY));
         }
-        Kind::Bullets => {
+        Kind::Authors | Kind::Abstract | Kind::Keywords => {}
+        Kind::References => {
+            ui.horizontal(|ui| {
+                let r = ui.add(egui::TextEdit::singleline(&mut b.text).hint_text("References").desired_width(160.0));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Heading")));
+                if ui.button(tl!("References…")).clicked() {
+                    app.ui.document.panel.open = true;
+                    app.ui.document.paper_look.on = true;
+                }
+            });
+        }
+        Kind::Equation => {
+            use rustgis_engine::map::equation::{READY, read};
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt(id("equation")).selected_text(tl!("Ready ones")).width(150.0).height(320.0).show_ui(
+                    ui,
+                    |ui| {
+                        for (name, typed, about) in READY {
+                            if ui.selectable_label(b.text == typed, name).on_hover_text(about).clicked() {
+                                b.text = typed.to_string();
+                            }
+                        }
+                    },
+                );
+                if let Some((_, _, about)) = READY.iter().find(|r| r.1 == b.text) {
+                    ui.label(RichText::new(*about).small().color(t.text_dim));
+                }
+            });
+            let r = ui.add(
+                egui::TextEdit::multiline(&mut b.text)
+                    .font(egui::TextStyle::Monospace)
+                    .hint_text(r"y = \frac{a}{b} + \sqrt{x_i^2}")
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            );
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Equation")));
+            r.on_hover_text(tl!("As in LaTeX: \\frac{a}{b}, x_i, x^2, \\sqrt{x}, \\sum_{i=1}^{n}, \\alpha, \\bar{x}, \\times"));
+            if !b.text.trim().is_empty() && read(&b.text).is_err() {
+                equation_view(app, ui, b, 300.0, 16.0, None);
+            } else {
+                let w = ui.available_width();
+                equation_view(app, ui, b, w, 18.0, None);
+            }
+        }
+        Kind::Bullets | Kind::Numbered => {
             ui.add(egui::TextEdit::multiline(&mut b.text).hint_text(tl!("One item a line")).desired_rows(3).desired_width(f32::INFINITY));
         }
         Kind::Table => {
@@ -1869,6 +2218,13 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 Err(e) => {
                     ui.label(RichText::new(e).color(t.text_dim));
                 }
+            }
+        }
+        Kind::Map if b.map == FILE_SOURCE => {
+            ui.add(egui::TextEdit::singleline(&mut b.text).hint_text(tl!("Caption")).desired_width(f32::INFINITY));
+            if let Some(tex) = thumb(app, ui, i, b) {
+                let w = ui.available_width().min(420.0);
+                ui.add(egui::Image::new((tex.id(), vec2(w, w * b.size.1.max(1) as f32 / b.size.0.max(1) as f32))));
             }
         }
         Kind::Map => {
@@ -2132,7 +2488,7 @@ fn file_name(app: &RustGisApp, ext: &str) -> String {
     format!("{}.{ext}", base.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], " "))
 }
 
-fn save(app: &mut RustGisApp, name: &str, ext: &str, label: &str, bytes: Vec<u8>) {
+pub(crate) fn save(app: &mut RustGisApp, name: &str, ext: &str, label: &str, bytes: Vec<u8>) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = (ext, label);
@@ -2212,6 +2568,15 @@ pub(crate) fn part(app: &mut RustGisApp, b: &Block, content_w: f64) -> Option<Pa
             Ok(text) => Part::Lines(vec![text]),
             Err(e) => Part::Missing(e),
         },
+        Kind::Chart if app.ui.document.paper_look.on => {
+            let card = chart_card(b);
+            let measured =
+                if card.field.is_empty() { tl!("Count").to_string() } else { format!("{} of {}", card.stat.label(), card.field) };
+            match dashboard::card_bars(app, &card).and_then(|bars| crate::paper::bars_picture(b, &bars, &measured)) {
+                Ok((png, w, h)) => Part::Picture(png, w, h),
+                Err(e) => Part::Missing(e),
+            }
+        }
         Kind::Chart => match dashboard::card_bars(app, &chart_card(b)) {
             Ok(bars) => match block_picture(app, RBlock::Chart { title: chart_title(b), bars }) {
                 Ok((png, w, h)) => Part::Picture(png, w, h),
@@ -2250,7 +2615,7 @@ const PAGE_MARGIN: f64 = 15.0;
 fn block_picture(app: &mut RustGisApp, block: RBlock) -> Result<(Vec<u8>, f64, f64), String> {
     let (w, h) = app.ui.document.page_mm();
     let layout = matches!(block, RBlock::Layout(_));
-    let doc = RDoc { title: String::new(), width: w, height: h, blocks: vec![block] };
+    let doc = RDoc { title: String::new(), width: w, height: h, blocks: vec![block], paper: None };
     let pages = rustgis_engine::render::report::paginate(&doc);
     let dpi = 150.0;
     let p = &mut app.session.project;
@@ -2408,7 +2773,7 @@ const MAX_SECTIONS: usize = 2000;
 
 /// A summary written from the data: how many features, the field's total, average and range,
 /// and the largest groups with their shares.
-fn narrative(app: &mut RustGisApp, b: &Block) -> Result<String, String> {
+pub(crate) fn narrative(app: &mut RustGisApp, b: &Block) -> Result<String, String> {
     let base =
         Card { field: b.field.clone(), group: b.group.clone(), filter: b.filter.clone(), ..Card::new(dashboard::Kind::Number, &b.layer) };
     let n = dashboard::card_number(app, &Card { stat: Stat::Count, ..base.clone() })?;
@@ -2666,7 +3031,9 @@ pub(crate) fn kept(app: &RustGisApp) -> Option<serde_json::Value> {
     if st.blocks.is_empty() && st.title.trim().is_empty() {
         return None;
     }
-    Some(json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks, "atlas": st.atlas}))
+    Some(
+        json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks, "atlas": st.atlas, "look": st.paper_look}),
+    )
 }
 
 /// The Document the project now open kept (an empty one if none).
@@ -2681,6 +3048,7 @@ pub fn follow_project(app: &mut RustGisApp) {
         landscape: v["landscape"].as_bool().unwrap_or(false),
         blocks,
         atlas,
+        paper_look: serde_json::from_value(v["look"].clone()).unwrap_or_default(),
         ..State::default()
     };
     // Kept back as this version writes it: an older project's isn't taken for a change.
