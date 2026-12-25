@@ -208,6 +208,10 @@ fn items(app: &RustGisApp) -> Vec<Item> {
         let k = app.ui.plan.tasks.iter().filter(|t| !t.phase).count();
         add("Plan", tl!("Project Plan").to_string(), fmt("{n} tasks", &[("n", &n(k))]), Go::Doc(Doc::Plan));
     }
+    for m in &app.ui.metro.maps {
+        let name = if m.title.trim().is_empty() { m.name.clone() } else { m.title.clone() };
+        add("Metro Map", name, fmt("{n} stations", &[("n", &n(m.stations.len()))]), Go::Doc(Doc::Metro));
+    }
     if !app.ui.dash.cards.is_empty() {
         let about = fmt("{n} cards", &[("n", &n(app.ui.dash.cards.len()))]);
         add("Dashboard", app.ui.dash.title.clone(), about, Go::Doc(Doc::Dashboard));

@@ -13,6 +13,7 @@ workspace = true
 testing = []
 
 [dependencies]
+serde = { workspace = true }
 rustgis-geom = { workspace = true }
 rustgis-data = { workspace = true }
 rustgis-map = { workspace = true }

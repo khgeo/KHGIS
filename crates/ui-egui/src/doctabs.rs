@@ -28,10 +28,12 @@ pub enum Doc {
     Contents,
     /// The work's phases and tasks on a timeline.
     Plan,
+    /// Networks, courses and workflows drawn as metro maps.
+    Metro,
 }
 
 impl Doc {
-    pub const ALL: [Doc; 12] = [
+    pub const ALL: [Doc; 13] = [
         Doc::Contents,
         Doc::Plan,
         Doc::Table,
@@ -43,6 +45,7 @@ impl Doc {
         Doc::Statistics,
         Doc::Report,
         Doc::Presentation,
+        Doc::Metro,
         Doc::Notebook,
     ];
 
@@ -60,6 +63,7 @@ impl Doc {
             Doc::Notebook => "Notebook",
             Doc::Contents => "Project Contents",
             Doc::Plan => "Project Plan",
+            Doc::Metro => "Metro Map",
         }
     }
 
@@ -75,6 +79,7 @@ impl Doc {
             Doc::Notebook => "python",
             Doc::Contents => "folder",
             Doc::Plan => "calendar",
+            Doc::Metro => "metro_map",
             Doc::Report | Doc::Presentation => "pane",
         }
     }
@@ -93,15 +98,22 @@ impl Doc {
             Doc::Notebook => "Text and command cells, run in place",
             Doc::Contents => "All the project keeps: maps, data, results, papers and files, and whether it can be shared",
             Doc::Plan => "Phases, tasks and milestones on a timeline: who does what by when, and how far it is",
+            Doc::Metro => "A network, a course, a workflow or a timeline drawn as a metro map",
         }
     }
 
     /// The side pane that shows the same document.
     fn pane(self) -> Option<RightPane> {
         match self {
-            Doc::Table | Doc::Spreadsheet | Doc::Dashboard | Doc::Document | Doc::Form | Doc::Statistics | Doc::Contents | Doc::Plan => {
-                None
-            }
+            Doc::Table
+            | Doc::Spreadsheet
+            | Doc::Dashboard
+            | Doc::Document
+            | Doc::Form
+            | Doc::Statistics
+            | Doc::Contents
+            | Doc::Plan
+            | Doc::Metro => None,
             Doc::Charts => Some(RightPane::Charts),
             Doc::Report => Some(RightPane::Report),
             Doc::Presentation => Some(RightPane::Presentation),
@@ -171,7 +183,7 @@ pub(crate) fn split(app: &mut RustGisApp, doc: Doc, below: bool) {
 /// A tab shown that keeps its own Undo and Redo (the Spreadsheet, the Document): the toolbar's
 /// Undo and Redo act on it, not on the project.
 pub(crate) fn owns_undo(app: &RustGisApp) -> bool {
-    works(app, Doc::Spreadsheet) || works(app, Doc::Document) || works(app, Doc::Plan)
+    works(app, Doc::Spreadsheet) || works(app, Doc::Document) || works(app, Doc::Plan) || works(app, Doc::Metro)
 }
 
 /// Whether that tab has a change to undo (or redo).
@@ -180,6 +192,8 @@ pub(crate) fn can_undo(app: &RustGisApp, redo: bool) -> bool {
         app.ui.document.can_undo(redo)
     } else if works(app, Doc::Plan) {
         app.ui.plan.can_undo(redo)
+    } else if works(app, Doc::Metro) {
+        app.ui.metro.can_undo(redo)
     } else {
         let b = &app.ui.sheet.book;
         if redo { !b.redo.is_empty() } else { !b.undo.is_empty() }
@@ -192,6 +206,8 @@ pub(crate) fn undo(app: &mut RustGisApp, redo: bool) {
         app.ui.document.undo(redo);
     } else if works(app, Doc::Plan) {
         app.ui.plan.undo(redo);
+    } else if works(app, Doc::Metro) {
+        app.ui.metro.undo(redo);
     } else if redo {
         app.ui.sheet.book.redo();
     } else {
@@ -274,6 +290,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
         Doc::Statistics => crate::statistics::show(app, ui),
         Doc::Contents => crate::projecthub::show(app, ui),
         Doc::Plan => crate::plan::show(app, ui),
+        Doc::Metro => crate::metro::show(app, ui),
         Doc::Table => {
             if app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
                 egui::Frame::NONE.inner_margin(egui::Margin::same(24)).show(ui, |ui| {
@@ -308,7 +325,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
                             | Doc::Form
                             | Doc::Statistics
                             | Doc::Contents
-                            | Doc::Plan => {}
+                            | Doc::Plan
+                            | Doc::Metro => {}
                         }
                     });
                 });
@@ -337,7 +355,7 @@ pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// What the Spreadsheet, Dashboard and Document hold, as the project keeps them, with their keys.
-fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 6] {
+fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 7] {
     [
         (crate::sheetview::KEY, crate::sheetview::kept(app)),
         (crate::dashboard::KEY, crate::dashboard::kept(app)),
@@ -345,6 +363,7 @@ fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 6] {
         (crate::formview::KEY, crate::formview::kept(app)),
         (crate::statistics::KEY, crate::statistics::kept(app)),
         (crate::plan::KEY, crate::plan::kept(app)),
+        (crate::metro::KEY, crate::metro::kept(app)),
     ]
 }
 

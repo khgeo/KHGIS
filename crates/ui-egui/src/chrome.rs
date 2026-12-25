@@ -990,6 +990,7 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
     }
     crate::modelbuilder::shortcuts(app, ctx);
     crate::sheetview::shortcuts(app, ctx);
+    crate::metro::keys(app, ctx);
     crate::document::shortcuts(app, ctx);
     let typing = typing(app, ctx);
     // A text field focused, not any widget (a button reached with Tab): it has an undo of its own.
@@ -1505,6 +1506,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.statistics", "Statistics", "Vector › Statistics"),
     ("ui.projectContents", "Project Contents", "Project › Project Contents"),
     ("ui.projectPlan", "Project Plan", "Project › Project Plan"),
+    ("ui.metroMap", "Metro Map", "Project › Metro Map"),
     ("ui.pane.charts", "Chart Gallery", "Vector › Chart Gallery"),
     ("ui.pane.pointClouds", "Point Cloud Studio", "Analyze › Point Clouds"),
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),

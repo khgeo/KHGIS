@@ -30,6 +30,7 @@ pub mod logo;
 mod mapgrid;
 mod mesh;
 mod mesh_tiles;
+pub mod metro;
 mod models;
 mod native_tiles;
 mod pattern_fill;

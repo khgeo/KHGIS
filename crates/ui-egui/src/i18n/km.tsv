@@ -6430,3 +6430,70 @@ Whole Sheet	សន្លឹកទាំងមូល
 Every sign, in columns that fit the page	និមិត្តសញ្ញាទាំងអស់ ជាជួរឈរសមនឹងទំព័រ
 Boundaries, Water and Along a River	ព្រំប្រទល់ ជលសាស្ត្រ និងតាមដងទន្លេ
 The Whole Set	ក្រុមទាំងមូល
++ Stations	+ ស្ថានីយ៍
+A network, a course, a workflow or a timeline drawn as a metro map	បណ្តាញ វគ្គសិក្សា លំហូរការងារ ឬកាលវិភាគ គូរជាផែនទីមេត្រូ
+A page of its own, each line and name an item to edit	ទំព័រថ្មីមួយ ដែលខ្សែ និងឈ្មោះនីមួយៗអាចកែបាន
+A picture at the end of the Document	រូបភាពនៅចុងឯកសារ
+A ready one to change	គំរូស្រាប់សម្រាប់កែ
+Above	ខាងលើ
+Above left	លើឆ្វេង
+Above right	លើស្តាំ
+Arrange Again	រៀបចំឡើងវិញ
+Back to its first station from its last	ត្រឡប់ពីស្ថានីយ៍ចុងក្រោយទៅស្ថានីយ៍ដំបូង
+Badge	ស្លាក
+Badges	ស្លាក
+Below left	ក្រោមឆ្វេង
+Below right	ក្រោមស្តាំ
+Bend only	កន្លែងបត់ប៉ុណ្ណោះ
+Click along it; Enter ends it	ចុចតាមបណ្តោយវា ហើយចុច Enter ដើម្បីបញ្ចប់
+Click its corners; Enter ends it	ចុចតាមជ្រុងរបស់វា ហើយចុច Enter ដើម្បីបញ្ចប់
+Click to add stations one after another, or click one to go through it. Enter ends the line	ចុចដើម្បីបន្ថែមស្ថានីយ៍បន្តបន្ទាប់ ឬចុចលើស្ថានីយ៍ដែលមានស្រាប់ដើម្បីឆ្លងកាត់វា។ Enter បញ្ចប់ខ្សែ
+Click to put stations; a line joins them	ចុចដើម្បីដាក់ស្ថានីយ៍ ខ្សែនឹងភ្ជាប់វា
+Click where they go, after its last one	ចុចកន្លែងត្រូវដាក់ បន្ទាប់ពីស្ថានីយ៍ចុងក្រោយ
+Delete This Map	លុបផែនទីនេះ
+Dots	ចំណុច
+Double	ទ្វេ
+Drag a station; drag the page to move about; double-click a line to add a station on it	អូសស្ថានីយ៍ដើម្បីប្តូរទី អូសផ្ទៃដើម្បីរំកិលទិដ្ឋភាព ចុចពីរដងលើខ្សែដើម្បីបន្ថែមស្ថានីយ៍
+Drawn	របៀបគូរ
+Empty: Draw It	ទទេ៖ គូរដោយដៃ
+From a List…	ពីបញ្ជី…
+From the Spreadsheet	ពីតារាងបញ្ជី
+GIS Learning Path	ផ្លូវសិក្សា GIS
+Interchange	ស្ថានីយ៍ប្តូរខ្សែ
+Its lines and stations as a table	ខ្សែ និងស្ថានីយ៍ជាតារាង
+Its settings	ការកំណត់របស់វា
+Its sheet in view: a line and a station in each row	សន្លឹកដែលកំពុងបង្ហាញ៖ ខ្សែ និងស្ថានីយ៍មួយក្នុងមួយជួរ
+Left	ឆ្វេង
+Line {n}	ខ្សែ {n}
+List	បញ្ជី
+Main station	ស្ថានីយ៍ធំ
+Making a Land Cover Map	ការធ្វើផែនទីគម្របដី
+Mark	សញ្ញា
+Metro Map	ផែនទីមេត្រូ
+Move	ផ្លាស់ទី
+Name side	ខាងឈ្មោះ
+Name: A > B > C, a row for each line. The same station on two lines joins them.	ឈ្មោះ: ក > ខ > គ មួយជួរសម្រាប់ខ្សែមួយ។ ស្ថានីយ៍ដូចគ្នាលើខ្សែពីរនឹងភ្ជាប់ខ្សែទាំងនោះ។
+Names at the starts	ឈ្មោះនៅដើមខ្សែ
+New Metro Map	ផែនទីមេត្រូថ្មី
+New line: then click its stations	ខ្សែថ្មី៖ បន្ទាប់មកចុចដាក់ស្ថានីយ៍
+New places for all stations, in rows	ដាក់ទីតាំងថ្មីឱ្យស្ថានីយ៍ទាំងអស់ជាជួរ
+One row for each line: Name: A > B > C	មួយជួរសម្រាប់ខ្សែមួយ៖ ឈ្មោះ: ក > ខ > គ
+Park	សួន
+Project Timeline	កាលវិភាគគម្រោង
+Puts lines side by side in the order that crosses least	រៀបលំដាប់ខ្សែដែលរត់ក្បែរគ្នាឱ្យខ្វែងគ្នាតិចបំផុត
+Right	ស្តាំ
+Second	ទីពីរ
+Slanted, above	ទ្រេត ខាងលើ
+Slanted, below	ទ្រេត ខាងក្រោម
+Station	ស្ថានីយ៍
+Take it off this line	ដកចេញពីខ្សែនេះ
+The Spreadsheet's sheet is empty: put a line and a station in each row.	សន្លឹកតារាងបញ្ជីនៅទទេ៖ សូមដាក់ខ្សែ និងស្ថានីយ៍មួយក្នុងមួយជួរ។
+The lines and stations as text	ខ្សែ និងស្ថានីយ៍ជាអត្ថបទ
+There is no metro map yet.	មិនទាន់មានផែនទីមេត្រូនៅឡើយទេ។
+Ticks	គូសខ្លី
+Under it	ចំណងជើងរង
+Untangle Lines	ដោះខ្សែដែលខ្វែងគ្នា
+no line has a station: write one line of text for each, as Name: A > B > C	គ្មានខ្សែណាមានស្ថានីយ៍ទេ៖ សូមសរសេរមួយជួរសម្រាប់ខ្សែមួយ ដូចជា ឈ្មោះ: ក > ខ > គ
+{n} stations	{n} ស្ថានីយ៍
+{s} stations, {l} lines	{s} ស្ថានីយ៍ {l} ខ្សែ
+Plain stop	ស្ថានីយ៍ធម្មតា

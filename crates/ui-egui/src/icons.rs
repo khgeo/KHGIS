@@ -653,6 +653,14 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.line(&[(12.5, 7.0), (12.5, 12.0), (16.0, 14.0)], 1.6, ink);
             p.fill(&[(1.5, 9.5), (6.0, 9.5), (3.5, 13.5)], ink);
         }
+        "metro_map" => {
+            // Two lines meeting at an interchange, with their stops.
+            p.line(&[(2.0, 7.0), (9.0, 7.0), (15.0, 13.0), (22.0, 13.0)], 2.6, ink);
+            p.line(&[(2.0, 19.0), (7.5, 19.0), (18.0, 8.5), (18.0, 2.0)], 2.6, p.acc);
+            for (x, y) in [(4.5, 7.0), (19.5, 13.0), (4.5, 19.0)] {
+                p.circle(x, y, 2.2, Some(Color32::WHITE), None);
+            }
+        }
         "calendar" => {
             // A page of a calendar: its rings over a band, and a day marked in the grid below.
             p.rect(3.0, 5.0, 18.0, 16.0, Some(p.tint(30)), Some((1.4, ink)), 2.0);

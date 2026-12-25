@@ -205,7 +205,19 @@ fn room(l: &rustgis_engine::map::layout::Layout, ratio: f64) -> [f64; 4] {
 }
 
 fn to_layout(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
-    let png = piece.png(app, (400, 270))?;
+    if let Some((png, w, h)) = piece.png(app, (400, 270))? {
+        return image_to_layout(app, png, f64::from(h) / f64::from(w.max(1)));
+    }
+    layout_open(app)?;
+    if let Some((title, rows)) = piece.tables.first() {
+        app.run("layout.addCells", json!({"rows": rows, "title": title, "header": true}))?;
+    }
+    crate::doctabs::leave(app);
+    Ok(())
+}
+
+/// A layout in view: the one there, the first, or a new one.
+fn layout_open(app: &mut RustGisApp) -> Result<(), String> {
     if app.session.active_layout.is_none() {
         if app.session.project.layouts.is_empty() {
             app.run("layout.new", json!({}))?;
@@ -213,17 +225,18 @@ fn to_layout(app: &mut RustGisApp, piece: &Piece) -> Result<(), String> {
             app.run("layout.activate", json!({"layout": 0}))?;
         }
     }
-    if let Some((png, w, h)) = png {
-        let ratio = f64::from(h) / f64::from(w.max(1));
-        let mut at = json!({"kind": "picture", "image": png});
-        if let Some(l) = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)) {
-            let [x, y, w, h] = room(l, ratio);
-            (at["x"], at["y"], at["w"], at["h"]) = (json!(x), json!(y), json!(w), json!(h));
-        }
-        app.run("layout.addElement", at)?;
-    } else if let Some((title, rows)) = piece.tables.first() {
-        app.run("layout.addCells", json!({"rows": rows, "title": title, "header": true}))?;
+    Ok(())
+}
+
+/// Puts a picture (base64 PNG), `ratio` as high as it is wide, where the layout has room.
+pub(crate) fn image_to_layout(app: &mut RustGisApp, png: String, ratio: f64) -> Result<(), String> {
+    layout_open(app)?;
+    let mut at = json!({"kind": "picture", "image": png});
+    if let Some(l) = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)) {
+        let [x, y, w, h] = room(l, ratio);
+        (at["x"], at["y"], at["w"], at["h"]) = (json!(x), json!(y), json!(w), json!(h));
     }
+    app.run("layout.addElement", at)?;
     crate::doctabs::leave(app);
     Ok(())
 }

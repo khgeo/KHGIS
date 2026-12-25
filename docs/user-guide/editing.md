@@ -816,6 +816,32 @@ people in **Who** are parted by commas, and the list above shows one person's ta
 writes a calendar file (`.ics`) for a phone's calendar. In Project Contents, **Put What Is Missing in the Plan**
 makes tasks of what Ready to Share still lacks.
 
+## Metro maps
+
+**Project › Metro Map** (also under **＋**) draws a map in the style of a metro's: stations on a grid, joined by
+coloured lines that keep to straight and 45 degree ways and run side by side where they share the way. It suits a bus
+or rail network, and as an infographic what only has an order: a course, a workflow, a project's timeline.
+
+Start from a ready map, or:
+
+- **Empty: Draw It**. With **Line**, click to add stations one after another; click a station there is, or another
+  line, to meet it. Enter, or the last station again, ends the line; the first one closes a ring. **River** and **Park**
+  are drawn the same way and go under the lines.
+- **From a List…**. A row for each line: `Red #E05A2B: Market > River > School`. A station named on two lines is where
+  they meet; `A = B` gives a second name, in another language or a note; `(ring)` after a line's name closes it.
+- **From the Spreadsheet**. The sheet in view, a line and a station in each row, with a second name and a colour if
+  there are (headings **Line**, **Station**, **Second name**, **Colour**, in English or Khmer).
+
+With **Move**, drag a station (the arrow keys move the one picked half a cell), double-click a line to add a station
+on it, and drag the legend, a river or a park's corners. The panel has what is picked: names, the side its name is on,
+its mark. Names find the clearest side by themselves. **Dots**, **Ticks**, **Badges** and **Night** are the styles.
+**List** shows the lines as text: change it and **Apply**, and stations that keep their name keep their place.
+Under **…**, **Arrange Again** gives all stations new places, and **Untangle Lines** puts lines that run together in
+the order that crosses least.
+
+**Send to ▾** makes a layout of it, each line, mark and name an item to edit, or puts it as a picture on a layout, in
+the Document or on a slide; it saves as SVG, PDF or PNG, and its lines and stations go to the Spreadsheet as a table.
+
 ## Data package for a repository
 
 **Data Package**, in Project Contents, makes one zip as Zenodo, Dataverse and Figshare take it:
