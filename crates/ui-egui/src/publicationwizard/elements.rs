@@ -928,7 +928,7 @@ mod tests {
     #[test]
     fn the_look_controls_set_the_answers() {
         let mut h = step_of(|_| {});
-        choose(&mut h, "Style", 0, "Compass rose");
+        choose(&mut h, "Style", 0, "Black compass rose");
         choose(&mut h, "Units", 0, "Kilometers");
         choose(&mut h, "Style", 1, "Single line");
         open_advanced(&mut h);
@@ -974,7 +974,7 @@ mod tests {
             })
         };
         let h = review(looks());
-        let want = "Locator: Default (globe)\nNorth arrow: Auto (none from 20°) · Compass rose\n\
+        let want = "Locator: Default (globe)\nNorth arrow: Auto (none from 20°) · Black compass rose\n\
                     Legend: “Key” · Columns: 3\nScale bar: Kilometers · Single line\nDecimal point";
         assert!(h.query_by_label(want).is_some());
         let h = review(Elements { legend: false, ..looks() });

@@ -6201,14 +6201,13 @@ fn a_north_arrow_turns_with_its_frame() {
         let n = pts.len() as f64;
         (pts.iter().map(|p| p.0).sum::<f64>() / n - 40.0, pts.iter().map(|p| p.1).sum::<f64>() / n - 60.0)
     };
-    // North up: the arrow lies below the middle, under its N.
-    let (x, y) = lean(0.0);
-    assert!(x.abs() < 2.0 && y > 3.0, "{x}, {y}");
+    // North up: the arrow lies below the middle, under its N; its bright half is the left one.
+    let (left, down) = lean(0.0);
+    assert!(left < -3.0 && down > 3.0, "{left}, {down}");
     // East up (the map turned 90°): north points left, so the arrow lies right of the middle.
-    let (x, y) = lean(90.0);
-    assert!(x > 3.0 && y.abs() < 2.0, "{x}, {y}");
-    let (x, _) = lean(-90.0);
-    assert!(x < -3.0, "{x}");
+    let near = |(x, y): (f64, f64), (u, v): (f64, f64)| assert!((x - u).abs() < 1.5 && (y - v).abs() < 1.5, "{x}, {y} is not {u}, {v}");
+    near(lean(90.0), (down, -left));
+    near(lean(-90.0), (-down, left));
 }
 
 /// A scale bar's default colour and fill.
