@@ -258,8 +258,14 @@ fn glyphs(out: &mut String, defs: &mut Defs, run: &GlyphRun) {
         // Spaces have no outline: nothing to place.
         if let Some(id) = id {
             // (Eight decimals: a small size over a large em is a small scale.)
-            let _ =
-                writeln!(out, r##"<use xlink:href="#{id}" transform="matrix({} 0 0 {} {} 0)"/>"##, trimmed(k, 8), trimmed(-k, 8), num(g.x));
+            let _ = writeln!(
+                out,
+                r##"<use xlink:href="#{id}" transform="matrix({} 0 0 {} {} {})"/>"##,
+                trimmed(k, 8),
+                trimmed(-k, 8),
+                num(g.x),
+                num(g.y)
+            );
         }
     }
     out.push_str("</g>\n");
@@ -442,8 +448,11 @@ mod tests {
         );
         let font = crate::text::label_font().unwrap();
         let o = font.glyph_id('o');
-        let glyphs =
-            vec![Glyph { id: o, x: 0.0, ch: 'o' }, Glyph { id: font.glyph_id(' '), x: 6.0, ch: ' ' }, Glyph { id: o, x: 9.0, ch: 'o' }];
+        let glyphs = vec![
+            Glyph { id: o, x: 0.0, y: 0.0, ch: 'o' },
+            Glyph { id: font.glyph_id(' '), x: 6.0, y: 0.0, ch: ' ' },
+            Glyph { id: o, x: 9.0, y: 0.0, ch: 'o' },
+        ];
         d.glyphs(GlyphRun {
             font,
             size: 12.0,
@@ -495,7 +504,7 @@ mod tests {
     #[test]
     fn a_halo_run_is_stroked() {
         let font = crate::text::label_font().unwrap();
-        let glyphs = vec![Glyph { id: ab_glyph::Font::glyph_id(font, 'H'), x: 0.0, ch: 'H' }];
+        let glyphs = vec![Glyph { id: ab_glyph::Font::glyph_id(font, 'H'), x: 0.0, y: 0.0, ch: 'H' }];
         let upm = ab_glyph::Font::units_per_em(font).unwrap();
         let mut d = Drawing::new(40.0, 40.0);
         let run = |color, halo| GlyphRun {

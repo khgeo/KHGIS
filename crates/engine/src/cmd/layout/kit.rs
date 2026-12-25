@@ -443,10 +443,13 @@ fn rows_of(p: &Value, khmer: bool) -> Result<Vec<Row>, String> {
         .collect()
 }
 
-const ROW_LABEL: &str = "Legend row: label";
+pub(super) const ROW_LABEL: &str = "Legend row: label";
 
 pub(in crate::cmd::layout) fn legend_kit(s: &mut Session, p: &Value) -> CmdResult {
     let li = index(s, p)?;
+    if p.get("signs").is_some_and(|v| !v.is_null()) {
+        return super::signs::sign_rows(s, p, li);
+    }
     let rows = rows_of(p, ps(p, "lang") == Some("km"))?;
     let num = |k: &str, d: f64, lo: f64, hi: f64| match p.get(k).filter(|v| !v.is_null()) {
         None => Ok(d),

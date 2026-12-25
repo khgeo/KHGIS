@@ -278,7 +278,7 @@ impl Writer<'_, '_> {
         let mut placed = Vec::with_capacity(run.glyphs.len());
         for g in &run.glyphs {
             if let Some(p) = self.fonts.place(self.doc, run.font, g.id, g.ch) {
-                placed.push((g.x, p));
+                placed.push((g.x, -g.y, p));
             }
         }
         if placed.is_empty() {
@@ -308,8 +308,8 @@ impl Writer<'_, '_> {
         write_matrix(out, run.transform.pre_scale(1.0, -1.0));
         out.extend_from_slice(b" Tm\n");
         let size = run.size;
-        let (mut font, mut pen) = (None, 0.0f32);
-        for (x, p) in placed {
+        let (mut font, mut pen, mut rise) = (None, 0.0f32, 0.0f32);
+        for (x, up, p) in placed {
             if font != Some(p.font) {
                 if font.is_some() {
                     out.extend_from_slice(b"] TJ\n");
@@ -322,6 +322,13 @@ impl Writer<'_, '_> {
                 out.extend_from_slice(b" Tf\n[");
                 font = Some(p.font);
             }
+            // A glyph off the baseline is set with the text's rise.
+            if (up - rise).abs() >= 0.001 {
+                out.extend_from_slice(b"] TJ\n");
+                num(out, up, 3);
+                out.extend_from_slice(b" Ts\n[");
+                rise = up;
+            }
             // TJ moves back by thousandths of the em: from where the pen is to the glyph's place.
             let shift = (pen - x) / size * 1000.0;
             if shift.abs() >= 0.05 {
@@ -332,6 +339,9 @@ impl Writer<'_, '_> {
         }
         // (The rendering mode is text state, kept past ET: set back for the text that follows.)
         out.extend_from_slice(b"] TJ\n");
+        if rise != 0.0 {
+            out.extend_from_slice(b"0 Ts\n");
+        }
         if halo.is_some() {
             out.extend_from_slice(b"0 Tr\n");
         }
@@ -781,7 +791,7 @@ mod tests {
         let (mut glyphs, mut x) = (Vec::new(), 0.0);
         for ch in "Shelby County".chars() {
             let id = font.glyph_id(ch);
-            glyphs.push(Glyph { id, x, ch });
+            glyphs.push(Glyph { id, x, y: 0.0, ch });
             x += font.h_advance_unscaled(id) / font.units_per_em().unwrap() * 24.0;
         }
         d.glyphs(GlyphRun {
@@ -876,7 +886,7 @@ mod tests {
         // V set 5 px further than A's advance (at a 20 px em, 250 thousandths).
         let x = font.h_advance_unscaled(a) / upm * 20.0 + 5.0;
         let mut d = Drawing::new(100.0, 100.0);
-        let glyphs = vec![Glyph { id: a, x: 0.0, ch: 'A' }, Glyph { id: v, x, ch: 'V' }];
+        let glyphs = vec![Glyph { id: a, x: 0.0, y: 0.0, ch: 'A' }, Glyph { id: v, x, y: 0.0, ch: 'V' }];
         d.glyphs(GlyphRun {
             font,
             size: 20.0,

@@ -124,7 +124,7 @@ impl GlyphRun {
         let mut pb = tiny_skia::PathBuilder::new();
         for g in &self.glyphs {
             let Some(o) = self.font.outline(g.id) else { continue };
-            let at = |p: ab_glyph::Point| (g.x + p.x * k, -p.y * k);
+            let at = |p: ab_glyph::Point| (g.x + p.x * k, g.y - p.y * k);
             let mut last = None;
             for c in &o.curves {
                 let (a, e) = match c {
@@ -174,6 +174,8 @@ impl GlyphRun {
 pub struct Glyph {
     pub id: GlyphId,
     pub x: f32,
+    /// Down from the baseline (a Khmer vowel under a subscript consonant); 0 for most.
+    pub y: f32,
     pub ch: char,
 }
 
@@ -662,7 +664,7 @@ mod tests {
             size: 12.0,
             color: Color::BLACK,
             transform: Transform::identity(),
-            glyphs: vec![Glyph { id: ab_glyph::Font::glyph_id(font, 'W'), x: 0.0, ch: 'W' }],
+            glyphs: vec![Glyph { id: ab_glyph::Font::glyph_id(font, 'W'), x: 0.0, y: 0.0, ch: 'W' }],
             halo: None,
             decorative: false,
         };

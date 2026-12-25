@@ -41,6 +41,8 @@ mod inputs;
 pub(crate) use inputs::*;
 mod kit;
 pub use kit::*;
+mod signs;
+pub use signs::{MapSign, SignSet, map_signs, sign_sets};
 mod legend;
 pub(in crate::cmd) use legend::say_unfitted_legends_in;
 use legend::*;
@@ -82,7 +84,7 @@ const MAX_LAYOUT: u64 = 64 << 20;
 pub fn commands() -> Vec<C> {
     vec![
         C::new("layout.legendKit", "Legend Kit", "Publish › Map Surrounds", legend_kit).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layout"?, "rows"?: [a look's name, or {"label"?: text, "look"?: name, "fill"?: color, "fills"?, "strokes"?: as layout.addPath's}, ...] (looks: plain, road, minorRoad, railway, track, boundary, river, arrow, rice, floodedRice, crops, orchard, plantation, trees, forest, openForest, grass, marsh, floodedForest, water, builtUp, sand, hatched, crossHatched, gradient, glow; default a whole topographic legend), "columns"?: 1..6 (default 1), "x"?, "y"?: mm (default under the page's last row), "w"?: mm (a column's width, 30 to 300, default 70), "size"?: points (default 9), "lang"?: "km"|"en" (the looks' own labels)} → a legend row each: its label, a dotted leader and its symbol, grouped"#,
+            r#"{"layout"?, "rows"?: [a look's name, or {"label"?: text, "look"?: name, "fill"?: color, "fills"?, "strokes"?: as layout.addPath's}, ...] (looks: plain, road, minorRoad, railway, track, boundary, river, arrow, rice, floodedRice, crops, orchard, plantation, trees, forest, openForest, grass, marsh, floodedForest, water, builtUp, sand, hatched, crossHatched, gradient, glow; default a whole topographic legend), "signs"?: "all" | [a set or a sign, ...] (drawn signs in place of rows; sets: boundaries, water, riverside, roads, places, relief, land; signs: state, province, district, commune, waters, canals, falls, rapids, tank, dam, footbridge, ford, embankment, stoneWall, ferry, flow, saltPan, port, bridge, floatingVillage, nationalRoad, nationalRoad2, provincialRoad, track, footpath, railway, railStation, airport, powerLine, city, houses, provinceHall, districtHall, communeHall, schoolPagoda, churchMosque, health, marketWell, height, contours, survey, cliff, rice, crops, plantation, orchard, shifting, palms, forest, shrubGrass, floodedGrass, floodedShrub, floodedForest, marshMangrove, sand), "headings"?: bool (signs: the sets' names; default true), "columns"?: 1..6 (default 1; signs: as many as fit the page), "x"?, "y"?: mm (default under the page's last row), "w"?: mm (a column's width, 30 to 300, default 70), "size"?: points (default 9; signs 7, or less for whole sets to fit the page, their drawings growing with it), "lang"?: "km"|"en"|"both" (the looks' own labels; "both", the default, for signs)} → a legend row each: its label, a dotted leader and its symbol, grouped"#,
         ),
         C::new("layout.group", "Group", "Publish › Element", group).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"layout"?, "elements": [ids]} → the elements as one group: picked, moved, copied and arranged together (a group they were in comes whole)"#),

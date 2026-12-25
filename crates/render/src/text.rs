@@ -425,9 +425,10 @@ fn khmer_face_for(face: &'static FontRef<'static>, first: char) -> Option<&'stat
 }
 
 /// A run of Khmer shaped with HarfRust in `face` (its GSUB forms the subscript consonants and
-/// reorders the vowels; GPOS places marks across): each glyph with its pen position from 0
-/// (horizontal placement only) and the character its cluster starts with, and the run's advance.
-fn shape_khmer(run: &str, px: f32, face: &'static FontRef<'static>) -> Option<(Vec<(GlyphId, f32, char)>, f32)> {
+/// reorders the vowels; GPOS places the marks): each glyph with its pen position from 0 (across,
+/// and down from the baseline: a vowel under a subscript consonant) and the character its cluster
+/// starts with, and the run's advance.
+fn shape_khmer(run: &str, px: f32, face: &'static FontRef<'static>) -> Option<(Vec<(GlyphId, (f32, f32), char)>, f32)> {
     // A variable family's bold is shaped at its default weight: its glyphs are the same, its
     // advances a little narrower than drawn.
     let (hf, data, _) = shaper_for(face)?;
@@ -441,21 +442,16 @@ fn shape_khmer(run: &str, px: f32, face: &'static FontRef<'static>) -> Option<(V
     let mut glyphs = Vec::with_capacity(out.len());
     for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
         let ch = run.get(info.cluster as usize..).and_then(|s| s.chars().next()).unwrap_or(' ');
-        glyphs.push((GlyphId(info.glyph_id as u16), x + pos.x_offset as f32 * k, ch));
+        glyphs.push((GlyphId(info.glyph_id as u16), (x + pos.x_offset as f32 * k, -pos.y_offset as f32 * k), ch));
         x += pos.x_advance as f32 * k;
     }
     Some((glyphs, x))
 }
 
 /// Lays out `text` at `px` pixels in `face` (with `sans` for the characters it lacks, as
-/// [`glyph`] takes them): each drawable glyph with its face, pen position (from 0) and character,
+/// [`glyph`] takes them): each drawable glyph with its face, pen position (from 0, down positive) and character,
 /// and the total advance. Characters no font covers are left out.
-fn shape(
-    text: &str,
-    px: f32,
-    face: &'static FontRef<'static>,
-    sans: Option<&'static FontRef<'static>>,
-) -> (Vec<(&'static FontRef<'static>, GlyphId, f32, char)>, f32, Vec<char>) {
+fn shape(text: &str, px: f32, face: &'static FontRef<'static>, sans: Option<&'static FontRef<'static>>) -> (Vec<Shaped>, f32, Vec<char>) {
     let mut out = Vec::new();
     let mut missing = Vec::new();
     let mut x = 0.0;
@@ -479,7 +475,7 @@ fn shape(
             let shaped =
                 shaped.or_else(|| khmer_face().filter(|b| !std::ptr::eq(*b, kf)).and_then(|b| shape_khmer(&run, px, b).map(|s| (b, s))));
             if let Some((kf, (glyphs, adv))) = shaped {
-                out.extend(glyphs.into_iter().map(|(id, gx, c)| (kf, id, x + gx, c)));
+                out.extend(glyphs.into_iter().map(|(id, (gx, gy), c)| (kf, id, (x + gx, gy), c)));
                 x += adv;
                 prev = None;
                 i = j;
@@ -502,7 +498,7 @@ fn shape(
         {
             x += sf.kern(pid, id);
         }
-        out.push((f, id, x, ch));
+        out.push((f, id, (x, 0.0), ch));
         x += sf.h_advance(id);
         prev = Some((f, id));
     }
@@ -826,8 +822,8 @@ fn draw_text(pm: &mut Canvas, text: &str, cx: f32, cy: f32, px_size: f32, color:
         keep_glyphs(pm, &glyphs, (x0, base), px_size, 0.0, color, |_| false);
         return;
     }
-    for (f, id, x, _) in glyphs {
-        let g = id.with_scale_and_position(em(f, px_size), ab_glyph::point(x0 + x, base));
+    for (f, id, (x, y), _) in glyphs {
+        let g = id.with_scale_and_position(em(f, px_size), ab_glyph::point(x0 + x, base + y));
         if let Some(og) = f.outline_glyph(g) {
             let bb = og.px_bounds();
             og.draw(|gx, gy, cov| blend(pm.pixels(), bb.min.x as i32 + gx as i32, bb.min.y as i32 + gy as i32, color, cov));
@@ -855,10 +851,10 @@ pub(crate) fn styled_bounds(text: &str, px: f32, face: Face, spacing: f32) -> Op
     let (glyphs, _, _) = shape(text, px, f, sans_beside(f, face));
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
     let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
-    for (i, (gf, id, x, _)) in glyphs.into_iter().enumerate() {
+    for (i, (gf, id, (x, y), _)) in glyphs.into_iter().enumerate() {
         // Measured as `styled_at` draws it.
         let italic = leans(face, f, slanted, gf);
-        let g = id.with_scale_and_position(em(gf, px), ab_glyph::point(x + spacing * i as f32, base));
+        let g = id.with_scale_and_position(em(gf, px), ab_glyph::point(x + spacing * i as f32, base + y));
         let Some(og) = gf.outline_glyph(g) else { continue };
         let bb = og.px_bounds();
         let (lean_top, lean_bottom) = if italic { (SLANT * (base - bb.min.y), SLANT * (base - bb.max.y)) } else { (0.0, 0.0) };
@@ -894,9 +890,9 @@ pub fn styled_at(pm: &mut Canvas, text: &str, left: f32, cy: f32, px: f32, color
         keep_glyphs(pm, &glyphs, (left, base), px, spacing, color, |gf| leans(face, f, slanted, gf));
         return;
     }
-    for (i, (gf, id, x, _)) in glyphs.into_iter().enumerate() {
+    for (i, (gf, id, (x, y), _)) in glyphs.into_iter().enumerate() {
         let italic = leans(face, f, slanted, gf);
-        let g = id.with_scale_and_position(em(gf, px), ab_glyph::point(left + x + spacing * i as f32, base));
+        let g = id.with_scale_and_position(em(gf, px), ab_glyph::point(left + x + spacing * i as f32, base + y));
         let Some(og) = gf.outline_glyph(g) else { continue };
         let bb = og.px_bounds();
         if italic {
@@ -1385,7 +1381,7 @@ pub fn text_at(pm: &mut Canvas, text: &str, x: f32, y: f32, px_size: f32, color:
 }
 
 /// A glyph [`shape`] lays out: its face, glyph, pen position and character.
-type Shaped = (&'static FontRef<'static>, GlyphId, f32, char);
+type Shaped = (&'static FontRef<'static>, GlyphId, (f32, f32), char);
 
 /// Keeps `glyphs` on a recording canvas as runs of glyphs, from `origin` (the pen's start on the
 /// baseline) with `spacing` more between letters: a run for each stretch in one face and lean,
@@ -1408,7 +1404,7 @@ fn keep_glyphs(
             size: px,
             color: tiny_skia::Color::from_rgba8(color.r(), color.g(), color.b(), color.a()),
             transform: Transform::from_row(1.0, 0.0, kx, 1.0, origin.0, origin.1),
-            glyphs: run.iter().map(|&(i, &(_, id, x, ch))| crate::vector::Glyph { id, x: x + spacing * i as f32, ch }).collect(),
+            glyphs: run.iter().map(|&(i, &(_, id, (x, y), ch))| crate::vector::Glyph { id, x: x + spacing * i as f32, y, ch }).collect(),
             halo: None,
             decorative: false,
         });
@@ -1961,6 +1957,12 @@ mod khmer_tests {
         let (glyphs, width, _) = super::shape(text, 24.0, f, None);
         assert!(!glyphs.is_empty() && width > 0.0);
         assert!(glyphs.len() < text.chars().count(), "{} glyphs for {} letters", glyphs.len(), text.chars().count());
+        // A vowel under a subscript consonant is lowered beneath it (ផ្លូវ, អណ្តូង), not on it, and a
+        // PDF's text rises and falls with it.
+        let (road, ..) = super::shape("ផ្លូវ", 24.0, f, None);
+        assert!(road.iter().any(|g| g.2.1 > 1.0), "{:?}", road.iter().map(|g| g.2).collect::<Vec<_>>());
+        let (plain, ..) = super::shape("Road", 24.0, f, None);
+        assert!(plain.iter().all(|g| g.2.1 == 0.0));
         // Mixed text keeps its Latin letters.
         let (mixed, _, _) = super::shape("KHGIS ខេត្ត", 24.0, f, None);
         assert!(mixed.iter().any(|g| g.3 == 'K'));

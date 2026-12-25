@@ -373,7 +373,7 @@ layout.group layout? elements
 layout.guides layout? x? y? clear?
 layout.import path? text?
 layout.legendItem layout? label symbol? x? y? w? size?
-layout.legendKit layout? rows? columns? x? y? w? size? lang?
+layout.legendKit layout? rows? signs? headings? columns? x? y? w? size? lang?
 layout.move name? layout? to
 layout.moveElements layout? elements dx? dy?
 layout.new name? page? orientation? width? height? template?

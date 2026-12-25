@@ -218,11 +218,13 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
 /// Add Item ▸ Legend Kit: a whole topographic legend, or one row after another, each a label, a
 /// dotted leader and a symbol. The menu stays open, so rows can be added one by one.
 fn legend_kit(app: &mut RustGisApp, ui: &mut Ui) {
-    use rustgis_engine::cmd::layout::legend_looks;
+    use rustgis_engine::cmd::layout::{legend_looks, map_signs, sign_sets};
     ui.set_min_width(220.0);
     let Some(li) = app.session.active_layout else { return };
     let key = egui::Id::unique("legend_kit_form");
     let (mut label, mut columns) = ui.data(|d| d.get_temp::<(String, usize)>(key)).unwrap_or((String::new(), 3));
+    let lang_key = egui::Id::unique("legend_kit_signs");
+    let mut sign_lang = ui.data(|d| d.get_temp::<&'static str>(lang_key)).unwrap_or("both");
     let khmer = crate::khdata::khmer();
     let lang = if khmer { "km" } else { "en" };
     let add = |app: &mut RustGisApp, mut p: Value| {
@@ -244,6 +246,46 @@ fn legend_kit(app: &mut RustGisApp, ui: &mut Ui) {
             ui.close();
         }
     });
+    // Drawn signs: the whole sheet, a set, or one after another.
+    let name = |en: &str, km: &str| if khmer { km } else { en }.lines().next().unwrap_or_default().to_string();
+    ui.menu_button(tl!("Drawn Map Signs"), |ui| {
+        ui.set_min_width(220.0);
+        ui.horizontal(|ui| {
+            for (l, code) in [("ខ្មែរ + English", "both"), ("ខ្មែរ", "km"), ("English", "en")] {
+                ui.selectable_value(&mut sign_lang, code, l);
+            }
+        });
+        let mut signs = |app: &mut RustGisApp, of: Value| match app
+            .run_by_user("layout.legendKit", json!({"layout": li, "signs": of, "lang": sign_lang}))
+        {
+            Ok(v) => app.layout.choose_made(&v),
+            Err(e) => app.session.notify(e, true),
+        };
+        if ui.button(tl!("Whole Sheet")).on_hover_text(tl!("Every sign, in columns that fit the page")).clicked() {
+            signs(app, json!("all"));
+            ui.close();
+        }
+        if ui.button(tl!("Boundaries, Water and Along a River")).clicked() {
+            signs(app, json!(["boundaries", "water", "riverside"]));
+            ui.close();
+        }
+        ui.separator();
+        for set in sign_sets() {
+            ui.menu_button(name(&set.en, &set.km), |ui| {
+                ui.set_min_width(200.0);
+                if ui.button(tl!("The Whole Set")).clicked() {
+                    signs(app, json!([set.id]));
+                    ui.close();
+                }
+                ui.separator();
+                for sign in map_signs().iter().filter(|s| s.set == set.id) {
+                    if ui.selectable_label(false, name(&sign.en, &sign.km)).on_hover_text(tl!("Add this row under the last")).clicked() {
+                        signs(app, json!([sign.id]));
+                    }
+                }
+            });
+        }
+    });
     ui.separator();
     ui.horizontal(|ui| {
         ui.label(tl!("Label"));
@@ -262,7 +304,10 @@ fn legend_kit(app: &mut RustGisApp, ui: &mut Ui) {
             }
         }
     });
-    ui.data_mut(|d| d.insert_temp(key, (label, columns)));
+    ui.data_mut(|d| {
+        d.insert_temp(key, (label, columns));
+        d.insert_temp(lang_key, sign_lang);
+    });
 }
 
 fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {

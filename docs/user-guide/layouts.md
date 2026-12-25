@@ -1147,6 +1147,17 @@ layout.legendKit={"columns":3,"lang":"km"}
 layout.legendKit={"rows":["rice",{"label":"Pagoda land","fill":"#FFE08A"}]}
 ```
 
+**Legend Kit ▸ Drawn Map Signs** adds signs that are drawings rather than swatches: boundaries,
+rivers and lakes, canals, waterfalls, dams, what stands along a river (bridges, a ford, a ferry,
+salt pans, a floating village), roads and railways, places, relief and land cover. **Whole Sheet**
+puts all of them on the page in Khmer and English, in as many columns as fit it; a set or a single sign goes under the last row. Every line, fill and
+word stays an item to edit, and **Export Layout** writes them as SVG or PDF vectors.
+
+```text
+layout.legendKit={"signs":"all"}
+layout.legendKit={"signs":["bridge","saltPan"],"lang":"km","size":9}
+```
+
 ### Groups, combined shapes and symbols
 
 The right-click menu and the Edit menu work on the items selected (Shift-click, or a box dragged
