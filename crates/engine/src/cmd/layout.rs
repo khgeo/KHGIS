@@ -301,7 +301,7 @@ pub fn commands() -> Vec<C> {
                 r##""short"?: bool (a measured grid's labels as their kilometres' last two digits, 43 for 543000), "##,
                 r##""mgrs"?: bool (a measured grid labelled as MGRS: each 100 km square named with its grid zone designation, 32T MT, and the lines by their kilometres' last two digits; its crs a WGS 84 UTM zone by EPSG code, EPSG:32601–32660 or 32701–32760, or none: the map's when it is one, else the zone at the frame's centre), "##,
                 r##""labels"?: bool (grid) | {"<layer>": "<label>"} (legend: what it shows instead of a layer's name, as in layout.update; a layer the map hasn't is refused), "##,
-                r##""style"?: "lines"|"ticks"|"linesAndTicks" (grid) or "classic"|"compass"|"triangle"|"star"|"rose"|"rose8"|"nautical"|"needle"|"arrow" (northArrow) or "alternating"|"stepped"|"line" (scaleBar), "##,
+                r##""style"?: "lines"|"ticks"|"linesAndTicks" (grid) or "blue-rose"|"classic"|"blue"|"needle"|"gold-ring"|"fleur"|"gold-star"|"mountain"|"blue-chevrons"|"red"|"arcs"|"facets"|"leaf"|"world"|"ring"|"outline"|"red-blue-rose"|"compass"|"gold"|"red-ring"|"silver"|"brush"|"letter"|"leaves"|"gold-rose"|"globe"|"broken-ring"|"navy-star"|"arch"|"grey-chevrons"|"red-white"|"color-ring" (northArrow: a picture in its own colours, whatever its fill and outline) or "alternating"|"stepped"|"line" (scaleBar), "##,
                 r##""tickLength"?: mm, "##,
                 r##""format"?: "decimal"|"dms", "##,
                 r##""hemisphere"?: bool (N/S/E/W rather than a sign), "##,

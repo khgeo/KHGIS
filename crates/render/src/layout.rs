@@ -537,10 +537,10 @@ fn draw_page(
                     );
                 }
             }
-            ElementKind::NorthArrow { frame: f, style, fill, outline } => {
+            ElementKind::NorthArrow { frame: f, style, .. } => {
                 // Turned with its frame's map.
                 let bearing = frame(*f).map_or(0.0, |fr| fr.2.bearing);
-                north_arrow(&mut pm, r, *style, *fill, *outline, ppp, bearing)
+                north_arrow(&mut pm, r, *style, bearing)
             }
             ElementKind::ScaleBar { frame: f, color, fill, .. } => {
                 if let Some(&(_, mi, cam, _, _)) = frame(*f)
@@ -1225,19 +1225,6 @@ fn placeholder(pm: &mut Canvas, r: Rect, label: &str, ppp: f64) {
         text::Align::Center,
         false,
     );
-}
-
-/// Fills `pts` with `fill` and outlines it with `outline`.
-fn shape(pm: &mut Canvas, pts: &[(f32, f32)], fill: Rgba, outline: Rgba, width: f32) {
-    let mut pb = PathBuilder::new();
-    for (i, (x, y)) in pts.iter().enumerate() {
-        if i == 0 { pb.move_to(*x, *y) } else { pb.line_to(*x, *y) }
-    }
-    pb.close();
-    if let Some(p) = pb.finish() {
-        pm.fill_path(&p, &paint(fill, 1.0), FillRule::Winding, Transform::identity(), None);
-        pm.stroke_path(&p, &paint(outline, 1.0), &Stroke { width, ..Stroke::default() }, Transform::identity(), None);
-    }
 }
 
 /// A box filled with `colour`; none where it has no size.

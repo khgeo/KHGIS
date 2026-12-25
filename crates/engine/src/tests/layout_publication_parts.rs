@@ -162,11 +162,11 @@ fn a_publication_north_arrow_takes_its_style_and_when_to_show() {
         s.run("layout.publication", &json!({"extent": [-60.0, -30.0, -20.0, 0.0], "northArrow": arrow})).unwrap();
         find(&s, "North Arrow").map(|e| e.kind.clone())
     };
-    assert_eq!(wide(json!({"style": "star"})), None);
+    assert_eq!(wide(json!({"style": "gold-star"})), None);
     assert_eq!(wide(json!("auto")), None);
     assert!(wide(json!("always")).is_some());
-    let shown = wide(json!({"show": "always", "style": "star"}));
-    assert!(matches!(shown, Some(ElementKind::NorthArrow { style: ArrowStyle::Star, .. })), "{shown:?}");
+    let shown = wide(json!({"show": "always", "style": "gold-star"}));
+    assert!(matches!(shown, Some(ElementKind::NorthArrow { style: ArrowStyle::GoldStar, .. })), "{shown:?}");
     assert!(find(&sheet(json!({"northArrow": "none"})).0, "North Arrow").is_none());
 }
 
@@ -215,7 +215,7 @@ fn a_saved_publication_that_sets_a_part_requires_its_capability() {
         json!({"grid": {"step": 5}}),
         json!({"scaleBar": "none"}),
         json!({"scaleBar": {"units": "miles"}}),
-        json!({"northArrow": {"style": "star"}}),
+        json!({"northArrow": {"style": "gold-star"}}),
         // Any object: an older reader refuses one.
         json!({"northArrow": {"show": "auto"}}),
         json!({"northArrow": {}}),

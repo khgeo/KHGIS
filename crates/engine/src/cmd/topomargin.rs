@@ -199,13 +199,13 @@ fn draw_declination(
         let (tx, ty) = tip(a);
         text(s, li, (tx - 8.0, ty - 5.5, 16.0), (t, 7.0, true, "center"), name)
     };
-    // True north: a star, as Polaris (the first frame's north arrow in its star style), else TN.
+    // True north: a star, as Polaris (the first frame's north arrow in its black rose), else TN.
     let (tx, ty) = tip(0.0);
     match s.project.layouts.get(li).and_then(|l| l.first_frame()) {
         Some(frame) => ids.push(add(
             s,
             li,
-            json!({"kind": "northArrow", "frame": frame, "style": "star", "fill": ink, "outline": ink, "x": tx - 3.0, "y": ty - 6.5, "w": 6.0, "h": 6.0}),
+            json!({"kind": "northArrow", "frame": frame, "style": "compass", "x": tx - 3.0, "y": ty - 6.5, "w": 6.0, "h": 6.0}),
             Some("Declination: star"),
         )?),
         None => ids.push(label(s, 0.0, "TN", "Declination: TN")?),

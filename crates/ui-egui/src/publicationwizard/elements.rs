@@ -427,7 +427,14 @@ pub(super) fn elements_step(ui: &mut egui::Ui, s: &Session, d: &mut Draft) {
     ui.indent("publication_wizard_north", |ui| {
         let why = tl!("No north arrow is drawn.");
         let style = &mut d.elements.north_style;
-        pick_list(ui, "publication_wizard_north_style", tl!("Style"), (usable, why), style, &ArrowStyle::ALL, |v| tl!(v.label()));
+        ui.horizontal_wrapped(|ui| {
+            let caption = ui.label(tl!("Style"));
+            let picked = ui.add_enabled_ui(usable, |ui| crate::northpicker::north_picker(ui, "publication_wizard_north_style", *style));
+            picked.inner.0.labelled_by(caption.id).on_disabled_hover_text(why);
+            if let Some(v) = picked.inner.1 {
+                *style = v;
+            }
+        });
     });
     ui.add_space(4.0);
     ui.checkbox(&mut d.elements.legend, tl!("Legend"));
@@ -850,8 +857,8 @@ mod tests {
                 "legend": {"title": "Key", "columns": 3},
             });
             assert_eq!(added(&app.session, &d), want, "{size}");
-            d.elements = Elements { north: NorthChoice::Always, north_style: ArrowStyle::Star, ..Elements::default() };
-            assert_eq!(added(&app.session, &d), json!({"northArrow": {"show": "always", "style": "star"}}), "{size}");
+            d.elements = Elements { north: NorthChoice::Always, north_style: ArrowStyle::GoldStar, ..Elements::default() };
+            assert_eq!(added(&app.session, &d), json!({"northArrow": {"show": "always", "style": "gold-star"}}), "{size}");
         }
     }
 

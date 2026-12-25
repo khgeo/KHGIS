@@ -13931,8 +13931,9 @@ fn layout_surrounds_take_cartographic_options() {
     assert!(s.run("layout.update", &json!({"element": arrow, "style": "sundial"})).is_err());
     assert!(s.run("layout.update", &json!({"element": arrow, "outline": "red"})).is_err());
     assert!(matches!(find(&s, "northArrow").kind, ElementKind::NorthArrow { style: ArrowStyle::Compass, .. }));
-    let star = s.run("layout.addElement", &json!({"kind": "northArrow", "style": "STAR"})).unwrap()["element"].as_u64().unwrap() as u32;
-    assert!(matches!(s.project.layouts[0].element(star).unwrap().kind, ElementKind::NorthArrow { style: ArrowStyle::Star, .. }));
+    let star =
+        s.run("layout.addElement", &json!({"kind": "northArrow", "style": "GOLD-STAR"})).unwrap()["element"].as_u64().unwrap() as u32;
+    assert!(matches!(s.project.layouts[0].element(star).unwrap().kind, ElementKind::NorthArrow { style: ArrowStyle::GoldStar, .. }));
     // Scale bars: units, divisions and a style; divisions are clamped.
     let bar = find(&s, "scaleBar").id;
     s.run("layout.update", &json!({"element": bar, "units": "mi", "divisions": 99, "style": "stepped"})).unwrap();

@@ -119,6 +119,7 @@ mod motionstudio;
 mod navui;
 mod newlayer;
 mod nldiui;
+mod northpicker;
 mod opendataui;
 mod panes;
 mod phonemaps;

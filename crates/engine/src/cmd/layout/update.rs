@@ -13,10 +13,8 @@ pub(in crate::cmd::layout) fn restyle(kind: &ElementKind, p: &Value) -> Result<O
             if ["style", "fill", "outline"].iter().all(|k| p.get(k).is_none()) {
                 return Ok(None);
             }
-            let style = match given_name(p, "style", "classic, compass, triangle, star, rose, rose8, nautical, needle or arrow")? {
-                Some(v) => ArrowStyle::from_name(v).ok_or_else(|| {
-                    format!("unknown north arrow style '{v}' (classic, compass, triangle, star, rose, rose8, nautical, needle or arrow)")
-                })?,
+            let style = match given_name(p, "style", "a north arrow's, such as classic, compass or blue-rose")? {
+                Some(v) => ArrowStyle::from_name(v).ok_or_else(|| format!("unknown north arrow style '{v}' ({})", ArrowStyle::codes()))?,
                 None => *style,
             };
             Ok(Some(ElementKind::NorthArrow {

@@ -6165,21 +6165,21 @@ fn attribution_inset_steps_round_the_labels_in_its_way() {
     assert_eq!((b6, r6), (0.0, 0.0), "it stays where it was drawn");
 }
 
+/// An 80 × 120 white picture with `style` on a map turned to `bearing`.
+fn drawn_arrow(style: ArrowStyle, bearing: f64) -> Pixmap {
+    let mut pm = Pixmap::new(80, 120).unwrap();
+    pm.fill(tiny_skia::Color::WHITE);
+    let r = Rect::from_xywh(0.0, 0.0, 80.0, 120.0).unwrap();
+    crate::canvas::with_canvas(&mut pm, |c| north_arrow(c, r, style, bearing));
+    pm
+}
+
 #[test]
-fn north_arrow_styles_differ_and_take_their_colours() {
-    let draw = |style, fill| {
-        let mut pm = Pixmap::new(80, 120).unwrap();
-        pm.fill(tiny_skia::Color::WHITE);
-        crate::canvas::with_canvas(&mut pm, |c| {
-            north_arrow(c, Rect::from_xywh(0.0, 0.0, 80.0, 120.0).unwrap(), style, fill, Rgba::rgb(0x22, 0x22, 0x22), 1.0, 0.0)
-        });
-        pm
-    };
-    let red_fill = Rgba::rgb(0xFF, 0, 0);
-    let all: Vec<Pixmap> = ArrowStyle::ALL.iter().map(|&s| draw(s, red_fill)).collect();
+fn north_arrow_styles_differ_and_fill_their_box() {
+    let all: Vec<Pixmap> = ArrowStyle::ALL.iter().map(|&s| drawn_arrow(s, 0.0)).collect();
     for (i, a) in all.iter().enumerate() {
-        let filled = (0..120).flat_map(|y| (0..80).map(move |x| (x, y))).filter(|&(x, y)| a.pixel(x, y).is_some_and(red)).count();
-        assert!(filled > 50, "{:?} uses the fill colour", ArrowStyle::ALL[i]);
+        let marked = a.pixels().iter().filter(|p| p.red() < 200 || p.green() < 200 || p.blue() < 200).count();
+        assert!(marked > 400, "{:?}: {marked}", ArrowStyle::ALL[i]);
         for b in &all[i + 1..] {
             assert_ne!(a.data(), b.data(), "each style draws differently");
         }
@@ -6188,29 +6188,25 @@ fn north_arrow_styles_differ_and_take_their_colours() {
 
 #[test]
 fn a_north_arrow_turns_with_its_frame() {
-    // The mean position of the red arrowhead (its N and outline are dark), as an offset from
-    // the middle of an 80 × 120 arrow.
+    // The mean position of the red arrow's red (its N is black, above it), as an offset from the
+    // middle of the box.
     let lean = |bearing| {
-        let mut pm = Pixmap::new(80, 120).unwrap();
-        pm.fill(tiny_skia::Color::WHITE);
-        let r = Rect::from_xywh(0.0, 0.0, 80.0, 120.0).unwrap();
-        crate::canvas::with_canvas(&mut pm, |c| {
-            north_arrow(c, r, ArrowStyle::Triangle, Rgba::rgb(0xFF, 0, 0), Rgba::rgb(0x22, 0x22, 0x22), 1.0, bearing)
-        });
+        let pm = drawn_arrow(ArrowStyle::Red, bearing);
         let pts: Vec<(f64, f64)> = (0..120)
             .flat_map(|y| (0..80).map(move |x| (x, y)))
             .filter(|&(x, y)| pm.pixel(x, y).is_some_and(red))
             .map(|(x, y)| (f64::from(x), f64::from(y)))
             .collect();
-        let n = pts.len().max(1) as f64;
+        assert!(pts.len() > 100, "{}", pts.len());
+        let n = pts.len() as f64;
         (pts.iter().map(|p| p.0).sum::<f64>() / n - 40.0, pts.iter().map(|p| p.1).sum::<f64>() / n - 60.0)
     };
-    // North up: the arrowhead's bulk (its base) lies below the middle, its tip above.
+    // North up: the arrow lies below the middle, under its N.
     let (x, y) = lean(0.0);
-    assert!(x.abs() < 1.0 && y > 3.0, "{x}, {y}");
-    // East up (the map turned 90°): north points left, so the base lies right of the middle.
+    assert!(x.abs() < 2.0 && y > 3.0, "{x}, {y}");
+    // East up (the map turned 90°): north points left, so the arrow lies right of the middle.
     let (x, y) = lean(90.0);
-    assert!(x > 3.0 && y.abs() < 1.0, "{x}, {y}");
+    assert!(x > 3.0 && y.abs() < 2.0, "{x}, {y}");
     let (x, _) = lean(-90.0);
     assert!(x < -3.0, "{x}");
 }

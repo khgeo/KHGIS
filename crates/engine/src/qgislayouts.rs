@@ -267,7 +267,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                     );
                     out.push('\n');
                 }
-                ElementKind::NorthArrow { frame, fill, outline, .. } => {
+                ElementKind::NorthArrow { frame, style, .. } => {
                     item_open(
                         &mut out,
                         65640,
@@ -277,11 +277,10 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                         e.visible,
                         z,
                         &format!(
-                            r#"file=":/images/north_arrows/layout_default_north_arrow.svg" pictureWidth="{}" pictureHeight="{}" resizeMode="0" anchorPoint="0" svgFillColor="{}" svgBorderColor="{}" svgBorderWidth="0.2" mode="0" northMode="0" northOffset="0" pictureRotation="0" mapUuid="{}""#,
+                            r#"file="base64:{}" pictureWidth="{}" pictureHeight="{}" resizeMode="0" anchorPoint="4" mode="1" northMode="0" northOffset="0" pictureRotation="0" mapUuid="{}""#,
+                            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, style.png()),
                             e.w,
                             e.h,
-                            colour(*fill),
-                            colour(*outline),
                             frame_uuid(*frame)
                         ),
                     );

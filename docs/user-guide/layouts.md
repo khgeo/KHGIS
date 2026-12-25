@@ -445,8 +445,11 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
     outline), each new one stacked under the last.
 - **Map surrounds**: north arrow, scale bar, legend, colorbar, table frame (a layer's attribute table) and
   chart frame (a bar chart of a numeric field), plus a neatline or backdrop. A north arrow's
-  properties pick its **Style** (classic arrow, compass rose, triangle, star, compass rose in a ring, eight-point rose, nautical rose, needle in a ring or simple arrow) and its **Fill**
-  and **Outline** colours (`"style":"compass","fill":"#B91C1C"`). A scale bar's pick its
+  properties pick its **Style** from 32 pictures: classic, coloured and faceted arrows, compass
+  roses, arrows in rings, chevrons, a globe, a leaf, an arch and more
+  (`"style":"blue-rose"`; `layout.addElement`'s help lists the codes). Each keeps its own colours,
+  has a clear background, and turns with its map frame. The styles KHGIS drew before open as the
+  nearest picture. A scale bar's pick its
   **Style** (alternating bar, stepped line or single line), its **Units** (metres or kilometres
   to suit the scale, or kilometres, metres, miles or feet), its **Divisions** (1 to 10), each
   labelled where there is room, its **Color** (the lines, the dark divisions and the labels), its
@@ -681,8 +684,9 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   `layout.addElement={"kind":"line","dir":"falling","color":"#C0392B","width":2}`.
   A colour goes only to the elements that draw it, and is refused for the others. `color` is a
   text's, a line's, an arrow's or a scale bar's, and sets a shape's outline unless `outline` is
-  also given; when adding, it is also an extent indicator's or a grid's. `fill` is a north
-  arrow's, a shape's or a scale bar's, and `outline` a north arrow's or a shape's. A legend,
+  also given; when adding, it is also an extent indicator's or a grid's. `fill` is a
+  shape's or a scale bar's, and `outline` a shape's (a north arrow takes both, but its picture keeps
+  its own colours). A legend,
   picture, table and the like take none.
   A line and the outline of a rectangle, circle or ellipse can be dashed: **Dash** in their
   properties offers the Symbology pane's patterns (Solid, Dashed, Dotted, Dash-dot, Long dash),
