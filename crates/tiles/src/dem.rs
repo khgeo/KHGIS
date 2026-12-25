@@ -7,7 +7,8 @@
 //! method (B. K. P. Horn, "Hill shading and the reflectance map", Proc. IEEE 69(1), 1981): the
 //! slopes facing the light take the highlight colour and those facing away the shadow colour, in
 //! proportion to how much more or less light they catch than flat ground does, so flat ground is
-//! left as it is.
+//! left as it is. KHGIS's own mist layer (see [`crate::mist`]) looks further round each pixel, so
+//! for it the grid reaches further past the edges.
 
 use tiny_skia::{ColorU8, Pixmap, PixmapPaint, PremultipliedColorU8, Transform};
 
@@ -25,12 +26,14 @@ const TRUE_SLOPE_PX: f64 = 30.0;
 /// The most slopes are steepened by, at the coarsest scales.
 const MAX_STEEPENING: f64 = 32.0;
 
-/// Heights under a `w × h` pixmap and a pixel past each edge; NaN where there is none.
+/// Heights under a `w × h` pixmap and `margin` pixels past each edge; NaN where there is none.
 pub(crate) struct Grid {
     w: usize,
     h: usize,
+    margin: usize,
     cells: Vec<f32>,
-    /// Web Mercator y of the pixmap's top edge, and metres per pixel.
+    /// Web Mercator x and y of the pixmap's top left corner, and metres per pixel.
+    left: f64,
     top: f64,
     m_per_px: f64,
 }
@@ -39,17 +42,18 @@ impl Grid {
     /// Reads the heights of `items` (a `raster-dem` source's tiles, as [`crate::draw`] gathers
     /// them) at the centres of the pixels of a `w × h` pixmap at `frame`, from the nearest tile
     /// pixel or blended from the four around it.
-    pub(crate) fn read(items: &[Item], encoding: DemEncoding, frame: &Frame, (w, h): (u32, u32), nearest: bool) -> Grid {
+    pub(crate) fn read(items: &[Item], encoding: DemEncoding, frame: &Frame, (w, h): (u32, u32), nearest: bool, margin: usize) -> Grid {
         let (w, h) = (w as usize, h as usize);
-        let (gw, gh) = (w + 2, h + 2);
+        let edge = margin as f64;
+        let (gw, gh) = (w + 2 * margin, h + 2 * margin);
         let mut cells = vec![f32::NAN; gw * gh];
         let m = frame.m_per_px;
-        // The cell at column `i` is centred half a pixel into pixel `i - 1`.
-        let x_of = |i: usize| frame.left + (i as f64 - 0.5) * m;
-        let y_of = |j: usize| frame.top - (j as f64 - 0.5) * m;
+        // The cell at column `i` is centred half a pixel into pixel `i - margin`.
+        let x_of = |i: usize| frame.left + (i as f64 - edge + 0.5) * m;
+        let y_of = |j: usize| frame.top - (j as f64 - edge + 0.5) * m;
         // The first cell whose centre is at or past a coordinate (as a float, cast saturating).
-        let col = |x: f64| ((x - frame.left) / m + 0.5).ceil().max(0.0);
-        let row = |y: f64| ((frame.top - y) / m + 0.5).ceil().max(0.0);
+        let col = |x: f64| ((x - frame.left) / m + edge - 0.5).ceil().max(0.0);
+        let row = |y: f64| ((frame.top - y) / m + edge - 0.5).ceil().max(0.0);
         for it in items {
             let Payload::Image(pm) = &*it.payload else { continue };
             let (pw, ph) = (pm.width() as usize, pm.height() as usize);
@@ -79,17 +83,18 @@ impl Grid {
                 }
             }
         }
-        Grid { w, h, cells, top: frame.top, m_per_px: m }
+        Grid { w, h, margin, cells, left: frame.left, top: frame.top, m_per_px: m }
     }
 
-    /// The height at pixel (`x`, `y`) of the pixmap; `-1` and `w`/`h` are the cells past its
-    /// edges.
+    /// The height at pixel (`x`, `y`) of the pixmap; those up to the margin
+    /// past its edges are read too.
     fn at(&self, x: isize, y: isize) -> f32 {
-        let (i, j) = (x + 1, y + 1);
-        if i < 0 || j < 0 || i as usize >= self.w + 2 || j as usize >= self.h + 2 {
+        let (i, j) = (x + self.margin as isize, y + self.margin as isize);
+        let gw = self.w + 2 * self.margin;
+        if i < 0 || j < 0 || i as usize >= gw || j as usize >= self.h + 2 * self.margin {
             return f32::NAN;
         }
-        self.cells.get(j as usize * (self.w + 2) + i as usize).copied().unwrap_or(f32::NAN)
+        self.cells.get(j as usize * gw + i as usize).copied().unwrap_or(f32::NAN)
     }
 }
 
@@ -135,9 +140,14 @@ fn sample(texel: &impl Fn(isize, isize) -> f32, u: f64, v: f64, pw: usize, ph: u
     top + (bottom - top) * fv
 }
 
-/// Draws a `color-relief` or `hillshade` `layer` from `grid` into `target` (the pixmap the grid
+/// Draws a `color-relief`, `hillshade` or `khgis-mist` `layer` from `grid` into `target` (the pixmap the grid
 /// was read for).
-pub(crate) fn draw(target: &mut Pixmap, layer: &StyleLayer, grid: &Grid, zoom: f32) {
+pub(crate) fn draw(target: &mut Pixmap, layer: &StyleLayer, grid: &Grid, zoom: f32, ppp: f32) {
+    if layer.kind == LayerKind::Mist {
+        let m = layer.mist(zoom);
+        mist(target, grid, crate::mist::Mist { size: m.size * ppp, ..m });
+        return;
+    }
     let (picture, opacity) = match layer.kind {
         LayerKind::ColorRelief => match layer.color_relief_ramp(zoom) {
             Some(ramp) => (color_relief(grid, &ramp), layer.color_relief_opacity(zoom)),
@@ -153,6 +163,17 @@ pub(crate) fn draw(target: &mut Pixmap, layer: &StyleLayer, grid: &Grid, zoom: f
         && opacity > 0.0
     {
         target.draw_pixmap(0, 0, p.as_ref(), &PixmapPaint { opacity, ..PixmapPaint::default() }, Transform::identity(), None);
+    }
+}
+
+/// Lays mist and whole ridges' light over what is drawn, kept to the ground across pictures.
+fn mist(target: &mut Pixmap, grid: &Grid, m: crate::mist::Mist) {
+    let phase = (grid.left / grid.m_per_px, -grid.top / grid.m_per_px);
+    let Some(field) = crate::mist::Field::new(|x, y| grid.at(x, y), (grid.w, grid.h), grid.margin, phase, m) else { return };
+    let w = grid.w;
+    for (n, px) in target.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (n % w, n / w);
+        field.lay(px, x, y, grid.at(x as isize, y as isize));
     }
 }
 
@@ -338,14 +359,14 @@ mod tests {
     fn grid_reads_the_tile_under_each_pixel() {
         let at = Extent::new(0.0, 0.0, 6400.0, 6400.0);
         let it = tile(64, at, |u, v| f64::from(u) * 10.0 - f64::from(v));
-        let g = Grid::read(&[it], DemEncoding::Terrarium, &frame(&at), (64, 64), true);
+        let g = Grid::read(&[it], DemEncoding::Terrarium, &frame(&at), (64, 64), true, 1);
         assert_eq!(g.at(0, 0), 0.0);
         assert_eq!(g.at(5, 3), 47.0);
         // The cells past the pixmap's edges are past the tile's too.
         assert!(g.at(-1, 0).is_nan() && g.at(64, 0).is_nan());
         // Blended: halfway between pixels is halfway between heights.
         let half = Frame { left: at.min_x + 50.0, ..frame(&at) };
-        let g = Grid::read(&[tile(64, at, |u, _| f64::from(u) * 10.0)], DemEncoding::Terrarium, &half, (8, 8), false);
+        let g = Grid::read(&[tile(64, at, |u, _| f64::from(u) * 10.0)], DemEncoding::Terrarium, &half, (8, 8), false, 1);
         assert!((g.at(2, 2) - 25.0).abs() < 1e-3, "{}", g.at(2, 2));
     }
 
@@ -353,7 +374,7 @@ mod tests {
     fn grid_leaves_cells_no_tile_covers_empty() {
         let at = Extent::new(0.0, 0.0, 3200.0, 6400.0);
         let f = Frame { left: 0.0, top: 6400.0, m_per_px: 100.0, ppp: 1.0 };
-        let g = Grid::read(&[tile(32, at, |_, _| 5.0)], DemEncoding::Terrarium, &f, (64, 64), true);
+        let g = Grid::read(&[tile(32, at, |_, _| 5.0)], DemEncoding::Terrarium, &f, (64, 64), true, 1);
         assert_eq!(g.at(10, 10), 5.0);
         assert!(g.at(40, 10).is_nan());
     }
@@ -362,7 +383,7 @@ mod tests {
     fn color_relief_colours_by_height_and_skips_no_data() {
         let at = Extent::new(0.0, 0.0, 3200.0, 6400.0);
         let f = Frame { left: 0.0, top: 6400.0, m_per_px: 100.0, ppp: 1.0 };
-        let g = Grid::read(&[tile(32, at, |u, _| if u < 16 { -100.0 } else { 100.0 })], DemEncoding::Terrarium, &f, (64, 64), true);
+        let g = Grid::read(&[tile(32, at, |u, _| if u < 16 { -100.0 } else { 100.0 })], DemEncoding::Terrarium, &f, (64, 64), true, 1);
         let ramp = Expr::property(&serde_json::json!(["step", ["elevation"], "#0000ff", 0, "#00ff00"])).elevation_ramp(10.0).unwrap();
         let pm = color_relief(&g, &ramp).unwrap();
         let rgba = |x: u32, y: u32| {
@@ -377,7 +398,7 @@ mod tests {
     /// The hillshade of a plane rising to the east, lit from `direction`.
     fn shaded(method: HillshadeMethod, direction: f32) -> Pixmap {
         let at = Extent::new(0.0, 0.0, 6400.0, 6400.0);
-        let g = Grid::read(&[tile(64, at, |u, _| f64::from(u) * 50.0)], DemEncoding::Terrarium, &frame(&at), (64, 64), false);
+        let g = Grid::read(&[tile(64, at, |u, _| f64::from(u) * 50.0)], DemEncoding::Terrarium, &frame(&at), (64, 64), false, 1);
         let hs = Hillshade {
             method,
             exaggeration: 0.5,
@@ -410,7 +431,7 @@ mod tests {
         let (west, east) = (Extent::new(0.0, 0.0, 6400.0, 6400.0), Extent::new(6400.0, 0.0, 12800.0, 6400.0));
         let tiles = [tile(64, west, |u, _| f64::from(u) * 50.0), tile(64, east, |u, _| f64::from(u + 64) * 50.0)];
         let f = Frame { left: 3250.0, top: 6400.0, m_per_px: 100.0, ppp: 1.0 };
-        let g = Grid::read(&tiles, DemEncoding::Terrarium, &f, (64, 64), false);
+        let g = Grid::read(&tiles, DemEncoding::Terrarium, &f, (64, 64), false, 1);
         let hs = Hillshade {
             method: HillshadeMethod::Standard,
             exaggeration: 0.5,
@@ -433,14 +454,14 @@ mod tests {
         }
         // Without a neighbour, the edge's own pixel stands in, as before (pixel 31 at x = 6370).
         let f = Frame { left: 3220.0, ..f };
-        let g = Grid::read(&tiles[..1], DemEncoding::Terrarium, &f, (64, 64), false);
+        let g = Grid::read(&tiles[..1], DemEncoding::Terrarium, &f, (64, 64), false, 1);
         assert!((g.at(31, 32) - 3150.0).abs() < 1e-3, "{}", g.at(31, 32));
     }
 
     #[test]
     fn hillshade_leaves_flat_ground_alone() {
         let at = Extent::new(0.0, 0.0, 6400.0, 6400.0);
-        let g = Grid::read(&[tile(64, at, |_, _| -20.0)], DemEncoding::Terrarium, &frame(&at), (64, 64), false);
+        let g = Grid::read(&[tile(64, at, |_, _| -20.0)], DemEncoding::Terrarium, &frame(&at), (64, 64), false, 1);
         let hs = Hillshade {
             method: HillshadeMethod::Standard,
             exaggeration: 1.0,

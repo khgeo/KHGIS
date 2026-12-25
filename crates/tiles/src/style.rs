@@ -1475,6 +1475,9 @@ pub enum LayerKind {
     Hillshade,
     /// Colours by height from a `raster-dem` source.
     ColorRelief,
+    /// KHGIS's own (`khgis-mist`): mist in the valleys and light on whole ridges, from a
+    /// `raster-dem` source (see [`crate::mist`]).
+    Mist,
     Other,
 }
 
@@ -1578,6 +1581,7 @@ impl StyleLayer {
             Some("fill-extrusion") => LayerKind::FillExtrusion,
             Some("hillshade") => LayerKind::Hillshade,
             Some("color-relief") => LayerKind::ColorRelief,
+            Some("khgis-mist") => LayerKind::Mist,
             _ => LayerKind::Other,
         };
         let layout_json = o.get("layout").and_then(Json::as_object);
@@ -1910,6 +1914,22 @@ impl StyleLayer {
             shadows: colors("hillshade-shadow-color", BLACK),
             highlights: colors("hillshade-highlight-color", [255, 255, 255, 255]),
             accent: self.pcolor("hillshade-accent-color", &f).unwrap_or(BLACK),
+        }
+    }
+
+    /// A `khgis-mist` layer's paint at `zoom`, its size in points: `khgis-mist-color` (default a
+    /// pale green-white), `khgis-mist-amount` (0.9), `khgis-mist-broad` (0.5) and
+    /// `khgis-mist-size` (30).
+    pub fn mist(&self, zoom: f32) -> crate::mist::Mist {
+        let f = FeatureCtx::zoom_only(zoom);
+        let share = |k: &str, d: f32| self.pnum(k, &f).map_or(d, |v| v.clamp(0.0, 1.0));
+        let [r, g, b, _] = self.pcolor("khgis-mist-color", &f).unwrap_or([234, 241, 228, 255]);
+        crate::mist::Mist {
+            color: [r, g, b],
+            amount: share("khgis-mist-amount", 0.9),
+            broad: share("khgis-mist-broad", 0.5),
+            size: self.pnum("khgis-mist-size", &f).map_or(30.0, |v| v.clamp(4.0, 200.0)),
+            azimuth: 315.0,
         }
     }
 

@@ -133,6 +133,7 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
         mask,
         relief_tint: None,
         contours: None,
+        mist: None,
         screen: None,
         look: None,
     };

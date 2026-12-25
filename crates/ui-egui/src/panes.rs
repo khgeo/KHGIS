@@ -9021,7 +9021,10 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
                     }
                     ui.separator();
                     if ui.selectable_label(false, tl!("No light colours, contours or screen")).clicked() {
-                        let _ = app.run("raster.reliefStyle", json!({"layer": l.id, "preset": "none", "contours": false, "screen": false}));
+                        let _ = app.run(
+                            "raster.reliefStyle",
+                            json!({"layer": l.id, "preset": "none", "contours": false, "screen": false, "mist": false}),
+                        );
                     }
                 })
                 .response
@@ -9072,6 +9075,37 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
                             "raster.reliefStyle",
                             json!({"layer": l.id, "screen": {"type": sc.kind.code(), "size": size, "angle": angle}}),
                         );
+                    }
+                }
+            }
+        });
+        // Mist in the valleys: how thick, and how wide the valleys it fills are.
+        ui.horizontal(|ui| {
+            let mut on = style.mist.is_some();
+            let ticked = ui
+                .checkbox(&mut on, tl!("Valley mist"))
+                .on_hover_text(tl!("Pale mist where the ground is low for its surroundings, as in Imhof's relief paintings"));
+            if ticked.changed()
+                && let Err(e) = app.run("raster.reliefStyle", json!({"layer": l.id, "mist": on}))
+            {
+                app.session.notify(e, true);
+            }
+            if let Some(m) = style.mist {
+                use rustgis_engine::map::raster::ValleyMist;
+                let (mut amount, mut size) = (m.amount * 100.0, m.size);
+                let thick = ui
+                    .add(egui::DragValue::new(&mut amount).range(0.0..=100.0).speed(1.0).max_decimals(0).suffix("%"))
+                    .on_hover_text(tl!("How thick the mist is"));
+                let wide = ui
+                    .add(egui::DragValue::new(&mut size).range(ValleyMist::SIZES.0..=ValleyMist::SIZES.1).speed(0.5).suffix(" pt"))
+                    .on_hover_text(tl!("How wide the valleys it fills are"));
+                for (resp, part, changed) in [
+                    (&thick, json!({"amount": amount / 100.0}), (amount / 100.0 - m.amount).abs() > 1e-9),
+                    (&wide, json!({"size": size}), size != m.size),
+                ] {
+                    if crate::widgets::changed(resp) && changed {
+                        crate::widgets::one_step_per_press(app, resp);
+                        let _ = app.run("raster.reliefStyle", json!({"layer": l.id, "mist": part}));
                     }
                 }
             }

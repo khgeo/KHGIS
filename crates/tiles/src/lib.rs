@@ -26,6 +26,7 @@ pub mod jaxa;
 pub mod khgis_styles;
 pub mod logins;
 pub mod mbtiles;
+pub mod mist;
 pub mod mvt;
 pub mod nldi;
 pub mod overpass;

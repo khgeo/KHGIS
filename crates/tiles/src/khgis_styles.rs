@@ -1,6 +1,6 @@
 //! KHGIS's own map styles, built in: Standard (with Dawn, Day, Dusk and Night light), Standard
 //! Satellite (the same lights), Streets, Outdoors, Light, Dark, Satellite, Satellite Streets,
-//! Navigation Day and Navigation Night. Each is a style document made here, not fetched: one set
+//! Navigation Day, Navigation Night and Imhof Relief. Each is a style document made here, not fetched: one set
 //! of layer rules for the OpenMapTiles schema, drawn in each style's palette, from data that needs
 //! no key: OpenFreeMap's vector tiles and sprites, the AWS Terrain Tiles (Terrarium elevation, for
 //! the hill shading and, traced here, the contour lines: see [`crate::contours`]) and EOX's
@@ -16,7 +16,7 @@ use serde_json::{Value as Json, json};
 pub const BASE: &str = "https://khgis.invalid/styles/";
 
 /// The styles: id, name, whether it takes a light preset, what it is for.
-pub const STYLES: [(&str, &str, bool, &str); 10] = [
+pub const STYLES: [(&str, &str, bool, &str); 11] = [
     ("standard", "Standard", true, "Soft, quiet colours with shaded hills and contours; Dawn, Day, Dusk or Night light"),
     ("standard-satellite", "Standard Satellite", true, "Satellite imagery with roads and names, in Dawn, Day, Dusk or Night light"),
     ("streets", "Streets", false, "A colourful general map: roads by class, parks, water and buildings"),
@@ -27,11 +27,12 @@ pub const STYLES: [(&str, &str, bool, &str); 10] = [
     ("satellite-streets", "Satellite Streets", false, "Satellite imagery with roads, borders and names"),
     ("navigation-day", "Navigation Day", false, "Roads first, in clear day colours"),
     ("navigation-night", "Navigation Night", false, "Roads first, dark for night"),
+    ("imhof", "Imhof Relief", false, "Painted mountains: warm light, blue-grey shade and mist in the valleys"),
 ];
 
-/// The styles the menus and galleries offer: Standard and Streets. The others still draw a map
+/// The styles the menus and galleries offer: Standard, Streets and Imhof Relief. The others still draw a map
 /// that names them (a saved project's, a script's), but are not offered.
-pub const LISTED: [&str; 2] = ["standard", "streets"];
+pub const LISTED: [&str; 3] = ["standard", "streets", "imhof"];
 
 /// The offered styles, as [`STYLES`] gives them.
 pub fn listed() -> impl Iterator<Item = (&'static str, &'static str, bool, &'static str)> {
@@ -541,9 +542,50 @@ fn palette(id: &str, light: Option<&str>) -> Palette {
             road_scale: 1.35,
             ..day.clone()
         },
+        "imhof" => Palette {
+            land: "#D3DEAC",
+            water: "#8CCFCB",
+            river: "#6FB3B8",
+            building: "#D8CBB8",
+            building_edge: "#B5A28C",
+            motorway: "#F9E4BE",
+            motorway_case: "#A9805C",
+            trunk: "#FAEBCF",
+            primary: "#FAEFD9",
+            secondary: "#FBF4E4",
+            minor: "#FBF6EA",
+            case: "#BCA184",
+            path: "#9A7756",
+            rail: "#94806E",
+            country: "#8C5F6E",
+            state: "#A8848C",
+            text: "#4A3524",
+            text_minor: "#6B5440",
+            text_water: "#2F6E7C",
+            halo: "#F7F2E2",
+            road_text: "#5C4634",
+            shade: Some(("#3B3A5E", "#FFF3C8", "#6A5468", 0.62)),
+            contour: None,
+            road_scale: 0.8,
+            ..day.clone()
+        },
         _ => day.clone(),
     }
 }
+
+/// Imhof Relief's colours by height, metres: pale green lowland through yellow and orange to
+/// red-brown, then rock and snow.
+const IMHOF_HEIGHTS: [(f64, &str); 9] = [
+    (0.0, "#CFE0B4"),
+    (120.0, "#D9DC93"),
+    (450.0, "#EFCB6C"),
+    (900.0, "#E8A452"),
+    (1600.0, "#CC7743"),
+    (2500.0, "#AE6650"),
+    (3300.0, "#D2B2A6"),
+    (4200.0, "#F4EFEA"),
+    (5200.0, "#FFFFFF"),
+];
 
 /// The name a label shows, in `lang`: English where the data has it (else the name in Latin
 /// letters, else as it is), Khmer where it has that (else English), or the local name.
@@ -622,7 +664,16 @@ fn build(id: &str, p: &Palette, lang: &str) -> Json {
             json!({"type": "vector", "tiles": [format!("{TERRARIUM}{}terrarium;z={{z}}", crate::contours::MARK)], "minzoom": 9, "maxzoom": 14, "attribution": TERRAIN_ATTRIBUTION}),
         );
     }
-    if p.vector && p.areas {
+    // Painted relief: colours by height in place of what covers the ground.
+    let painted = id == "imhof";
+    if painted {
+        let mut ramp = vec![json!("interpolate"), json!(["linear"]), json!(["elevation"])];
+        for (h, c) in IMHOF_HEIGHTS {
+            ramp.extend([json!(h), json!(c)]);
+        }
+        layers.push(json!({"id": "heights", "type": "color-relief", "source": "dem", "paint": {"color-relief-color": ramp}}));
+    }
+    if p.vector && p.areas && !painted {
         let cover = |lid: &str, classes: &[&str], color: &str, opacity: f64| {
             json!({"id": lid, "type": "fill", "source": "omt", "source-layer": "landcover", "filter": one_of("class", classes),
                    "paint": {"fill-color": color, "fill-opacity": opacity}})
@@ -644,12 +695,23 @@ fn build(id: &str, p: &Palette, lang: &str) -> Json {
             "paint": {"hillshade-shadow-color": shadow, "hillshade-highlight-color": highlight, "hillshade-accent-color": accent,
                       "hillshade-exaggeration": strength, "hillshade-illumination-direction": 315}}));
     }
+    if painted {
+        layers.push(json!({"id": "valley-mist", "type": "khgis-mist", "source": "dem",
+            "paint": {"khgis-mist-color": "#EAF1E4", "khgis-mist-amount": 0.88, "khgis-mist-broad": 0.55, "khgis-mist-size": 30}}));
+        // A sandy shore round the water.
+        layers.push(json!({"id": "shore", "type": "line", "source": "omt", "source-layer": "water", "layout": {"line-join": "round"},
+            "filter": ["!=", ["get", "brunnel"], "tunnel"], "paint": {"line-color": "#F1E3BC", "line-width": 3.0}}));
+    }
     if p.vector && p.areas {
         layers.push(json!({"id": "water", "type": "fill", "source": "omt", "source-layer": "water",
             "filter": ["!=", ["get", "brunnel"], "tunnel"], "paint": {"fill-color": p.water}}));
         layers.push(json!({"id": "waterway", "type": "line", "source": "omt", "source-layer": "waterway", "minzoom": 8,
             "filter": ["!=", ["get", "brunnel"], "tunnel"], "layout": {"line-cap": "round", "line-join": "round"},
             "paint": {"line-color": p.river, "line-width": ["match", ["get", "class"], "river", width(&[(8.0, 0.6), (12.0, 1.6), (16.0, 6.0)], 1.0), width(&[(11.0, 0.3), (16.0, 2.0)], 1.0)]}}));
+    }
+    if painted {
+        layers.push(json!({"id": "waterline", "type": "line", "source": "omt", "source-layer": "water", "layout": {"line-join": "round"},
+            "filter": ["!=", ["get", "brunnel"], "tunnel"], "paint": {"line-color": "#2B6177", "line-width": 0.8}}));
     }
     if let Some((minor, index, _, from)) = p.contour {
         layers.push(json!({"id": "contour", "type": "line", "source": "contours", "source-layer": "contours", "minzoom": from,
@@ -886,6 +948,22 @@ mod tests {
         let (dem, _, z) = crate::contours::split(&template).unwrap();
         assert_eq!((dem, z), (TERRARIUM.replace("{z}", "12").as_str(), 12));
         assert!(contours("standard").is_some() && contours("streets").is_none());
+    }
+
+    #[test]
+    fn imhof_relief_paints_heights_light_and_mist_under_the_water() {
+        let doc = document(&url("imhof", None, None)).unwrap();
+        let ids: Vec<&str> = doc["layers"].as_array().unwrap().iter().filter_map(|l| l["id"].as_str()).collect();
+        let at = |id: &str| ids.iter().position(|i| *i == id).unwrap_or_else(|| panic!("{id}: {ids:?}"));
+        assert!(at("heights") < at("hillshade") && at("hillshade") < at("valley-mist"));
+        assert!(at("valley-mist") < at("shore") && at("shore") < at("water") && at("water") < at("waterline"));
+        assert!(!ids.contains(&"landcover-wood"));
+        let style = crate::style::Style::parse(&doc).unwrap();
+        let kind = |id: &str| style.layers.iter().find(|l| l.id == id).unwrap();
+        assert!(kind("heights").color_relief_ramp(9.0).is_some());
+        let mist = kind("valley-mist");
+        assert_eq!((mist.kind, mist.mist(9.0).size, mist.mist(9.0).color), (crate::style::LayerKind::Mist, 30.0, [234, 241, 228]));
+        assert!(listed().any(|s| s.0 == "imhof"));
     }
 
     #[test]

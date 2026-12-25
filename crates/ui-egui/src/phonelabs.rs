@@ -1024,7 +1024,8 @@ fn raster_drawn(app: &RustGisApp, layer: &str) -> (RasterDraw, usize, Vec<(f64, 
 }
 
 /// The relief looks offered on the phone: (look id, name).
-const RELIEF_LOOKS: [(&str, &str); 6] = [
+const RELIEF_LOOKS: [(&str, &str); 7] = [
+    ("imhof-mist", "Imhof Valley Mist"),
     ("soft-meadow", "Soft meadow"),
     ("earth-contours", "Earth with contours"),
     ("dramatic-grey", "Dramatic grey"),

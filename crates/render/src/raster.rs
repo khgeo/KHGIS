@@ -12,7 +12,7 @@ use rustgis_map::Globe;
 use rustgis_map::projection::Flat;
 use rustgis_map::raster::{
     Colorizer, Flats, IlluminatedContours, RasterMask, RasterRenderer, RasterStyle, ReliefTint, Resampling, Rock, Screen, ScreenKind,
-    hillshade, relief_hillshade, slope,
+    ValleyMist, hillshade, relief_hillshade, slope,
 };
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
@@ -701,6 +701,20 @@ fn draw_with(
     if let (Some(tint), Some((_, altitude, _))) = (style.relief_tint, relief) {
         tint_relief(&mut lay, shade, &tint, altitude, threads);
     }
+    // The picture's first pixel's place in the map's own pixel grid: what is worked out in cells
+    // keeps to the map as it moves.
+    let per = view.pixels_per_point / k.max(1e-6);
+    let phase = {
+        let res = view.camera.res.max(1e-12);
+        (
+            (view.camera.center.x / res - view.width / 2.0) * per + x0 as f64,
+            (-view.camera.center.y / res - view.height / 2.0) * per + y0 as f64,
+        )
+    };
+    if let Some(m) = style.mist.filter(|_| style.renderer.bands().len() == 1) {
+        let azimuth = relief.map_or(315.0, |(a, _, _)| a) - view.camera.bearing;
+        lay_mist(&mut lay, vals, nb, &m, m.size.clamp(ValleyMist::SIZES.0, ValleyMist::SIZES.1) * per, azimuth, phase, threads);
+    }
     if let Some(c) = style.contours.as_ref().filter(|_| style.renderer.bands().len() == 1) {
         let azimuth = relief.map_or(315.0, |(a, _, _)| a) - view.camera.bearing;
         let width = c.width.clamp(0.1, IlluminatedContours::MAX_WIDTH) * view.pixels_per_point / k.max(1e-6);
@@ -709,13 +723,6 @@ fn draw_with(
         illuminate_contours(&mut lay, vals, nb, bw, c, width, azimuth, range, threads);
     }
     if let Some(sc) = style.screen {
-        // The cells keep to the map: their phase is the map's position, in this picture's pixels.
-        let per = view.pixels_per_point / k.max(1e-6);
-        let res = view.camera.res.max(1e-12);
-        let phase = (
-            (view.camera.center.x / res - view.width / 2.0) * per + x0 as f64,
-            (-view.camera.center.y / res - view.height / 2.0) * per + y0 as f64,
-        );
         print_screen(&mut lay, &sc, sc.size.clamp(Screen::SIZES.0, Screen::SIZES.1) * per, phase, threads);
     }
     // Drawn at its own size and fully opaque: a plain copy over, much cheaper than the
@@ -749,6 +756,36 @@ fn tint_relief(lay: &mut Pixmap, shade: &[u8], tint: &ReliefTint, altitude: f64,
             let sh = f64::from(sh);
             let (to, t) = if sh >= flat { (light, (sh - flat) / (255.0 - flat)) } else { (dark, (flat - sh) / flat) };
             mix_premultiplied(px, to, t.clamp(0.0, 1.0) * strength);
+        }
+    });
+}
+
+/// Lays the mist `m` in the valleys of the heights drawn (`vals`, `nb` to a pixel, the first the
+/// band's), its windows `size` pixels, with whole ridges lit from `azimuth` (see
+/// [`rustgis_tiles::mist`]).
+#[expect(clippy::too_many_arguments, reason = "the picture, its values and how the mist is laid")]
+fn lay_mist(lay: &mut Pixmap, vals: &[f32], nb: usize, m: &ValleyMist, size: f64, azimuth: f64, phase: (f64, f64), threads: usize) {
+    use rustgis_tiles::mist::{Field, Mist};
+    let (w, h) = (lay.width() as usize, lay.height() as usize);
+    let at = |i: usize| vals.get(i * nb).copied().unwrap_or(f32::NAN);
+    let inside = |x: isize, y: isize| match (usize::try_from(x), usize::try_from(y)) {
+        (Ok(x), Ok(y)) if x < w && y < h => at(y * w + x),
+        _ => f32::NAN,
+    };
+    let [r, g, b, _] = m.color.0;
+    let mist = Mist {
+        color: [r, g, b],
+        amount: m.amount.clamp(0.0, 1.0) as f32,
+        broad: m.broad.clamp(0.0, 1.0) as f32,
+        size: size as f32,
+        azimuth: azimuth as f32,
+    };
+    let Some(field) = Field::new(inside, (w, h), 0, phase, mist) else { return };
+    let rows = h.div_ceil(threads.max(1)).max(1);
+    each_chunk(threads.max(1), lay.data_mut().chunks_mut(rows * w * 4).enumerate(), |(ci, out)| {
+        for (j, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let i = ci * rows * w + j;
+            field.lay(px, i % w, i / w, at(i));
         }
     });
 }

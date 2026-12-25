@@ -8066,6 +8066,7 @@ fn every_relief_look_applies_and_draws_its_own() {
         let recipe: Value = serde_json::from_str(crate::cmd::raster::RELIEF_LOOKS.iter().find(|l| l.0 == look).unwrap().2).unwrap();
         assert_eq!(style.contours.is_some(), !recipe["contours"].is_null(), "{look}");
         assert_eq!(style.screen.is_some(), !recipe["screen"].is_null(), "{look}");
+        assert_eq!(style.mist.is_some(), !recipe["mist"].is_null(), "{look}");
         assert_eq!(style.relief_tint.is_some(), !recipe["tint"].is_null(), "{look}");
         if let rustgis_map::RasterRenderer::ShadedRelief { shadow, aerial, .. } = style.renderer {
             let light = &recipe["light"];
@@ -8091,6 +8092,9 @@ fn every_relief_look_applies_and_draws_its_own() {
         json!({"screen": 3}),
         json!({"contours": {"lines": 1000}}),
         json!({"contours": {"index": 2.5}}),
+        json!({"mist": {"amount": 2}}),
+        json!({"mist": {"size": 1}}),
+        json!({"mist": 4}),
     ] {
         assert!(s.run("raster.reliefStyle", &bad).is_err(), "{bad}");
     }
@@ -8101,6 +8105,13 @@ fn every_relief_look_applies_and_draws_its_own() {
     );
     let out = s.run("raster.reliefStyle", &json!({"contours": {"lines": 20, "uniform": true, "index": 5}})).unwrap();
     assert_eq!((out["contours"]["uniform"].as_bool(), out["contours"]["index"].as_u64()), (Some(true), Some(5)));
+    // Mist: its parts changed one at a time, the others kept; taken off with false.
+    let out = s.run("raster.reliefStyle", &json!({"mist": {"size": 50}})).unwrap();
+    assert_eq!((out["mist"]["size"].as_f64(), out["mist"]["amount"].as_f64()), (Some(50.0), Some(0.88)));
+    let out = s.run("raster.reliefStyle", &json!({"mist": {"amount": 0.5, "color": "#FFFFFF"}})).unwrap();
+    assert_eq!((out["mist"]["size"].as_f64(), out["mist"]["color"].as_str()), (Some(50.0), Some("#FFFFFF")));
+    assert!(out["contours"].is_object(), "the contours kept");
+    assert!(s.run("raster.reliefStyle", &json!({"mist": false})).unwrap()["mist"].is_null());
 }
 
 /// The relief styles: a Swiss light and shade in colour (another style becoming a Shaded Relief),

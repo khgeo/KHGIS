@@ -232,6 +232,16 @@ pub(crate) fn draw_layers(
     let mut boxes: Boxes = HashMap::new();
     // An elevation source's heights, read once for its layers, by source and resampling.
     let mut grids: HashMap<(String, bool), dem::Grid> = HashMap::new();
+    // How many pixels past the picture an elevation source's heights are needed: one for slopes,
+    // more for mist, which looks at the ground round each place.
+    let dem_margin = |src_id: &str| {
+        r.style
+            .layers
+            .iter()
+            .filter(|l| l.kind == LayerKind::Mist && l.source.as_deref() == Some(src_id) && l.visible_at(zoom))
+            .map(|l| crate::mist::Mist::margin(l.mist(zoom).size * frame.ppp))
+            .fold(1, usize::max)
+    };
     // The sprite, fetched the first time a layer needs it.
     let mut sprite_state: Option<Option<Arc<Sprite>>> = None;
     let mut sprite = |pending: &mut bool| -> Option<Arc<Sprite>> {
@@ -289,7 +299,11 @@ pub(crate) fn draw_layers(
             } else {
                 0.0
             };
-            let pad = if matches!(src, Source::RasterDem { .. }) { 2.0 * frame.m_per_px } else { f64::from(pixels) * frame.m_per_px };
+            let pad = if matches!(src, Source::RasterDem { .. }) {
+                (1 + dem_margin(src_id)) as f64 * frame.m_per_px
+            } else {
+                f64::from(pixels) * frame.m_per_px
+            };
             let reach = Extent::new(view.min_x - pad, view.min_y - pad, view.max_x + pad, view.max_y + pad);
             let selected = tiles_in(src, &reach, None, frame, zoom, &mut out.pending, &mut out.error);
             retry |= selected.retry;
@@ -300,13 +314,14 @@ pub(crate) fn draw_layers(
         }
         let Some(list) = items.get(src_id) else { continue };
         match layer.kind {
-            LayerKind::Hillshade | LayerKind::ColorRelief => {
+            LayerKind::Hillshade | LayerKind::ColorRelief | LayerKind::Mist => {
                 let Some(t) = target.as_deref_mut() else { continue };
                 let Some(Source::RasterDem { encoding, .. }) = r.style.source(src_id) else { continue };
                 let nearest = layer.resampling_nearest(zoom);
-                let grid =
-                    grids.entry((src_id.to_string(), nearest)).or_insert_with(|| dem::Grid::read(list, *encoding, frame, (w, h), nearest));
-                dem::draw(t, layer, grid, zoom);
+                let grid = grids
+                    .entry((src_id.to_string(), nearest))
+                    .or_insert_with(|| dem::Grid::read(list, *encoding, frame, (w, h), nearest, dem_margin(src_id)));
+                dem::draw(t, layer, grid, zoom, frame.ppp);
             }
             LayerKind::Raster => {
                 let Some(t) = target.as_deref_mut() else { continue };

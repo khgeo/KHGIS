@@ -612,6 +612,23 @@ Illuminated contours can be **coloured by height** (`raster.reliefStyle`'s conto
 `colors`, low to high, over the band's whole range) and **glow** (`glow`: a soft light three times
 the line's width round it).
 
+### Imhof's painted mountains
+
+Eduard Imhof painted relief with warm light, blue-grey shade and pale mist lying in the valleys.
+KHGIS draws this in two ways:
+
+- **On any map, with no data of your own:** choose the **Imhof Relief** basemap (Basemap menu, KHGIS
+  Map Styles; `map.styleBasemap={"style":"imhof"}`). It colours the world's terrain by height, lights
+  it, lays the mist, and draws turquoise lakes with a sandy shore, soft roads and brown names.
+- **On your own elevation layer:** select it and choose **Imhof Valley Mist** in Relief look
+  (`raster.reliefLook={"look":"imhof-mist"}`). Its colours follow your layer's own heights.
+
+**Valley mist** works with every relief look and with a plain colour ramp. Tick it below Relief look,
+then set how thick the mist is and how wide the valleys it fills are. Mist lies where the ground is low
+for its surroundings, so a high valley takes it as a plain does. By command, `raster.reliefStyle` with
+`"mist": {"amount": 0.9, "size": 40, "broad": 0.5, "color": "#EAF1E4"}`; `broad` is the light and shade
+on whole ridges, and `false` takes the mist off.
+
 Six relief looks for dark maps join the others (`raster.reliefLook`): **Neon Gold Contours**
 (gold contour lines on black), **Hologram** (glowing contours coloured by height, blue to orange, over a navy-to-violet relief), **LiDAR
 Heights** (the Turbo colours of a point cloud by height, lit), **Paper Cut** (green-to-orange

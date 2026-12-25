@@ -146,7 +146,7 @@ fn drawn_source(r: &Resolved, level: u8) -> Option<String> {
                     _ => source = Some(id),
                 }
             }
-            LayerKind::Raster | LayerKind::Hillshade | LayerKind::ColorRelief => return None,
+            LayerKind::Raster | LayerKind::Hillshade | LayerKind::ColorRelief | LayerKind::Mist => return None,
         }
     }
     source.map(String::from)

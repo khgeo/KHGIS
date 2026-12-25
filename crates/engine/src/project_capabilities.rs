@@ -208,6 +208,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("point-spikes", command_raises_points),
     ("point-pulse", command_pulses_points),
     ("contour-colors", command_colours_contours),
+    ("raster-mist", command_lays_mist),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -318,6 +319,28 @@ fn command_colours_contours(id: &str, params: &Value) -> bool {
             })
         }
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_colours_contours)),
+        _ => false,
+    }
+}
+
+/// Mist in a raster's valleys: an older reader draws the relief without it and saves it away.
+fn lays_mist(layer: &Layer) -> bool {
+    layer.raster.as_ref().is_some_and(|r| r.style.mist.is_some())
+}
+
+/// A saved command that lays valley mist, itself or in a relief look.
+fn command_lays_mist(id: &str, params: &Value) -> bool {
+    let laid = |m: &Value| m.is_object() || m.as_bool() == Some(true);
+    match id {
+        "raster.reliefStyle" => params.get("mist").is_some_and(laid),
+        "raster.reliefLook" => {
+            let want = params.get("look").and_then(Value::as_str).unwrap_or("").trim();
+            crate::cmd::raster::RELIEF_LOOKS.iter().any(|(i, n, recipe)| {
+                (i.eq_ignore_ascii_case(want) || n.eq_ignore_ascii_case(want))
+                    && serde_json::from_str::<Value>(recipe).ok().and_then(|r| r.get("mist").map(laid)).unwrap_or(false)
+            })
+        }
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_lays_mist)),
         _ => false,
     }
 }
@@ -1522,6 +1545,7 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         (layer.spikes.is_some(), "point-spikes"),
         (layer.pulse.is_some(), "point-pulse"),
         (colours_contours(layer), "contour-colors"),
+        (lays_mist(layer), "raster-mist"),
         (layer.size_by.is_some(), super::SIZE_BY_CAPABILITY),
         (layer.has_picture_markers(), "picture-markers"),
         (layer.any_picture(svg_picture), "svg-markers"),
@@ -1564,11 +1588,12 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
     let (mut neutral, mut tiling, mut screens) = (false, false, false);
-    let (mut spikes, mut pulse, mut contour_colors) = (false, false, false);
+    let (mut spikes, mut pulse, mut contour_colors, mut mist) = (false, false, false, false);
     for map in maps {
         spikes |= map.layers.iter().any(|l| l.spikes.is_some());
         pulse |= map.layers.iter().any(|l| l.pulse.is_some());
         contour_colors |= map.layers.iter().any(colours_contours);
+        mist |= map.layers.iter().any(lays_mist);
         tiling |= map.layers.iter().any(Layer::has_tiling_fills);
         screens |= map.layers.iter().any(sets_screen_shape);
         offline_area_id |= map.offline_area_id.is_some();
@@ -1646,6 +1671,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (spikes, "point-spikes"),
         (pulse, "point-pulse"),
         (contour_colors, "contour-colors"),
+        (mist, "raster-mist"),
         (legends, "normalized-legend-urls"),
         (sized, super::SIZE_BY_CAPABILITY),
         (pictures, "picture-markers"),
@@ -2173,6 +2199,8 @@ mod tests {
             (&["point-spikes"], "layer.spikes", json!({"field": "height"})),
             (&["point-pulse"], "layer.pulse", json!({"period": 2})),
             (&["contour-colors"], "raster.reliefStyle", json!({"contours": {"glow": true}})),
+            (&["raster-mist"], "raster.reliefStyle", json!({"mist": true})),
+            (&["raster-mist"], "raster.reliefLook", json!({"look": "imhof-mist"})),
             (&["layout-frame-border"], "layout.update", json!({"element": 1, "border": {}})),
             (&["layout-section"], "layout.update", json!({"element": 1, "section": {"name": "A", "y": 0}})),
             (&["layout-profile"], "layout.import", json!({"text": profile_layout})),

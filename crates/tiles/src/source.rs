@@ -414,7 +414,7 @@ fn resolve_sources(style: &mut Style, spec: &Spec, base: &address::Origin) -> Re
             match l.kind {
                 LayerKind::Background | LayerKind::Other => false,
                 LayerKind::Raster => !matches!(source, Some(Source::Raster { .. } | Source::RasterDem { .. })),
-                LayerKind::Hillshade | LayerKind::ColorRelief => !matches!(source, Some(Source::RasterDem { .. })),
+                LayerKind::Hillshade | LayerKind::ColorRelief | LayerKind::Mist => !matches!(source, Some(Source::RasterDem { .. })),
                 LayerKind::Fill | LayerKind::FillExtrusion | LayerKind::Line | LayerKind::Circle | LayerKind::Symbol => {
                     !matches!(source, Some(Source::Vector { .. }))
                 }

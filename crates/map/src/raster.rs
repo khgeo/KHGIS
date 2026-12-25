@@ -1999,6 +1999,10 @@ pub struct RasterStyle {
     /// Relief), from the values as drawn. None, the default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contours: Option<IlluminatedContours>,
+    /// Pale mist in the valleys of a one-band style, and light and shade on whole ridges (Imhof's
+    /// relief paintings), from the values as drawn. None, the default: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mist: Option<ValleyMist>,
     /// A screen the picture is printed through last (halftone dots, line hatching, hexagon
     /// cubes). None, the default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2086,6 +2090,29 @@ pub struct Screen {
 impl Screen {
     /// The smallest and largest cell (points).
     pub const SIZES: (f64, f64) = (1.5, 64.0);
+}
+
+/// Mist in the valleys, as in Imhof's relief paintings: each place low for the ground within
+/// `size` points of it (about the width of the valleys to fill) moves toward `color` by up to
+/// `amount` (0 to 1), however high above the sea it is; and whole ridges are lit from the sun's
+/// side and shaded on the other by `broad` (0 to 1).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ValleyMist {
+    pub color: Rgba,
+    pub amount: f64,
+    pub size: f64,
+    pub broad: f64,
+}
+
+impl ValleyMist {
+    /// The narrowest and widest valleys (points).
+    pub const SIZES: (f64, f64) = (4.0, 200.0);
+}
+
+impl Default for ValleyMist {
+    fn default() -> ValleyMist {
+        ValleyMist { color: Rgba::rgb(234, 241, 228), amount: 0.88, size: 30.0, broad: 0.5 }
+    }
 }
 
 /// A Shaded Relief's light and shade in colour: slopes facing the sun move toward `light`, and
@@ -2391,6 +2418,7 @@ impl RasterStyle {
             mask: RasterMask::default(),
             relief_tint: None,
             contours: None,
+            mist: None,
             screen: None,
             look: None,
         }
@@ -2435,6 +2463,7 @@ impl RasterStyle {
             mask: RasterMask::default(),
             relief_tint: None,
             contours: None,
+            mist: None,
             screen: None,
             look: None,
         }
