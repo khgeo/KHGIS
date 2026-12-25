@@ -1317,7 +1317,8 @@
           "raster-screen-shapes",
           "point-spikes",
           "point-pulse",
-          "contour-colors"
+          "contour-colors",
+          "raster-mist"
         ],
         "type": "string"
       },
@@ -1470,7 +1471,8 @@
     "raster-screen-shapes",
     "point-spikes",
     "point-pulse",
-    "contour-colors"
+    "contour-colors",
+    "raster-mist"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2
