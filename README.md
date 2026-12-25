@@ -19,6 +19,13 @@ KHGIS is a desktop and web GIS made for Cambodian work, usable without setup: th
 are bundled, and the everyday tasks — load a province, find villages far from a school, print an
 A4 map — are single commands.
 
+## Demo video
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=t9KHClgGL4s"><img src="https://img.youtube.com/vi/t9KHClgGL4s/hqdefault.jpg" width="640" alt="Watch the KHGIS v0.1 demo on YouTube"></a><br>
+  <sub><b><a href="https://www.youtube.com/watch?v=t9KHClgGL4s">▶ KHGIS v0.1: one project, one file, one environment</a></b> (6 min 17 s, YouTube)</sub>
+</p>
+
 ## Screenshots
 
 <table>

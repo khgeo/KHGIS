@@ -27,6 +27,16 @@ Related: [Getting Started](getting-started.md) · [Data](user-guide/data.md) ·
 [Cartography](user-guide/cartography.md) · [Analysis](user-guide/analysis.md) ·
 [Maps and Basemaps](user-guide/maps.md) · [AI Assistant](user-guide/assistant.md)
 
+## KHGIS v0.1: One Project, One File, One Environment
+
+<div class="video-embed">
+  <iframe src="https://www.youtube-nocookie.com/embed/t9KHClgGL4s" title="KHGIS v0.1: One Project, One File, One Environment" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+</div>
+
+**6:17, December 2026, [Watch on YouTube](https://youtu.be/t9KHClgGL4s)**
+
+A demo by YAM Sarath, on his channel ភូមិវិទ្យាបច្ចេកទេស - Technical Geography.
+
 ## More videos
 
 The channel also covers GeoLibre, GeoAI, DuckDB and geospatial Python more broadly:
