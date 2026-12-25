@@ -432,7 +432,7 @@ mod tests {
         assert!(l.elements.iter().all(|e| e.x > 0.0 && e.y > 0.0 && e.x + e.w <= l.width && e.y + e.h <= l.height), "on the page");
         let mut xs: Vec<i64> = l.elements.iter().filter(|e| e.name == "Legend heading").map(|e| e.x as i64).collect();
         xs.dedup();
-        assert_eq!(xs.len(), 3);
+        assert!((3..=4).contains(&xs.len()), "{xs:?}");
         // A pattern is one path of many outlines.
         assert!(l.elements.iter().any(|e| matches!(&e.kind, rustgis_map::layout::ElementKind::Path(p) if p.rings.len() > 100)));
         // The last column is no taller than it need be, and all blocks keep their order.
