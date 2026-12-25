@@ -1177,7 +1177,7 @@ mod tests {
     fn khgis_map_styles_are_set_and_their_light_changed() {
         let mut s = Session::new(Project::default());
         let listed = s.run("map.styleBasemap", &json!({})).unwrap();
-        assert_eq!(listed["styles"].as_array().map(Vec::len), Some(10));
+        assert_eq!(listed["styles"].as_array().map(Vec::len), Some(11));
         assert!(listed.get("showing").is_none());
         s.run("map.addTiles", &json!({"url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "name": "OSM"})).unwrap();
         let r = s.run("map.styleBasemap", &json!({"style": "standard"})).unwrap();

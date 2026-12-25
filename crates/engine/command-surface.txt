@@ -620,7 +620,7 @@ raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path
 raster.rasterize layer field? value? nodata? crs? cellSize? origin? extent? grid? name? path? ran?
 raster.recode layer map names? colors? name?
 raster.reliefLook layer? look?
-raster.reliefStyle layer? preset? light? shadow? strength? contours? screen?
+raster.reliefStyle layer? preset? light? shadow? strength? contours? screen? mist?
 raster.resampling layer? type
 raster.retouch layer method size? angle? iterations? radius? amount? percentile? band? name? ran?
 raster.rotation layer? angle
