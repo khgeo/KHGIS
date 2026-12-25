@@ -181,7 +181,7 @@ mod tests {
             assert!(w > 200 && h > 300 && seen.insert(px.clone()), "{s:?}: {w} x {h}");
             // Its corners are clear, and it isn't all one thing.
             assert_eq!(px[3], 0, "{s:?}");
-            assert!(px.chunks_exact(4).any(|p| p[3] == 255));
+            assert!(px.as_chunks::<4>().0.iter().any(|p| p[3] == 255));
         }
         for (old, now) in BEFORE {
             assert_eq!(ArrowStyle::from_name(old), Some(now));
