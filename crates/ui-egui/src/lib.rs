@@ -10073,6 +10073,7 @@ mod record_tests {
             "layout.addElement",
             "layout.update",
             "layout.frameZoom",
+            "layout.look",
             "report.update",
             "share.replaceWebLayer",
         ];

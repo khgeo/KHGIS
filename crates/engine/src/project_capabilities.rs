@@ -211,7 +211,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("point-pulse", command_pulses_points),
     ("contour-colors", command_colours_contours),
     ("raster-mist", command_lays_mist),
-    ("layout-look", |id, _| id == "layout.look"),
+    ("layout-look", command_sets_look),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -246,6 +246,15 @@ fn command_sets_tiling_fill(id: &str, params: &Value) -> bool {
     }
 }
 
+/// A saved `layout.look`: an older reader has no such command.
+fn command_sets_look(id: &str, params: &Value) -> bool {
+    match id {
+        "layout.look" => true,
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_look)),
+        _ => false,
+    }
+}
+
 /// Whether an element is a drawing blended or filled in a way an older reader doesn't know.
 fn newer_path(e: &rustgis_map::layout::Element) -> bool {
     let rustgis_map::layout::ElementKind::Path(p) = &e.kind else { return false };
@@ -267,7 +276,7 @@ fn command_sets_new_blend(id: &str, params: &Value) -> bool {
 fn command_sets_inner_glow(id: &str, params: &Value) -> bool {
     match id {
         "layer.innerGlow" => true,
-        "layer.fillLayers" | "layout.path" => params.get("fills").and_then(Value::as_array).is_some_and(|l| {
+        "layer.fillLayers" | "layout.addPath" | "layout.setPath" => params.get("fills").and_then(Value::as_array).is_some_and(|l| {
             l.iter().any(|f| {
                 let strewn = f.get("tiling").and_then(Value::as_str);
                 f.get("fade").and_then(Value::as_f64).is_some_and(|d| d > 0.0)
