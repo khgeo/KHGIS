@@ -1314,11 +1314,14 @@
           "shaded-relief-generalize",
           "shaded-relief-neutral",
           "fill-tiling",
+          "inner-glow",
+          "blend-modes",
           "raster-screen-shapes",
           "point-spikes",
           "point-pulse",
           "contour-colors",
-          "raster-mist"
+          "raster-mist",
+          "layout-look"
         ],
         "type": "string"
       },
@@ -1468,11 +1471,14 @@
     "shaded-relief-generalize",
     "shaded-relief-neutral",
     "fill-tiling",
+    "inner-glow",
+    "blend-modes",
     "raster-screen-shapes",
     "point-spikes",
     "point-pulse",
     "contour-colors",
-    "raster-mist"
+    "raster-mist",
+    "layout-look"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2
