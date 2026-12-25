@@ -75,6 +75,7 @@ mod geolibreui;
 mod geometrycalc;
 mod globe_drape;
 mod globeopts;
+mod glowpicker;
 mod graphicformat;
 pub mod icons;
 mod inuse;
@@ -6803,7 +6804,8 @@ impl RustGisApp {
                     Some("polygonShape") => Some("polygonShape"),
                     Some("star") => Some("star"),
                     Some("rectangleShape") => Some("rectangleShape"),
-                    _ => None,
+                    Some(t) => layoutview::design::TOOLS.iter().map(|x| x.2).find(|x| *x == t),
+                    None => None,
                 };
                 layoutview::take_up(self, tool.map_or(layoutview::PageTool::Select, layoutview::PageTool::Draw));
             }

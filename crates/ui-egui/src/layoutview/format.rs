@@ -7,7 +7,7 @@ mod exploded;
 mod frame;
 mod legend;
 mod north;
-mod paths;
+pub(super) mod paths;
 mod picture;
 mod scalebar;
 mod shapes;
@@ -201,10 +201,17 @@ pub fn format(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if app.ui.qgis_layout
         && let Some((li, l)) = layout.as_ref()
     {
-        // Its tabs: Items, and Auto Layout's gallery of finished layouts in several styles.
-        if super::auto::tabs(app, ui) {
-            super::auto::panel(app, ui, l, t);
-            return;
+        // Its tabs: Items, Design's layers and effects, and Auto Layout's gallery of finished layouts in several styles.
+        match super::auto::tabs(app, ui) {
+            super::auto::Tab::Items => {}
+            super::auto::Tab::Design => {
+                super::design::panel(app, ui, l, *li, t);
+                return;
+            }
+            super::auto::Tab::Auto => {
+                super::auto::panel(app, ui, l, t);
+                return;
+            }
         }
         super::items::items_list(app, ui, l, *li, t);
         ui.add_space(6.0);

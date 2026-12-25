@@ -55,6 +55,7 @@ pub mod testing;
 mod text;
 mod tilings;
 mod value_mask;
+pub use pattern_fill::fills_picture;
 pub use text::CALLOUT_WIDTH;
 mod frame_cache;
 pub mod frame_times;
@@ -8176,6 +8177,12 @@ pub(crate) fn blend_mode(b: rustgis_map::effects::Blend) -> tiny_skia::BlendMode
         Blend::Darken => tiny_skia::BlendMode::Darken,
         Blend::Lighten => tiny_skia::BlendMode::Lighten,
         Blend::Difference => tiny_skia::BlendMode::Difference,
+        Blend::SoftLight => tiny_skia::BlendMode::SoftLight,
+        Blend::HardLight => tiny_skia::BlendMode::HardLight,
+        Blend::ColorDodge => tiny_skia::BlendMode::ColorDodge,
+        Blend::ColorBurn => tiny_skia::BlendMode::ColorBurn,
+        Blend::Color => tiny_skia::BlendMode::Color,
+        Blend::Luminosity => tiny_skia::BlendMode::Luminosity,
     }
 }
 
@@ -14830,8 +14837,8 @@ mod tests {
         let hatch = rustgis_map::fills::FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 2.0, offset: 0.0 };
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "geo") {
             l.fill_layers = vec![
-                rustgis_map::fills::FillLayer { color: None, pattern: rustgis_map::fills::FillPattern::Solid },
-                rustgis_map::fills::FillLayer { color: Some(blue), pattern: hatch },
+                rustgis_map::fills::FillLayer { color: None, pattern: rustgis_map::fills::FillPattern::Solid, fade: None },
+                rustgis_map::fills::FillLayer { color: Some(blue), pattern: hatch, fade: None },
             ];
         }
         let frame = render(&mut m, &view).expect("a frame");
@@ -16507,6 +16514,7 @@ mod tests {
                 displacement: [0.0, 0.0],
                 offset: [0.0, 0.0],
             },
+            fade: None,
         };
         let inked = |m: &mut Map, marker| {
             m.layer_mut(id).unwrap().fill_layers = vec![dots(marker)];
@@ -16542,8 +16550,8 @@ mod tests {
         let plain = rgb(&before, 100, 100);
         // Hatched: red lines 6 points apart across the square's light fill, nothing outside it.
         m.layer_mut(id).unwrap().fill_layers = vec![
-            FillLayer { color: Some(Rgba::rgb(240, 240, 240)), pattern: FillPattern::Solid },
-            FillLayer { color: Some(red), pattern: FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 } },
+            FillLayer { color: Some(Rgba::rgb(240, 240, 240)), pattern: FillPattern::Solid, fade: None },
+            FillLayer { color: Some(red), pattern: FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 }, fade: None },
         ];
         let r = render(&mut m, &view).unwrap();
         let rows: Vec<u32> = (60..140).filter(|&y| rgb(&r, 100, y).0 > 200 && rgb(&r, 100, y).1 < 120).collect();
@@ -16577,7 +16585,7 @@ mod tests {
             displacement: [5.0, 0.0],
             offset: [0.0, 0.0],
         };
-        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(blue), pattern: dots }];
+        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(blue), pattern: dots, fade: None }];
         let r = render(&mut m, &view).unwrap();
         let bluish = (60..140).flat_map(|y| (60..140).map(move |x| (x, y))).filter(|&(x, y)| rgb(&r, x, y) == (0, 0, 255)).count();
         assert!(bluish > 20, "dots: {bluish}");
@@ -16586,7 +16594,7 @@ mod tests {
         m.layer_mut(id).unwrap().renderer =
             rustgis_map::Renderer::unique(&m.layer(id).unwrap().dataset, &[], "kind", rustgis_map::Ramp::default(), base).unwrap();
         if let rustgis_map::Renderer::Unique { class_fills, .. } = &mut m.layer_mut(id).unwrap().renderer {
-            class_fills.insert("a".into(), vec![FillLayer { color: Some(red), pattern: FillPattern::Solid }]);
+            class_fills.insert("a".into(), vec![FillLayer { color: Some(red), pattern: FillPattern::Solid, fade: None }]);
         }
         let r = render(&mut m, &view).unwrap();
         assert_eq!(rgb(&r, 100, 100), (255, 0, 0), "its class's fill");
@@ -16630,7 +16638,7 @@ mod tests {
         let (lo, hi) = (*inside.first().unwrap(), *inside.last().unwrap());
         let (mid, span) = ((lo + hi) / 2, (hi - lo) as f32);
         let set = |m: &mut Map, pattern: FillPattern| {
-            m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(red), pattern }];
+            m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(red), pattern, fade: None }];
             render(m, &view).unwrap()
         };
         let redness = |r: &Rendered, x: u32, y: u32| {
@@ -16742,7 +16750,7 @@ mod tests {
         // a square near 3,000 pixels across, red at its edge and blue at its middle.
         let big = View { width: 3000.0, height: 3000.0, camera: Camera { res: 37.0, ..camera }, ..view };
         let (mut m, id) = map_of(vec![vec![ring(-0.5, -0.5, 0.5, 0.5)]]);
-        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(red), pattern: burst(None, false) }];
+        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(red), pattern: burst(None, false), fade: None }];
         let r = render(&mut m, &big).unwrap();
         let inside: Vec<u32> = (0..3000).filter(|&x| r.pixmap.pixel(x, 1500).is_some_and(|p| p.alpha() > 0 && (p.green() < 250))).collect();
         let (blo, bhi) = (*inside.first().unwrap(), *inside.last().unwrap());
@@ -16759,8 +16767,11 @@ mod tests {
         // place on the map as it pans: a map point the same colour before and after.
         let (mut m, id) = map_of(vec![vec![ring(-0.5, -0.5, 0.5, 0.5)]]);
         let far_out = GradientPoint::At([1.0, 0.5]);
-        m.layer_mut(id).unwrap().fill_layers =
-            vec![FillLayer { color: Some(red), pattern: gradient(GradientShape::Radial, GradientPoint::CENTROID, far_out, 0.0) }];
+        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer {
+            color: Some(red),
+            pattern: gradient(GradientShape::Radial, GradientPoint::CENTROID, far_out, 0.0),
+            fade: None,
+        }];
         let near_corner = Camera { center: lonlat_to_merc(Coord::new(0.3, 0.3)), res: 25.0, ..camera };
         let a = render(&mut m, &View { camera: near_corner, ..view }).unwrap();
         let panned = Camera { center: Coord::new(near_corner.center.x + 20.0 * 25.0, near_corner.center.y), ..near_corner };
@@ -16776,7 +16787,7 @@ mod tests {
             Coord::new(0.45, 0.45),
             Coord::new(-0.45, -0.45),
         ]]]);
-        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(red), pattern: burst(None, false) }];
+        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(red), pattern: burst(None, false), fade: None }];
         let r = render(&mut m, &big).unwrap();
         let row: Vec<u32> = (0..3000).filter(|&x| r.pixmap.pixel(x, 1500).is_some_and(|p| p.alpha() > 0 && p.green() < 250)).collect();
         assert!(row.len() >= 5 && row.len() < 20, "the strip across the middle row: {row:?}");
@@ -16817,7 +16828,8 @@ mod tests {
         };
         let plain = ink(&mut m);
         assert!(!plain.is_empty() && plain.iter().all(|(r, b)| b >= r), "the symbol's blue: {plain:?}");
-        m.layer_mut(id).unwrap().fill_layers = vec![FillLayer { color: Some(Rgba::rgb(255, 0, 0)), pattern: FillPattern::Solid }];
+        m.layer_mut(id).unwrap().fill_layers =
+            vec![FillLayer { color: Some(Rgba::rgb(255, 0, 0)), pattern: FillPattern::Solid, fade: None }];
         let filled = ink(&mut m);
         assert!(!filled.is_empty() && filled.iter().all(|(r, b)| r > b), "its red fill: {filled:?}");
         // Far smaller (0.15 across), still blended in, not lost as a path of no area.
@@ -16830,7 +16842,7 @@ mod tests {
         let tiny = small.add_dataset(d);
         let l = small.layer_mut(tiny).unwrap();
         l.renderer = rustgis_map::Renderer::Single(symbol);
-        l.fill_layers = vec![FillLayer { color: Some(Rgba::rgb(255, 0, 0)), pattern: FillPattern::Solid }];
+        l.fill_layers = vec![FillLayer { color: Some(Rgba::rgb(255, 0, 0)), pattern: FillPattern::Solid, fade: None }];
         // (A faint speck: about 2 % of a pixel's area.)
         let r = render(&mut small, &view).unwrap();
         let specks: Vec<_> = r.pixmap.pixels().iter().filter(|p| p.green() < 255).map(|p| (p.red(), p.green(), p.blue())).collect();
@@ -16854,8 +16866,11 @@ mod tests {
         let red = Rgba::rgb(255, 0, 0);
         let l = m.layer_mut(id).unwrap();
         l.reference_scale = Some(scale * 2.0);
-        l.fill_layers =
-            vec![FillLayer { color: Some(red), pattern: FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 } }];
+        l.fill_layers = vec![FillLayer {
+            color: Some(red),
+            pattern: FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 },
+            fade: None,
+        }];
         let starts = |r: &Rendered| -> Vec<u32> {
             let red_at = |y: u32| r.pixmap.pixel(100, y).is_some_and(|p| p.red() > 200 && p.green() < 120);
             (68..132).filter(|&y| red_at(y) && !red_at(y - 1)).collect()

@@ -64,6 +64,26 @@ impl Ctx<'_> {
         };
         for f in fills.iter().filter(|f| f.draws(s.fill)) {
             let color = f.color.unwrap_or(s.fill);
+            if let Some(fade) = f.fade {
+                for part in polys {
+                    let Some(path) = self.polygon_path(std::slice::from_ref(part)) else { continue };
+                    let clip = (self.globe.is_none())
+                        .then(|| {
+                            let c = self.clip_box();
+                            tiny_skia::Rect::from_ltrb(c.min_x as f32, c.min_y as f32, c.max_x as f32, c.max_y as f32)
+                        })
+                        .flatten();
+                    let whole = part.first().and_then(|r| self.device_box(r));
+                    glow(
+                        pm,
+                        &path,
+                        &f.pattern,
+                        color,
+                        &Glowing { depth: fade * self.ppp, ppp: self.ppp, origin, clip, whole, budget: &self.bursts },
+                    );
+                }
+                continue;
+            }
             match f.pattern {
                 FillPattern::Solid => pm.fill_path(&path, &paint(color, 1.0), FillRule::EvenOdd, Transform::identity(), None),
                 FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } => {
@@ -113,6 +133,144 @@ impl Ctx<'_> {
             self.outline(pm, &path, &paint(s.stroke, 1.0), s.stroke_width);
         }
     }
+}
+
+/// What a fading fill is drawn with ([`glow`]).
+pub(crate) struct Glowing<'a> {
+    /// How far inwards it fades, in pixels.
+    pub depth: f32,
+    /// Pixels a point.
+    pub ppp: f32,
+    /// The patterns' lattice point, in pixels.
+    pub origin: (f64, f64),
+    /// The box the path was cut to, whose cuts are no edges.
+    pub clip: Option<tiny_skia::Rect>,
+    /// The polygon's own box, for a gradient across it.
+    pub whole: Option<tiny_skia::Rect>,
+    /// The frame's allowance of shaded pixels.
+    pub budget: &'a std::cell::Cell<f32>,
+}
+
+/// How whole a fading fill is along the way in: held near the edge, then falling softly.
+const FADE: [(f32, u8); 6] = [(0.12, 250), (0.3, 206), (0.5, 128), (0.7, 58), (0.85, 19), (0.95, 4)];
+
+/// Fills `path` with `pattern` in `color`, whole at the edge and clear `g.depth` pixels inside: an
+/// inner glow. The fill is drawn on a picture of the polygon's box, cut by a mask shaded in from
+/// its edges, and that picture laid on the map.
+pub(crate) fn glow(pm: &mut Canvas, path: &tiny_skia::Path, pattern: &FillPattern, color: Rgba, g: &Glowing) {
+    let b = path.bounds();
+    let (x0, y0) = ((b.left() - 1.0).floor().max(0.0), (b.top() - 1.0).floor().max(0.0));
+    let (x1, y1) = ((b.right() + 1.0).ceil().min(pm.width() as f32), (b.bottom() + 1.0).ceil().min(pm.height() as f32));
+    if x1 <= x0 || y1 <= y0 || !g.depth.is_finite() || g.depth <= 0.0 {
+        return;
+    }
+    let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
+    let (Some(mut fill), Some(mut mask)) = (Canvas::new(w, h), Canvas::new(w, h)) else { return };
+    let home = Transform::from_translate(-x0, -y0);
+    let Some(path) = path.clone().transform(home) else { return };
+    let moved = |r: tiny_skia::Rect| r.transform(home);
+    let Some(all) = tiny_skia::Rect::from_xywh(0.0, 0.0, w as f32, h as f32) else { return };
+    let sheet = tiny_skia::PathBuilder::from_rect(all);
+    let clip = g.clip.and_then(moved);
+    let white = Rgba::rgb(255, 255, 255);
+    let stops = FADE.map(|(at, a)| rustgis_map::fills::Stop { at, color: white.with_alpha(a) });
+    let shade = FillPattern::Shapeburst {
+        color2: white.with_alpha(0),
+        stops: rustgis_map::fills::Stops::new(stops),
+        discrete: false,
+        distance: Some(g.depth / g.ppp.max(f32::MIN_POSITIVE)),
+        // Its corners rounded, so an uneven edge doesn't show as scallops inside.
+        blur: (g.depth / g.ppp.max(f32::MIN_POSITIVE) * 0.22).clamp(0.0, 8.0) as u8,
+        ignore_rings: false,
+    };
+    let none = |_: bool| None;
+    let part = crate::gradient_fill::Part { path: &path, whole: None, centroid: None, clip, whole_depth: &none, budget: g.budget };
+    crate::gradient_fill::draw(&mut mask, &part, || None, &shade, white, g.ppp);
+    // The fill over the whole picture: the mask alone has the polygon's soft edge.
+    match *pattern {
+        FillPattern::Solid => fill.fill_path(&sheet, &paint(color, 1.0), FillRule::Winding, Transform::identity(), None),
+        FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } => {
+            let burst = matches!(pattern, FillPattern::Shapeburst { .. });
+            let whole = g.whole.and_then(moved).or(Some(path.bounds()));
+            let on = if burst { &path } else { &sheet };
+            let part = crate::gradient_fill::Part { path: on, whole, centroid: None, clip, whole_depth: &none, budget: g.budget };
+            crate::gradient_fill::draw(&mut fill, &part, || None, pattern, color, g.ppp);
+        }
+        pattern => {
+            let origin = (g.origin.0 - f64::from(x0), g.origin.1 - f64::from(y0));
+            let Some((tile, t)) = pattern_tile(pattern, color, g.ppp, origin) else { return };
+            let shader =
+                tiny_skia::Pattern::new(tile.as_ref().as_ref(), tiny_skia::SpreadMode::Repeat, tiny_skia::FilterQuality::Bilinear, 1.0, t);
+            let ink = Paint { shader, anti_alias: false, ..Paint::default() };
+            fill.fill_path(&sheet, &ink, FillRule::Winding, Transform::identity(), None);
+        }
+    }
+    let mask = mask.into_pixmap();
+    let mut fill = fill.into_pixmap();
+    for (px, m) in fill.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(mask.pixels()) {
+        let a = u16::from(m.alpha());
+        for v in px {
+            *v = ((u16::from(*v) * a + 127) / 255) as u8;
+        }
+    }
+    let plain = tiny_skia::PixmapPaint::default();
+    pm.draw_pixmap(x0 as i32, y0 as i32, fill.as_ref(), &plain, Transform::identity(), None);
+}
+
+/// A sample of stacked `fills` as a picture `side` pixels each way, RGBA premultiplied: a rounded
+/// shape filled with them as the map would at `ppp` pixels a point, outlined in `s`'s outline
+/// (dashed by `dash`, points).
+pub fn fills_picture(fills: &[FillLayer], s: &Symbol, dash: &[f32], side: (u32, u32), ppp: f32) -> Vec<u8> {
+    let (w, h) = (side.0.clamp(1, 512), side.1.clamp(1, 512));
+    let blank = || vec![0; w as usize * h as usize * 4];
+    let Some(mut pm) = Canvas::new(w, h) else { return blank() };
+    let (fw, fh) = (w as f32, h as f32);
+    let m = (s.stroke_width * ppp / 2.0 + 1.0).min(fw.min(fh) / 4.0);
+    // A country-like outline: an uneven many-sided shape in the picture.
+    const SHAPE: [(f32, f32); 11] = [
+        (0.06, 0.18),
+        (0.34, 0.02),
+        (0.55, 0.10),
+        (0.90, 0.0),
+        (1.0, 0.34),
+        (0.92, 0.62),
+        (0.98, 0.86),
+        (0.66, 1.0),
+        (0.42, 0.90),
+        (0.10, 0.96),
+        (0.0, 0.52),
+    ];
+    let mut pb = tiny_skia::PathBuilder::new();
+    for (i, (x, y)) in SHAPE.iter().enumerate() {
+        let (x, y) = (m + x * (fw - 2.0 * m), m + y * (fh - 2.0 * m));
+        if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
+    }
+    pb.close();
+    // A list's small patch: a plain box, all of it showing.
+    let small = fw.min(fh) / ppp.max(0.01) < 22.0;
+    let boxed = tiny_skia::Rect::from_ltrb(m, m, fw - m, fh - m).filter(|_| small).map(tiny_skia::PathBuilder::from_rect);
+    let Some(path) = boxed.or_else(|| pb.finish()) else { return blank() };
+    let own = [FillLayer::default()];
+    let budget = std::cell::Cell::new(0.0);
+    // Its fading held to the sample's size, so the clear middle shows.
+    let most = fw.min(fh) / ppp.max(0.01) * if small { 0.5 } else { 0.36 };
+    for f in if fills.is_empty() { &own[..] } else { fills }.iter().filter(|f| f.draws(s.fill)) {
+        // (One that doesn't fade: a fade far deeper than the sample.)
+        let depth = f.fade.map_or(1e5, |d| d.min(most)) * ppp;
+        let color = f.color.unwrap_or(s.fill);
+        glow(&mut pm, &path, &f.pattern, color, &Glowing { depth, ppp, origin: (0.0, 0.0), clip: None, whole: None, budget: &budget });
+    }
+    if s.stroke.a() > 0 && s.stroke_width > 0.0 {
+        let steps: Vec<f32> = dash.iter().map(|d| d * ppp).collect();
+        let stroke = tiny_skia::Stroke {
+            width: (s.stroke_width * ppp).max(0.5),
+            line_join: tiny_skia::LineJoin::Round,
+            dash: tiny_skia::StrokeDash::new(steps, 0.0),
+            ..Default::default()
+        };
+        pm.stroke_path(&path, &paint(s.stroke, 1.0), &stroke, Transform::identity(), None);
+    }
+    pm.into_pixmap().take()
 }
 
 impl Ctx<'_> {
@@ -427,6 +585,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_fading_fill_is_whole_at_the_edge_and_clear_inside() {
+        let red = Rgba::rgb(255, 0, 0);
+        let hatch = FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 4.0, offset: 0.0 };
+        for pattern in [FillPattern::Solid, hatch] {
+            let mut pm = Canvas::new(100, 100).unwrap();
+            let r = tiny_skia::Rect::from_ltrb(10.0, 10.0, 90.0, 90.0).unwrap();
+            let budget = std::cell::Cell::new(0.0);
+            let g = Glowing { depth: 20.0, ppp: 1.0, origin: (0.0, 0.0), clip: None, whole: None, budget: &budget };
+            glow(&mut pm, &tiny_skia::PathBuilder::from_rect(r), &pattern, red, &g);
+            let px = pm.into_pixmap();
+            let a = |x: u32, y: u32| px.pixel(x, y).unwrap().alpha();
+            assert_eq!(a(5, 50), 0, "outside");
+            assert!(a(11, 50) > 230, "at the edge: {}", a(11, 50));
+            assert!((60..200).contains(&a(20, 50)), "half way: {}", a(20, 50));
+            assert!(a(33, 50) < 8 && a(50, 50) == 0, "inside: {} {}", a(33, 50), a(50, 50));
+        }
+        // One cut by the picture's side has no edge there.
+        let mut pm = Canvas::new(60, 60).unwrap();
+        let r = tiny_skia::Rect::from_ltrb(-200.0, -200.0, 40.0, 200.0).unwrap();
+        let budget = std::cell::Cell::new(0.0);
+        let g = Glowing { depth: 12.0, ppp: 1.0, origin: (0.0, 0.0), clip: None, whole: None, budget: &budget };
+        glow(&mut pm, &tiny_skia::PathBuilder::from_rect(r), &FillPattern::Solid, red, &g);
+        let px = pm.into_pixmap();
+        assert_eq!(px.pixel(0, 30).unwrap().alpha(), 0);
+        assert!(px.pixel(39, 30).unwrap().alpha() > 230);
+    }
+
+    #[test]
+    fn every_ready_made_glow_draws_a_sample() {
+        for g in &rustgis_map::fills::Glow::ALL {
+            let c = Rgba::rgb(60, 120, 200);
+            let s = Symbol { fill: c, stroke: c, stroke_width: 1.0, size: 6.0, marker: Marker::Circle };
+            let px = fills_picture(&g.fills(g.color, g.width), &s, &[], (60, 48), 1.0);
+            assert_eq!(px.len(), 60 * 48 * 4);
+            let shown = px.as_chunks::<4>().0.iter().filter(|p| p[3] > 40).count();
+            assert!(shown > 200, "{}: {shown}", g.id);
+            assert!(px[(24 * 60 + 30) * 4 + 3] < 90, "{}: its middle is clear", g.id);
+        }
+    }
+
+    #[test]
     fn a_full_tile_cache_lets_its_oldest_go_and_keeps_the_rest() {
         let hatch = |i: u32| key(&FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 }, Rgba(i.to_le_bytes()), 1.0);
         let kept = |i: u32| TILES.with(|t| t.borrow().by_key.contains_key(&hatch(i)));
@@ -485,18 +684,19 @@ mod tests {
     #[test]
     fn stacked_fills_under_a_pixel_tint_as_their_ink_covers() {
         let (red, white) = (Rgba::rgb(255, 0, 0), Rgba::rgb(255, 255, 255));
-        let solid = |c| FillLayer { color: Some(c), pattern: FillPattern::Solid };
+        let solid = |c| FillLayer { color: Some(c), pattern: FillPattern::Solid, fade: None };
         // A solid fill is its colour; one over another hides it.
         assert_eq!(tint(&[solid(white), solid(red)], white), red);
         // Hatch lines 1.5 wide every 6 cover a quarter: a quarter of red over white.
-        let hatch = FillLayer { color: Some(red), pattern: FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 } };
+        let hatch =
+            FillLayer { color: Some(red), pattern: FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 1.5, offset: 0.0 }, fade: None };
         let t = tint(&[solid(white), hatch], white);
         assert_eq!((t.r(), t.a()), (255, 255));
         assert!((i32::from(t.g()) - 191).abs() <= 1, "{t:?}");
         // Alone, a quarter as opaque; nothing drawn, nothing.
         assert!((i32::from(tint(&[hatch], white).a()) - 64).abs() <= 1);
         assert_eq!(tint(&[], white).a(), 0);
-        assert_eq!(tint(&[FillLayer { color: None, pattern: FillPattern::Solid }], Rgba::new(0, 0, 0, 0)).a(), 0);
+        assert_eq!(tint(&[FillLayer { color: None, pattern: FillPattern::Solid, fade: None }], Rgba::new(0, 0, 0, 0)).a(), 0);
         // Hollow dots show their outlines' ink.
         let hollow = FillPattern::Dots {
             marker: Marker::Circle,
@@ -507,7 +707,7 @@ mod tests {
             displacement: [5.0, 0.0],
             offset: [0.0, 0.0],
         };
-        let t = tint(&[FillLayer { color: Some(Rgba::new(0, 0, 0, 0)), pattern: hollow }], white);
+        let t = tint(&[FillLayer { color: Some(Rgba::new(0, 0, 0, 0)), pattern: hollow, fade: None }], white);
         assert!(t.r() == 255 && t.g() == 0 && t.a() > 0, "{t:?}");
     }
 }

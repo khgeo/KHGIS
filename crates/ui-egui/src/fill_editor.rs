@@ -18,6 +18,15 @@ use crate::theme::{Tokens, c32, rgba, semibold};
 
 /// The fill's settings as `layer.fillLayers` takes them.
 pub(crate) fn fill_json(f: &FillLayer) -> Value {
+    let mut o = pattern_json(f);
+    if let Some(d) = f.fade {
+        o["fade"] = json!(d);
+    }
+    o
+}
+
+/// The fill's colour and pattern as the command takes them.
+fn pattern_json(f: &FillLayer) -> Value {
     let color = f.color.map(|c| c.hex());
     match f.pattern {
         FillPattern::Solid => json!({"color": color, "pattern": "solid"}),
@@ -362,6 +371,18 @@ pub(crate) fn fill_rows(
             }
             changed.then_some(x)
         };
+        // An inner glow: how far in from the edge it fades.
+        ui.label("");
+        let mut fades = f.fade.is_some();
+        if ui.checkbox(&mut fades, tl!("Fade inwards")).on_hover_text(tl!("Whole at the edge, clear inside")).changed() {
+            set(app, FillLayer { fade: fades.then_some(14.0), ..f });
+        }
+        ui.end_row();
+        if let Some(d) = f.fade
+            && let Some(d) = number(app, ui, "Fade width", d, 1.0..=200.0, " pt")
+        {
+            set(app, FillLayer { fade: Some(d), ..f });
+        }
         // A gradient's or shapeburst's second colour, and its stops between (set by command).
         if let FillPattern::Gradient { color2, stops, .. } | FillPattern::Shapeburst { color2, stops, .. } = f.pattern {
             let input_label = ui.label(tl!("Second color"));
@@ -541,6 +562,11 @@ pub(crate) fn preview(p: &egui::Painter, r: Rect, fills: &[FillLayer], base: &Sy
     let p = p.with_clip_rect(r);
     let one = [FillLayer::default()];
     let shown = if fills.is_empty() { &one[..] } else { fills };
+    // Fading fills and strewn textures as the map draws them, from a picture.
+    if shown.iter().any(FillLayer::is_glow) {
+        crate::glowpicker::sample(&p, r, shown, base, &[]);
+        return;
+    }
     // (Only what the map draws: a hatch of no width, a marker of no size, no colour to show.)
     for f in shown.iter().filter(|f| f.draws(base.fill)) {
         let c = c32(f.color.unwrap_or(base.fill));
@@ -700,6 +726,7 @@ mod tests {
                 displacement: [0.0, 0.0],
                 offset: [0.0, 0.0],
             },
+            fade: None,
         };
         let base = Symbol { stroke_width: 0.0, ..Symbol::default_for(rustgis_engine::data::GeometryType::Polygon, 0) };
         let ctx = egui::Context::default();

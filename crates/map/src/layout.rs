@@ -23,6 +23,7 @@ mod frame;
 mod grid;
 mod legend;
 mod lines;
+mod look;
 mod north;
 mod paths;
 mod picture;
@@ -41,6 +42,7 @@ pub use frame::*;
 pub use grid::*;
 pub use legend::*;
 pub use lines::*;
+pub use look::*;
 pub use north::*;
 pub use paths::*;
 pub use picture::*;
@@ -174,6 +176,10 @@ pub struct Element {
     /// together. Left out when none, so layouts saved before keep their bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
+    /// How it is put on the page: opacity, blending, effects, adjustments and a mask. Left out when
+    /// none, so layouts saved before keep their bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Box<Look>>,
     pub kind: ElementKind,
 }
 
@@ -440,6 +446,7 @@ impl Layout {
             locked: false,
             background: None,
             group: None,
+            look: None,
             kind,
         });
         // The main map goes to the back, so whatever lies over it can be picked.
@@ -647,8 +654,13 @@ impl Layout {
                     ElementKind::Picture { source, .. } => ElementKind::Picture { image: String::new(), source: source.clone() },
                     kind => kind.clone(),
                 },
+                look: e.look.clone(),
                 ..*e
             };
+            if let Some(l) = &mut e.look {
+                l.clamp();
+            }
+            e.look = e.look.take().filter(|l| !l.is_default());
             // A bearing past half a turn names the same direction once normalized, and a pitch
             // too small to tilt is drawn flat: neither is a change.
             if let ElementKind::MapFrame { bearing, pitch, .. } = &mut before.kind {

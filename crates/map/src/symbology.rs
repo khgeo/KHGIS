@@ -4668,6 +4668,7 @@ mod tests {
                 displacement: [0.0, 0.0],
                 offset: [0.0, 0.0],
             },
+            fade: None,
         };
         assert!(crate::fills::fills_have_pictures(&[dots(Marker::Circle), dots(m)], |_| true));
         // Its dots show in a feature of no fill, as the point's image does.

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 mod actions;
 pub(crate) mod auto;
+pub(crate) mod design;
 mod draw;
 mod symbols;
 pub(crate) use symbols::{arranging, symbols_menu};
@@ -169,6 +170,8 @@ pub struct LayoutView {
     pub selected: Option<u32>,
     /// The Auto Layout tab of the QGIS layout's right pane and what it is set to.
     pub auto: auto::AutoForm,
+    /// The Design tab, for working on the page as in an image editor.
+    pub design: design::DesignForm,
     /// The other elements selected with it (Shift- or Ctrl-click, a box dragged on the page), for
     /// the `selected` they were added to: once another is selected some other way, they drop.
     pub extra: Vec<u32>,
@@ -872,6 +875,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     }
     // A path being drawn, or the selected one's nodes.
     draw::overlay(app, &painter, &layout, page, s, pointer);
+    design::overlay(app, &painter, page, s, pointer);
     // A frame being drawn.
     if app.layout.tool.is_some_and(|t| !draw::is_drawing(t)) && !app.layout.sketch.is_empty() {
         let mut pts: Vec<Pos2> = app.layout.sketch.iter().map(|p| to_screen(page, s, *p)).collect();
@@ -899,6 +903,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         Some("polygonShape" | "star" | "rectangleShape") => {
             tl!("Drag its box (Shift: square), or click for one of 20 mm; Esc to stop").to_string()
         }
+        Some(tool) if design::is_tool(tool) => design::hint(tool).unwrap_or_default().to_string(),
         Some("eyedrop") => tl!("Click an item to take its colour, Esc to stop").to_string(),
         Some(_) => tl!("Drag the frame's outline, Esc to stop").to_string(),
         None if app.layout.view_tool == Some("zoom") => tl!("Drag a box to zoom to it, click to zoom in, Alt-click out").to_string(),

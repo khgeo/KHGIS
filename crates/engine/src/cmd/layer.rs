@@ -460,6 +460,9 @@ pub fn commands() -> Vec<C> {
         }).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_feature_layer)
         .params(r##"{"layer"?, "x"?: points right (-100 to 100), "y"?: points down (-100 to 100)} (the layer's whole drawing moved, as QGIS's symbol offset; 0 and 0: in place)"##),
+        C::new("layer.innerGlow", "Inner Glow", "Style › Drawing", inner_glow).roles(&[]).effects(crate::policy::Effects::NONE)
+            .when(need_polygon_features)
+            .params(r##"{"layer"?, "style"?: "ribbon" (default)|"classes"|"hatch"|"plaid"|"cropland"|"meadow"|"water"|"glacier"|"sand"|"honeycomb"|"neon"|"atlas"|"none" (each polygon filled from its edge inwards and clear in the middle, with an outline to suit; none: the symbol's own fill again), "color"?: "#RRGGBB"|"#RRGGBBAA"|"class" (class: each class's own fill colour, as "classes" and "atlas" have it; default: the style's), "width"?: points the glow reaches inwards (2 to 200; default: the style's), "outline"?: bool (default true: the style's outline too)}"##),
         C::new("layer.lineStrokes", "Line Strokes", "Style › Drawing", line_strokes).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_lines_or_points)
             .params(
@@ -468,7 +471,7 @@ pub fn commands() -> Vec<C> {
         C::new("layer.fillLayers", "Fill Layers", "Style › Drawing", fill_layers).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_polygon_features)
             .params(
-                r##"{"layer"?, "value"?|"index"?|"other"?: a class of Unique Values (its value, or other: true) or Graduated Colors (its index) to set its own fills (none: the layer's), "fills": [{"color"?: "#RRGGBB"|"#RRGGBBAA"|null (null: the feature's fill colour, so the fills follow the classes), "pattern"?: "solid" (default)|"hatch" (parallel lines)|"dots" (markers on a grid)|"gradient" (from color to color2 across the feature)|"shapeburst" (from color at the edge to color2 inside)|"tiling" (a geometric tiling in color), "tiling"?: "hexGrid"|"hexDots"|"hexRings"|"cubes"|"cubeLines"|"asanoha"|"cells"|"network"|"triangles" (tiling: a honeycomb, hexagon halftone, hexagons in hexagons, shaded tumbling blocks, cubes in line, the Japanese hemp leaf, stained-glass cells, a network of dots, a triangle grid; default hexGrid; "size": a tile across in points, 2 to 500, default 12; "width": its lines, or hexDots' gap, in points; "angle": its turn), "angle"?: degrees anticlockwise from east (hatch), "spacing"?: points between lines (hatch, 1 to 500; default 8) or points across and down between markers, a number or [across, down] (dots), "width"?: a hatch line's width in points (0 to 50; default 1), "offset"?: points across the lines (hatch) or [across, down] (dots), "marker"?: "circle"|"square"|"triangle"|"diamond"|"star"|"image" (dots), "char"?: text (dots: a character of a font as the marker instead of a shape), "font"?: text (the installed family it is drawn from; none: the label font), "image"?: text (dots: a PNG, JPEG or SVG image as base64 of at most 2 MiB and 2048 × 2048 pixels (an SVG: as much to draw, with no filters, text, images, animation or links to other files), as the marker instead of a shape: as wide as its size, as tall as its proportions make it; the colour and the outline don't show), "size"?: a marker's size in points (default 3), "outline"?: a marker's outline colour or null, "outlineWidth"?: points, "displacement"?: [across, down] points every other row and column are shifted by (dots), "color2"?: "#RRGGBB"|"#RRGGBBAA" (gradient, shapeburst: the second colour; default white), "stops"?: [[0..1, "#RRGGBB"|"#RRGGBBAA"], …] (gradient, shapeburst: colours between the two, at most 16), "discrete"?: bool (each colour held until the next stop), "shape"?: "linear" (default)|"radial"|"conical" (gradient), "from"?: [across, down]|"centroid" (gradient: where color is, 0..1 in the feature's box; default [0.5, 0], the top middle), "to"?: [across, down]|"centroid" (where color2 is; default [0.5, 1]), "spread"?: "pad" (default)|"reflect"|"repeat" (gradient: past its points), "angle"?: degrees anticlockwise (gradient: turned round its box's middle), "inView"?: bool (gradient: from and to in the map view's box, not the feature's), "distance"?: points|null (shapeburst: how deep it shades; null or none: to the point deepest inside), "blur"?: 0..17 (shapeburst: pixels), "ignoreRings"?: bool (shapeburst: holes' edges left out)}] (bottom first, at most 8; [] for the symbol's single fill; the outline is drawn over them)}"##,
+                r##"{"layer"?, "value"?|"index"?|"other"?: a class of Unique Values (its value, or other: true) or Graduated Colors (its index) to set its own fills (none: the layer's), "fills": [{"color"?: "#RRGGBB"|"#RRGGBBAA"|null (null: the feature's fill colour, so the fills follow the classes), "fade"?: points|null (an inner glow: whole at the polygon's edge, clear this far inside; null: filled to the middle), "pattern"?: "solid" (default)|"hatch" (parallel lines)|"dots" (markers on a grid)|"gradient" (from color to color2 across the feature)|"shapeburst" (from color at the edge to color2 inside)|"tiling" (a geometric tiling in color), "tiling"?: "hexGrid"|"hexDots"|"hexRings"|"cubes"|"cubeLines"|"asanoha"|"cells"|"network"|"triangles"|"water"|"stipple"|"grass" (tiling: a honeycomb, hexagon halftone, hexagons in hexagons, shaded tumbling blocks, cubes in line, the Japanese hemp leaf, stained-glass cells, a network of dots, a triangle grid, water ripples, strewn dots, grass tufts; default hexGrid; "size": a tile across in points, 2 to 500, default 12; "width": its lines, or hexDots' gap, in points; "angle": its turn), "angle"?: degrees anticlockwise from east (hatch), "spacing"?: points between lines (hatch, 1 to 500; default 8) or points across and down between markers, a number or [across, down] (dots), "width"?: a hatch line's width in points (0 to 50; default 1), "offset"?: points across the lines (hatch) or [across, down] (dots), "marker"?: "circle"|"square"|"triangle"|"diamond"|"star"|"image" (dots), "char"?: text (dots: a character of a font as the marker instead of a shape), "font"?: text (the installed family it is drawn from; none: the label font), "image"?: text (dots: a PNG, JPEG or SVG image as base64 of at most 2 MiB and 2048 × 2048 pixels (an SVG: as much to draw, with no filters, text, images, animation or links to other files), as the marker instead of a shape: as wide as its size, as tall as its proportions make it; the colour and the outline don't show), "size"?: a marker's size in points (default 3), "outline"?: a marker's outline colour or null, "outlineWidth"?: points, "displacement"?: [across, down] points every other row and column are shifted by (dots), "color2"?: "#RRGGBB"|"#RRGGBBAA" (gradient, shapeburst: the second colour; default white), "stops"?: [[0..1, "#RRGGBB"|"#RRGGBBAA"], …] (gradient, shapeburst: colours between the two, at most 16), "discrete"?: bool (each colour held until the next stop), "shape"?: "linear" (default)|"radial"|"conical" (gradient), "from"?: [across, down]|"centroid" (gradient: where color is, 0..1 in the feature's box; default [0.5, 0], the top middle), "to"?: [across, down]|"centroid" (where color2 is; default [0.5, 1]), "spread"?: "pad" (default)|"reflect"|"repeat" (gradient: past its points), "angle"?: degrees anticlockwise (gradient: turned round its box's middle), "inView"?: bool (gradient: from and to in the map view's box, not the feature's), "distance"?: points|null (shapeburst: how deep it shades; null or none: to the point deepest inside), "blur"?: 0..17 (shapeburst: pixels), "ignoreRings"?: bool (shapeburst: holes' edges left out)}] (bottom first, at most 8; [] for the symbol's single fill; the outline is drawn over them)}"##,
             ),
         C::new("layer.markerRotation", "Marker Rotation", "Style › Drawing", |s, p| {
             let field = match p.get("field") {
@@ -1589,6 +1592,57 @@ fn fill_layers(s: &mut Session, p: &Value) -> CmdResult {
     Ok(json!({"fills": count}))
 }
 
+/// `layer.innerGlow`: a ready-made glow inside each polygon's edge, as its stacked fills (which
+/// every class takes) and its outline.
+fn inner_glow(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::fills::Glow;
+    let style = ps(p, "style").unwrap_or("ribbon").trim();
+    let none = style.eq_ignore_ascii_case("none");
+    let glow = Glow::from_id(style);
+    if glow.is_none() && !none {
+        let ids: Vec<&str> = Glow::ALL.iter().map(|g| g.id).collect();
+        return Err(format!("unknown inner glow '{style}' ({}, none)", ids.join(", ")));
+    }
+    let color = match p.get("color") {
+        None | Some(Value::Null) => glow.and_then(|g| g.color),
+        Some(Value::String(c)) if c.eq_ignore_ascii_case("class") => None,
+        Some(v) => Some(v.as_str().and_then(Rgba::from_hex).ok_or("color is #RRGGBB, #RRGGBBAA or class")?),
+    };
+    let width = match p.get("width") {
+        None | Some(Value::Null) => glow.map_or(16.0, |g| g.width),
+        Some(v) => v.as_f64().filter(|w| w.is_finite()).ok_or("width is points, 2 to 200")?.clamp(2.0, 200.0) as f32,
+    };
+    let outline = match p.get("outline") {
+        None | Some(Value::Null) => true,
+        Some(v) => v.as_bool().ok_or("outline is true or false")?,
+    };
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if !l.has_geometry(GeometryType::Polygon) || l.graphics || l.is_raster() {
+        return Err("this works on layers containing polygons".into());
+    }
+    let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
+    // What No Fill hid is let go: the glow is asked for in its place.
+    if l.no_fill == Some(NoFill::Symbols) {
+        l.renderer.map_symbols(show_fill);
+    }
+    if l.no_fill.is_some() {
+        take_no_fill(l);
+    }
+    // A class's own fills would hide it.
+    take_class_fills(&mut l.renderer);
+    l.fill_layers = glow.map(|g| g.fills(color, width)).unwrap_or_default();
+    if let Some(g) = glow.filter(|_| outline) {
+        let (c, w, dash) = g.outline(color);
+        l.renderer.map_symbols(|sym| {
+            sym.stroke = c;
+            sym.stroke_width = w;
+        });
+        l.outline_dash = (!dash.is_empty()).then(|| rustgis_map::symbology::Dash::new(&dash)).flatten();
+    }
+    Ok(json!({"style": glow.map_or("none", |g| g.id), "fills": l.fill_layers.len(), "width": width}))
+}
+
 /// The fills a `fills` list gives (`layer.fillLayers`' and a drawn path's), each brought into
 /// range; the images new to the project go in `new`.
 pub(crate) fn parse_fills<'a>(list: &'a [Value], new: &mut Vec<&'a str>) -> Result<Vec<rustgis_map::fills::FillLayer>, String> {
@@ -1785,7 +1839,11 @@ pub(crate) fn parse_fills<'a>(list: &'a [Value], new: &mut Vec<&'a str>) -> Resu
                 return Err(format!("fill {n}: pattern is \"solid\", \"hatch\", \"dots\", \"gradient\", \"shapeburst\" or \"tiling\""));
             }
         };
-        fills.push(FillLayer { color: hex("color")?, pattern }.clamped());
+        let fade = match o.get("fade") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(number(v).filter(|d| *d >= 0.0).ok_or_else(|| format!("fill {n}: fade is points (0 or more) or null"))?),
+        };
+        fills.push(FillLayer { color: hex("color")?, pattern, fade }.clamped());
     }
     Ok(fills)
 }

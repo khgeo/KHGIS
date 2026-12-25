@@ -1021,7 +1021,7 @@ pub(crate) fn shadow_of(target: &Pixmap, sh: &rustgis_map::effects::DropShadow, 
 
 /// A box blur `r` cells either way, rows then columns, by running sums (each cell's cost is the
 /// same whatever `r` is).
-fn running_blur(v: &mut [f32], w: usize, h: usize, r: usize) {
+pub(crate) fn running_blur(v: &mut [f32], w: usize, h: usize, r: usize) {
     if w == 0 || h == 0 {
         return;
     }

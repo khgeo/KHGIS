@@ -875,8 +875,8 @@ pub(crate) fn band_runs(map: &Map, b: &Block, ground: &Ground, scale: f64, env: 
 /// gradient or shapeburst that draws over its topmost opaque solid fill (over everything,
 /// without one), a hatch under a translucent solid among them, as it shows through it.
 fn band_leaves_off(fill: Rgba, fills: &[FillLayer]) -> bool {
-    let top = fills.iter().rposition(|f| matches!(f.pattern, FillPattern::Solid) && f.color.unwrap_or(fill).a() == 255);
-    fills.iter().skip(top.map_or(0, |i| i + 1)).any(|f| !matches!(f.pattern, FillPattern::Solid) && f.draws(fill))
+    let top = fills.iter().rposition(|f| f.fade.is_none() && matches!(f.pattern, FillPattern::Solid) && f.color.unwrap_or(fill).a() == 255);
+    fills.iter().skip(top.map_or(0, |i| i + 1)).any(|f| (f.fade.is_some() || !matches!(f.pattern, FillPattern::Solid)) && f.draws(fill))
 }
 
 /// Whether walls leave off part of how a polygon whose symbol fills with `fill`, or with the
@@ -884,9 +884,10 @@ fn band_leaves_off(fill: Rgba, fills: &[FillLayer]) -> bool {
 /// opaque solid fill (over everything, without one), which [`unit_paint`] leaves off.
 fn left_off(fill: Rgba, fills: &[FillLayer]) -> bool {
     // Only an opaque solid hides what is under it on the map.
-    let top = fills.iter().rposition(|f| matches!(f.pattern, FillPattern::Solid) && f.color.unwrap_or(fill).a() == 255);
+    let top = fills.iter().rposition(|f| f.fade.is_none() && matches!(f.pattern, FillPattern::Solid) && f.color.unwrap_or(fill).a() == 255);
     fills.iter().skip(top.map_or(0, |i| i + 1)).any(|f| {
-        matches!(f.pattern, FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } | FillPattern::Tiling { .. }) && f.draws(fill)
+        let shaded = matches!(f.pattern, FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } | FillPattern::Tiling { .. });
+        (f.fade.is_some() || shaded) && f.draws(fill)
     })
 }
 
@@ -896,13 +897,13 @@ fn left_off(fill: Rgba, fills: &[FillLayer]) -> bool {
 /// bottom first, each in its colour (a fill without one takes `fill`). Gradients and shapebursts
 /// are left off walls.
 fn unit_paint(fill: Rgba, fills: &[FillLayer], walls: Rgba) -> (Rgba, Vec<(FillPattern, Rgba)>) {
-    let top = fills.iter().rposition(|f| matches!(f.pattern, FillPattern::Solid));
+    let top = fills.iter().rposition(|f| f.fade.is_none() && matches!(f.pattern, FillPattern::Solid));
     let solid = if fills.is_empty() { Some(fill) } else { top.and_then(|i| fills.get(i)).map(|f| f.color.unwrap_or(fill)) };
     let color = solid.map_or(walls, |c| walls.lerp(c.with_alpha(255), f64::from(c.a()) / 255.0));
     let patterns = fills
         .iter()
         .skip(top.map_or(0, |i| i + 1))
-        .filter(|f| matches!(f.pattern, FillPattern::Hatch { .. } | FillPattern::Dots { .. }) && f.draws(fill))
+        .filter(|f| f.fade.is_none() && matches!(f.pattern, FillPattern::Hatch { .. } | FillPattern::Dots { .. }) && f.draws(fill))
         .map(|f| (f.pattern, f.color.unwrap_or(fill)))
         .collect();
     (color, patterns)
@@ -1349,7 +1350,7 @@ fn draw_patterns(
             if let FillPattern::Dots { outline: Some(o), .. } = &mut pattern {
                 *o = tone(*o);
             }
-            let ink = crate::pattern_fill::tint(&[FillLayer { color: Some(c), pattern }], c);
+            let ink = crate::pattern_fill::tint(&[FillLayer { color: Some(c), pattern, fade: None }], c);
             let all = tiny_skia::Rect::from_xywh(0.0, 0.0, pm.width() as f32, pm.height() as f32);
             if let Some(r) = all {
                 pm.fill_rect(r, &paint(ink, 1.0), Transform::identity(), Some(mask));
@@ -2906,7 +2907,8 @@ mod tests {
         // A hatch over the layer's fill is in every run under a polygon; with a reference scale
         // twice the map's, at twice its size, as on the ground.
         let hatch = FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 1.0, offset: 0.5 };
-        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: FillPattern::Solid }, FillLayer { color: None, pattern: hatch }];
+        m.layers[0].fill_layers =
+            vec![FillLayer { color: None, pattern: FillPattern::Solid, fade: None }, FillLayer { color: None, pattern: hatch, fade: None }];
         let ink = m.layer_by_name("geo").unwrap().symbol(0).fill;
         assert_eq!(runs(&m, &b, 10_000.0, &Default::default())[0][0].patterns, vec![(hatch, ink)]);
         assert!(runs(&m, &b, 10_000.0, &Default::default())[0][1].patterns.is_empty(), "off every polygon, none");
@@ -2927,7 +2929,7 @@ mod tests {
             blur: 0,
             ignore_rings: false,
         };
-        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: burst }];
+        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: burst, fade: None }];
         runs(&m, &b, 10_000.0, &Default::default());
         runs(&m, &b, 10_000.0, &Default::default());
         let said = crate::approximations::take();
@@ -2936,13 +2938,15 @@ mod tests {
             "{said:?}"
         );
         // Under a solid fill, it doesn't show on the map either: nothing to say.
-        m.layers[0].fill_layers =
-            vec![FillLayer { color: None, pattern: burst }, FillLayer { color: Some(Rgba::rgb(0, 0, 0)), pattern: FillPattern::Solid }];
+        m.layers[0].fill_layers = vec![
+            FillLayer { color: None, pattern: burst, fade: None },
+            FillLayer { color: Some(Rgba::rgb(0, 0, 0)), pattern: FillPattern::Solid, fade: None },
+        ];
         runs(&m, &b, 10_000.0, &Default::default());
         assert!(crate::approximations::take().is_empty());
         // Under a see-through one, it shows on the map: said.
-        let glass = FillLayer { color: Some(Rgba::new(255, 0, 0, 128)), pattern: FillPattern::Solid };
-        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: burst }, glass];
+        let glass = FillLayer { color: Some(Rgba::new(255, 0, 0, 128)), pattern: FillPattern::Solid, fade: None };
+        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: burst, fade: None }, glass];
         runs(&m, &b, 10_000.0, &Default::default());
         assert_eq!(crate::approximations::take().len(), 1);
         m.layers[0].fill_layers.clear();
@@ -3013,8 +3017,9 @@ mod tests {
         let hatch = FillLayer {
             color: Some(Rgba::rgb(0, 0, 255)),
             pattern: FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 1.0, offset: 0.0 },
+            fade: None,
         };
-        let solid = |c| FillLayer { color: c, pattern: FillPattern::Solid };
+        let solid = |c| FillLayer { color: c, pattern: FillPattern::Solid, fade: None };
         assert_eq!(unit_color(red, &[solid(Some(Rgba::rgb(0, 128, 0))), solid(None), hatch], walls), red);
         assert_eq!(unit_color(red, &[hatch], walls), walls);
         // The hatches and markers over the topmost solid fill, bottom first, in their colours (the
@@ -3030,14 +3035,16 @@ mod tests {
                 displacement: [3.0, 0.0],
                 offset: [0.0, 0.0],
             },
+            fade: None,
         };
-        let gradient = FillLayer { color: Some(red), pattern: serde_json::from_str(r#"{"kind": "gradient"}"#).unwrap() };
+        let gradient = FillLayer { color: Some(red), pattern: serde_json::from_str(r#"{"kind": "gradient"}"#).unwrap(), fade: None };
         let blue = Rgba::rgb(0, 0, 255);
         let stack = [hatch, solid(None), hatch, gradient, dots];
         assert_eq!(unit_paint(red, &stack, walls), (red, vec![(hatch.pattern, blue), (dots.pattern, red)]));
         assert_eq!(unit_paint(red, &[hatch], walls), (walls, vec![(hatch.pattern, blue)]));
         // A pattern that draws nothing (no width) is left off too.
-        let bare = FillLayer { color: Some(blue), pattern: FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 0.0, offset: 0.0 } };
+        let bare =
+            FillLayer { color: Some(blue), pattern: FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 0.0, offset: 0.0 }, fade: None };
         assert_eq!(unit_paint(red, &[bare], walls), (walls, Vec::new()));
     }
 
@@ -3173,8 +3180,10 @@ mod tests {
         // The section takes the topmost solid fill of the layer's stack, opaque.
         let blue = Rgba::rgb(20, 60, 200);
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "lagos") {
-            l.fill_layers =
-                vec![FillLayer { color: None, pattern: FillPattern::Solid }, FillLayer { color: Some(blue), pattern: FillPattern::Solid }];
+            l.fill_layers = vec![
+                FillLayer { color: None, pattern: FillPattern::Solid, fade: None },
+                FillLayer { color: Some(blue), pattern: FillPattern::Solid, fade: None },
+            ];
         }
         assert!(water_runs(&m, &b, &g, res, 1.0, &Default::default())[1].iter().all(|r| r.color == blue));
     }
@@ -4128,8 +4137,8 @@ mod tests {
             let (mut m, b, g, _) = block_under_soils(&[([-3000.0, -1500.0, 3000.0, 0.0], "argissolo", red)], 30.0);
             if let Some(l) = m.layers.iter_mut().find(|l| l.name == "solos") {
                 l.fill_layers = vec![
-                    FillLayer { color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch },
-                    FillLayer { color: Some(solid), pattern: FillPattern::Solid },
+                    FillLayer { color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch, fade: None },
+                    FillLayer { color: Some(solid), pattern: FillPattern::Solid, fade: None },
                 ];
             }
             let before = crate::approximations::keep();
@@ -4237,8 +4246,8 @@ mod tests {
         let hatch = FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 2.0, offset: 0.0 };
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "solos") {
             l.fill_layers = vec![
-                FillLayer { color: None, pattern: FillPattern::Solid },
-                FillLayer { color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch },
+                FillLayer { color: None, pattern: FillPattern::Solid, fade: None },
+                FillLayer { color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch, fade: None },
             ];
         }
         let dry: WaterRuns = (0..b.sides()).map(|_| Vec::new()).collect();

@@ -174,8 +174,9 @@ mod tests {
                             displacement: [0.0; 2],
                             offset: [0.0; 2],
                         },
+                        fade: None,
                     },
-                    _ => FillLayer { color: rustgis_engine::map::Rgba::from_hex("#00000000"), pattern: FillPattern::Solid },
+                    _ => FillLayer { color: rustgis_engine::map::Rgba::from_hex("#00000000"), pattern: FillPattern::Solid, fade: None },
                 })
                 .collect()
         };

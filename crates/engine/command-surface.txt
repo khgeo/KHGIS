@@ -300,6 +300,7 @@ layer.glow layer? on? color? spread?
 layer.group layer? group before?
 layer.groupClasses layer? values label?
 layer.indent layer?
+layer.innerGlow layer? style? color? width? outline?
 layer.invertRamp layer?
 layer.inverted layer? on
 layer.lightShadow layer? lighting? shadows?
@@ -366,6 +367,7 @@ layout.copyStyle layout? from elements
 layout.declination layout? x? y? size? magnetic? year? change? convergence? lang?
 layout.duplicate name? layout? newName?
 layout.duplicateElement layout? element dx? dy?
+layout.eraseColor layout? element x? y? tolerance? everywhere?
 layout.export layout? path dpi? allPages? georeference? pdf?
 layout.frameLayers layout? element lock? theme?
 layout.frameZoom layout? element? frame? to? layer?
@@ -374,6 +376,7 @@ layout.guides layout? x? y? clear?
 layout.import path? text?
 layout.legendItem layout? label symbol? x? y? w? size?
 layout.legendKit layout? rows? signs? headings? columns? x? y? w? size? lang?
+layout.look layout? element? elements? opacity? blend? shadow? glow? outline? adjust? mask? popOut? from? reset?
 layout.move name? layout? to
 layout.moveElements layout? elements dx? dy?
 layout.new name? page? orientation? width? height? template?

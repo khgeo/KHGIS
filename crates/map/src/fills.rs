@@ -44,6 +44,10 @@ pub struct FillLayer {
     pub color: Option<Rgba>,
     #[serde(default)]
     pub pattern: FillPattern,
+    /// An inner glow: whole at the polygon's edge and clear this many points inside it (up to
+    /// [`MAX_BURST_DISTANCE`]); `None` fills the polygon to its middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<f32>,
 }
 
 /// Whether any of `fills` draws an image as its dots' marker that `f` holds true for.
@@ -172,11 +176,17 @@ pub enum Tiling {
     Network,
     /// Triangles: a grid of equilateral triangles.
     Triangles,
+    /// Water: soft bright ripples, as light makes on the bed of a shallow sea.
+    Water,
+    /// Stipple: dots of differing size strewn unevenly, as crops or sand are drawn.
+    Stipple,
+    /// Grass: small tufts strewn unevenly.
+    Grass,
 }
 
 impl Tiling {
     /// Every tiling, with its id (the command's word) and its name.
-    pub const ALL: [(Tiling, &'static str, &'static str); 9] = [
+    pub const ALL: [(Tiling, &'static str, &'static str); 12] = [
         (Tiling::HexGrid, "hexGrid", "Hexagon grid"),
         (Tiling::HexDots, "hexDots", "Hexagon dots"),
         (Tiling::HexRings, "hexRings", "Hexagon rings"),
@@ -186,6 +196,9 @@ impl Tiling {
         (Tiling::Cells, "cells", "Cells (stained glass)"),
         (Tiling::Network, "network", "Network"),
         (Tiling::Triangles, "triangles", "Triangles"),
+        (Tiling::Water, "water", "Water ripples"),
+        (Tiling::Stipple, "stipple", "Stipple"),
+        (Tiling::Grass, "grass", "Grass tufts"),
     ];
 
     pub fn id(self) -> &'static str {
@@ -223,6 +236,9 @@ impl Tiling {
             Tiling::Cells => 2.0 * w,
             Tiling::Network => 3.0 * w + 0.05,
             Tiling::Triangles => 3.46 * w,
+            Tiling::Water => 0.15 + 2.0 * w,
+            Tiling::Stipple => 5.0 * w * w,
+            Tiling::Grass => 6.0 * w,
         };
         c.clamp(0.0, 1.0)
     }
@@ -426,7 +442,7 @@ fn within(v: f32, lo: f32, hi: f32, none: f32) -> f32 {
 impl FillLayer {
     /// A fill in the feature's colour, hatched `angle` degrees `spacing` points apart.
     pub fn hatch(angle: f32, spacing: f32, width: f32) -> FillLayer {
-        FillLayer { color: None, pattern: FillPattern::Hatch { angle, spacing, width, offset: 0.0 } }.clamped()
+        FillLayer { color: None, pattern: FillPattern::Hatch { angle, spacing, width, offset: 0.0 }, fade: None }.clamped()
     }
 
     /// Kept as the command would leave it: sizes within their ranges, an angle within a turn,
@@ -482,7 +498,14 @@ impl FillLayer {
                 angle: if angle.is_finite() { angle.rem_euclid(360.0) } else { 0.0 },
             },
         };
-        FillLayer { pattern, ..self }
+        let fade = self.fade.filter(|d| d.is_finite() && *d > 0.0).map(|d| d.clamp(0.5, MAX_BURST_DISTANCE));
+        FillLayer { pattern, fade, ..self }
+    }
+
+    /// Whether it fades inwards or is a strewn texture (which came with the fading).
+    pub fn is_glow(&self) -> bool {
+        let strewn = matches!(self.pattern, FillPattern::Tiling { tiling: Tiling::Water | Tiling::Stipple | Tiling::Grass, .. });
+        self.fade.is_some() || strewn
     }
 
     /// Whether it draws anything in a feature of fill `feature`: a colour that shows, and for a
@@ -503,6 +526,213 @@ impl FillLayer {
             // Solid shapes show with no line; lines need some width.
             FillPattern::Tiling { tiling, width, .. } => shown && (tiling.solid() || width > 0.0),
         }
+    }
+}
+
+/// A ready-made inner glow ([`Glow::ALL`]): fills that fade inwards from the polygon's edge, and
+/// the outline round them.
+pub struct Glow {
+    /// The command's word for it.
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Its main colour; `None`: each class's own.
+    pub color: Option<Rgba>,
+    /// How far inwards it fades (points).
+    pub width: f32,
+    /// Its fills, bottom first, by its main colour.
+    parts: &'static [GlowPart],
+    /// Its outline: how much darker than the main colour (or white), its width, and its dashes.
+    line: (GlowInk, f32, &'static [f32]),
+}
+
+/// A colour of a glow, from its main one.
+#[derive(Clone, Copy)]
+enum GlowInk {
+    /// The main colour, at this opacity (0 to 255).
+    Main(u8),
+    /// The main colour this much darker (0 to 1).
+    Dark(f64),
+    White(u8),
+    Own(Rgba),
+}
+
+struct GlowPart {
+    ink: GlowInk,
+    pattern: FillPattern,
+    /// How far in it fades, as a share of the glow's width.
+    reach: f32,
+}
+
+const fn part(ink: GlowInk, pattern: FillPattern, reach: f32) -> GlowPart {
+    GlowPart { ink, pattern, reach }
+}
+
+const fn lines(angle: f32, spacing: f32, width: f32) -> FillPattern {
+    FillPattern::Hatch { angle, spacing, width, offset: 0.0 }
+}
+
+const fn tiles(tiling: Tiling, size: f32, width: f32) -> FillPattern {
+    FillPattern::Tiling { tiling, size, width, angle: 0.0 }
+}
+
+impl Glow {
+    pub const ALL: [Glow; 12] = [
+        Glow {
+            id: "ribbon",
+            name: "Ribbon",
+            color: Some(Rgba([123, 63, 160, 255])),
+            width: 16.0,
+            parts: &[part(GlowInk::Main(205), FillPattern::Solid, 1.0)],
+            line: (GlowInk::Dark(0.25), 0.8, &[]),
+        },
+        Glow {
+            id: "classes",
+            name: "Class colors",
+            color: None,
+            width: 16.0,
+            parts: &[part(GlowInk::Main(255), FillPattern::Solid, 1.0)],
+            line: (GlowInk::White(255), 1.2, &[4.0, 3.0]),
+        },
+        Glow {
+            id: "hatch",
+            name: "Hatched edge",
+            color: Some(Rgba([204, 44, 44, 255])),
+            width: 16.0,
+            parts: &[part(GlowInk::Main(60), FillPattern::Solid, 0.8), part(GlowInk::Main(255), lines(45.0, 4.0, 1.2), 1.0)],
+            line: (GlowInk::Main(255), 1.2, &[]),
+        },
+        Glow {
+            id: "plaid",
+            name: "Plaid",
+            color: Some(Rgba([32, 78, 216, 255])),
+            width: 20.0,
+            parts: &[
+                part(GlowInk::Main(150), lines(45.0, 9.0, 4.0), 1.0),
+                part(GlowInk::Own(Rgba([214, 32, 160, 150])), lines(135.0, 9.0, 4.0), 1.0),
+                part(GlowInk::White(150), lines(45.0, 9.0, 0.7), 1.0),
+            ],
+            line: (GlowInk::Main(255), 1.2, &[]),
+        },
+        Glow {
+            id: "cropland",
+            name: "Cropland",
+            color: Some(Rgba([104, 159, 56, 255])),
+            width: 20.0,
+            parts: &[part(GlowInk::Main(130), FillPattern::Solid, 0.9), part(GlowInk::Dark(0.45), tiles(Tiling::Stipple, 14.0, 1.6), 1.0)],
+            line: (GlowInk::Dark(0.35), 0.8, &[]),
+        },
+        Glow {
+            id: "meadow",
+            name: "Meadow",
+            color: Some(Rgba([139, 174, 68, 255])),
+            width: 22.0,
+            parts: &[part(GlowInk::Main(120), FillPattern::Solid, 0.9), part(GlowInk::Dark(0.4), tiles(Tiling::Grass, 16.0, 0.8), 1.0)],
+            line: (GlowInk::Dark(0.35), 0.8, &[]),
+        },
+        Glow {
+            id: "water",
+            name: "Water",
+            color: Some(Rgba([28, 126, 196, 255])),
+            width: 24.0,
+            parts: &[part(GlowInk::Main(255), FillPattern::Solid, 1.0), part(GlowInk::White(190), tiles(Tiling::Water, 16.0, 1.0), 0.9)],
+            line: (GlowInk::Dark(0.3), 0.8, &[]),
+        },
+        Glow {
+            id: "glacier",
+            name: "Glacier",
+            color: Some(Rgba([92, 184, 220, 255])),
+            width: 24.0,
+            parts: &[part(GlowInk::Main(230), FillPattern::Solid, 1.0), part(GlowInk::White(230), tiles(Tiling::Cells, 9.0, 1.0), 1.0)],
+            line: (GlowInk::Dark(0.25), 0.8, &[]),
+        },
+        Glow {
+            id: "sand",
+            name: "Sand",
+            color: Some(Rgba([222, 184, 112, 255])),
+            width: 20.0,
+            parts: &[part(GlowInk::Main(170), FillPattern::Solid, 0.9), part(GlowInk::Dark(0.45), tiles(Tiling::Stipple, 9.0, 0.8), 1.0)],
+            line: (GlowInk::Dark(0.4), 0.8, &[]),
+        },
+        Glow {
+            id: "honeycomb",
+            name: "Honeycomb",
+            color: Some(Rgba([0, 137, 123, 255])),
+            width: 22.0,
+            parts: &[part(GlowInk::Main(90), FillPattern::Solid, 0.7), part(GlowInk::Main(255), tiles(Tiling::HexGrid, 7.0, 0.9), 1.0)],
+            line: (GlowInk::Main(255), 1.2, &[]),
+        },
+        Glow {
+            id: "neon",
+            name: "Neon",
+            color: Some(Rgba([0, 200, 230, 255])),
+            width: 18.0,
+            parts: &[part(GlowInk::Main(120), FillPattern::Solid, 1.0), part(GlowInk::Main(255), FillPattern::Solid, 0.35)],
+            line: (GlowInk::White(255), 1.0, &[]),
+        },
+        Glow {
+            id: "atlas",
+            name: "Atlas border",
+            color: None,
+            width: 10.0,
+            parts: &[part(GlowInk::Main(190), FillPattern::Solid, 1.0)],
+            line: (GlowInk::Own(Rgba([70, 70, 70, 255])), 0.7, &[5.0, 2.0, 1.0, 2.0]),
+        },
+    ];
+
+    pub fn from_id(id: &str) -> Option<&'static Glow> {
+        const ALL: &[Glow] = &Glow::ALL;
+        ALL.iter().find(|g| g.id.eq_ignore_ascii_case(id.trim()))
+    }
+
+    /// Its fills (bottom first) in `color`, or each class's own, fading over `width` points.
+    /// A class's own colour can't be darkened here: such a part is in black, half clear.
+    pub fn fills(&self, color: Option<Rgba>, width: f32) -> Vec<FillLayer> {
+        self.parts
+            .iter()
+            .map(|p| FillLayer { color: ink(p.ink, color), pattern: p.pattern, fade: Some(width * p.reach) }.clamped())
+            .collect()
+    }
+
+    /// The style `fills` are, if they are one's: it, its main colour (`None`: each class's own)
+    /// and how far in it fades. Of styles with the same fills, the one with the outline `line`
+    /// (its colour, width and whether it is dashed), else the first.
+    pub fn of(fills: &[FillLayer], line: (Rgba, f32, bool)) -> Option<(&'static Glow, Option<Rgba>, f32)> {
+        const ALL: &[Glow] = &Glow::ALL;
+        let first = fills.first()?;
+        let found = |g: &'static Glow| {
+            let p = g.parts.first()?;
+            let width = first.fade? / p.reach;
+            // (Its first part is always in the main colour.)
+            let color = first.color.map(|c| c.with_alpha(255));
+            let made = g.fills(color, width);
+            let near = |a: Option<f32>, b: Option<f32>| a.zip(b).is_some_and(|(a, b)| (a - b).abs() < 0.02);
+            let same = |a: &FillLayer, b: &FillLayer| a.color == b.color && a.pattern == b.pattern && near(a.fade, b.fade);
+            (made.len() == fills.len() && made.iter().zip(fills).all(|(a, b)| same(a, b))).then_some((g, color, width))
+        };
+        let lined = |g: &Glow, color: Option<Rgba>| {
+            let (c, w, dash) = g.outline(color);
+            c == line.0 && (w - line.1).abs() < 0.01 && dash.is_empty() != line.2
+        };
+        let all = || ALL.iter().filter_map(found);
+        all().find(|(g, c, _)| lined(g, *c)).or_else(|| all().next())
+    }
+
+    /// Its outline in `color` (or a class's): its colour, width in points and dashes.
+    pub fn outline(&self, color: Option<Rgba>) -> (Rgba, f32, Vec<f32>) {
+        let (i, w, dash) = &self.line;
+        (ink(*i, color).unwrap_or(Rgba([90, 90, 90, 255])), *w, dash.to_vec())
+    }
+}
+
+/// The colour of `ink` where the glow's main one is `main` (`None`: each class's own).
+fn ink(ink: GlowInk, main: Option<Rgba>) -> Option<Rgba> {
+    match (ink, main) {
+        (GlowInk::White(a), _) => Some(Rgba([255, 255, 255, a])),
+        (GlowInk::Own(c), _) => Some(c),
+        (GlowInk::Main(a), Some(c)) => Some(c.with_alpha((u16::from(a) * u16::from(c.a()) / 255) as u8)),
+        (GlowInk::Main(_), None) => None,
+        (GlowInk::Dark(k), Some(c)) => Some(c.lerp(Rgba([0, 0, 0, 255]), k).with_alpha(c.a())),
+        (GlowInk::Dark(_), None) => Some(Rgba([0, 0, 0, 130])),
     }
 }
 
@@ -555,6 +785,7 @@ mod tests {
                 displacement: [3.0, 0.0],
                 offset: [1.0, -1.0],
             },
+            fade: None,
         };
         let v = serde_json::to_value([FillLayer::default(), hatch, dots]).unwrap();
         assert_eq!(
@@ -620,6 +851,7 @@ mod tests {
                 angle: 30.0,
                 in_view: false,
             },
+            fade: None,
         };
         let v = serde_json::to_value([g]).unwrap();
         assert_eq!(v[0]["pattern"]["from"], serde_json::json!("centroid"));
@@ -658,6 +890,7 @@ mod tests {
                 blur: 0,
                 ignore_rings: false,
             },
+            fade: None,
         };
         assert!(burst(blue).draws(clear) && !burst(clear).draws(clear));
     }

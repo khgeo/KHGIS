@@ -64,7 +64,7 @@ fn hex(h: &str) -> Rgba {
 }
 
 fn hatch(angle: f32, color: &str) -> FillLayer {
-    FillLayer { color: Some(hex(color)), pattern: FillPattern::Hatch { angle, spacing: 6.0, width: 0.8, offset: 0.0 } }
+    FillLayer { color: Some(hex(color)), pattern: FillPattern::Hatch { angle, spacing: 6.0, width: 0.8, offset: 0.0 }, fade: None }
 }
 
 /// The gallery's own symbols, as QGIS's default style library has them.
@@ -115,6 +115,7 @@ pub(crate) fn defaults(g: GeometryType) -> Vec<Preset> {
                     angle: 0.0,
                     in_view: false,
                 },
+                fade: None,
             };
             let dots = FillLayer {
                 color: Some(hex("#232323")),
@@ -127,6 +128,7 @@ pub(crate) fn defaults(g: GeometryType) -> Vec<Preset> {
                     displacement: [3.0, 0.0],
                     offset: [0.0, 0.0],
                 },
+                fade: None,
             };
             let black = hex("#232323");
             vec![

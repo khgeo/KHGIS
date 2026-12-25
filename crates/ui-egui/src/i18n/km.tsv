@@ -6535,3 +6535,64 @@ Arrow in an arch	ព្រួញក្នុងក្លោងទ្វារ
 Black and grey chevrons	សញ្ញាព្រួញជាន់ខ្មៅ និងប្រផេះ
 Red and white arrow	ព្រួញក្រហម និងស
 Arrow in a coloured ring	ព្រួញក្នុងរង្វង់ចម្រុះពណ៌
+Adjust Colours	កែពណ៌
+Choose a layer to change how it looks.	ជ្រើសស្រទាប់មួយ ដើម្បីប្តូររូបរាងរបស់វា។
+Choose an item first: the mask is drawn on it	ជ្រើសធាតុមួយជាមុនសិន៖ របាំងត្រូវគូរលើវា
+Clears the colour in the whole picture, not only where it joins on	លុបពណ៌នោះពេញរូបភាព មិនមែនតែកន្លែងជាប់គ្នាទេ
+Click a colour in a picture to clear it; Esc to stop	ចុចលើពណ៌ក្នុងរូបភាពដើម្បីលុប; ចុច Esc ដើម្បីឈប់
+Click a picture: the Magic Eraser clears a colour of one	ចុចលើរូបភាព៖ ជ័រលុបវេទមន្តលុបពណ៌ក្នុងរូបភាព
+Copy Look (paste it on other layers)	ចម្លងរូបរាង (បិទភ្ជាប់លើស្រទាប់ផ្សេង)
+Drag round land at the frame's edge with Pop Out, or let a whole layer out:	អូសជុំវិញដីនៅគែមស៊ុមដោយប្រើ Pop Out ឬឱ្យស្រទាប់ទាំងមូលលេចចេញ៖
+Drag round what to keep of the item chosen; Alt takes it away; Esc to stop. The Design tab undoes or removes the mask	អូសជុំវិញផ្នែកដែលត្រូវទុក; Alt ដើម្បីដកចេញ; Esc ដើម្បីឈប់។ ផ្ទាំងរចនាអាចមិនធ្វើវិញ ឬលុបរបាំង
+Drag round where the map runs out of its frame; Alt takes it away; Esc to stop	អូសជុំវិញកន្លែងដែលផែនទីលេចចេញពីស៊ុម; Alt ដើម្បីដកចេញ; Esc ដើម្បីឈប់
+Drag to paint; the brush's width is in the Design tab; Esc to stop	អូសដើម្បីលាប; ទំហំជក់នៅក្នុងផ្ទាំងរចនា; Esc ដើម្បីឈប់
+Draw what to keep with a mask tool above, or take a map layer's shapes:	គូរផ្នែកដែលត្រូវទុកដោយឧបករណ៍របាំងខាងលើ ឬយករូបរាងពីស្រទាប់ផែនទី៖
+Everywhere	គ្រប់កន្លែង
+Fade inwards	ស្រាលចូលក្នុង
+Fade width	ទទឹងស្រាល
+Grow	ពង្រីក
+Hides what it shows, and shows what it hides	លាក់អ្វីដែលបង្ហាញ ហើយបង្ហាញអ្វីដែលលាក់
+How far round the layer's shapes it reaches: sea along a coast	ចម្ងាយជុំវិញរូបរាងស្រទាប់៖ ដូចជាសមុទ្រតាមឆ្នេរ
+Magic Eraser (click a colour in a picture to clear it)	ជ័រលុបវេទមន្ត (ចុចលើពណ៌ក្នុងរូបភាពដើម្បីលុប)
+Nothing done yet	មិនទាន់បានធ្វើអ្វីទេ
+Nothing is hidden there yet	មិនទាន់មានអ្វីត្រូវបានលាក់នៅទីនោះទេ
+Paint along the frame's edge to let the map out or back in; Esc to stop	លាបតាមគែមស៊ុមដើម្បីឱ្យផែនទីលេចចេញ ឬចូលវិញ; Esc ដើម្បីឈប់
+Paste Look	បិទភ្ជាប់រូបរាង
+Pop In Brush (paint it back in)	ជក់ដាក់ចូល (លាបឱ្យចូលវិញ)
+Pop Out (drag round where the map runs out of its frame)	លេចចេញ (អូសជុំវិញកន្លែងដែលផែនទីលេចចេញពីស៊ុម)
+Pop Out Brush (paint the map out past its frame)	ជក់លេចចេញ (លាបឱ្យផែនទីចេញហួសស៊ុម)
+Pop Out of the Frame	លេចចេញពីស៊ុម
+Restore Brush (paints back what was hidden)	ជក់ស្តារ (លាបបង្ហាញផ្នែកដែលបានលាក់)
+Tint	ពណ៌លាយ
+Tolerance	កម្រិតអត់ឱន
+Undo Last Shape	មិនធ្វើរូបរាងចុងក្រោយវិញ
+Warmth	ភាពក្តៅ
+Whole at the edge, clear inside	ពេញនៅគែម ថ្លានៅខាងក្នុង
+Inner Glow	ពន្លឺខាងក្នុង
+No inner glow	គ្មានពន្លឺខាងក្នុង
+By class	តាមថ្នាក់
+Each class glows in its own fill color	ថ្នាក់នីមួយៗភ្លឺតាមពណ៌របស់ខ្លួន
+Class colors	ពណ៌តាមថ្នាក់
+Hatched edge	គែមឆ្នូត
+Plaid	ក្រឡាក្រមា
+Meadow	វាលស្មៅ
+Glacier	ផ្ទាំងទឹកកក
+Neon	នីអុង
+Atlas border	ព្រំដែនអាត្លាស
+Water ripples	រលកទឹក
+Stipple	ចំណុចរាយ
+Grass tufts	គុម្ពស្មៅ
+Soft Light	ពន្លឺទន់
+Hard Light	ពន្លឺខ្លាំង
+Color Dodge	បំភ្លឺពណ៌
+Color Burn	ដុតពណ៌
+Luminosity	ភាពភ្លឺ
+Vivid	ស្រស់
+Soft	ទន់
+Faded	ស្លេក
+Mono	សខ្មៅ
+Warm	ក្តៅ
+Cool	ត្រជាក់
+Pop Out	លេចចេញ
+Layer Look	រូបរាងស្រទាប់
+Magic Eraser	ជ័រលុបវេទមន្ត

@@ -204,11 +204,14 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("shaded-relief-flats", command_sets_flats),
     ("shaded-relief-neutral", command_sets_neutral),
     ("fill-tiling", command_sets_tiling_fill),
+    ("inner-glow", command_sets_inner_glow),
+    ("blend-modes", command_sets_new_blend),
     ("raster-screen-shapes", command_sets_screen_shape),
     ("point-spikes", command_raises_points),
     ("point-pulse", command_pulses_points),
     ("contour-colors", command_colours_contours),
     ("raster-mist", command_lays_mist),
+    ("layout-look", |id, _| id == "layout.look"),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -239,6 +242,39 @@ fn command_sets_tiling_fill(id: &str, params: &Value) -> bool {
             .and_then(Value::as_array)
             .is_some_and(|l| l.iter().any(|f| f.get("pattern").and_then(Value::as_str).is_some_and(|p| p.eq_ignore_ascii_case("tiling")))),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_tiling_fill)),
+        _ => false,
+    }
+}
+
+/// Whether an element is a drawing blended or filled in a way an older reader doesn't know.
+fn newer_path(e: &rustgis_map::layout::Element) -> bool {
+    let rustgis_map::layout::ElementKind::Path(p) = &e.kind else { return false };
+    p.effects.blend.is_newer() || p.fills.iter().any(rustgis_map::fills::FillLayer::is_glow)
+}
+
+/// A saved command that blends with a mode an older reader doesn't know (soft and hard light, dodge,
+/// burn, colour, luminosity): it refuses it.
+fn command_sets_new_blend(id: &str, params: &Value) -> bool {
+    if id == "script.run" {
+        return params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_new_blend));
+    }
+    let key = if id == "layer.blend" { "mode" } else { "blend" };
+    params.get(key).and_then(Value::as_str).and_then(rustgis_map::effects::Blend::from_code).is_some_and(|b| b.is_newer())
+}
+
+/// A saved `layer.innerGlow`, or a `layer.fillLayers` with a fill that fades inwards or a strewn
+/// texture: an older reader has no such command, or fills the polygon whole.
+fn command_sets_inner_glow(id: &str, params: &Value) -> bool {
+    match id {
+        "layer.innerGlow" => true,
+        "layer.fillLayers" | "layout.path" => params.get("fills").and_then(Value::as_array).is_some_and(|l| {
+            l.iter().any(|f| {
+                let strewn = f.get("tiling").and_then(Value::as_str);
+                f.get("fade").and_then(Value::as_f64).is_some_and(|d| d > 0.0)
+                    || strewn.is_some_and(|t| ["water", "stipple", "grass"].iter().any(|k| k.eq_ignore_ascii_case(t.trim())))
+            })
+        }),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_inner_glow)),
         _ => false,
     }
 }
@@ -1539,6 +1575,8 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         (sets_neutral(layer), "shaded-relief-neutral"),
         // A geometric tiling fill: an older reader would leave it out and save the layer so.
         (layer.has_tiling_fills(), "fill-tiling"),
+        (layer.has_inner_glow(), "inner-glow"),
+        (layer.blend.is_newer(), "blend-modes"),
         (sets_screen_shape(layer), "raster-screen-shapes"),
         // Points raised in 3D, or breathing with a glow: an older reader would draw them flat
         // and still, and save them so.
@@ -1587,7 +1625,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (false, false, false, false, false, false, false);
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
-    let (mut neutral, mut tiling, mut screens) = (false, false, false);
+    let (mut neutral, mut tiling, mut screens, mut glows, mut blends) = (false, false, false, false, false);
     let (mut spikes, mut pulse, mut contour_colors, mut mist) = (false, false, false, false);
     for map in maps {
         spikes |= map.layers.iter().any(|l| l.spikes.is_some());
@@ -1595,6 +1633,8 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         contour_colors |= map.layers.iter().any(colours_contours);
         mist |= map.layers.iter().any(lays_mist);
         tiling |= map.layers.iter().any(Layer::has_tiling_fills);
+        glows |= map.layers.iter().any(Layer::has_inner_glow);
+        blends |= map.layers.iter().any(|l| l.blend.is_newer()) || map.tiles.iter().any(|t| t.blend.is_newer());
         screens |= map.layers.iter().any(sets_screen_shape);
         offline_area_id |= map.offline_area_id.is_some();
         // A blank basemap's paper colour (#2532), which an older reader would draw and save white.
@@ -1667,6 +1707,8 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (generalize, "shaded-relief-generalize"),
         (neutral, "shaded-relief-neutral"),
         (tiling, "fill-tiling"),
+        (glows, "inner-glow"),
+        (blends, "blend-modes"),
         (screens, "raster-screen-shapes"),
         (spikes, "point-spikes"),
         (pulse, "point-pulse"),
@@ -1832,6 +1874,7 @@ fn layout_capabilities(layouts: &[rustgis_map::layout::Layout]) -> Vec<&'static 
         (elements().any(bar_details), "layout-scale-bar-details"),
         (layouts.iter().any(|l| l.paper.is_some()), "layout-page-color"),
         (elements().any(text_statistics), "layout-text-statistics"),
+        (elements().any(|e| e.look.is_some() || newer_path(e)), "layout-look"),
     ]
     .into_iter()
     .filter_map(|(used, name)| used.then_some(name))
@@ -2228,6 +2271,7 @@ mod tests {
             (&["layout-text-statistics"], "layout.addElement", json!({"kind": "text", "text": "{count:Cities}"})),
             (&["layout-publication-parts"], "layout.publication", json!({"grid": "none"})),
             (&["layout-publication-legend"], "layout.publication", json!({"legend": "none"})),
+            (&["layout-look"], "layout.look", json!({"element": 1, "opacity": 0.5})),
             (&["layout-publication-crs"], "layout.publication", json!({"crs": "EPSG:3857"})),
             (&["shaded-relief-shadow-softness"], "raster.symbology", json!({"type": "shadedRelief", "shadowSoftness": 1.5})),
             // `null` is the default an older reader draws.
@@ -2277,6 +2321,9 @@ mod tests {
             (&[], "layer.mask", json!({"mask": null})),
             // An SVG image is a picture marker as well, in a node as in a saved command.
             (&["picture-markers", "svg-markers"], "layer.marker", json!({"image": svg})),
+            (&["blend-modes"], "layer.blend", json!({"mode": "softlight"})),
+            (&["inner-glow"], "layer.innerGlow", json!({"style": "ribbon"})),
+            (&["inner-glow"], "layer.fillLayers", json!({"fills": [{"color": "#ff0000", "fade": 12}]})),
             (&["fill-tiling"], "layer.fillLayers", json!({"fills": [{"pattern": "tiling", "tiling": "cubes"}]})),
             (&[], "layer.fillLayers", json!({"fills": [{"pattern": "hatch"}]})),
             (&["raster-screen-shapes"], "raster.reliefStyle", json!({"screen": {"type": "cells"}})),

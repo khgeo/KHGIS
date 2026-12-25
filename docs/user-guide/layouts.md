@@ -1106,6 +1106,34 @@ layout.addPath={"nodes":[[20,30],{"x":60,"y":30,"in":[50,10]},[80,50]],"color":"
 layout.setPath={"element":4,"opacity":0.6,"blend":"multiply","shadow":{"x":2,"y":2,"blur":3}}
 ```
 
+### The Design tab
+
+The layout's right panel has a **Design** tab that works as an image editor does. It is for any
+element on the page: a map, a picture, a text, a shape, a legend.
+
+- **Tools**, also at the left of the page: Mask Rectangle, Mask Ellipse, Lasso, Eraser, Restore
+  Brush, Pop Out, Pop Out Brush, Pop In Brush and Magic Eraser.
+- **Blending and opacity** of the element picked, with thirteen blend modes (Multiply, Screen, Soft
+  Light, Color Burn, Luminosity and others).
+- **Layers**: every element, the topmost first. Drag one to move it up or down; the eye hides it and
+  the lock keeps it in place.
+- **Effects**: a drop shadow, a glow and an outline that follow what the element draws.
+- **Adjust Colours**: vivid, soft, faded, mono, sepia, warm and cool, or brightness, contrast,
+  saturation, warmth, hue, blur and a tint of your own.
+- **Mask**: what to keep, painted by hand or taken from a map layer's shapes, with a soft edge.
+  Nothing is lost: undo the last shape, invert it, or remove the mask.
+- **Pop Out of the Frame** (map frames): let the land run over the frame's border. Pick a layer, or
+  drag round the place, and the shadow follows it.
+- **History**: the steps to go back to.
+
+Copy Look and Paste Look put one element's look on others. PNG, PDF and SVG exports have it all.
+
+```
+layout.look={"element":3,"blend":"multiply","opacity":0.8,"shadow":true}
+layout.look={"element":1,"popOut":{"layer":"Countries"}}
+layout.eraseColor={"element":5,"tolerance":15}
+```
+
 ### Tables and charts from the Spreadsheet
 
 **To Layout ▾** in the Spreadsheet puts the PivotTable shown, or the selected cells, on a layout as

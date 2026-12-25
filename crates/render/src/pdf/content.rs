@@ -733,6 +733,12 @@ fn blend_name(b: Blend) -> &'static str {
         Blend::Darken => "Darken",
         Blend::Lighten => "Lighten",
         Blend::Difference => "Difference",
+        Blend::SoftLight => "SoftLight",
+        Blend::HardLight => "HardLight",
+        Blend::ColorDodge => "ColorDodge",
+        Blend::ColorBurn => "ColorBurn",
+        Blend::Color => "Color",
+        Blend::Luminosity => "Luminosity",
     }
 }
 

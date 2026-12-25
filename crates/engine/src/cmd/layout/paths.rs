@@ -129,7 +129,7 @@ fn fills_of(p: &Value) -> Result<Option<Vec<rustgis_map::fills::FillLayer>>, Str
 
 /// A shadow or glow from `v`: true for the usual one, null or false for none, or its color, x, y
 /// and blur over `base`'s.
-fn soft_of(k: &str, v: &Value, base: DropShadow) -> Result<Option<DropShadow>, String> {
+pub(super) fn soft_of(k: &str, v: &Value, base: DropShadow) -> Result<Option<DropShadow>, String> {
     let bad = || format!("{k} is true, null, or {{color, x, y, blur}} (points)");
     match v {
         Value::Null | Value::Bool(false) => Ok(None),
@@ -158,7 +158,7 @@ fn effects_of(p: &Value, base: PathEffects) -> Result<PathEffects, String> {
     }
     if let Some(v) = p.get("blend").filter(|v| !v.is_null()) {
         fx.blend =
-            v.as_str().and_then(Blend::from_code).ok_or("blend is normal, multiply, screen, overlay, darken, lighten or difference")?;
+            v.as_str().and_then(Blend::from_code).ok_or("blend is normal, multiply, screen, overlay, darken, lighten, difference, softLight, hardLight, colorDodge, colorBurn, color or luminosity")?;
     }
     if let Some(v) = p.get("shadow") {
         fx.shadow = soft_of("shadow", v, base.shadow.unwrap_or_else(DropShadow::standard))?;

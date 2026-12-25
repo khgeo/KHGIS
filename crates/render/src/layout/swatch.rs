@@ -195,7 +195,10 @@ pub(super) fn stacked_swatch(
                 .into_iter()
                 .map(at)
                 .collect();
-        ctx.filled(pm, &[vec![ring]], s, fills);
+        // A fading fill held to the swatch's size, so its clear middle shows here too.
+        let most = b.width().min(b.height()) / (ppp * k).max(0.01) * 0.6;
+        let fills: Vec<_> = fills.iter().map(|f| rustgis_map::fills::FillLayer { fade: f.fade.map(|d| d.min(most)), ..*f }).collect();
+        ctx.filled(pm, &[vec![ring]], s, &fills);
     }
 }
 

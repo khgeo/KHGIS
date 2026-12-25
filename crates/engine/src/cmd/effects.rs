@@ -49,7 +49,7 @@ pub fn commands() -> Vec<C> {
         .roles(&[])
         .effects(crate::policy::Effects::NONE)
         .when(need_layer)
-        .params(r#"{"layer"?, "mode": "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference"}"#),
+        .params(r#"{"layer"?, "mode": "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference"|"softLight"|"hardLight"|"colorDodge"|"colorBurn"|"color"|"luminosity"}"#),
         C::new("layer.mask", "Masking", "Style › Drawing", |s, p| {
             let id = s.layer_id(p)?;
             let (mask, values) = mask_of(s, p, id)?;

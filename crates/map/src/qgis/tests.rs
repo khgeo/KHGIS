@@ -407,7 +407,7 @@ fn pattern_fills_carry_over_as_stacked_fills() {
         <Option name="size" value="0.2"/><Option name="size_unit" value="MM"/><Option name="outline_style" value="no"/></Option></layer></symbol></layer>"#;
     let (fills, renderer, report) = read(&format!("{}{dots}", simple("solid")));
     assert_eq!(fills.len(), 2, "{fills:?}");
-    assert_eq!(fills[0], FillLayer { color: Some(Rgba::rgb(255, 0, 0)), pattern: FillPattern::Solid }, "bottom first");
+    assert_eq!(fills[0], FillLayer { color: Some(Rgba::rgb(255, 0, 0)), pattern: FillPattern::Solid, fade: None }, "bottom first");
     let mm = |v: f32| v * 96.0 / 25.4;
     let FillPattern::Dots { size, spacing, displacement, outline, .. } = fills[1].pattern else { panic!("{fills:?}") };
     assert_eq!(fills[1].color, Some(Rgba::rgb(0, 0, 255)));

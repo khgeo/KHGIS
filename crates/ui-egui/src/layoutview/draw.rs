@@ -46,7 +46,7 @@ impl DrawState {
 
 /// Whether `tool` is one of the drawing tools.
 pub(super) fn is_drawing(tool: &str) -> bool {
-    matches!(tool, "pen" | "pencil" | "polygonShape" | "star" | "rectangleShape" | "eyedrop" | "brush")
+    matches!(tool, "pen" | "pencil" | "polygonShape" | "star" | "rectangleShape" | "eyedrop" | "brush") || design::is_tool(tool)
 }
 
 fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -67,6 +67,10 @@ pub(super) fn tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, li:
     let at = resp.interact_pointer_pos().map(|p| to_mm(page, s, p));
     let origin = ui.input(|i| i.pointer.press_origin()).map(|p| to_mm(page, s, p));
     let near = 8.0 / f64::from(s.max(0.01));
+    if design::is_tool(tool) {
+        design::tool(app, ui, resp, li, page, s, tool);
+        return;
+    }
     match tool {
         "pen" => {
             if ui.input(|i| i.key_pressed(Key::Enter)) && !ui.ctx().egui_wants_keyboard_input() {

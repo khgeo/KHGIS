@@ -5880,6 +5880,10 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             line_strokes_editor(app, ui, &l, t);
         }
     }
+    if l.has_geometry(GeometryType::Polygon) && !l.graphics {
+        ui.add_space(8.0);
+        crate::glowpicker::section(app, ui, &l, t);
+    }
     // The QGIS layout's single symbol has its fills in its tree.
     if l.has_geometry(GeometryType::Polygon) && !l.graphics && !(qgis && single) {
         ui.add_space(8.0);
@@ -10029,6 +10033,7 @@ pub(crate) mod tests {
                 displacement: [0.0, 0.0],
                 offset: [0.0, 0.0],
             },
+            fade: None,
         };
         let fills = |app: &RustGisApp| app.session.map().layer_by_name("Countries").unwrap().fill_layers.clone();
         crate::fill_editor::set_fills(&mut app, None, &[dots(image)]);

@@ -14,11 +14,36 @@ pub enum Blend {
     Darken,
     Lighten,
     Difference,
+    SoftLight,
+    HardLight,
+    ColorDodge,
+    ColorBurn,
+    Color,
+    Luminosity,
 }
 
 impl Blend {
-    pub const ALL: [Blend; 7] =
-        [Blend::Normal, Blend::Multiply, Blend::Screen, Blend::Overlay, Blend::Darken, Blend::Lighten, Blend::Difference];
+    pub const ALL: [Blend; 13] = [
+        Blend::Normal,
+        Blend::Multiply,
+        Blend::Screen,
+        Blend::Overlay,
+        Blend::Darken,
+        Blend::Lighten,
+        Blend::Difference,
+        Blend::SoftLight,
+        Blend::HardLight,
+        Blend::ColorDodge,
+        Blend::ColorBurn,
+        Blend::Color,
+        Blend::Luminosity,
+    ];
+    /// Whether it is one of the modes added later, which an older reader doesn't know.
+    pub fn is_newer(self) -> bool {
+        use Blend::*;
+        matches!(self, SoftLight | HardLight | ColorDodge | ColorBurn | Color | Luminosity)
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Blend::Normal => "normal",
@@ -28,6 +53,12 @@ impl Blend {
             Blend::Darken => "darken",
             Blend::Lighten => "lighten",
             Blend::Difference => "difference",
+            Blend::SoftLight => "softLight",
+            Blend::HardLight => "hardLight",
+            Blend::ColorDodge => "colorDodge",
+            Blend::ColorBurn => "colorBurn",
+            Blend::Color => "color",
+            Blend::Luminosity => "luminosity",
         }
     }
     pub fn label(self) -> &'static str {
@@ -39,6 +70,12 @@ impl Blend {
             Blend::Darken => "Darken",
             Blend::Lighten => "Lighten",
             Blend::Difference => "Difference",
+            Blend::SoftLight => "Soft Light",
+            Blend::HardLight => "Hard Light",
+            Blend::ColorDodge => "Color Dodge",
+            Blend::ColorBurn => "Color Burn",
+            Blend::Color => "Color",
+            Blend::Luminosity => "Luminosity",
         }
     }
     pub fn from_code(s: &str) -> Option<Blend> {

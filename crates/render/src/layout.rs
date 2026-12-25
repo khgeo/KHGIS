@@ -28,6 +28,7 @@ mod exploded;
 mod frame;
 mod grid;
 mod legend;
+mod look;
 mod losses;
 mod north;
 mod picture;
@@ -333,6 +334,7 @@ fn element_bounds(layout: &Layout, id: u32, dpi: f64) -> Option<Option<(tiny_ski
     let (w, h, k) = page_geometry(layout, dpi);
     // A drawn path's strokes, shadow and glow reach past its box.
     let past = if let ElementKind::Path(p) = &e.kind { p.reach_pt() / PT_PER_MM } else { 0.0 };
+    let past = past + e.look.as_ref().map_or(0.0, |l| l.reach(e.w, e.h) + e.background.map_or(0.0, |b| b.padding + b.width / PT_PER_MM));
     let x0 = ((e.x - past) * k).floor().clamp(0.0, f64::from(w));
     let y0 = ((e.y - past) * k).floor().clamp(0.0, f64::from(h));
     let x1 = ((e.x + e.w + past) * k).ceil().clamp(0.0, f64::from(w));
@@ -426,13 +428,26 @@ fn draw_page(
             }
         }
     }
+    // An element with a look is drawn on a canvas of its own, `pm` meanwhile, and put on the page
+    // held here once it is whole.
+    let mut held: Option<(Canvas, &rustgis_map::layout::Element, &rustgis_map::layout::Look)> = None;
+    let place_on_page = look::Place { k, origin: (f64::from(bounds.x()), f64::from(bounds.y())) };
     for e in layout.elements.iter().filter(visible) {
+        if let Some((page, of, how)) = held.take() {
+            let own = std::mem::replace(&mut pm, page);
+            look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env });
+        }
         // Each element is a layer of the recording, named after it (#1815) and identified by its
         // id: the same layer on every page of a series, whatever other elements draw there.
         pm.layer_with_id(if e.name.trim().is_empty() { e.kind.code() } else { &e.name }, u64::from(e.id));
+        if let Some(how) = e.look.as_deref().filter(|l| !l.is_default())
+            && let Some(own) = look::own_canvas(&pm, how)
+        {
+            held = Some((std::mem::replace(&mut pm, own), e, how));
+        }
         // Its background under its content (#2257), on the whole page only: an element drawn
         // alone is an SVG's picture of it, whose background the SVG writes as a shape of its own.
-        if element.is_none() {
+        if element.is_none() || held.is_some() {
             draw_background(&mut pm, e, k, (f64::from(bounds.x()), f64::from(bounds.y())));
         }
         let (x, y, ew, eh) =
@@ -535,6 +550,11 @@ fn draw_page(
                         Transform::identity(),
                         None,
                     );
+                }
+                if let Some(pop) = e.look.as_ref().and_then(|l| l.pop_out.as_ref()) {
+                    let edge = (path.as_ref(), (*border_width * ppp) as f32);
+                    let mut shapes = look::Shapes { maps, frames: &frames, env };
+                    let _ = look::pop_out(&mut pm, e, pop, edge, place_on_page, layout, &mut shapes, &mut pending.frames);
                 }
             }
             ElementKind::NorthArrow { frame: f, style, .. } => {
@@ -821,6 +841,10 @@ fn draw_page(
             }
         }
     }
+    if let Some((page, of, how)) = held.take() {
+        let own = std::mem::replace(&mut pm, page);
+        look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env });
+    }
     pm.layer(None);
     Some(pm)
 }
@@ -1005,6 +1029,14 @@ fn draw_path(pm: &mut Canvas, r: Rect, path: &rustgis_map::layout::DrawnPath, pp
         use rustgis_map::fills::FillPattern;
         for f in path.fills.iter().filter(|f| f.draws(path.fill)) {
             let color = f.color.unwrap_or(path.fill);
+            if let Some(fade) = f.fade {
+                let budget = std::cell::Cell::new(0.0);
+                let origin = (f64::from(r.x()), f64::from(r.y()));
+                let ppp = ppp as f32;
+                let g = crate::pattern_fill::Glowing { depth: fade * ppp, ppp, origin, clip: None, whole: None, budget: &budget };
+                crate::pattern_fill::glow(pm, &shape, &f.pattern, color, &g);
+                continue;
+            }
             match f.pattern {
                 FillPattern::Solid => pm.fill_path(&shape, &paint(color, 1.0), rule, Transform::identity(), None),
                 FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } => {

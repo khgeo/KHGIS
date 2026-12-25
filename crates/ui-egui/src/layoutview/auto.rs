@@ -127,24 +127,41 @@ pub(crate) fn auto_params(form: &AutoForm, khmer: bool, open: Option<&str>) -> V
     p
 }
 
-/// The tabs over the right pane: Items (the Items list and the item properties) and Auto Layout.
-/// True when Auto Layout is shown.
-pub(super) fn tabs(app: &mut RustGisApp, ui: &mut Ui) -> bool {
+/// The right pane's tabs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tab {
+    /// The Items list and the item properties.
+    Items,
+    /// Layers, masks, effects and tools, as an image editor has them.
+    Design,
+    Auto,
+}
+
+/// The tabs over the right pane, and the one shown.
+pub(super) fn tabs(app: &mut RustGisApp, ui: &mut Ui) -> Tab {
+    let now = if app.layout.auto.shown {
+        Tab::Auto
+    } else if app.layout.design.shown {
+        Tab::Design
+    } else {
+        Tab::Items
+    };
+    let mut tab = now;
     ui.horizontal(|ui| {
-        let auto = app.layout.auto.shown;
-        if ui.selectable_label(!auto, egui::RichText::new(tl!("Items")).font(semibold(13.0))).clicked() {
-            app.layout.auto.shown = false;
-        }
-        if ui
-            .selectable_label(auto, egui::RichText::new(tl!("Auto Layout")).font(semibold(13.0)))
-            .on_hover_text(tl!("Make a finished map layout of the map view in one of several styles"))
-            .clicked()
-        {
-            app.layout.auto.shown = true;
+        for (of, name, tip) in [
+            (Tab::Items, "Items", "Every item of the page and its properties"),
+            (Tab::Design, "Design", "Layers, blending, masks and effects, as in an image editor"),
+            (Tab::Auto, "Auto Layout", "Make a finished map layout of the map view in one of several styles"),
+        ] {
+            let text = egui::RichText::new(tl!(name)).font(semibold(13.0));
+            if ui.selectable_label(now == of, text).on_hover_text(tl!(tip)).clicked() {
+                tab = of;
+            }
         }
     });
+    (app.layout.auto.shown, app.layout.design.shown) = (tab == Tab::Auto, tab == Tab::Design);
     ui.separator();
-    app.layout.auto.shown
+    tab
 }
 
 /// The Auto Layout tab: the style gallery, the page, the arrangement, the texts and the button.

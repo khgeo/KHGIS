@@ -1404,7 +1404,17 @@ impl Layer {
     /// Whether any of its fills (the layer's, a class's, or those No Fill hid) is a geometric
     /// tiling: an older reader would leave it out.
     pub fn has_tiling_fills(&self) -> bool {
-        let tiling = |f: &fills::FillLayer| matches!(f.pattern, fills::FillPattern::Tiling { .. });
+        self.any_fill(|f| matches!(f.pattern, fills::FillPattern::Tiling { .. }))
+    }
+
+    /// Whether any of its fills fades inwards ([`fills::FillLayer::fade`]) or is a strewn texture
+    /// (water, stipple, grass): an older reader would fill the polygon whole, or leave it out.
+    pub fn has_inner_glow(&self) -> bool {
+        self.any_fill(fills::FillLayer::is_glow)
+    }
+
+    /// Whether `tiling` holds for any fill of the layer, its classes, or those No Fill hid.
+    fn any_fill(&self, tiling: impl Fn(&fills::FillLayer) -> bool + Copy) -> bool {
         self.fill_layers.iter().any(tiling)
             || self.renderer.any_class_fill(tiling)
             || self
@@ -5336,6 +5346,7 @@ mod tests {
                 displacement: [0.0, 0.0],
                 offset: [0.0, 0.0],
             },
+            fade: None,
         };
         assert!(!l.has_picture_markers());
         l.hidden_fills = Some(HiddenFills { fills: vec![dots], ..HiddenFills::default() });

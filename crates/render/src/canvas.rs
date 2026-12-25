@@ -508,6 +508,12 @@ fn blend_of(mode: BlendMode) -> Option<Blend> {
         BlendMode::Darken => Blend::Darken,
         BlendMode::Lighten => Blend::Lighten,
         BlendMode::Difference => Blend::Difference,
+        BlendMode::SoftLight => Blend::SoftLight,
+        BlendMode::HardLight => Blend::HardLight,
+        BlendMode::ColorDodge => Blend::ColorDodge,
+        BlendMode::ColorBurn => Blend::ColorBurn,
+        BlendMode::Color => Blend::Color,
+        BlendMode::Luminosity => Blend::Luminosity,
         _ => return None,
     })
 }

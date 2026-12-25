@@ -492,6 +492,19 @@ layer.fillLayers={"layer":"Lakes","fills":[{"color":"#1F5FA8","pattern":"shapebu
 layer.fillLayers={"layer":"Countries","fills":[{"color":"#FFFFFF","pattern":"gradient","shape":"radial","from":"centroid","to":[1,0.5],"color2":"#88AA66"}]}
 ```
 
+**Inner Glow**, above the fills, has twelve ready-made styles in which each polygon is filled at its
+edge and clear in its middle, so the map under it shows: a ribbon, each class in its own colour under
+a white dashed line, a hatched edge, a plaid, cropland, a meadow, water, a glacier, sand, a
+honeycomb, neon, and an atlas's border tint. Click one, then set its **Width** (points inwards), its
+colour, or **By class**. The first picture takes it away. Any fill can do the same: tick **Fade
+inwards** in its rows and set the **Fade width**, whether it is a colour, hatch lines, markers, a
+gradient or a tiling. **Water ripples**, **Stipple** and **Grass tufts** are among the tilings.
+
+```
+layer.innerGlow={"layer":"Provinces","style":"water","width":20}
+layer.innerGlow={"layer":"Provinces","style":"ribbon","color":"class"}
+```
+
 A gradient's `from` and `to` are places in the feature's box (`[across, down]`, 0 to 1) or
 `"centroid"`, or in the map view's box with `"inView": true`; `stops` adds colours between the two
 (`[[0.5, "#RRGGBB"], …]`), held rather than blended with `"discrete": true`.
@@ -1068,7 +1081,8 @@ that isn't extruded yet refuses the whole list and changes none; the message nam
 (a list whose first layer isn't polygons is refused as that one layer would be).
 
 For a raster layer, the **Style** tab also has **Layer Blend** (multiply, screen, overlay,
-darken, lighten, difference), **Swipe** (the layer shows only left of a divider you slide, to
+darken, lighten, difference, soft light, hard light, color
+dodge, color burn, color, luminosity), **Swipe** (the layer shows only left of a divider you slide, to
 compare it with what's beneath), **Masking** and **Rotation**.
 
 **Masking** can also show a layer only where a raster's values are in a range, such as a rock

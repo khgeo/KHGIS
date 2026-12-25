@@ -385,7 +385,7 @@ fn group(out: &mut String, defs: &mut Defs, g: &Group) -> Option<()> {
 }
 
 /// The CSS `mix-blend-mode` of a blend mode.
-fn blend_name(b: Blend) -> &'static str {
+pub(super) fn blend_name(b: Blend) -> &'static str {
     match b {
         Blend::Normal => "normal",
         Blend::Multiply => "multiply",
@@ -394,6 +394,12 @@ fn blend_name(b: Blend) -> &'static str {
         Blend::Darken => "darken",
         Blend::Lighten => "lighten",
         Blend::Difference => "difference",
+        Blend::SoftLight => "soft-light",
+        Blend::HardLight => "hard-light",
+        Blend::ColorDodge => "color-dodge",
+        Blend::ColorBurn => "color-burn",
+        Blend::Color => "color",
+        Blend::Luminosity => "luminosity",
     }
 }
 

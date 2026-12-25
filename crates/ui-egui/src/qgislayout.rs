@@ -7,7 +7,7 @@ use egui::{CornerRadius, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
-use crate::layoutview::{PageTool, take_up};
+use crate::layoutview::{PageTool, design, take_up};
 use crate::theme::{Tokens, regular, semibold};
 use crate::widgets::{enabled, menu_item, menu_row, submenu_row};
 
@@ -416,7 +416,7 @@ fn atlas_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// A toolbar button that does `act` (enabled when `on`).
-fn tbtn(ui: &mut Ui, icon: &str, tip: &str, on: bool, checked: bool) -> bool {
+pub(crate) fn tbtn(ui: &mut Ui, icon: &str, tip: &str, on: bool, checked: bool) -> bool {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
     let tip = tl!(tip).to_string();
@@ -546,7 +546,12 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                     PageTool::Content => tl!("Drag in a map frame to pan its map, wheel to zoom it"),
                     PageTool::Pan => tl!("Drag to move the page, wheel to zoom it"),
                     PageTool::Zoom => tl!("Drag a box to zoom to it, click to zoom in, Alt-click out"),
-                    PageTool::Draw(tool) => DRAW_TOOLS.iter().find(|t| t.3 == tool).map_or("", |t| tl!(t.2)),
+                    PageTool::Draw(tool) => DRAW_TOOLS
+                        .iter()
+                        .find(|t| t.3 == tool)
+                        .map(|t| t.2)
+                        .or_else(|| design::TOOLS.iter().find(|t| t.2 == tool).map(|t| t.1))
+                        .map_or("", |t| tl!(t)),
                 };
                 ui.add_space(10.0);
                 ui.label(egui::RichText::new(hint).font(regular(11.5)).color(t.text_dim));
@@ -611,13 +616,24 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                         let _ = app.run_by_user("ui.layoutTool", json!({"shape": shape}));
                     }
                 }
+                vsep(ui, &t);
+                // Masks and erasers, as an image editor's; the Design tab opens beside them.
+                for (icon, tip, tool) in design::TOOLS {
+                    let on = hand == PageTool::Draw(tool);
+                    if tbtn(ui, icon, tip, true, on) {
+                        take_up(app, if on { PageTool::Select } else { PageTool::Draw(tool) });
+                        if !on {
+                            design::open(app);
+                        }
+                    }
+                }
             });
         });
 }
 
 /// Opens the right pane on its Auto Layout tab.
 fn open_auto_layout(app: &mut RustGisApp) {
-    app.layout.auto.shown = true;
+    (app.layout.auto.shown, app.layout.design.shown) = (true, false);
     if app.ui.right != Some(crate::RightPane::Format) {
         let _ = app.run_by_user("ui.pane.format", Value::Null);
     }

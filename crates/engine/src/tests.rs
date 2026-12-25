@@ -2633,6 +2633,34 @@ fn tiling_fills_are_kept_and_say_the_project_needs_them() {
     assert!(!requires(&s).as_array().is_some_and(|r| r.contains(&json!("fill-tiling"))));
 }
 
+/// `layer.innerGlow` fills each polygon from its edge inwards in a ready-made style, in a colour or
+/// each class's own, with its outline; the project says it is needed, keeps it, and `none` takes it
+/// away.
+#[test]
+fn inner_glows_are_set_kept_and_taken_away() {
+    let mut s = world();
+    let requires = |s: &Session| serde_json::to_value(&s.project).unwrap()["requires"].clone();
+    for g in &rustgis_map::fills::Glow::ALL {
+        s.run("layer.innerGlow", &json!({"layer": "Countries", "style": g.id})).unwrap_or_else(|e| panic!("{}: {e}", g.id));
+        let l = s.map().layer_by_name("Countries").unwrap();
+        assert_eq!(l.fill_layers, g.fills(g.color, g.width), "{}", g.id);
+        assert_eq!(l.outline_dash.is_some(), ["classes", "atlas"].contains(&g.id), "{}", g.id);
+    }
+    assert!(requires(&s).as_array().is_some_and(|r| r.contains(&json!("inner-glow"))), "{}", requires(&s));
+    let r = s.run("layer.innerGlow", &json!({"layer": "Countries", "style": "water", "color": "class", "width": 1e9})).unwrap();
+    assert_eq!(r["width"], json!(200.0));
+    let text = serde_json::to_string(&s.project).unwrap();
+    let reopened = Session::new(serde_json::from_str(&text).unwrap());
+    let fills = reopened.map().layer_by_name("Countries").unwrap().fill_layers.clone();
+    assert_eq!(fills, s.map().layer_by_name("Countries").unwrap().fill_layers);
+    assert_eq!((fills[0].color, fills[0].fade), (None, Some(200.0)));
+    let e = s.run("layer.innerGlow", &json!({"layer": "Countries", "style": "lava"})).unwrap_err();
+    assert!(e.contains("ribbon") && e.contains("none"), "{e}");
+    s.run("layer.innerGlow", &json!({"layer": "Countries", "style": "none"})).unwrap();
+    assert!(s.map().layer_by_name("Countries").unwrap().fill_layers.is_empty());
+    assert!(!requires(&s).as_array().is_some_and(|r| r.contains(&json!("inner-glow"))));
+}
+
 /// A polygon layer stacks fills (a colour, hatch lines, markers on a grid), for the layer or a
 /// class of its own; junk is refused and numbers held within range; each change undoes, and the
 /// project keeps them (a layer without them saves as before).
@@ -2653,7 +2681,7 @@ fn fill_layers_stack_and_survive_save_and_undo() {
     assert_eq!(s.undo_depth(), depth + 1, "one undo step");
     let got = |s: &Session| s.map().layer_by_name("Countries").unwrap().fill_layers.clone();
     let f = got(&s);
-    assert_eq!(f[0], FillLayer { color: Some(Rgba::rgb(0xE8, 0xF0, 0xD0)), pattern: FillPattern::Solid });
+    assert_eq!(f[0], FillLayer { color: Some(Rgba::rgb(0xE8, 0xF0, 0xD0)), pattern: FillPattern::Solid, fade: None });
     assert_eq!(f[1].pattern, FillPattern::Hatch { angle: 45.0, spacing: 6.0, width: 0.75, offset: 0.0 });
     let FillPattern::Dots { marker, spacing, outline, .. } = f[2].pattern else { panic!("{f:?}") };
     assert_eq!((marker, spacing, outline, f[2].color), (rustgis_map::Marker::Square, [8.0, 6.0], Some(Rgba::rgb(0, 0, 0)), None));

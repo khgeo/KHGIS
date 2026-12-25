@@ -1863,7 +1863,9 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                     (12.0 + 9.5 * t.cos(), 12.0 + 6.0 * t.sin())
                 })
                 .collect();
-            p.polygon_shape(&pts, 70);
+            // One convex fill: a fan of slivers draws each one's soft edge as a spike.
+            p.fill(&pts, p.tint(70));
+            p.closed(&pts, 1.4, ink);
         }
         "g_text" => {
             p.text(12.0, 12.5, "A", 17.0, ink);

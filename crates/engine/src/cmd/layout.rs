@@ -56,6 +56,8 @@ pub(in crate::cmd) use picture::say_pictures_not_drawn;
 use picture::*;
 mod page;
 use page::*;
+mod look;
+use look::*;
 mod paths;
 use paths::*;
 mod profile;
@@ -100,10 +102,15 @@ pub fn commands() -> Vec<C> {
             .params(r##"{"layout"?, "element": id (a table or chart of cells), "rows"?, "source"?: "sheet:Name" (a PivotTable's sheet) or "Sheet1!A1:D10" (where the app fills them again from), "frozen"?: bool (kept as they are when the source changes), "show"?: "table" (default)|"columns"|"bars"|"line"|"pie", "title"?, "header"?: bool (the first row is one; default true), "total"?: bool (the last row is totals: bold, and in no chart), "totalColumns"?: how many of the last columns are totals, "textSize"?: points (default 8), "decimals"?: 0..6|null (as they are), "accent"?: "#RRGGBB" (the header's and the first series' colour), "color"?: "#RRGGBB"|null (its text), "stripes"?: bool, "values"?: bool (written on a chart), "stacked"?: bool}"##),
         C::new("layout.tracePicture", "Trace Picture", "Publish › Element", trace_picture).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"layout"?, "element": id (a picture on the page), "mode"?: "shapes" (default: each colour's areas outlined)|"lines" (line work followed along its middle), "colors"?: 1..8 (shapes; default 2), "detail"?: 0..1 (how closely it is followed; default 0.5), "keep"?: true (false: the picture is deleted)} → drawings over the picture, grouped; its background colour is left out"#),
+        C::new("layout.look", "Layer Look", "Publish › Element", look).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r##"{"layout"?, "element"?: id, "elements"?: [ids] (one or the other), "opacity"?: 0..1, "blend"?: "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference"|"softLight"|"hardLight"|"colorDodge"|"colorBurn"|"color"|"luminosity" (with what is under it), "shadow"?: true|{"color", "x", "y", "blur"} (points)|false, "glow"?: true|{"color", "blur"}|false, "outline"?: true|{"color", "width"} (points, round what it draws)|false, "adjust"?: "vivid"|"soft"|"faded"|"mono"|"sepia"|"warm"|"cool"|{"preset"?, "brightness"?, "contrast"?, "saturation"?, "warmth"?: -100..100, "hue"?: -180..180, "blur"?: 0..60 (points), "tint"?: #RRGGBBAA|null}|false, "mask"?: {"marks"?: [mark, ...] (in place of those it has), "add"?: [mark, ...], "undo"?: how many of the last marks to take back, "layer"?: a map layer's name | {"name", "frame"?: map frame id, "grow"?: 0..25 mm}|null (its shapes show), "invert"?: bool, "feather"?: 0..40 mm}|false, "popOut"?: as mask (map frames: where its map shows past the frame's edge, over its border; a layer lets its shapes out), "from"?: id (starts from that element's look), "reset"?: bool} → each element's look; any kind of element takes one, as an image editor's layers do. A mark is {"points": [[x, y], ...] (mm on the page) | "shape": "rectangle"|"ellipse", "x", "y", "w", "h"; "width"?: mm (a brush stroke along the points; left out: the closed shape), "hide"?: bool (hides rather than shows)}; a mask whose first mark hides starts from the whole"##,
+        ),
+        C::new("layout.eraseColor", "Magic Eraser", "Publish › Element", erase_color).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "element": id (a picture on the page), "x"?, "y"?: mm on the page (the colour there; left out: the colours at the picture's corners, its background), "tolerance"?: 0..100 (how near a colour counts as the same; default 12), "everywhere"?: bool (not only what joins on to it)} → that colour made clear in the picture"#),
         C::new("layout.addItems", "Place Items", "Publish › Element", add_items).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"layout"?, "items": [elements as a layout file saves them] (drawn paths, lines, shapes and texts, at most 200), "x"?, "y"?: mm (their top-left corner; default the page's middle)} → the items placed, as a group"#),
         C::new("layout.addPath", "Draw Path", "Publish › Map Surrounds", add_path).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layout"?, "nodes"?: [[x, y] or {"x", "y", "in"?: [x, y], "out"?: [x, y]}, ...] (mm on the page; in and out are the curve's handles either side of the node, none a corner), "shape"?: "rectangle"|"polygon"|"star" (in place of nodes: a rectangle, a regular polygon or a star filling x, y, w, h), "sides"?: 3..64, "inner"?: 0.05..1 (a star's inner points, of its outer), "closed"?: bool, "fill"?: color|null, "fills"?: [fill, ...] (over fill, bottom first, as layer.fillLayers takes them: hatch, dots of a shape or character, gradient, shapeburst, tiling; images aside), "strokes"?: [{"color"?, "width"?: points, "dash"?: [points, ...], "cap"?: "round"|"flat"|"square", "join"?: "round"|"miter"|"bevel", "head"?: "none"|"end"|"start"|"both", "ticks"?: [spacing, length] mm (cross-ticks, as a railway's), "brush"?: "nib"|"taper"|"grow"|"dry"|null (a calligraphy nib, ink thin at its ends, a river growing, a dry brush)}, ...] (drawn first under last, at most 8), "color"?, "width"?, "dash"?, "cap"?, "join"?, "head"?, "ticks"?, "brush"? (the one stroke, in place of strokes), "opacity"?: 0..1, "blend"?: "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference", "shadow"?: true|null|{"color"?, "x"?, "y"?, "blur"?: points}, "glow"?: true|null|{"color"?, "blur"?: points}, "x"?, "y"?, "w"?, "h"?: mm (a shape's box), "name"?} → the element; it stretches with its box"#,
+            r#"{"layout"?, "nodes"?: [[x, y] or {"x", "y", "in"?: [x, y], "out"?: [x, y]}, ...] (mm on the page; in and out are the curve's handles either side of the node, none a corner), "shape"?: "rectangle"|"polygon"|"star" (in place of nodes: a rectangle, a regular polygon or a star filling x, y, w, h), "sides"?: 3..64, "inner"?: 0.05..1 (a star's inner points, of its outer), "closed"?: bool, "fill"?: color|null, "fills"?: [fill, ...] (over fill, bottom first, as layer.fillLayers takes them: hatch, dots of a shape or character, gradient, shapeburst, tiling; images aside), "strokes"?: [{"color"?, "width"?: points, "dash"?: [points, ...], "cap"?: "round"|"flat"|"square", "join"?: "round"|"miter"|"bevel", "head"?: "none"|"end"|"start"|"both", "ticks"?: [spacing, length] mm (cross-ticks, as a railway's), "brush"?: "nib"|"taper"|"grow"|"dry"|null (a calligraphy nib, ink thin at its ends, a river growing, a dry brush)}, ...] (drawn first under last, at most 8), "color"?, "width"?, "dash"?, "cap"?, "join"?, "head"?, "ticks"?, "brush"? (the one stroke, in place of strokes), "opacity"?: 0..1, "blend"?: "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference"|"softLight"|"hardLight"|"colorDodge"|"colorBurn"|"color"|"luminosity", "shadow"?: true|null|{"color"?, "x"?, "y"?, "blur"?: points}, "glow"?: true|null|{"color"?, "blur"?: points}, "x"?, "y"?, "w"?, "h"?: mm (a shape's box), "name"?} → the element; it stretches with its box"#,
         ),
         C::new("layout.setPath", "Change Path", "Publish › Map Surrounds", set_path).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layout"?, "element": id (a drawn path), "nodes"?: as layout.addPath's (its box follows them), "closed"?: bool, "fill"?: color|null, "fills"?: as layout.addPath's, "strokes"?: as layout.addPath's, "color"?, "width"?, "dash"?, "cap"?, "join"?, "head"?, "ticks"?, "brush"? (its first stroke's), "opacity"?, "blend"?, "shadow"?, "glow"?: as layout.addPath's} → the element"#,
@@ -452,7 +459,7 @@ pub fn commands() -> Vec<C> {
             r#"{"layout"?, "element": id, "dx"?, "dy"?: mm (offset of the copy, default 5)}"#,
         ),
         C::new("layout.arrange", "Arrange Element", "Publish › Element", arrange).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layout"?, "element": id, "to": "front"|"forward"|"backward"|"back" (later elements are drawn over earlier ones: front puts it over every other, forward over the one above it, backward under the one below, back under every other)}"#,
+            r#"{"layout"?, "element": id, "to": "front"|"forward"|"backward"|"back"|a place in the drawing order (0: the lowest) (later elements are drawn over earlier ones: front puts it over every other, forward over the one above it, backward under the one below, back under every other)}"#,
         ),
         C::new("layout.removeElement", "Delete Element", "Publish › Element", |s, p| {
             let id = element_id(p)?;
@@ -696,6 +703,23 @@ fn element_id(p: &Value) -> Result<u32, String> {
 /// the map frame under it, and is the one a click there picks.
 fn arrange(s: &mut Session, p: &Value) -> CmdResult {
     let id = element_id(p)?;
+    // A place in the drawing order: an item dragged in a list of them, its group with it.
+    if let Some(at) = p.get("to").and_then(Value::as_u64) {
+        let named = maps_layouts_name(&s.project);
+        let l = active(s, p)?;
+        if l.element(id).is_none() {
+            return Err(format!("no element {id}"));
+        }
+        unlocked(l, id)?;
+        let all = l.group_of(id);
+        let (moved, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut l.elements).into_iter().partition(|e| all.contains(&e.id));
+        let at = usize::try_from(at).unwrap_or(usize::MAX).min(rest.len());
+        rest.splice(at..at, moved);
+        l.elements = rest;
+        let of = l.elements.len();
+        say_map_texts(s, &named);
+        return Ok(json!({"element": id, "index": at, "of": of}));
+    }
     let to = ps(p, "to").and_then(Arrange::from_name).ok_or("to is front, forward, backward or back")?;
     let named = maps_layouts_name(&s.project);
     let l = active(s, p)?;

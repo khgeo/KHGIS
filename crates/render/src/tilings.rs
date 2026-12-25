@@ -17,7 +17,7 @@ pub(crate) const CELLS: usize = 4;
 /// A tile's width and height in pixels for `tiling` at `s` pixels a tile.
 pub(crate) fn tile_size(tiling: Tiling, s: f32) -> (f32, f32) {
     match tiling {
-        Tiling::Cells | Tiling::Network => (s * CELLS as f32, s * CELLS as f32),
+        Tiling::Cells | Tiling::Network | Tiling::Water | Tiling::Stipple | Tiling::Grass => (s * CELLS as f32, s * CELLS as f32),
         // A hexagon (or triangle) lattice: one across, a row pair down.
         _ => (s, s * ROOT3),
     }
@@ -62,18 +62,72 @@ fn line(pb: &mut PathBuilder, a: (f32, f32), b: (f32, f32)) {
     pb.line_to(b.0, b.1);
 }
 
+/// A fixed number from 0 to 1 for `i` and `salt`: a small integer hash, the same every time.
+fn jitter(i: usize, salt: u32) -> f32 {
+    let mut x = (i as u32).wrapping_mul(0x9E37_79B9) ^ salt.wrapping_mul(0x85EB_CA6B);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x % 1000) as f32 / 1000.0
+}
+
+/// Points strewn over a tile `t` pixels square, `per` in each way of each of its cells, numbered:
+/// each in a square of its own, moved within it, so they are uneven but never bunched.
+fn strewn(t: f32, per: usize) -> impl Iterator<Item = (usize, (f32, f32))> {
+    let n = CELLS * per;
+    let cell = t / n as f32;
+    (0..n * n).map(move |i| {
+        let (gx, gy) = ((i % n) as f32, (i / n) as f32);
+        (i, ((gx + jitter(i, 1)) * cell, (gy + jitter(i, 2)) * cell))
+    })
+}
+
+/// A tile's own place and those a tile round it, `t` pixels apart.
+fn around(t: f32) -> impl Iterator<Item = (f32, f32)> {
+    [-t, 0.0, t].into_iter().flat_map(move |y| [-t, 0.0, t].into_iter().map(move |x| (x, y)))
+}
+
+/// Ripples on a tile `t` pixels square: a soft bright web between moving cells, bent by waves
+/// that repeat with the tile, brightest where they meet; `w` widens them.
+fn water(pm: &mut Canvas, t: f32, s: f32, w: f32, color: Rgba, scale: (f32, f32)) {
+    let all: Vec<(f32, f32)> = seeds(t).into_iter().flat_map(|p| around(t).map(move |o| (p.0 + o.0, p.1 + o.1))).collect();
+    let px = pm.pixels();
+    let width = px.width() as usize;
+    let a = f32::from(color.a()) / 255.0;
+    let ink = [color.r(), color.g(), color.b()].map(|v| f32::from(v) * a);
+    let turn = std::f32::consts::TAU / t;
+    // How soft a ripple's edge is, in the tile's units.
+    let soft = s * 0.09 + w * 0.8;
+    for (i, out) in px.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (((i % width) as f32 + 0.5) / scale.0, ((i / width) as f32 + 0.5) / scale.1);
+        // Whole waves over the tile, so its edges meet.
+        let bx = x + s * (0.16 * (turn * 3.0 * y).sin() + 0.09 * (turn * (5.0 * y + 2.0 * x)).sin());
+        let by = y + s * (0.16 * (turn * 3.0 * x).cos() + 0.09 * (turn * (4.0 * x - 3.0 * y)).sin());
+        let (mut best, mut next) = (f32::INFINITY, f32::INFINITY);
+        for p in &all {
+            let d = (p.0 - bx).hypot((p.1 - by) * 1.35);
+            if d < best {
+                next = best;
+                best = d;
+            } else if d < next {
+                next = d;
+            }
+        }
+        let edge = (next - best) / soft;
+        let cover = ((-edge * edge).exp() * 0.85 + 0.35 * (-edge).exp()).min(1.0) - 0.06;
+        if cover > 0.0 {
+            for (o, v) in out.iter_mut().zip(ink) {
+                *o = (v * cover).round() as u8;
+            }
+            out[3] = (255.0 * a * cover).round() as u8;
+        }
+    }
+}
+
 /// The seeds of a cells tile `t` pixels square: one in each of [`CELLS`]² squares, moved within
 /// it by a fixed jitter, so every tile (and every zoom) has the same cells.
 pub(crate) fn seeds(t: f32) -> Vec<(f32, f32)> {
     let cell = t / CELLS as f32;
-    let jitter = |i: usize, salt: u32| {
-        // A small integer hash: the same jitter every time.
-        let mut x = (i as u32).wrapping_mul(0x9E37_79B9) ^ salt.wrapping_mul(0x85EB_CA6B);
-        x ^= x >> 15;
-        x = x.wrapping_mul(0x2C1B_3C6D);
-        x ^= x >> 12;
-        (x % 1000) as f32 / 1000.0
-    };
     (0..CELLS * CELLS)
         .map(|i| {
             let (gx, gy) = ((i % CELLS) as f32, (i / CELLS) as f32);
@@ -217,6 +271,37 @@ pub(crate) fn draw(pm: &mut Canvas, tiling: Tiling, s: f32, w: f32, color: Rgba,
         Tiling::Cells => {
             cells(pm, tw, w, color, scale);
             return;
+        }
+        Tiling::Water => {
+            water(pm, tw, s, w, color, scale);
+            return;
+        }
+        Tiling::Stipple => {
+            // Three dots a seed, of differing sizes, thinly strewn.
+            for (i, p) in strewn(tw, 3) {
+                let r = w * (0.35 + 0.65 * jitter(i, 7));
+                for (ox, oy) in around(tw) {
+                    pb.push_circle(p.0 + ox, p.1 + oy, r.max(0.05));
+                }
+            }
+            if let Some(p) = pb.finish() {
+                pm.fill_path(&p, &ink, FillRule::Winding, ts, None);
+            }
+            return;
+        }
+        Tiling::Grass => {
+            // A tuft at each seed: blades fanned from its foot.
+            for (i, p) in strewn(tw, 2) {
+                let tall = s * (0.32 + 0.24 * jitter(i, 5));
+                let lean = (jitter(i, 6) - 0.5) * 0.3;
+                for (ox, oy) in around(tw) {
+                    for (blade, share) in [(-0.62f32, 0.72), (-0.22, 1.0), (0.2, 0.95), (0.6, 0.7)] {
+                        let a = blade + lean;
+                        let foot = (p.0 + ox + blade * s * 0.06, p.1 + oy);
+                        line(&mut pb, foot, (foot.0 + a.sin() * tall * share, foot.1 - a.cos() * tall * share));
+                    }
+                }
+            }
         }
     }
     if let Some(p) = pb.finish() {

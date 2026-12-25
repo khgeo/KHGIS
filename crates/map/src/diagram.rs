@@ -279,7 +279,7 @@ impl DiagramSettings {
                     _ => Vec::new(),
                 },
                 fills: match g {
-                    GeometryType::Polygon => vec![FillLayer { color: Some(c.colour), pattern: FillPattern::Solid }],
+                    GeometryType::Polygon => vec![FillLayer { color: Some(c.colour), pattern: FillPattern::Solid, fade: None }],
                     _ => Vec::new(),
                 },
                 fallback: false,
@@ -536,7 +536,7 @@ mod tests {
         let area = settings().legend(GeometryType::Polygon);
         assert_eq!(
             area[0].fills,
-            [FillLayer { color: Some(CATEGORY_COLORS[0]), pattern: FillPattern::Solid }],
+            [FillLayer { color: Some(CATEGORY_COLORS[0]), pattern: FillPattern::Solid, fade: None }],
             "one fill, not the layer's"
         );
         assert!(area[0].strokes.is_empty());

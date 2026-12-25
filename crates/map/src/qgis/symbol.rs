@@ -328,7 +328,7 @@ fn fill(layers: &[(Node, Props)], reference: Option<f64>, layer: &str, report: &
                 let style = prop(p, "style").unwrap_or("solid");
                 fill = Some(match style {
                     "solid" => {
-                        stack.push(FillLayer { color: Some(c), pattern: FillPattern::Solid });
+                        stack.push(FillLayer { color: Some(c), pattern: FillPattern::Solid, fade: None });
                         c
                     }
                     "no" => fill.unwrap_or(none),
@@ -342,7 +342,7 @@ fn fill(layers: &[(Node, Props)], reference: Option<f64>, layer: &str, report: &
                             // Qt's dense dot brushes.
                             None => {
                                 report.approximated(layer, "fills of dense dots, drawn as a light tint of their colour");
-                                stack.push(FillLayer { color: Some(tint(c)), pattern: FillPattern::Solid });
+                                stack.push(FillLayer { color: Some(tint(c)), pattern: FillPattern::Solid, fade: None });
                             }
                         }
                         tint(c)
@@ -367,7 +367,7 @@ fn fill(layers: &[(Node, Props)], reference: Option<f64>, layer: &str, report: &
             }
             class @ ("GradientFill" | "ShapeburstFill") => {
                 let (first, pattern) = gradient(class == "ShapeburstFill", *l, p, reference, layer, report);
-                stack.push(FillLayer { color: Some(first), pattern });
+                stack.push(FillLayer { color: Some(first), pattern, fade: None });
                 fill = Some(first);
             }
             // Hatch lines: its line's colour and width, its angle and spacing.
@@ -394,7 +394,7 @@ fn fill(layers: &[(Node, Props)], reference: Option<f64>, layer: &str, report: &
                     let c = c.or_else(|| base.map(|s| s.stroke)).or_else(|| prop(p, "color").and_then(color)).unwrap_or(Rgba::rgb(0, 0, 0));
                     let w = w.or_else(|| base.map(|s| s.stroke_width)).unwrap_or(0.26 * 96.0 / 25.4);
                     let pattern = FillPattern::Hatch { angle, spacing, width: w, offset: shift };
-                    stack.push(FillLayer { color: Some(c), pattern }.clamped());
+                    stack.push(FillLayer { color: Some(c), pattern, fade: None }.clamped());
                     fill = Some(tint(c));
                 }
             }
@@ -430,6 +430,7 @@ fn fill(layers: &[(Node, Props)], reference: Option<f64>, layer: &str, report: &
                             displacement,
                             offset: moved,
                         },
+                        fade: None,
                     }
                     .clamped(),
                 );
@@ -441,7 +442,7 @@ fn fill(layers: &[(Node, Props)], reference: Option<f64>, layer: &str, report: &
                 let c = sub.map(|s| if s.symbol.stroke.a() > 0 && s.symbol.fill.a() == 0 { s.symbol.stroke } else { s.symbol.fill });
                 if let Some(c) = c.or_else(|| prop(p, "color").and_then(color)) {
                     fill = Some(tint(c));
-                    stack.push(FillLayer { color: Some(tint(c)), pattern: FillPattern::Solid });
+                    stack.push(FillLayer { color: Some(tint(c)), pattern: FillPattern::Solid, fade: None });
                 }
                 report.approximated(layer, format!("{} fills, drawn as a light tint of their colour", pattern_name(class)));
             }
@@ -503,7 +504,7 @@ fn gradient(burst: bool, l: Node, p: &Props, reference: Option<f64>, layer: &str
         let blur = num("blur_radius").map_or(0, |b| b.clamp(0.0, f32::from(crate::fills::MAX_BURST_BLUR)).round() as u8);
         let ignore_rings = prop(p, "ignore_rings") == Some("1");
         let pattern = FillPattern::Shapeburst { color2, stops, discrete, distance, blur, ignore_rings };
-        return (first, FillLayer { color: None, pattern }.clamped().pattern);
+        return (first, FillLayer { color: None, pattern, fade: None }.clamped().pattern);
     }
     let point = |k: &str, default: [f32; 2]| {
         if prop(p, &format!("{k}_iscentroid")) == Some("1") {
@@ -536,7 +537,7 @@ fn gradient(burst: bool, l: Node, p: &Props, reference: Option<f64>, layer: &str
         angle: num("angle").unwrap_or(0.0),
         in_view: prop(p, "coordinate_mode") == Some("1"),
     };
-    (first, FillLayer { color: None, pattern }.clamped().pattern)
+    (first, FillLayer { color: None, pattern, fade: None }.clamped().pattern)
 }
 
 /// A QGIS gradient ramp's `stops`: `position;colour` pairs split by colons (a colour may carry

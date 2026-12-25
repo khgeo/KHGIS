@@ -9,7 +9,7 @@ use crate::theme::{Tokens, regular, semibold};
 use crate::{RustGisApp, icons};
 
 /// The icon of an element's kind, in the Items list.
-fn kind_icon(k: &rustgis_engine::map::layout::ElementKind) -> &'static str {
+pub(super) fn kind_icon(k: &rustgis_engine::map::layout::ElementKind) -> &'static str {
     match k.label() {
         "Map Frame" => "map",
         "North Arrow" => "north_arrow",

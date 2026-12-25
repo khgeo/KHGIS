@@ -133,10 +133,20 @@ fn elements(
     for e in layout.elements.iter().filter(|e| e.visible) {
         // Stopped here, before the next element is drawn, once the document has passed its limit.
         defs.fits(s.len())?;
-        let _ = writeln!(s, r#"<g id="element-{}" inkscape:label="{}" inkscape:groupmode="layer">"#, e.id, esc(&e.name));
+        // One with a look is drawn by the page's own renderer, its background with it, and blended
+        // with what is under it by its group.
+        let look = e.look.as_deref().filter(|l| !l.is_default());
+        let plain = look.is_none();
+        let blend = look.map_or(String::new(), |l| match l.blend {
+            rustgis_map::effects::Blend::Normal => String::new(),
+            b => format!(r#" style="mix-blend-mode:{}""#, vectors::blend_name(b)),
+        });
+        let _ = writeln!(s, r#"<g id="element-{}" inkscape:label="{}" inkscape:groupmode="layer"{blend}>"#, e.id, esc(&e.name));
         // Its background first, as a shape of its own (#2257): the content drawn as a picture
         // below leaves it out (`draw_page` draws backgrounds only on the whole page).
-        background(&mut s, e);
+        if plain {
+            background(&mut s, e);
+        }
         let (x, y, w, h) = (e.x, e.y, e.w, e.h);
         match &e.kind {
             ElementKind::Text {
@@ -154,7 +164,7 @@ fn elements(
                 valign,
                 line_spacing,
                 case,
-            } => {
+            } if plain => {
                 let first = layout.first_frame().and_then(|id| layout.element(id)).and_then(|f| match &f.kind {
                     ElementKind::MapFrame { map, center, scale, bearing, pitch, .. } => {
                         let m = maps.iter().find(|m| m.name.eq_ignore_ascii_case(map))?;
@@ -221,7 +231,7 @@ fn elements(
                 }
                 s.push_str("</text>\n");
             }
-            ElementKind::Rectangle { fill, outline, width, radius, dash } => {
+            ElementKind::Rectangle { fill, outline, width, radius, dash } if plain => {
                 let rx = radius.clamp(0.0, w.min(h) / 2.0);
                 let _ = writeln!(
                     s,
@@ -235,7 +245,7 @@ fn elements(
                     stroke(*outline, *width, dash.as_ref())
                 );
             }
-            ElementKind::Ellipse { fill, outline, width, dash } => {
+            ElementKind::Ellipse { fill, outline, width, dash } if plain => {
                 let _ = writeln!(
                     s,
                     r#"<ellipse cx="{}" cy="{}" rx="{}" ry="{}"{}{}/>"#,
@@ -247,7 +257,7 @@ fn elements(
                     stroke(*outline, *width, dash.as_ref())
                 );
             }
-            ElementKind::Line { color, width, dir, head, dash } => {
+            ElementKind::Line { color, width, dir, head, dash } if plain => {
                 line(&mut s, dir.ends((x, y, w, h)), (*color, *width, dash.as_ref()), *head, ppp)
             }
             _ => {
