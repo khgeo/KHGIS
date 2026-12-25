@@ -255,7 +255,7 @@ fn legend_kit(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.selectable_value(&mut sign_lang, code, l);
             }
         });
-        let mut signs = |app: &mut RustGisApp, of: Value| match app
+        let signs = |app: &mut RustGisApp, of: Value| match app
             .run_by_user("layout.legendKit", json!({"layout": li, "signs": of, "lang": sign_lang}))
         {
             Ok(v) => app.layout.choose_made(&v),
