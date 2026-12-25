@@ -246,9 +246,7 @@ impl Sheet<'_> {
         }
         // The leader, from the words' end to the drawing, never over the water.
         let to_mm = self.k * 0.1;
-        let end = lines
-            .get(lead)
-            .map_or(0.0, |l| f64::from(crate::render::report::width_mm(l, (WORDS * to_mm * 72.0 / 25.4) as f32, false)) / to_mm);
+        let end = lines.get(lead).map_or(0.0, |l| crate::render::report::width_mm(l, (WORDS * to_mm * 72.0 / 25.4) as f32, false) / to_mm);
         let mut left = f64::MAX;
         for p in &sign.parts {
             let xs = places(p).map(|(x, _)| x);
