@@ -86,6 +86,10 @@ pub struct State {
     dragging: bool,
     /// A column's width being dragged: the column, its width and the pointer's x at the start.
     resize: Option<(u32, f32, f32)>,
+    /// A row's height being dragged, the same way.
+    resize_row: Option<(u32, f32, f32)>,
+    /// The rows higher or lower than the rest, worked out for a sheet as it is.
+    tall: Option<(TallKey, std::rc::Rc<Tall>)>,
     renaming: Option<(usize, String)>,
     /// The fill handle being dragged, and the far corner and direction (down) it would fill.
     fill_drag: bool,
@@ -127,6 +131,36 @@ struct Find {
     fresh: bool,
 }
 
+/// What the rows' heights depend on: the sheet, its generation, its rows shown and what is set.
+type TallKey = (usize, u64, u32, u64);
+
+/// Rows of another height than [`ROW_H`]: their place among the rows shown, the room the ones
+/// before them take beyond the usual, and their height; in order.
+#[derive(Default)]
+struct Tall(Vec<(u32, f32, f32)>);
+
+impl Tall {
+    /// Where the row shown at `d` begins, below the header.
+    fn top(&self, d: u32) -> f32 {
+        let i = self.0.partition_point(|t| t.0 < d);
+        let more = i.checked_sub(1).and_then(|i| self.0.get(i)).map_or(0.0, |t| t.1 + t.2 - ROW_H);
+        d as f32 * ROW_H + more
+    }
+
+    /// The row shown at `y` below the header.
+    fn at(&self, y: f32) -> u32 {
+        let i = self.0.partition_point(|t| t.0 as f32 * ROW_H + t.1 <= y);
+        let Some(t) = i.checked_sub(1).and_then(|i| self.0.get(i)) else { return (y / ROW_H).floor().max(0.0) as u32 };
+        let past = y - (t.0 as f32 * ROW_H + t.1 + t.2);
+        if past < 0.0 { t.0 } else { t.0 + 1 + (past / ROW_H).floor() as u32 }
+    }
+}
+
+/// The height of `lines` lines of a cell's text.
+fn lines_h(lines: usize) -> f32 {
+    ROW_H + lines.saturating_sub(1) as f32 * 16.0
+}
+
 /// A filter list's column that is a drop-down list's values instead.
 const LIST_POP: u32 = u32::MAX;
 
@@ -155,6 +189,7 @@ enum Menu {
     ClearColumnFilter,
     ClearFilters,
     AutoFit,
+    FitRows,
     Pivot,
     Chart(crate::dashboard::Kind),
     /// Onto a Map Layout, as a table or chart.
@@ -1105,6 +1140,13 @@ fn format_bar(st: &mut State, ui: &mut Ui) {
         rules_menu(st, ui);
         let whole = st.book.sheet().merges.contains(&(lo, hi));
         if ui
+            .selectable_label(now.wrap, tl!("Wrap"))
+            .on_hover_text(tl!("Wrap long text within its column; Alt+Enter starts a new line"))
+            .clicked()
+        {
+            st.book.format(lo, hi, |f| f.wrap = !now.wrap);
+        }
+        if ui
             .selectable_label(whole, tl!("Merge"))
             .on_hover_text(tl!("Merge the selected cells into one, the top-left value centred; again to unmerge"))
             .clicked()
@@ -1723,11 +1765,13 @@ fn take_in(app: &mut RustGisApp, file: &str, book: rustgis_engine::data::sheets:
                 percent: l.percent,
                 currency: l.currency,
                 date: l.date,
+                wrap: l.wrap,
             };
             sh.fmt.insert(at, fmt);
         }
         // Characters to points.
         sh.widths = s.widths.into_iter().map(|(c, w)| (c, (w * 7.0 + 5.0).clamp(24.0, 600.0))).collect();
+        sh.heights = s.heights.into_iter().map(|(r, h)| (r, (h / 0.75).clamp(8.0, 800.0))).collect();
         (sh.merges, sh.freeze) = (s.merges, s.freeze);
         new.push(sh);
     }
@@ -1821,6 +1865,7 @@ fn export_xlsx(app: &mut RustGisApp) {
     for i in 0..book.sheets.len() {
         let Some(sh) = book.sheets.get(i).cloned() else { continue };
         let mut s = wb::Sheet { name: sh.name, merges: sh.merges, freeze: sh.freeze, ..Default::default() };
+        s.heights = sh.heights.iter().map(|(r, h)| (*r, h * 0.75)).collect();
         s.widths = sh.widths.into_iter().map(|(c, w)| (c, ((w - 5.0) / 7.0).max(1.0))).collect();
         for (at, raw) in sh.cells {
             let value = match book.value_in(i, at) {
@@ -1843,8 +1888,14 @@ fn export_xlsx(app: &mut RustGisApp) {
                 percent: f.percent,
                 currency: f.currency,
                 date: f.date,
+                wrap: f.wrap,
             };
             s.looks.insert(at, look);
+        }
+        // A cell's second line shows only where its text wraps.
+        let lined: Vec<Pos> = s.cells.iter().filter(|c| matches!(&c.value, Held::Text(t) if t.contains('\n'))).map(|c| c.at).collect();
+        for at in lined {
+            s.looks.entry(at).or_default().wrap = true;
         }
         out.sheets.push(s);
     }
@@ -2011,6 +2062,8 @@ enum Hit {
     Corner,
     /// A column's right edge in the header: its width can be dragged.
     Edge(u32),
+    /// A row's bottom edge beside its number: its height can be dragged.
+    RowEdge(u32),
 }
 
 fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
@@ -2038,7 +2091,8 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         x += widths.get(&c).copied().unwrap_or(COL_W);
         xs.push(x);
     }
-    let total = vec2(ROW_HEAD_W + x, HEAD_H + nd as f32 * ROW_H);
+    let tall = tall_rows(st, ui, &rows, &xs);
+    let total = vec2(ROW_HEAD_W + x, HEAD_H + tall.top(nd));
     egui::ScrollArea::both().id_salt("sheet_grid").auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
         let (rect, resp) = ui.allocate_exact_size(total, Sense::click_and_drag());
         let o = rect.min;
@@ -2048,14 +2102,11 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let cell_rect = |p: Pos| {
             let (x0, x1) = (xs.get(p.0 as usize).copied().unwrap_or(0.0), xs.get(p.0 as usize + 1).copied().unwrap_or(0.0));
             let d = rows.disp(p.1);
-            Rect::from_min_max(
-                o + vec2(ROW_HEAD_W + x0, HEAD_H + d as f32 * ROW_H),
-                o + vec2(ROW_HEAD_W + x1, HEAD_H + (d + 1) as f32 * ROW_H),
-            )
+            Rect::from_min_max(o + vec2(ROW_HEAD_W + x0, HEAD_H + tall.top(d)), o + vec2(ROW_HEAD_W + x1, HEAD_H + tall.top(d + 1)))
         };
         // The cells in view.
-        let r0 = (((vp.min.y - HEAD_H) / ROW_H).floor().max(0.0) as u32).min(nd - 1);
-        let r1 = ((vp.max.y / ROW_H).ceil() as u32 + 1).min(nd);
+        let r0 = tall.at((vp.min.y - HEAD_H).max(0.0)).min(nd - 1);
+        let r1 = (tall.at(vp.max.y) + 2).min(nd);
         let mut filter_buttons: Vec<(Rect, u32)> = Vec::new();
         let c0 = col_at((vp.min.x - ROW_HEAD_W).max(0.0));
         let c1 = (col_at(vp.max.x) + 1).min(ncols);
@@ -2092,9 +2143,9 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         // Grid lines.
         let line = Stroke::new(1.0, t.border);
         let (left, right) = (o.x + ROW_HEAD_W, o.x + ROW_HEAD_W + xs.get(c1 as usize).copied().unwrap_or(0.0));
-        let (top, bottom) = (o.y + HEAD_H + r0 as f32 * ROW_H, o.y + HEAD_H + r1 as f32 * ROW_H);
+        let (top, bottom) = (o.y + HEAD_H + tall.top(r0), o.y + HEAD_H + tall.top(r1));
         for r in r0..=r1 {
-            let y = o.y + HEAD_H + r as f32 * ROW_H;
+            let y = o.y + HEAD_H + tall.top(r);
             painter.hline(left.max(clip.min.x)..=right, y, line);
         }
         for c in c0..=c1 {
@@ -2157,12 +2208,12 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let head_y = o.y + vp.min.y;
         let head_x = o.x + vp.min.x;
         // Frozen rows, kept under the column letters as the rest scroll.
-        let frozen_h = if freeze > 0 && vp.min.y > 0.5 { freeze as f32 * ROW_H } else { 0.0 };
+        let frozen_h = if freeze > 0 && vp.min.y > 0.5 { tall.top(freeze) } else { 0.0 };
         if frozen_h > 0.0 {
             let band = Rect::from_min_size(pos2(head_x, head_y + HEAD_H), vec2(vp.width(), frozen_h));
             painter.rect_filled(band, 0.0, t.pane);
             for r in 0..freeze {
-                let dy = head_y + HEAD_H + r as f32 * ROW_H - cell_rect((0, r)).min.y;
+                let dy = head_y + HEAD_H + tall.top(r) - cell_rect((0, r)).min.y;
                 for c in c0..c1 {
                     let cr = cell_rect((c, r)).translate(vec2(0.0, dy));
                     let f = st.book.sheet().fmt.get(&(c, r)).cloned();
@@ -2215,7 +2266,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), ink);
         }
         for r in 0..if frozen_h > 0.0 { freeze } else { 0 } {
-            let hr = Rect::from_min_size(pos2(head_x, head_y + HEAD_H + r as f32 * ROW_H), vec2(ROW_HEAD_W, ROW_H));
+            let hr = Rect::from_min_size(pos2(head_x, head_y + HEAD_H + tall.top(r)), vec2(ROW_HEAD_W, tall.top(r + 1) - tall.top(r)));
             painter.rect_filled(hr, 0.0, t.pane_header);
             painter.hline(hr.x_range(), hr.max.y, line);
             painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), t.text_dim);
@@ -2232,9 +2283,9 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let c = col_at((x - ROW_HEAD_W).max(0.0));
             let in_band = y - vp.min.y - HEAD_H;
             let r = if frozen_h > 0.0 && in_band >= 0.0 && in_band < frozen_h {
-                (in_band / ROW_H).floor() as u32
+                tall.at(in_band)
             } else {
-                rows.row(clamp(((y - HEAD_H) / ROW_H).floor() as i64, nd))
+                rows.row(tall.at((y - HEAD_H).max(0.0)).min(nd - 1))
             };
             match (in_head, in_side) {
                 (true, true) => Hit::Corner,
@@ -2249,7 +2300,20 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                         Hit::Column(c)
                     }
                 }
-                (false, true) => Hit::Row(r),
+                (false, true) => {
+                    let cr = cell_rect((0, r));
+                    let (top, bottom) = (cr.min.y - o.y, cr.max.y - o.y);
+                    let d = rows.disp(r);
+                    if frozen_h > 0.0 && in_band < frozen_h {
+                        Hit::Row(r)
+                    } else if bottom - y < 4.0 {
+                        Hit::RowEdge(r)
+                    } else if d > 0 && y - top < 3.0 {
+                        Hit::RowEdge(rows.row(d - 1))
+                    } else {
+                        Hit::Row(r)
+                    }
+                }
                 (false, false) => Hit::Cell((c, r)),
             }
         };
@@ -2262,11 +2326,15 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 i.pointer.interact_pos(),
             )
         });
-        if let Some(pos) = pointer.filter(|_| resp.hovered() || st.dragging || st.resize.is_some() || st.fill_drag) {
+        if let Some(pos) =
+            pointer.filter(|_| resp.hovered() || st.dragging || st.resize.is_some() || st.resize_row.is_some() || st.fill_drag)
+        {
             let h = hit(pos);
             let on_handle = handle.expand(3.0).contains(pos);
             if matches!(h, Hit::Edge(_)) || st.resize.is_some() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            } else if matches!(h, Hit::RowEdge(_)) || st.resize_row.is_some() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
             } else if on_handle || st.fill_drag {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
@@ -2327,6 +2395,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                         st.end = (ext_c.max(1) - 1, ext_r.max(1) - 1);
                     }
                     Hit::Edge(c) => st.resize = Some((c, widths.get(&c).copied().unwrap_or(COL_W), pos.x)),
+                    Hit::RowEdge(r) => st.resize_row = Some((r, cell_rect((0, r)).height(), pos.y)),
                 }
             } else if down && st.dragging {
                 if let Hit::Cell(p) = h {
@@ -2336,6 +2405,31 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 let w = (w0 + pos.x - x0).clamp(28.0, 800.0);
                 if let Some(sh) = st.book.sheets.get_mut(st.book.active) {
                     sh.widths.insert(c, w);
+                }
+            }
+            if down
+                && let Some((r, h0, y0)) = st.resize_row
+                && (pos.y - y0).abs() > 1.0
+                && let Some(sh) = st.book.sheets.get_mut(st.book.active)
+            {
+                sh.heights.insert(r, (h0 + pos.y - y0).clamp(10.0, 800.0));
+            }
+            // An edge double-clicked: as high, or wide, as what it holds.
+            if double && resp.hovered() {
+                match h {
+                    Hit::RowEdge(r) => {
+                        st.resize_row = None;
+                        st.book.edit_sheet(|sh| {
+                            sh.heights.remove(&r);
+                        });
+                    }
+                    Hit::Edge(c) => {
+                        st.resize = None;
+                        st.cur = (c, 0);
+                        st.end = (c, ext_r.max(1) - 1);
+                        st.menu = Some(Menu::AutoFit);
+                    }
+                    _ => {}
                 }
             }
             if double
@@ -2368,7 +2462,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                         st.end = (c, ext_r.max(1) - 1);
                     }
                 }
-                Hit::Row(r) => {
+                Hit::Row(r) | Hit::RowEdge(r) => {
                     st.target = Target::Row;
                     if !(lo.0 == 0 && (lo.1..=hi.1).contains(&r)) {
                         st.cur = (0, r);
@@ -2392,13 +2486,15 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             st.fill_to = None;
             st.dragging = false;
             st.resize = None;
+            st.resize_row = None;
         }
         // The box a cell is typed into, over it.
         if let Some(mut e) = st.edit.take() {
             if e.in_cell {
                 let cr = cell_rect(st.cur);
                 let w = cr.width().max(e.text.chars().count() as f32 * 7.5 + 16.0).min(480.0);
-                let r = Rect::from_min_size(cr.min, vec2(w, cr.height()));
+                let lines = e.text.split('\n').count();
+                let r = Rect::from_min_size(cr.min, vec2(w, cr.height().max(lines_h(lines))));
                 painter.rect(r, 0.0, t.input, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(4.0, 2.0))));
                 let id = egui::Id::unique("sheet_cell_edit");
@@ -2414,7 +2510,8 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                             (Key::ArrowLeft, -1, 0, false),
                             (Key::ArrowRight, 1, 0, false),
                         ] {
-                            if (always || e.typed) && d.is_none() && i.consume_key(Modifiers::NONE, key) {
+                            // (In several lines, Up and Down go between them.)
+                            if ((always && lines == 1) || e.typed) && d.is_none() && i.consume_key(Modifiers::NONE, key) {
                                 d = Some((dc, dr));
                             }
                         }
@@ -2431,8 +2528,12 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     ui.memory_mut(|m| m.surrender_focus(id));
                     return;
                 }
-                let mut out = egui::TextEdit::singleline(&mut e.text)
+                // Enter ends the typing; Alt+Enter starts a new line.
+                let enter = !e.fresh && ui.memory(|m| m.has_focus(id)) && ui.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.alt);
+                let mut out = egui::TextEdit::multiline(&mut e.text)
                     .id(id)
+                    .desired_rows(1)
+                    .return_key(egui::KeyboardShortcut::new(Modifiers::ALT, Key::Enter))
                     .frame(egui::Frame::NONE)
                     .font(font.clone())
                     .desired_width(r.width() - 8.0)
@@ -2444,8 +2545,9 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(n))));
                     out.state.store(ui.ctx(), id);
                     st.edit = Some(e);
-                } else if out.response.lost_focus() {
+                } else if enter || out.response.lost_focus() {
                     st.edit = Some(e);
+                    ui.memory_mut(|m| m.surrender_focus(id));
                     finish(st, ui);
                 } else {
                     st.edit = Some(e);
@@ -2565,6 +2667,13 @@ fn paint_cell(
     }
     let text = sheet::shown(v, f);
     let p = painter.with_clip_rect(cr.shrink(1.0).intersect(clip));
+    if f.is_some_and(|f| f.wrap) || text.contains('\n') {
+        let g = wrapped(painter.ctx(), text, f, color, cr.width());
+        let at = align.anchor_size(pos2(x, cr.center().y), g.size()).min;
+        // (More lines than its height holds: from the first.)
+        p.galley(pos2(at.x, at.y.max(cr.min.y + 2.0)), g, color);
+        return;
+    }
     match f.filter(|f| f.bold || f.italic) {
         Some(f) => {
             let font_id = if f.bold { crate::theme::semibold(12.5) } else { font.clone() };
@@ -2578,6 +2687,74 @@ fn paint_cell(
             p.text(pos2(x, cr.center().y), align, text, font.clone(), color);
         }
     }
+}
+
+/// A cell's text in its lines, within `width` where its format wraps it.
+fn wrapped(ctx: &egui::Context, text: String, f: Option<&sheet::Fmt>, color: egui::Color32, width: f32) -> std::sync::Arc<egui::Galley> {
+    let bold = f.is_some_and(|f| f.bold);
+    let font_id = if bold { crate::theme::semibold(12.5) } else { FontId::proportional(12.5) };
+    let look = egui::TextFormat { font_id, color, italics: f.is_some_and(|f| f.italic), ..Default::default() };
+    let width = if f.is_some_and(|f| f.wrap) { (width - 10.0).max(12.0) } else { f32::INFINITY };
+    let mut job = egui::text::LayoutJob::single_section(text, look);
+    job.wrap.max_width = width;
+    crate::paper::set_lines(ctx, job, width, false)
+}
+
+/// The rows of a height of their own: set by hand, or as their cells' lines take.
+fn tall_rows(st: &mut State, ui: &Ui, rows: &Rows, xs: &[f32]) -> std::rc::Rc<Tall> {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut set = std::hash::DefaultHasher::new();
+    let sh = st.book.sheet();
+    for (k, v) in sh.widths.iter().chain(&sh.heights) {
+        (k, v.to_bits()).hash(&mut set);
+    }
+    let key = (st.book.active, st.book.generation, rows.vis.map_or(u32::MAX, |v| v.len() as u32), set.finish());
+    if let Some((k, t)) = &st.tall
+        && *k == key
+    {
+        return t.clone();
+    }
+    let mut high: std::collections::BTreeMap<u32, f32> = std::collections::BTreeMap::new();
+    let wraps = |p: &Pos| sh.fmt.get(p).is_some_and(|f| f.wrap);
+    let formulas = sh.cells.values().filter(|v| v.starts_with('=')).take(5001).count() <= 5000;
+    // (A merged area's text has the area's room.)
+    let merged = |p: &Pos| sh.merges.iter().any(|(a, b)| p.0 >= a.0 && p.0 <= b.0 && p.1 >= a.1 && p.1 <= b.1);
+    let look: Vec<Pos> = sh
+        .cells
+        .iter()
+        .filter(|(p, v)| v.contains('\n') || wraps(p) || (formulas && v.starts_with('=')))
+        .map(|(p, _)| *p)
+        .filter(|p| !sh.heights.contains_key(&p.1) && !merged(p))
+        .take(50_000)
+        .collect();
+    let set = sh.heights.clone();
+    for p in look {
+        let f = st.book.sheet().fmt.get(&p).cloned();
+        let text = sheet::shown(&st.book.value(p), f.as_ref());
+        let lines = if f.as_ref().is_some_and(|f| f.wrap) {
+            let w = xs.get(p.0 as usize + 1).zip(xs.get(p.0 as usize)).map_or(COL_W, |(b, a)| b - a);
+            wrapped(ui.ctx(), text, f.as_ref(), egui::Color32::BLACK, w).rows.len()
+        } else {
+            text.split('\n').count()
+        };
+        if lines > 1 {
+            let h = high.entry(p.1).or_insert(ROW_H);
+            *h = h.max(lines_h(lines));
+        }
+    }
+    high.extend(set);
+    let mut tall = Tall::default();
+    let mut more = 0.0;
+    for (r, h) in high {
+        if !rows.hidden(r) {
+            tall.0.push((rows.disp(r), more, h));
+            more += h - ROW_H;
+        }
+    }
+    let tall = std::rc::Rc::new(tall);
+    // (The values are worked out by now, so the generation is the one drawn.)
+    st.tall = Some((key, tall.clone()));
+    tall
 }
 
 /// A colour scale's colour: red at the lowest, yellow half way, green at the highest.
@@ -2647,6 +2824,7 @@ fn cell_menu(st: &mut State, ui: &mut Ui) {
             pick(st, ui, "Insert Rows Above", Menu::InsertRows(true));
             pick(st, ui, "Insert Rows Below", Menu::InsertRows(false));
             pick(st, ui, if rows > 1 { "Delete Rows" } else { "Delete Row" }, Menu::DeleteRows);
+            pick(st, ui, "Fit Row Height", Menu::FitRows);
         }
         Target::Column => {
             pick(st, ui, "Insert Columns Left", Menu::InsertColumns(true));
@@ -2821,13 +2999,15 @@ fn do_menu(app: &mut RustGisApp, m: Menu) {
             });
         }
         Menu::ClearFilters => st.book.edit_sheet(|sh| sh.filters.clear()),
+        Menu::FitRows => st.book.edit_sheet(|sh| sh.heights.retain(|r, _| *r < lo.1 || *r > hi.1)),
         Menu::AutoFit => {
             let ext = st.book.sheet().extent().1.min(5000);
             for c in lo.0..=hi.0 {
                 let mut chars = 4usize;
                 for r in 0..ext {
                     let f = st.book.sheet().fmt.get(&(c, r)).cloned();
-                    chars = chars.max(sheet::shown(&st.book.value((c, r)), f.as_ref()).chars().count());
+                    chars =
+                        chars.max(sheet::shown(&st.book.value((c, r)), f.as_ref()).lines().map(|l| l.chars().count()).max().unwrap_or(0));
                 }
                 let w = (chars as f32 * 7.4 + 14.0).clamp(36.0, 600.0);
                 st.book.edit_sheet(|sh| {
@@ -3182,6 +3362,10 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             });
         st.tabs_more =
             (out.state.clamped_offset().x > 1.0, out.state.clamped_offset().x + out.inner_rect.width() < out.content_size.x - 1.0);
+        if (more_left || more_right) != (st.tabs_more.0 || st.tabs_more.1) {
+            // The arrows came or went, and with them some of the room: the sheet shown is found again.
+            st.tabs_at = (usize::MAX, 0);
+        }
         if let Some(i) = go.filter(|i| *i != st.book.active) {
             st.book.active = i;
             st.select((0, 0));
@@ -3348,6 +3532,17 @@ pub fn follow_project(app: &mut RustGisApp) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_of_other_heights_are_found_where_they_are() {
+        // Row 2 is 40 high and row 5 is 10 high.
+        let t = Tall(vec![(2, 0.0, 40.0), (5, 40.0 - ROW_H, 10.0)]);
+        assert_eq!((t.top(2), t.top(3)), (2.0 * ROW_H, 2.0 * ROW_H + 40.0));
+        assert_eq!(t.top(6), 4.0 * ROW_H + 50.0);
+        for d in 0..9 {
+            assert_eq!((t.at(t.top(d) + 0.5), t.at(t.top(d + 1) - 0.5)), (d, d));
+        }
+    }
 
     #[test]
     fn pasting_our_cells_moves_their_formulas() {

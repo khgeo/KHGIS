@@ -1269,69 +1269,181 @@ pub(crate) fn job(ui: &Ui, t: &str, px: f32, color: Color32, align: u8) -> egui:
     job
 }
 
-/// `job` with its lines' ends in line, the room shared between words (egui would part letters
-/// too). The text and its letters' order stay, so a cursor in it is where it should be.
-pub(crate) fn justified(ui: &Ui, mut job: egui::text::LayoutJob, width: f32) -> std::sync::Arc<egui::Galley> {
-    use egui::text::{ByteIndex, LayoutSection};
-    job.justify = false;
-    job.halign = egui::Align::LEFT;
-    job.wrap.max_width = width;
-    // A section from each space on, so a word is shaped the same whatever room is put before it.
-    let mut sections: Vec<LayoutSection> = Vec::new();
-    for s in &job.sections {
-        let (start, end) = (s.byte_range.start.0, s.byte_range.end.0);
-        let text = job.text.get(start..end).unwrap_or_default();
-        let cuts = text.match_indices(' ').map(|(i, _)| start + i).filter(|i| *i > start);
-        let (mut from, mut lead) = (start, s.leading_space);
-        for to in cuts.chain([end]) {
-            if from < to || start == end {
-                sections.push(LayoutSection { leading_space: lead, byte_range: ByteIndex(from)..ByteIndex(to), format: s.format.clone() });
+/// A line of set text: where it begins and ends (bytes), the places in it a gap may grow (each with
+/// whether after a space) and the room left.
+type Line = (usize, usize, Vec<(usize, bool)>, f32);
+
+/// Where the lines of `job`, `width` wide, begin and end. Kept, as every paragraph of a long
+/// document is asked for as it is shown.
+fn parted(ctx: &egui::Context, job: &egui::text::LayoutJob, khmer: &[usize], width: f32) -> std::rc::Rc<Vec<Line>> {
+    use std::hash::{Hash as _, Hasher as _};
+    thread_local! {
+        static KNOWN: std::cell::RefCell<std::collections::HashMap<u64, std::rc::Rc<Vec<Line>>>> = Default::default();
+    }
+    // A piece of the text as it is shown, and how wide it is by itself.
+    let wide = |a: usize, b: usize| {
+        let mut part = egui::text::LayoutJob { text: job.text.get(a..b).unwrap_or_default().to_string(), ..Default::default() };
+        part.round_output_to_gui = false;
+        for s in &job.sections {
+            let (s0, s1) = (s.byte_range.start.0.max(a), s.byte_range.end.0.min(b));
+            if s0 < s1 {
+                part.sections.push(egui::text::LayoutSection {
+                    leading_space: if s.byte_range.start.0 >= a { s.leading_space } else { 0.0 },
+                    byte_range: egui::text::ByteIndex(s0 - a)..egui::text::ByteIndex(s1 - a),
+                    format: s.format.clone(),
+                });
             }
-            (from, lead) = (to, 0.0);
+        }
+        part.wrap.max_width = f32::INFINITY;
+        ctx.fonts_mut(|f| f.layout_job(part)).size().x
+    };
+    // (Another face for the letters, once it has loaded, sets them again.)
+    let probe = job
+        .sections
+        .first()
+        .map_or(0.0, |s| ctx.fonts_mut(|f| f.layout_no_wrap("\u{1780}n".into(), s.format.font_id.clone(), Color32::BLACK)).size().x);
+    let mut key = std::hash::DefaultHasher::new();
+    (job, width.to_bits(), probe.to_bits(), ctx.pixels_per_point().to_bits()).hash(&mut key);
+    let key = key.finish();
+    if let Some(l) = KNOWN.with_borrow(|k| k.get(&key).cloned()) {
+        return l;
+    }
+    let mut lines: Vec<Line> = Vec::new();
+    let mut from = 0;
+    for para in job.text.split('\n') {
+        let to = from + para.len();
+        // The words: where each begins, where its letters end, and whether after a space.
+        let mut words: Vec<(usize, usize, bool)> = Vec::new();
+        let (mut begun, mut last, mut space) = (from, from, false);
+        for (i, c) in para.char_indices() {
+            let at = from + i;
+            if c.is_whitespace() && c != '\u{a0}' {
+                space = true;
+                continue;
+            }
+            if last > begun && (space || khmer.binary_search(&at).is_ok()) {
+                words.push((begun, last, space));
+                begun = at;
+            }
+            (last, space) = (at + c.len_utf8(), false);
+        }
+        words.push((begun, last, true));
+        let (mut a, mut x) = (from, 0.0f32);
+        let mut gaps: Vec<(usize, bool)> = Vec::new();
+        let mut spaced = false;
+        for (k, (b, e, after)) in words.iter().enumerate() {
+            let next = words.get(k + 1).map_or(to, |w| w.0);
+            let mut b = *b;
+            let mut w = wide(b, *e);
+            if x > 0.0 && x + w > width {
+                // (The room is what the last word leaves, its space gone.)
+                let used = wide(a, words.get(k.saturating_sub(1)).map_or(b, |p| p.1.max(a)));
+                lines.push((a, b, std::mem::take(&mut gaps), width - used));
+                (a, x) = (b, 0.0);
+            } else if x > 0.0 {
+                gaps.push((b, spaced));
+            }
+            // A word wider than the line is broken between its clusters.
+            while w > width {
+                use unicode_segmentation::UnicodeSegmentation as _;
+                let word = job.text.get(b..*e).unwrap_or_default();
+                let mut cut = 0;
+                for (i, g) in word.grapheme_indices(true) {
+                    if cut > 0 && wide(b, b + i + g.len()) > width {
+                        break;
+                    }
+                    if !g.ends_with('\u{17D2}') {
+                        cut = i + g.len();
+                    }
+                }
+                if cut == 0 || b + cut >= *e {
+                    break;
+                }
+                lines.push((b, b + cut, Vec::new(), 0.0));
+                b += cut;
+                (a, w) = (b, wide(b, *e));
+            }
+            x += if next > *e { wide(b, next) } else { w };
+            spaced = *after;
+        }
+        lines.push((a, to, Vec::new(), 0.0));
+        from = to + 1;
+    }
+    let lines = std::rc::Rc::new(lines);
+    KNOWN.with_borrow_mut(|k| {
+        if k.len() > 5000 {
+            k.clear();
+        }
+        k.insert(key, lines.clone());
+    });
+    lines
+}
+
+/// `job` laid out in lines `width` wide, which end between words: Khmer's too, that no space parts
+/// (egui looks for a space). With `ends`, their ends in line, the room shared between words (egui
+/// would part letters too). The text and its letters' order stay, so a cursor in it is where it
+/// should be.
+pub(crate) fn set_lines(ctx: &egui::Context, mut job: egui::text::LayoutJob, width: f32, ends: bool) -> std::sync::Arc<egui::Galley> {
+    use egui::text::{ByteIndex, LayoutJob, LayoutSection};
+    let khmer = rustgis_engine::render::khmer::breaks(&job.text);
+    if !ends && khmer.is_empty() {
+        return ctx.fonts_mut(|f| f.layout_job(job));
+    }
+    job.justify = false;
+    if ends {
+        job.halign = egui::Align::LEFT;
+    }
+    let text = job.text.clone();
+    let lines = parted(ctx, &job, &khmer, width);
+    // Each line laid out by itself, its words moved apart where it is justified.
+    let share = rustgis_engine::render::report::SPACE_SHARE as f32;
+    let n = lines.len();
+    let mut galleys = Vec::with_capacity(n);
+    for (k, (a, b, gaps, room)) in lines.iter().enumerate() {
+        let parts: f32 = gaps.iter().map(|g| if g.1 { share } else { 1.0 }).sum();
+        // (A line with little in it is left as it is.)
+        let each = if ends && parts > 0.0 && *room > 0.0 && *room < width * 0.45 { room / parts } else { 0.0 };
+        let mut line = LayoutJob { text: text.get(*a..*b).unwrap_or_default().to_string(), ..job.clone() };
+        line.sections = Vec::new();
+        line.wrap.max_width = f32::INFINITY;
+        let mut cuts = gaps.iter().filter(|_| each > 0.0).peekable();
+        for s in &job.sections {
+            let (s0, s1) = (s.byte_range.start.0.max(*a), s.byte_range.end.0.min(*b));
+            if s0 >= s1 && !(a == b && line.sections.is_empty() && s.byte_range.start.0 <= *a && s.byte_range.end.0 >= *a) {
+                continue;
+            }
+            let mut at = s0;
+            let mut lead = if s.byte_range.start.0 >= *a { s.leading_space } else { 0.0 };
+            loop {
+                let cut = cuts.next_if(|g| g.0 < s1);
+                let to = cut.map_or(s1.max(s0), |g| g.0.max(at));
+                if to > at || (cut.is_none() && s0 >= s1) {
+                    line.sections.push(LayoutSection {
+                        leading_space: lead,
+                        byte_range: ByteIndex(at - a)..ByteIndex(to - a),
+                        format: s.format.clone(),
+                    });
+                    lead = 0.0;
+                }
+                let Some(g) = cut else { break };
+                lead += if g.1 { each * share } else { each };
+                at = to;
+            }
+        }
+        // (Its last row has no height of its own to give the first line.)
+        line.first_row_min_height = if k == 0 { job.first_row_min_height } else { 0.0 };
+        galleys.push(ctx.fonts_mut(|f| f.layout_job(line)));
+    }
+    job.wrap.max_width = width;
+    let ppp = ctx.pixels_per_point();
+    let mut whole = egui::Galley::concat(std::sync::Arc::new(job), &galleys, ppp);
+    // A line that ends where the text wraps isn't the end of a paragraph.
+    if whole.rows.len() == n {
+        for (row, (_, b, ..)) in whole.rows.iter_mut().zip(lines.iter()) {
+            row.ends_with_newline = text.as_bytes().get(*b) == Some(&b'\n');
         }
     }
-    job.sections = sections;
-    let plain = ui.fonts_mut(|f| f.layout_job(job.clone()));
-    let n = plain.rows.len();
-    let letters: Vec<(usize, char)> = job.text.char_indices().collect();
-    let held: usize = plain.rows.iter().map(|r| r.char_count_including_newline().0).sum();
-    // (A script whose letters join into fewer signs keeps its lines as they are.)
-    if n < 2 || held != letters.len() {
-        return plain;
-    }
-    // What each space between words takes besides its own width, by its place in the text.
-    let mut extra: std::collections::HashMap<usize, f32> = std::collections::HashMap::new();
-    // (egui wants room for the space a line ends in too.)
-    let mut space = 0.0f32;
-    let mut at = 0;
-    for (k, row) in plain.rows.iter().enumerate() {
-        let count = row.char_count_including_newline().0;
-        let line = letters.get(at..at + count).unwrap_or_default();
-        at += count;
-        space = row.glyphs.iter().filter(|g| g.chr == ' ').map(|g| g.advance_width).fold(space, f32::max);
-        if row.ends_with_newline || k + 1 == n {
-            continue;
-        }
-        let words = line.iter().rposition(|c| !c.1.is_whitespace()).map_or(0, |i| i + 1);
-        let gaps: Vec<usize> = line.iter().take(words).filter(|c| c.1 == ' ').map(|c| c.0).collect();
-        let right = words.checked_sub(1).and_then(|i| row.glyphs.get(i)).map_or(0.0, |g| g.max_x());
-        let left = row.glyphs.first().map_or(0.0, |g| g.pos.x);
-        let room = width - (right - left);
-        if gaps.is_empty() || room <= 0.0 || room > width * 0.4 {
-            continue;
-        }
-        let each = room / gaps.len() as f32;
-        extra.extend(gaps.into_iter().map(|g| (g, each)));
-    }
-    for s in &mut job.sections {
-        if let Some(e) = extra.get(&s.byte_range.start.0) {
-            s.leading_space += e;
-        }
-    }
-    job.wrap.max_width = width + space + 1.5;
-    let set = ui.fonts_mut(|f| f.layout_job(job));
-    // The same words in each line, or left as it was.
-    if set.rows.len() == n { set } else { plain }
+    std::sync::Arc::new(whole)
 }
 
 #[cfg(test)]

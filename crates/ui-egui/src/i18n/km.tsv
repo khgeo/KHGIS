@@ -6422,3 +6422,6 @@ Graphite	ប្រផេះចាស់
 Crimson	ក្រហមចាស់
 Sunset	ថ្ងៃលិច
 Draw first: Layer, Save As… then writes the file	គូរជាមុនសិន៖ បន្ទាប់មក ស្រទាប់ រក្សាទុកជា… សរសេរឯកសារ
+Fit Row Height	សម្រួលកម្ពស់ជួរដេក
+Wrap	បំបែកបន្ទាត់
+Wrap long text within its column; Alt+Enter starts a new line	បំបែកអត្ថបទវែងឱ្យនៅក្នុងជួរឈរ; Alt+Enter ចាប់ផ្តើមបន្ទាត់ថ្មី

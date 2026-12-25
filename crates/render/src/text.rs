@@ -577,7 +577,11 @@ pub fn wrap(line: &str, size: f32, bold: bool, spacing: f32, max_w: f32) -> Vec<
     // The pieces a line may break after: each with whether a space followed it.
     let mut pieces: Vec<(String, bool)> = Vec::new();
     let mut cur = String::new();
-    for c in line.chars().take(2000) {
+    let ends = crate::khmer::breaks(line);
+    for (at, c) in line.char_indices().take(2000) {
+        if ends.binary_search(&at).is_ok() && !cur.is_empty() {
+            pieces.push((std::mem::take(&mut cur), false));
+        }
         if c == ' ' {
             if !cur.is_empty() {
                 pieces.push((std::mem::take(&mut cur), true));

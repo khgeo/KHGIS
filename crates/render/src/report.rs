@@ -103,7 +103,16 @@ pub fn wrap_lines(s: &str, w: f64, width: impl Fn(&str) -> f64, max: usize) -> V
     let mut out = Vec::new();
     'text: for para in s.lines() {
         let mut line = String::new();
-        for word in words(para) {
+        // Khmer words, which no space parts.
+        let pieces = words(para).flat_map(|w| {
+            let ends = crate::khmer::breaks(w);
+            let n = ends.len();
+            (0..=n).map(move |k| {
+                let from = k.checked_sub(1).and_then(|k| ends.get(k)).copied().unwrap_or(0);
+                (k > 0, w.get(from..ends.get(k).copied().unwrap_or(w.len())).unwrap_or_default())
+            })
+        });
+        for (close, word) in pieces {
             if past(&out) {
                 break 'text;
             }
@@ -153,7 +162,7 @@ pub fn wrap_lines(s: &str, w: f64, width: impl Fn(&str) -> f64, max: usize) -> V
             if word.is_empty() {
                 continue;
             }
-            let next = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            let next = if line.is_empty() || close { format!("{line}{word}") } else { format!("{line} {word}") };
             if !line.is_empty() && width(&next) > w {
                 keep(&mut out, std::mem::take(&mut line));
                 line = word.to_string();
@@ -289,6 +298,11 @@ fn broken(m: &mut Measure, word: &str, look: Look, w: f64) -> Vec<String> {
     out
 }
 
+/// A word's Khmer words, each with whether it begins where the one before it ends, with no space.
+fn glued(w: &str) -> impl Iterator<Item = (bool, &str)> {
+    w.split('\u{200B}').filter(|p| !p.is_empty()).enumerate().map(|(k, p)| (k > 0, p))
+}
+
 /// A paragraph's lines, each with the marks open in it opened and closed, its first and last ones
 /// marked so.
 fn rich_lines(r: &Rich, content_w: f64) -> Vec<String> {
@@ -301,12 +315,14 @@ fn rich_lines(r: &Rich, content_w: f64) -> Vec<String> {
         let mut avail = (full - r.first).max(10.0);
         let (mut line, mut x) = (format!("{}{}", markup::FIRST, look.marks()), 0.0);
         let mut empty = true;
-        for word in words(para) {
+        let para = crate::khmer::spaced(para);
+        for (close, word) in words(&para).flat_map(glued) {
             let before = look;
             let ww = m.word(word, &mut look);
             let pieces = if ww > full { broken(&mut m, word, before, full) } else { vec![word.to_string()] };
             let mut l = before;
-            for p in pieces {
+            for (k, p) in pieces.into_iter().enumerate() {
+                let space = if close && k == 0 { 0.0 } else { space };
                 let was = l;
                 let pw = m.word(&p, &mut l);
                 if !empty && x + space + pw > avail + 1e-6 {
@@ -315,7 +331,7 @@ fn rich_lines(r: &Rich, content_w: f64) -> Vec<String> {
                     (avail, x, empty) = (full, 0.0, true);
                 }
                 if !empty {
-                    line.push(' ');
+                    line.push(if close && k == 0 { '\u{200B}' } else { ' ' });
                     x += space;
                 }
                 line.push_str(&p);
@@ -944,22 +960,36 @@ fn flow_canvas(doc: &Doc, pages: &[Page], n: usize, dpi: f64, record: bool) -> O
     Some((pm, wmm, hmm))
 }
 
+/// How much more of a justified line's room a space takes than the gap between two Khmer words.
+pub const SPACE_SHARE: f64 = 5.0;
+
 /// Draws a paper's line of marked text from `x` (its middle `y`, both in millimetres) within `w`:
 /// word by word, the room left over shared between them where it is justified.
 fn rich_line(pm: &mut crate::Canvas, m: &mut Measure, l: &str, (x, y): (f64, f64), w: f64, r: &Rich, k: f64) {
     let space = m.space();
-    let all: Vec<&str> = l.split(' ').collect();
+    let (mut all, mut wide): (Vec<&str>, Vec<bool>) = (Vec::new(), Vec::new());
+    for (k, w) in l.split(' ').enumerate() {
+        for (j, p) in w.split('\u{200B}').enumerate() {
+            if k + j > 0 {
+                wide.push(j == 0);
+            }
+            all.push(p);
+        }
+    }
     let mut look = Look::default();
     let widths: Vec<f64> = all.iter().map(|t| m.word(t, &mut look)).collect();
-    let gaps = all.len().saturating_sub(1);
-    let over = w - widths.iter().sum::<f64>() - space * gaps as f64;
+    let gaps = wide.len();
+    let spaces = wide.iter().filter(|s| **s).count() as f64;
+    let over = w - widths.iter().sum::<f64>() - space * spaces;
     let ends = l.ends_with(markup::LAST);
-    let (mut x, space) = match r.align {
-        1 => (x + over / 2.0, space),
-        2 => (x + over, space),
-        3 if !ends && gaps > 0 && over > 0.0 => (x, space + over / gaps as f64),
-        _ => (x, space),
+    // Khmer words keep close together: a space takes several times what they do.
+    let each = if r.align == 3 && !ends && gaps > 0 && over > 0.0 { over / (spaces * SPACE_SHARE + gaps as f64 - spaces) } else { 0.0 };
+    let mut x = match r.align {
+        1 => x + over / 2.0,
+        2 => x + over,
+        _ => x,
     };
+    let mut gap = wide.iter().map(|s| if *s { space + each * SPACE_SHARE } else { each });
     let px = |pt: f32| pt * (k * 25.4 / 72.0) as f32;
     let mut look = Look::default();
     for (t, wide) in all.iter().zip(widths) {
@@ -993,7 +1023,7 @@ fn rich_line(pm: &mut crate::Canvas, m: &mut Measure, l: &str, (x, y): (f64, f64
             }
         }
         put(&mut run, look, m, &mut at);
-        x += wide + space;
+        x += wide + gap.next().unwrap_or(0.0);
     }
 }
 

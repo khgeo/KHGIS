@@ -1496,7 +1496,7 @@ fn text_block(
     };
     // Laid out here where the box's own font can't give the look: slanted, justified, and in a
     // paper its citations and cross references told from its words.
-    let own = look.italic || set == 3 || paper;
+    let own = look.italic || set == 3 || paper || b.text.chars().any(rustgis_engine::render::khmer::is_khmer);
     let (lean, own_font) = (look.italic, font.clone());
     let mut laid = move |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut job = egui::text::LayoutJob { halign: align, ..Default::default() };
@@ -1512,10 +1512,7 @@ fn text_block(
             job.append(rest, 0.0, f(color));
         }
         job.wrap.max_width = wrap;
-        if set == 3 {
-            return crate::paper::justified(ui, job, wrap);
-        }
-        ui.fonts_mut(|f| f.layout_job(job))
+        crate::paper::set_lines(ui.ctx(), job, wrap, set == 3)
     };
     ui.add_space(gap * zoom);
     let want = app.ui.document.focus_req.filter(|(j, _)| *j == i);
@@ -1560,7 +1557,7 @@ fn text_block(
                     // Out of sight, only its height is wanted.
                     job.justify = false;
                     job.wrap.max_width = width;
-                    let high = ui.fonts_mut(|f| f.layout_job(job.clone())).size().y;
+                    let high = crate::paper::set_lines(ui.ctx(), job.clone(), width, false).size().y;
                     let room = Rect::from_min_size(ui.cursor().min, vec2(width, high));
                     if !ui.is_rect_visible(room) {
                         ui.allocate_exact_size(room.size(), egui::Sense::hover());
@@ -1569,7 +1566,7 @@ fn text_block(
                 }
                 let r = ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(align), |ui| {
                     // (A label would set the lines its own way.)
-                    let shown: egui::WidgetText = if set == 3 { crate::paper::justified(ui, job, width).into() } else { job.into() };
+                    let shown: egui::WidgetText = crate::paper::set_lines(ui.ctx(), job, width, set == 3).into();
                     ui.add(egui::Label::new(shown).sense(egui::Sense::click()).selectable(false))
                 });
                 let r = r.inner.on_hover_cursor(egui::CursorIcon::Text);
@@ -1987,11 +1984,12 @@ fn page_table(app: &RustGisApp, ui: &mut Ui, head: &[String], rows: &[Vec<String
                     let font = if top { crate::theme::semibold(px) } else { egui::FontId::proportional(px) };
                     egui::text::LayoutJob::simple(t.replace(bold, ""), font, ink, *w)
                 };
-                job.wrap.max_width = (w - 2.0 * pad).max(8.0);
+                let room = (w - 2.0 * pad).max(8.0);
+                job.wrap.max_width = room;
                 if right.get(c).copied().unwrap_or(false) {
                     job.halign = egui::Align::RIGHT;
                 }
-                ui.fonts_mut(|f| f.layout_job(job))
+                crate::paper::set_lines(ui.ctx(), job, room, false)
             })
             .collect();
         let high = cells.iter().map(|g| g.size().y).fold(px, f32::max) + pad * if paper { 0.9 } else { 1.3 };

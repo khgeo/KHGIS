@@ -21,6 +21,7 @@ mod glyphs;
 pub mod gpu_scene;
 mod gradient_fill;
 mod guide_labels;
+pub mod khmer;
 mod label_places;
 pub mod layout;
 mod line_labels;

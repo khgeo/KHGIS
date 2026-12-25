@@ -30,6 +30,8 @@ pub struct Look {
     pub percent: bool,
     pub currency: Option<String>,
     pub date: bool,
+    /// Long text goes on in further lines, within the column.
+    pub wrap: bool,
 }
 
 /// What a cell holds.
@@ -57,6 +59,8 @@ pub struct Sheet {
     pub looks: BTreeMap<At, Look>,
     /// Columns given a width, in characters.
     pub widths: BTreeMap<u32, f32>,
+    /// Rows given a height, in points.
+    pub heights: BTreeMap<u32, f32>,
     pub merges: Vec<(At, At)>,
     /// Rows kept in view at the top.
     pub freeze: u32,
@@ -300,6 +304,7 @@ fn styles(xml: &str, theme: &[[u8; 3]]) -> Option<Styles> {
             if let Some(code) = codes.get(&(id("numFmtId") as u32)) {
                 format_look(code, &mut look);
             }
+            look.wrap = child(x, "alignment").is_some_and(|a| matches!(a.attribute("wrapText"), Some("1" | "true")));
             look
         })
         .collect();
@@ -363,6 +368,15 @@ fn dress(bytes: &[u8], book: &mut Book) -> std::result::Result<(), String> {
             }
             let date = sheet.looks.get(&at).is_some_and(|l| l.date);
             sheet.looks.insert(at, if date { Look { date, dp: None, thousands: false, ..look.clone() } } else { look.clone() });
+        }
+        for r in all(root, "row").filter(|r| matches!(r.attribute("customHeight"), Some("1" | "true"))) {
+            if let (Some(n), Some(h)) =
+                (r.attribute("r").and_then(|t| t.parse::<u32>().ok()), r.attribute("ht").and_then(|t| t.parse::<f32>().ok()))
+                && n > 0
+                && h > 0.0
+            {
+                sheet.heights.insert(n - 1, h);
+            }
         }
         for c in all(root, "col") {
             let n = |k: &str| c.attribute(k).and_then(|t| t.parse::<f32>().ok());
@@ -527,10 +541,11 @@ pub fn write(book: &Book) -> std::result::Result<Vec<u8>, String> {
             None => "<fill><patternFill patternType=\"none\"/></fill>".to_string(),
         });
         xfs.push_str(&format!(
-            "<xf numFmtId=\"{}\" fontId=\"{}\" fillId=\"{}\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\"/>",
+            "<xf numFmtId=\"{}\" fontId=\"{}\" fillId=\"{}\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\"{}",
             if code.is_some() { id } else { 0 },
             i + 1,
-            i + 2
+            i + 2,
+            if l.wrap { " applyAlignment=\"1\"><alignment wrapText=\"1\" vertical=\"center\"/></xf>" } else { "/>" }
         ));
     }
     let n = looks.len();
@@ -584,9 +599,13 @@ pub fn write(book: &Book) -> std::result::Result<Vec<u8>, String> {
         for c in &s.cells {
             rows.entry(c.at.1).or_default().insert(c.at.0, Some(c));
         }
+        for r in s.heights.keys() {
+            rows.entry(*r).or_default();
+        }
         let mut data = String::new();
         for (r, cells) in rows {
-            data.push_str(&format!("<row r=\"{}\">", r + 1));
+            let high = s.heights.get(&r).map(|h| format!(" ht=\"{h:.2}\" customHeight=\"1\"")).unwrap_or_default();
+            data.push_str(&format!("<row r=\"{}\"{high}>", r + 1));
             for (c, held) in cells {
                 let look = s.looks.get(&(c, r)).and_then(|l| looks.binary_search(&l).ok()).map(|i| format!(" s=\"{}\"", i + 1));
                 let start = format!("<c r=\"{}\"{}", named((c, r)), look.unwrap_or_default());
@@ -657,10 +676,11 @@ mod tests {
             looks: BTreeMap::from([
                 ((0, 0), look(|l| (l.bold, l.bg) = (true, Some([255, 0, 0])))),
                 ((1, 1), look(|l| (l.dp, l.thousands) = (Some(2), true))),
-                ((4, 1), look(|l| l.date = true)),
+                ((4, 1), look(|l| (l.date, l.wrap) = (true, true))),
                 ((27, 4), look(|l| (l.dp, l.percent) = (Some(0), true))),
             ]),
             widths: BTreeMap::from([(1, 22.0)]),
+            heights: BTreeMap::from([(1, 33.0), (9, 20.0)]),
             merges: vec![((0, 6), (2, 7))],
             freeze: 1,
         };

@@ -964,6 +964,8 @@ pub struct Fmt {
     pub currency: Option<String>,
     /// The number is a day number, shown as a date.
     pub date: bool,
+    /// Long text goes on in further lines, within the column.
+    pub wrap: bool,
 }
 
 impl Fmt {
@@ -1001,6 +1003,9 @@ impl Fmt {
         if self.date {
             m.insert("date".into(), true.into());
         }
+        if self.wrap {
+            m.insert("wrap".into(), true.into());
+        }
         serde_json::Value::Object(m)
     }
 
@@ -1021,6 +1026,7 @@ impl Fmt {
             percent: flag("pct"),
             currency: v.get("cur").and_then(serde_json::Value::as_str).map(|c| c.chars().take(8).collect()),
             date: flag("date"),
+            wrap: flag("wrap"),
         }
     }
 }
@@ -1088,6 +1094,8 @@ pub struct Sheet {
     pub name: String,
     pub cells: HashMap<Pos, String>,
     pub widths: BTreeMap<u32, f32>,
+    /// Rows given a height; others are as high as their text's lines.
+    pub heights: BTreeMap<u32, f32>,
     pub fmt: HashMap<Pos, Fmt>,
     pub link: Option<Link>,
     /// Sheet row → the linked layer's row it holds.
@@ -1531,6 +1539,8 @@ impl Book {
             let lists = std::mem::take(&mut sh.lists);
             sh.lists = lists.into_iter().filter_map(|(lo, hi, v)| area(lo, hi).map(|(lo, hi)| (lo, hi, v))).collect();
             if !columns {
+                let h = std::mem::take(&mut sh.heights);
+                sh.heights = h.into_iter().filter_map(|(r, h)| moved_index(r, at, n).map(|r| (r, h))).collect();
                 let ids = std::mem::take(&mut sh.ids);
                 sh.ids = ids.into_iter().filter_map(|(r, id)| moved_index(r, at, n).map(|r| (r, id))).collect();
                 if let Some(h) = sh.filter_row {
@@ -1714,6 +1724,11 @@ impl Book {
                 if let Some(p) = &s.pivot {
                     v["pivot"] = p.to_json();
                 }
+                if !s.heights.is_empty() {
+                    let rows: serde_json::Map<String, serde_json::Value> =
+                        s.heights.iter().map(|(r, h)| ((r + 1).to_string(), serde_json::json!(h))).collect();
+                    v["heights"] = serde_json::Value::Object(rows);
+                }
                 if s.freeze > 0 {
                     v["freeze"] = serde_json::json!(s.freeze);
                 }
@@ -1757,6 +1772,11 @@ impl Book {
             for (k, w) in s.get("widths").and_then(|c| c.as_object()).into_iter().flatten() {
                 if let (Some((p, _, _)), Some(w)) = (parse_ref(&format!("{k}1")), w.as_f64()) {
                     sh.widths.insert(p.0, w as f32);
+                }
+            }
+            for (k, h) in s.get("heights").and_then(|c| c.as_object()).into_iter().flatten() {
+                if let (Some(r), Some(h)) = (k.parse::<u32>().ok().and_then(|r| r.checked_sub(1)), h.as_f64()) {
+                    sh.heights.insert(r, (h as f32).clamp(8.0, 800.0));
                 }
             }
             for (k, f) in s.get("formats").and_then(|c| c.as_object()).into_iter().flatten() {

@@ -9,6 +9,7 @@ description = "RustGIS L6: the ribbon egui front end (ribbon, panes, map view); 
 workspace = true
 
 [dependencies]
+unicode-segmentation = { workspace = true }
 rustgis-engine = { workspace = true, features = ["qgis"] }
 rustgis-assistant = { workspace = true }
 # Plugins › QGIS Plugins & Tools: connecting the user's QGIS.
