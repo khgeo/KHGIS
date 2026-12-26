@@ -425,7 +425,13 @@ pub fn write_with_within(pages: &[Page], title: &str, options: Options, limit: &
 
 /// [`write_within`] with the pages laid on `sheets`, one or more to each: facing pages side by
 /// side, or a booklet's folded sheets.
-pub fn write_sheets_within(pages: &[Page], sheets: &[Sheet], title: &str, jpeg: Option<u8>, limit: &Limit) -> rustgis_data::Result<Vec<u8>> {
+pub fn write_sheets_within(
+    pages: &[Page],
+    sheets: &[Sheet],
+    title: &str,
+    jpeg: Option<u8>,
+    limit: &Limit,
+) -> rustgis_data::Result<Vec<u8>> {
     limit.file(|out| {
         write_on(out, pages, Some(sheets), title, Options { jpeg, ..OUTLINED })?;
         Ok(())
@@ -669,8 +675,11 @@ pub(crate) mod tests {
         }
         let pages = [Page::drawing(c.into_drawing().unwrap(), 200.0, 100.0)];
         let half = |left: f64| {
-            let sheets =
-                [Sheet { width_mm: 100.0, height_mm: 100.0, parts: vec![Placed { page: 0, at: [-left, 0.0], clip: [0.0, 0.0, 100.0, 100.0] }] }];
+            let sheets = [Sheet {
+                width_mm: 100.0,
+                height_mm: 100.0,
+                parts: vec![Placed { page: 0, at: [-left, 0.0], clip: [0.0, 0.0, 100.0, 100.0] }],
+            }];
             let mut out = Vec::new();
             write_on(&mut out, &pages, Some(&sheets), "Book", OUTLINED).unwrap();
             let drawn: String = objects(&out).iter().map(|(_, d)| String::from_utf8_lossy(d).into_owned()).collect();

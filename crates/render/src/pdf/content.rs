@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use rustgis_map::effects::Blend;
-use tiny_skia::{Rect, Color, FillRule, LineCap, LineJoin, Path, PathSegment, Transform};
+use tiny_skia::{Color, FillRule, LineCap, LineJoin, Path, PathSegment, Rect, Transform};
 
 use super::fonts::Fonts;
 use super::{Doc, Layers};
@@ -96,7 +96,10 @@ pub(super) fn sheet(
 fn beside(item: &Item, t: Transform, seen: Rect) -> bool {
     let away = |r: Option<Rect>, t: Transform, grow: f32| {
         r.and_then(|r| r.transform(t)).is_some_and(|r| {
-            r.right() + grow < seen.left() || r.left() - grow > seen.right() || r.bottom() + grow < seen.top() || r.top() - grow > seen.bottom()
+            r.right() + grow < seen.left()
+                || r.left() - grow > seen.right()
+                || r.bottom() + grow < seen.top()
+                || r.top() - grow > seen.bottom()
         })
     };
     match item {

@@ -108,7 +108,8 @@ pub fn installed() -> &'static [Family] {
         static BROUGHT: OnceLock<Vec<Family>> = OnceLock::new();
         return FAMILIES.get().unwrap_or_else(|| BROUGHT.get_or_init(|| with_built_in(Vec::new())));
     }
-    FAMILIES.get_or_init(|| if std::env::var_os("RUSTGIS_BUILTIN_FONTS").is_some() { Vec::new() } else { with_built_in(index(&font_dirs())) })
+    FAMILIES
+        .get_or_init(|| if std::env::var_os("RUSTGIS_BUILTIN_FONTS").is_some() { Vec::new() } else { with_built_in(index(&font_dirs())) })
 }
 
 /// The installed families if they are indexed, without waiting: `None` while [`warm_up`]'s
