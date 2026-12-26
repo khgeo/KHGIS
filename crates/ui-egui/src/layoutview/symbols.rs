@@ -77,7 +77,12 @@ pub(crate) fn symbols_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
     };
     if all.is_empty() {
-        ui.label(tl!("None yet: select a drawing, then Save as Symbol in its right-click menu"));
+        ui.set_max_width(220.0);
+        ui.add(
+            egui::Label::new(tl!("None yet: select a drawing, then Save as Symbol in its right-click menu"))
+                .wrap()
+                .halign(egui::Align::Min),
+        );
     }
     let mut remove = None;
     for (name, items) in &all {

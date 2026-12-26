@@ -771,7 +771,8 @@ pub fn menu_row(ui: &mut Ui, icon: &str, label: &str, shortcut: &str, on: bool) 
 
 /// A menu row with an icon and a highlight when it represents the current choice.
 pub(crate) fn selectable_menu_row(ui: &mut Ui, icon: &str, label: &str, selected: bool) -> Response {
-    let button = egui::Button::selectable(selected, menu_text(ui, icon, label)).min_size(vec2(ui.available_width(), 0.0));
+    // As wide as the menu's widest row (a menu's rows are justified), not all the room there is.
+    let button = egui::Button::selectable(selected, menu_text(ui, icon, label)).min_size(vec2(0.0, 24.0));
     let response = ui.add(button);
     menu_icon(ui, &response, icon);
     response

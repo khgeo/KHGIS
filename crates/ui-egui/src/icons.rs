@@ -153,13 +153,23 @@ impl P<'_> {
         }
     }
     fn polygon_shape(&self, pts: &[(f32, f32)], a: u8) {
-        // Fan triangulation from the first vertex (fine for these small, near-convex shapes).
-        let Some(first) = pts.first() else { return };
-        for w in pts.windows(2).skip(1) {
-            if let [b, c] = w {
-                self.fill(&[*first, *b, *c], self.tint(a));
-            }
+        // A fan from its middle, as one mesh: triangles drawn one by one have soft edges of their
+        // own, which a thin one draws as a long spike.
+        if pts.is_empty() {
+            return;
         }
+        let n = pts.len() as f32;
+        let (x, y) = pts.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0 / n, a.1 + p.1 / n));
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(self.pt(x, y), self.tint(a));
+        for (px, py) in pts {
+            mesh.colored_vertex(self.pt(*px, *py), self.tint(a));
+        }
+        let count = pts.len() as u32;
+        for k in 0..count {
+            mesh.add_triangle(0, k + 1, (k + 1) % count + 1);
+        }
+        self.p.add(Shape::mesh(mesh));
         self.closed(pts, 1.4, self.ink);
     }
 }
