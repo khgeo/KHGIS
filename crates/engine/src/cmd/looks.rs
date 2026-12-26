@@ -229,21 +229,21 @@ fn terrain_blend(s: &mut Session, p: &Value) -> CmdResult {
             return Ok(json!({"style": "none"}));
         }
         "chiffon" => (
-            json!({"brightness": 0.06, "contrast": 0.35, "saturation": 0.1, "hue": 0}),
+            json!({"brightness": 0.12, "contrast": 0.12, "saturation": 0.05, "hue": 0}),
             "luminosity",
-            json!({"brightness": 0.08, "contrast": -0.05, "invert": false}),
+            json!({"brightness": -0.13, "contrast": 0, "invert": false}),
             1.0,
         ),
         "bumpify" => (
-            json!({"brightness": 0.08, "contrast": 0.05, "saturation": 0.08, "hue": 0}),
+            json!({"brightness": 0.24, "contrast": 0.12, "saturation": -0.05, "hue": 0}),
             "multiply",
-            json!({"brightness": 0.1, "contrast": 0.15, "invert": false}),
+            json!({"brightness": 0, "contrast": 0.3, "invert": false}),
             0.85,
         ),
         "warRoom" => (
-            json!({"brightness": 0.15, "contrast": 0.2, "saturation": 0.25, "hue": 25}),
+            json!({"brightness": 0.1, "contrast": 0.12, "saturation": 0.5, "hue": 25}),
             "luminosity",
-            json!({"brightness": -0.08, "contrast": 0.25, "invert": true}),
+            json!({"brightness": -0.27, "contrast": 0.12, "invert": true}),
             1.0,
         ),
         o => return Err(format!("unknown style '{o}' (chiffon, bumpify, warRoom, none)")),
