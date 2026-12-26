@@ -23,6 +23,7 @@ pub enum Marker {
     Orb,
     /// A glossy hexagon, lit from above with a soft shadow round it that falls on those beside it, in
     /// the symbol's fill (its outline isn't drawn).
+    #[serde(rename = "Glossy hexagon")]
     Scale,
     /// A character of a font, as QGIS's font markers draw one: the size is the font's em.
     Char(Glyph),

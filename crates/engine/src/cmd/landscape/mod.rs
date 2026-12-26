@@ -120,7 +120,7 @@ fn fill(cells: &mut [bool], w: usize, h: usize, rings: &[Vec<Coord>], place: &dy
     }
     for (y, row) in cross.iter_mut().enumerate() {
         row.sort_by(f64::total_cmp);
-        for pair in row.chunks_exact(2) {
+        for pair in row.as_chunks::<2>().0 {
             let from = (pair[0] - 0.5).ceil().clamp(0.0, w as f64) as usize;
             let to = (pair[1] - 0.5).ceil().clamp(0.0, w as f64) as usize;
             if from < to {

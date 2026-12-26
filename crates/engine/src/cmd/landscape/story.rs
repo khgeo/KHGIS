@@ -51,7 +51,7 @@ impl Hidden {
                 }
             }
             cross.sort_by(f32::total_cmp);
-            for p in cross.chunks_exact(2) {
+            for p in cross.as_chunks::<2>().0 {
                 let (from, to) = (p[0].max(0.0).round() as usize, (p[1].max(0.0).round() as usize).min(self.w));
                 if from < to {
                     self.on[y * self.w + from..y * self.w + to].fill(true);
