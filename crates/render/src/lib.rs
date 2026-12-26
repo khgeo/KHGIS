@@ -44,6 +44,7 @@ pub mod post;
 mod raster;
 pub mod raster_export;
 pub mod report;
+mod sampler;
 mod single_image;
 pub mod sky;
 mod square_labels;
@@ -716,15 +717,15 @@ pub fn picture_marker_draws(p: rustgis_map::Picture) -> bool {
     picture_marker_kept_check(p).is_ok()
 }
 
-/// A glassy orb of colour `fill` on a clear picture, its ball `ball` pixels across in the middle
+/// A glassy orb (or a glossy hexagon, `marker`) of colour `fill` on a clear picture, its ball `ball` pixels across in the middle
 /// and its shadow whole (a preview's).
-pub fn orb_image(fill: Rgba, ball: u32) -> Option<Pixmap> {
+pub fn orb_image(marker: Marker, fill: Rgba, ball: u32) -> Option<Pixmap> {
     let size = ball.clamp(4, 512) as f32;
     let side = (size * orb::REACH * 2.0).ceil() as u32;
     let mut c = Canvas::new(side, side)?;
-    let s = Symbol { fill, stroke: fill, stroke_width: 0.0, size, marker: Marker::Orb };
+    let s = Symbol { fill, stroke: fill, stroke_width: 0.0, size, marker };
     let mid = side as f32 / 2.0;
-    orb::draw(&mut c, (mid, mid), size / 2.0, &s, 1.0, None, true, 1.0);
+    draw_marker(&mut c, mid, mid, &s, 1.0, None, 1.0);
     Some(c.into_pixmap())
 }
 
@@ -2217,6 +2218,7 @@ fn marker_path_report(x: f32, y: f32, r: f32, marker: Marker) -> (Option<tiny_sk
     let mut missing = None;
     match marker {
         Marker::Circle | Marker::Orb => pb.push_circle(x, y, r),
+        Marker::Scale => orb::hexagon(&mut pb, x, y, r),
         Marker::Square => {
             if let Some(rect) = tiny_skia::Rect::from_xywh(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8) {
                 pb.push_rect(rect)
@@ -2307,6 +2309,7 @@ pub(crate) fn marker_reach(marker: Marker) -> f32 {
         // To its corners, however it's turned.
         Marker::Picture(p) => picture::marker_aspect(p).map_or(0.6, |a| 0.5 * (1.0 + a * a).sqrt()),
         Marker::Orb => orb::REACH,
+        Marker::Scale => orb::SCALE_REACH,
         _ => 0.6,
     }
 }
@@ -2321,6 +2324,10 @@ fn draw_marker(pm: &mut Canvas, x: f32, y: f32, s: &Symbol, opacity: f32, halo: 
     }
     if s.marker == Marker::Orb {
         orb::draw(pm, (x, y), r, s, opacity, halo, true, ppp);
+        return None;
+    }
+    if s.marker == Marker::Scale {
+        orb::scale(pm, (x, y), r, s, opacity, halo, true, ppp);
         return None;
     }
     let (path, missing) = marker_path_report(x, y, r, s.marker);
@@ -4495,7 +4502,7 @@ impl UprightMarker {
 /// fills, as a circle of its size (while a tilted view moves; the settled view draws it).
 pub fn marker_outline(marker: Marker, x: f32, y: f32, r: f32) -> Vec<(f32, f32)> {
     match marker {
-        Marker::Circle | Marker::Orb | Marker::Char(_) | Marker::Picture(_) => (0..24)
+        Marker::Circle | Marker::Orb | Marker::Scale | Marker::Char(_) | Marker::Picture(_) => (0..24)
             .map(|i| {
                 let a = std::f32::consts::TAU * i as f32 / 24.0;
                 (x + r * a.cos(), y + r * a.sin())
@@ -6617,7 +6624,7 @@ fn render_frame(
                                     let marks = styler.marks(row, strokes);
                                     match sym.marker {
                                         _ if !marks.is_empty() => point_marks::reach(&sym, &marks),
-                                        Marker::Picture(_) | Marker::Orb => sym.size * marker_reach(sym.marker),
+                                        Marker::Picture(_) | Marker::Orb | Marker::Scale => sym.size * marker_reach(sym.marker),
                                         _ => return false,
                                     }
                                 }
@@ -8042,7 +8049,15 @@ fn render_frame(
                 None => flat.inverse(view.camera.to_map(sx, sy, view.width, view.height)),
             }
         };
-        post::apply(pm.pixels(), &map.view.effects, vision, &lonlat);
+        // Stitches keep to the ground as the map is moved: where its origin is, in pixels.
+        let origin = if globe.is_some() {
+            (0.0, 0.0)
+        } else {
+            let (a, b) = (view.camera.to_map(0.0, 0.0, view.width, view.height), view.camera.to_map(1.0, 1.0, view.width, view.height));
+            let from = |a: f64, b: f64| if (b - a).is_normal() { -a / (b - a) * ppp } else { 0.0 };
+            (from(a.x, b.x), from(a.y, b.y))
+        };
+        post::apply(pm.pixels(), &map.view.effects, vision, (ppp, origin), &lonlat);
     }
     let mut labels = placed.labels;
     let mut label_layers = label_layers;

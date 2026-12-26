@@ -505,6 +505,45 @@ layer.innerGlow={"layer":"Provinces","style":"water","width":20}
 layer.innerGlow={"layer":"Provinces","style":"ribbon","color":"class"}
 ```
 
+### Drawn and stitched maps
+
+**View › Drawn and Stitched Maps** remakes the whole map in one of four ways.
+
+- **Cross-Stitch** works the map in crossed threads on an even cloth, its labels over it: choose the
+  threads (a box of 66 cottons, muted plant dyes as old samplers, the map's own colours, or one red,
+  blue or black thread), how large a stitch is and the cloth. Blank parts are left as bare cloth.
+  Layouts and exports have it too, and **Design › Embroidery Hoop** in a layout puts a wooden hoop
+  round the map.
+- **Landscape Sketch** turns an elevation raster into an ink drawing in the spirit of Erwin Raisz's
+  landform maps: mountains stand up and hide what is behind them, strokes run down their slopes,
+  heavier away from the light, low hills are dotted, and the sea is ruled along its shores.
+- **Storybook** draws a map as in the front of an adventure story: mountains and hills one by one
+  where the ground is rugged (or in a layer of mountain areas), trees in a forest layer, rivers, and
+  ruled shores.
+- **Terrain Blend** puts Esri's World Hillshade over its World Imagery: **Chiffon** (pale relief
+  tinted by the land's colours), **Raised Imagery** (its shade multiplied in) and **War Room**
+  (inverted, dark and bright-edged). It needs the internet.
+
+The two drawings are ordinary line layers on a paper basemap: change their colours and widths in the
+symbology, and draw again for another place or scale. The layers they cover are hidden, not removed.
+
+```
+map.sampler={"size":6,"threads":"heritage"}
+raster.landscapeSketch={"layer":"SRTM","extent":"layer","borders":"Provinces"}
+map.storybook={"dem":"SRTM","forests":"Forest cover","rivers":"Rivers"}
+map.terrainBlend={"style":"bumpify"}
+```
+
+### Light and shade
+
+**Light and Shade**, in a polygon layer's symbology, lays light on each shape over its own colour:
+**Gloss**, **Scales**, **Inner shadow**, **Inner glow** or **Rim**. In a point layer's it makes the
+points glossy hexagons whose shadows fall on their neighbours. `layer.lightShade` does the same.
+
+Among an elevation raster's **Relief looks**, **Ember and Ice**, **Rose and Teal**, **Moss and
+Violet**, **Copper Night** and **Spring Frost** light the ground with several coloured lights at
+once. `raster.reliefStyle`'s `lights` sets lights of your own.
+
 ### Glassy orbs and callouts
 
 **Glassy Orbs**, in a point layer's symbology, draws its points as balls of coloured glass, each with

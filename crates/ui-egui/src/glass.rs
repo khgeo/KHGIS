@@ -11,13 +11,18 @@ use crate::theme::{Tokens, c32, rgba, semibold};
 
 /// Paints an orb of colour `fill`, `size` points across, about `at`; its picture is kept.
 pub(crate) fn orb(p: &egui::Painter, at: egui::Pos2, size: f32, fill: Rgba) {
+    shaded(p, at, size, fill, Marker::Orb);
+}
+
+/// The same for any marker drawn in light and shade ([`Marker::shaded`]).
+pub(crate) fn shaded(p: &egui::Painter, at: egui::Pos2, size: f32, fill: Rgba, marker: Marker) {
     /// Pixels across the ball of a kept picture.
     const BALL: u32 = 64;
-    let id = egui::Id::unique(("glass_orb", fill.0));
+    let id = egui::Id::unique(("glass_orb", fill.0, marker));
     let ctx = p.ctx();
     let kept = ctx.data(|d| d.get_temp::<TextureHandle>(id));
     let tex = kept.or_else(|| {
-        let pm = rustgis_engine::render::orb_image(fill, BALL)?;
+        let pm = rustgis_engine::render::orb_image(marker, fill, BALL)?;
         let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
         let t = ctx.load_texture("glass_orb", img, TextureOptions::LINEAR);
         ctx.data_mut(|d| d.insert_temp(id, t.clone()));

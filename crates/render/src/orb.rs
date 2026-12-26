@@ -105,10 +105,72 @@ pub(crate) fn draw(pm: &mut Canvas, (x, y): (f32, f32), r: f32, s: &Symbol, opac
     oval(pm, (0.3, -0.66), (0.17, 0.1), 24.0, &[(0.0, white(0.9)), (0.5, white(0.55)), (1.0, white(0.0))]);
 }
 
+/// How far a glossy hexagon's shadow reaches, in its sizes.
+pub(crate) const SCALE_REACH: f32 = 0.72;
+
+/// A hexagon with a corner at the top, `r` from its middle to its corners.
+pub(crate) fn hexagon(pb: &mut PathBuilder, x: f32, y: f32, r: f32) {
+    for k in 0..6u8 {
+        let (s, c) = (f32::from(k) * std::f32::consts::FRAC_PI_3).sin_cos();
+        let at = (x + s * r, y - c * r);
+        if k == 0 { pb.move_to(at.0, at.1) } else { pb.line_to(at.0, at.1) }
+    }
+    pb.close();
+}
+
+/// Draws the glossy hexagon of symbol `s`, as [`draw`] an orb: a feathered shadow round it, its
+/// colour, darker at the foot, and a sheen down from the top a little inside its edge.
+pub(crate) fn scale(pm: &mut Canvas, (x, y): (f32, f32), r: f32, s: &Symbol, opacity: f32, halo: Option<Rgba>, image: bool, ppp: f32) {
+    if !(x.is_finite() && y.is_finite() && r > 0.0 && r < 1e5) {
+        return;
+    }
+    let hexagon = |r: f32| {
+        let mut pb = PathBuilder::new();
+        hexagon(&mut pb, 0.0, 0.0, r);
+        pb.finish()
+    };
+    let Some(shape) = hexagon(1.0) else { return };
+    let t = Transform::from_row(r, 0.0, 0.0, r, x, y);
+    if let Some(h) = halo {
+        pm.stroke_path(&shape, &crate::paint(h, 1.0), &Stroke { width: 3.5 * ppp / r, ..Stroke::default() }, t, None);
+    }
+    if !image {
+        return;
+    }
+    let base = glass(s);
+    let c = base.with_alpha((f32::from(base.a()) * opacity.clamp(0.0, 1.0)).round() as u8);
+    let own = |by: f64, solid: f32| ink(c, by, solid);
+    let tone = |v: u8, solid: f32| ink(Rgba::rgb(v, v, v).with_alpha(c.a()), 0.0, solid);
+    // Each a little larger and all faint: together, a shadow with a soft edge, deeper at the foot.
+    for k in 0..6u8 {
+        if let Some(wider) = hexagon(1.07 + 0.062 * f32::from(k)) {
+            shade(pm, &wider, t, ((0.0, -1.0), (0.0, 1.2)), false, &[(0.0, tone(0, 0.05)), (1.0, tone(0, 0.17))]);
+        }
+    }
+    shade(pm, &shape, t, ((0.0, -1.0), (0.0, 1.0)), false, &[(0.0, own(0.06, 1.0)), (0.55, own(0.0, 1.0)), (1.0, own(-0.24, 1.0))]);
+    if let Some(inner) = hexagon(0.9) {
+        shade(pm, &inner, t, ((0.0, -0.95), (0.0, 0.62)), false, &[(0.0, tone(255, 0.55)), (0.5, tone(255, 0.16)), (1.0, tone(255, 0.0))]);
+        let thin = Paint { shader: Shader::SolidColor(tone(255, 0.28)), anti_alias: crate::antialiased(), ..Paint::default() };
+        pm.stroke_path(&inner, &thin, &Stroke { width: 0.035, ..Stroke::default() }, t, None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use rustgis_map::Marker;
+
+    /// A hexagon lighter at its top than its foot, in its fill's colour, its shadow past its edge.
+    #[test]
+    fn a_glossy_hexagon_is_lit_from_above_and_shades_what_is_round_it() {
+        let s = Symbol { fill: Rgba::rgb(200, 90, 30), stroke: Rgba::TRANSPARENT, stroke_width: 0.0, size: 40.0, marker: Marker::Scale };
+        let mut c = Canvas::new(100, 100).unwrap();
+        crate::draw_marker(&mut c, 50.0, 50.0, &s, 1.0, None, 1.0);
+        let pm = c.into_pixmap();
+        let at = |x: u32, y: u32| pm.pixel(x, y).map(|p| (p.red(), p.green(), p.blue(), p.alpha())).unwrap();
+        assert!(at(50, 36).2 > at(50, 64).2 + 40, "{:?} {:?}", at(50, 36), at(50, 64));
+        assert!(at(50, 73).3 > 20 && at(50, 73).3 < 200 && at(50, 84).3 == 0, "{:?}", at(50, 73));
+    }
 
     /// A ball of its fill's colour with a white reflection at the top left and a shadow below it,
     /// within its reach; one with a clear fill takes its outline's colour, and a recording keeps

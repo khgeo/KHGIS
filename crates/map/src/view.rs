@@ -201,6 +201,69 @@ pub struct ViewEffects {
     /// 0 to 100.
     #[serde(default)]
     pub sepia: f64,
+    /// The map worked in cross-stitch, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampler: Option<Sampler>,
+}
+
+/// A map worked in cross-stitch, as an embroidery sampler: crossed threads on an even cloth.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sampler {
+    /// A stitch across, in points ([`Sampler::SIZES`]).
+    pub size: f64,
+    pub cloth: crate::Rgba,
+    #[serde(default)]
+    pub threads: Threads,
+}
+
+impl Sampler {
+    /// The least and most a stitch is across, in points.
+    pub const SIZES: (f64, f64) = (2.5, 24.0);
+}
+
+impl Default for Sampler {
+    fn default() -> Self {
+        Sampler { size: 5.0, cloth: crate::Rgba::rgb(0xF6, 0xF0, 0xE2), threads: Threads::Cotton }
+    }
+}
+
+/// The threads a [`Sampler`] is worked in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Threads {
+    /// The nearest of a box of cotton threads to each of the map's colours.
+    #[default]
+    Cotton,
+    /// Fewer, muted, plant-dyed colours, as in old samplers.
+    Heritage,
+    /// The map's own colours.
+    Map,
+    /// One red, in four shades, as in redwork.
+    Red,
+    /// One blue, in four shades.
+    Blue,
+    /// Black, in four shades, as in blackwork.
+    Black,
+}
+
+impl Threads {
+    /// Every kind: itself, its word and its name.
+    pub const ALL: [(Threads, &'static str, &'static str); 6] = [
+        (Threads::Cotton, "cotton", "Cotton threads"),
+        (Threads::Heritage, "heritage", "Old sampler"),
+        (Threads::Map, "map", "The map's own colours"),
+        (Threads::Red, "red", "Redwork"),
+        (Threads::Blue, "blue", "Bluework"),
+        (Threads::Black, "black", "Blackwork"),
+    ];
+
+    pub fn id(self) -> &'static str {
+        Threads::ALL.iter().find(|t| t.0 == self).map_or("cotton", |t| t.1)
+    }
+
+    pub fn from_id(id: &str) -> Option<Threads> {
+        Threads::ALL.iter().find(|t| t.1.eq_ignore_ascii_case(id.trim())).map(|t| t.0)
+    }
 }
 
 fn yes() -> bool {
@@ -221,6 +284,7 @@ impl Default for ViewEffects {
             contrast: 0.0,
             saturation: 0.0,
             sepia: 0.0,
+            sampler: None,
         }
     }
 }

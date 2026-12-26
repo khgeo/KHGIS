@@ -678,7 +678,9 @@ fn patch_sized(p: &egui::Painter, r: Rect, s: &Symbol, g: GeometryType, k: Optio
                 return;
             }
             match s.marker {
-                Marker::Orb => crate::glass::orb(p, c, size * 0.9, if s.fill.a() > 0 { s.fill } else { s.stroke }),
+                Marker::Orb | Marker::Scale => {
+                    crate::glass::shaded(p, c, size * 0.9, if s.fill.a() > 0 { s.fill } else { s.stroke }, s.marker)
+                }
                 Marker::Square => {
                     p.rect_filled(Rect::from_center_size(c, vec2(rad * 1.8, rad * 1.8)), 0.0, c32(s.fill));
                     p.rect_stroke(
@@ -5874,6 +5876,8 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if g == GeometryType::Point && !l.graphics {
         ui.add_space(8.0);
         crate::glass::orbs(app, ui, &l, t);
+        ui.add_space(8.0);
+        crate::crafts::section(app, ui, &l);
     }
     let qgis = app.ui.qgis_layout;
     let single = matches!(l.renderer, Renderer::Single(_));
@@ -5893,6 +5897,8 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if l.has_geometry(GeometryType::Polygon) && !l.graphics {
         ui.add_space(8.0);
         crate::glowpicker::section(app, ui, &l, t);
+        ui.add_space(8.0);
+        crate::crafts::section(app, ui, &l);
     }
     if !l.is_raster() && if l.graphics { !l.fill_layers.is_empty() } else { l.has_geometry(GeometryType::Polygon) } {
         ui.add_space(8.0);
@@ -7668,7 +7674,9 @@ fn marker_preview(p: &egui::Painter, m: &LineMarkers, x: (f32, f32), y: f32, k: 
                     p.rect_stroke(r, CornerRadius::ZERO, o, egui::StrokeKind::Middle);
                 }
             }
-            LineMark::Marker(Marker::Orb) => crate::glass::orb(p, pos2(at, y), 2.0 * half, crate::theme::rgba(c)),
+            LineMark::Marker(m @ (Marker::Orb | Marker::Scale)) => {
+                crate::glass::shaded(p, pos2(at, y), 2.0 * half, crate::theme::rgba(c), m)
+            }
             // An outline-only character shows in its outline's colour, as a plain patch's does.
             LineMark::Marker(Marker::Char(g)) => {
                 let col = match outline {
@@ -9042,7 +9050,7 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
                     if ui.selectable_label(false, tl!("No light colours, contours or screen")).clicked() {
                         let _ = app.run(
                             "raster.reliefStyle",
-                            json!({"layer": l.id, "preset": "none", "contours": false, "screen": false, "mist": false}),
+                            json!({"layer": l.id, "preset": "none", "contours": false, "screen": false, "mist": false, "lights": false}),
                         );
                     }
                 })

@@ -6,8 +6,16 @@ use rustgis_map::view::{ColorVision, ViewEffects, Weather};
 use tiny_skia::{Pixmap, PremultipliedColorU8};
 
 /// Applies the effects (and the colour vision simulation, when given) to a drawn map.
-/// `lonlat(x, y)` gives the longitude/latitude under a pixel, if any.
-pub fn apply(pm: &mut Pixmap, fx: &ViewEffects, vision: ColorVision, lonlat: &dyn Fn(f64, f64) -> Option<Coord>) {
+/// `lonlat(x, y)` gives the longitude/latitude under a pixel, if any, and `ground` is what a
+/// sampler's stitches keep to: a point's pixels, and where the ground's origin is from the
+/// picture's corner.
+pub fn apply(
+    pm: &mut Pixmap,
+    fx: &ViewEffects,
+    vision: ColorVision,
+    ground: (f64, (f64, f64)),
+    lonlat: &dyn Fn(f64, f64) -> Option<Coord>,
+) {
     if let Some(t) = fx.sun_time {
         night(pm, t, lonlat);
     }
@@ -16,6 +24,9 @@ pub fn apply(pm: &mut Pixmap, fx: &ViewEffects, vision: ColorVision, lonlat: &dy
     }
     if fx.edges {
         edges(pm);
+    }
+    if let Some(s) = &fx.sampler {
+        crate::sampler::stitch(pm, s, ground.0, ground.1);
     }
     weather(pm, fx.weather);
     let adjust = fx.brightness != 0.0 || fx.contrast != 0.0 || fx.saturation != 0.0 || fx.sepia != 0.0 || fx.vignette || fx.grain;
@@ -315,7 +326,7 @@ mod tests {
         let mut pm = Pixmap::new(40, 40).unwrap();
         pm.fill(tiny_skia::Color::from_rgba8(200, 60, 60, 255));
         let fx = ViewEffects { vignette: true, sepia: 50.0, weather: Weather::Fog, ..ViewEffects::default() };
-        apply(&mut pm, &fx, ColorVision::Achromatopsia, &|_, _| None);
+        apply(&mut pm, &fx, ColorVision::Achromatopsia, (1.0, (0.0, 0.0)), &|_, _| None);
         let c = pm.pixel(20, 20).unwrap();
         assert!(c.red().abs_diff(c.green()) < 3 && c.green().abs_diff(c.blue()) < 3, "no colour left: {c:?}");
         let corner = pm.pixel(0, 39).unwrap();

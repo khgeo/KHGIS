@@ -295,6 +295,7 @@ pub(super) fn panel(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usiz
     }
     section(ui, "Cover", false, |ui| covers(app, ui, li, t));
     section(ui, "Callout", false, |ui| callouts(app, ui, li, t));
+    section(ui, "Embroidery Hoop", false, |ui| hoop(app, ui, li));
     tools(app, ui, t);
     shapes(app, ui);
     ui.add_space(4.0);
@@ -732,6 +733,20 @@ fn covers(app: &mut RustGisApp, ui: &mut Ui, li: usize, t: &Tokens) {
         }
     });
     ui.label(egui::RichText::new(tl!("Zoom the map to mountains first, for a title standing in them.")).small().color(t.text_dim));
+}
+
+/// A wooden hoop round the map frame chosen, or the first.
+fn hoop(app: &mut RustGisApp, ui: &mut Ui, li: usize) {
+    ui.horizontal_wrapped(|ui| {
+        for (name, hex) in [("Beech", "#D9B27C"), ("Walnut", "#8A5A36"), ("White", "#EFE9DC")] {
+            if ui.small_button(tl!(name)).on_hover_text(tl!("Puts an embroidery hoop round the map")).clicked() {
+                match app.run_by_user("layout.hoop", json!({"layout": li, "color": hex})) {
+                    Ok(v) => app.layout.choose_made(&v),
+                    Err(e) => app.session.notify(e, true),
+                }
+            }
+        }
+    });
 }
 
 /// The callouts to set on the page: a shape, and a style that puts one in its middle.
