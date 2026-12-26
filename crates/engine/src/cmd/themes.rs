@@ -13,9 +13,9 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub(crate) fn commands() -> Vec<C> {
     vec![
         C::new("map.themeAdd", "Add Map Theme", "Layers › Map Themes", theme_add).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"name": text (a theme of this name is replaced)} → the theme: the layers shown now, kept by name"#),
+            .params(r#"{"name": text (a theme of this name is replaced), "names"?: {a layer shown: its name in the theme's legends}} → the theme: the layers shown now and how they look (symbols, labels, transparency), kept by name; a layout's frame can follow it, so one layer of many fields is a map of each"#),
         C::new("map.themeApply", "Apply Map Theme", "Layers › Map Themes", theme_apply).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"name": a theme's name} → the layers it shows (the rest are hidden)"#),
+            .params(r#"{"name": a theme's name} → the layers it shows, looking as they did when it was kept (the rest are hidden)"#),
         C::new("map.themeRemove", "Remove Map Theme", "Layers › Map Themes", theme_remove).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"name": a theme's name} (frames following it show the map as it is again)"#),
         C::new("layout.frameLayers", "Frame Layers", "Publish › Map Frames", frame_layers).roles(&[]).effects(crate::policy::Effects::NONE)
@@ -35,14 +35,25 @@ fn name_of(p: &Value) -> Result<String, String> {
 fn theme_add(s: &mut Session, p: &Value) -> CmdResult {
     let name = name_of(p)?;
     let shown = s.map().shown_layers();
+    // How each looks goes with it, under the names given for the theme's legends.
+    let mut styles: Vec<rustgis_map::LayerDress> =
+        s.map().layers.iter().filter(|l| shown.contains(&l.id) && !l.is_raster()).map(rustgis_map::LayerDress::of).collect();
+    if let Some(names) = p.get("names").and_then(Value::as_object) {
+        for (layer, text) in names {
+            let text = super::within("names", "a layer's name in a theme", text.as_str().ok_or("names is {layer: text}")?, 200)?;
+            let look =
+                styles.iter_mut().find(|l| l.name.eq_ignore_ascii_case(layer)).ok_or_else(|| format!("no layer '{layer}' is shown"))?;
+            look.name = text;
+        }
+    }
     let map = s.map_mut();
     match map.themes.iter_mut().find(|t| t.name.eq_ignore_ascii_case(&name)) {
-        Some(t) => t.visible = shown.clone(),
+        Some(t) => (t.visible, t.styles) = (shown.clone(), styles),
         None => {
             if map.themes.len() >= MAX_THEMES {
                 return Err(format!("a map keeps at most {MAX_THEMES} themes"));
             }
-            map.themes.push(MapTheme { name: name.clone(), visible: shown.clone() });
+            map.themes.push(MapTheme { name: name.clone(), visible: shown.clone(), styles });
         }
     }
     Ok(json!({"name": name, "layers": shown}))
@@ -54,6 +65,7 @@ fn theme_apply(s: &mut Session, p: &Value) -> CmdResult {
     for l in &mut s.map_mut().layers {
         l.visible = t.visible.contains(&l.id);
     }
+    s.map_mut().wear(&t.name);
     Ok(json!({"name": t.name, "layers": t.visible}))
 }
 

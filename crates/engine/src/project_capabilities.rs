@@ -109,6 +109,10 @@ impl Project {
                 required.push(name);
             }
         }
+        // A theme that keeps how its layers look: an older reader would draw them all alike.
+        if !required.contains(&"theme-styles") && self.maps.iter().flat_map(|m| &m.themes).any(|t| !t.styles.is_empty()) {
+            required.push("theme-styles");
+        }
         if !required.contains(&"map-books") && !self.books.is_empty() {
             required.push("map-books");
         }

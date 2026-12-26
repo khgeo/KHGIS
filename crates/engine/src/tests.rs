@@ -67768,6 +67768,41 @@ fn map_themes_and_a_frames_own_layers() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A theme keeps how its layers look: two frames of one layer, each in its theme's colour.
+#[test]
+fn a_theme_keeps_its_layers_looks() {
+    let mut s = Session::new(Project::default());
+    let square = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"a": 1}, "geometry":
+        {"type": "Polygon", "coordinates": [[[103, 11], [106, 11], [106, 14], [103, 14], [103, 11]]]}}]});
+    s.run("layer.addDataText", &json!({"fileName": "land.geojson", "text": square.to_string()})).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": "land"})).unwrap();
+    for (theme, color) in [("Red", "#FF0000"), ("Green", "#00FF00")] {
+        s.run("layer.symbology", &json!({"layer": "land", "type": "single"})).unwrap();
+        s.run("layer.color", &json!({"layer": "land", "color": color})).unwrap();
+        s.run("map.themeAdd", &json!({"name": theme, "names": {"land": format!("{theme} land")}})).unwrap();
+    }
+    assert!(s.run("map.themeAdd", &json!({"name": "X", "names": {"none": "x"}})).is_err());
+    let own = s.map().layers[0].renderer.clone();
+    s.run("layout.new", &json!({"template": "blank", "width": 100, "height": 50})).unwrap();
+    for (x, theme) in [(0, "Red"), (50, "Green")] {
+        let v = s.run("layout.addFrame", &json!({"x": x, "y": 0, "w": 50, "h": 50})).unwrap();
+        s.run("layout.frameLayers", &json!({"element": v["element"], "theme": theme})).unwrap();
+    }
+    let page = rustgis_render::layout::PageInfo::default();
+    let layout = s.project.layouts[0].clone();
+    let pm = rustgis_render::layout::render(&layout, &mut s.project.maps, 96.0, &page).unwrap();
+    let at = |x: u32| {
+        let p = pm.pixel(pm.width() * x / 100, pm.height() / 2).unwrap();
+        (p.red() > p.green(), p.green() > p.red())
+    };
+    assert_eq!((at(25), at(75)), ((true, false), (false, true)));
+    assert!(s.map().layers[0].renderer == own && s.map().layers[0].name == "land", "its own look is back");
+    s.run("map.themeApply", &json!({"name": "Red"})).unwrap();
+    assert!(s.map().layers[0].renderer != own && s.map().layers[0].name == "land");
+    let text = serde_json::to_value(&s.project).unwrap();
+    assert!(text["requires"].as_array().unwrap().contains(&json!("theme-styles")), "{}", text["requires"]);
+}
+
 #[test]
 fn floors_and_pitched_roofs_on_extruded_buildings() {
     let mut s = Session::new(Project::default());

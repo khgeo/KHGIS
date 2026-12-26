@@ -2315,20 +2315,113 @@ pub enum Drawn {
 }
 
 /// The most themes a map keeps.
-pub const MAX_THEMES: usize = 100;
+pub const MAX_THEMES: usize = 200;
 
-/// A map theme (QGIS's): a name and the layers it shows (by id), the rest hidden.
+/// A map theme (QGIS's): a name, the layers it shows (by id), the rest hidden, and how those
+/// looked when it was kept.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct MapTheme {
     pub name: String,
     #[serde(default)]
     pub visible: Vec<u32>,
+    /// The styles of the layers it shows; one kept without (an older theme) leaves them as they are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<LayerDress>,
+}
+
+/// How a layer looks in a map theme: one layer of many fields can be a map of each.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerDress {
+    pub layer: u32,
+    /// Its name there, which a legend shows.
+    pub name: String,
+    pub renderer: Renderer,
+    pub labels: Labeling,
+    #[serde(default)]
+    pub transparency: f32,
+    #[serde(default)]
+    pub blend: effects::Blend,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition_query: Option<String>,
+    #[serde(default, skip_serializing_if = "symbology::HiddenClasses::is_empty")]
+    pub hidden_classes: symbology::HiddenClasses,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "symbology::de_strokes")]
+    pub line_strokes: Vec<symbology::LineStroke>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "fills::de_fills")]
+    pub fill_layers: Vec<fills::FillLayer>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "symbology::de_dash")]
+    pub outline_dash: Option<symbology::Dash>,
+    #[serde(default, skip_serializing_if = "effects::DrawExtras::is_default")]
+    pub draw_extras: effects::DrawExtras,
+}
+
+impl LayerDress {
+    pub fn of(l: &Layer) -> LayerDress {
+        LayerDress {
+            layer: l.id,
+            name: l.name.clone(),
+            renderer: l.renderer.clone(),
+            labels: l.labels.clone(),
+            transparency: l.transparency,
+            blend: l.blend,
+            definition_query: l.definition_query.clone(),
+            hidden_classes: l.hidden_classes.clone(),
+            line_strokes: l.line_strokes.clone(),
+            fill_layers: l.fill_layers.clone(),
+            outline_dash: l.outline_dash,
+            draw_extras: l.draw_extras.clone(),
+        }
+    }
+
+    /// Puts this look on `l`, taking the one it had.
+    fn swap(&mut self, l: &mut Layer) {
+        use std::mem::swap;
+        swap(&mut self.name, &mut l.name);
+        swap(&mut self.renderer, &mut l.renderer);
+        swap(&mut self.labels, &mut l.labels);
+        swap(&mut self.transparency, &mut l.transparency);
+        swap(&mut self.blend, &mut l.blend);
+        swap(&mut self.definition_query, &mut l.definition_query);
+        swap(&mut self.hidden_classes, &mut l.hidden_classes);
+        swap(&mut self.line_strokes, &mut l.line_strokes);
+        swap(&mut self.fill_layers, &mut l.fill_layers);
+        swap(&mut self.outline_dash, &mut l.outline_dash);
+        swap(&mut self.draw_extras, &mut l.draw_extras);
+    }
 }
 
 impl Map {
     /// The theme of this name (case aside).
     pub fn theme(&self, name: &str) -> Option<&MapTheme> {
         self.themes.iter().find(|t| t.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Dresses its layers as theme `name` keeps them, while a frame that follows it is drawn;
+    /// none, as they are. [`Map::undress`] puts their own looks back.
+    pub fn dress(&mut self, name: Option<&str>) {
+        self.undress();
+        let Some(mut looks) = name.and_then(|n| self.theme(n)).filter(|t| !t.styles.is_empty()).map(|t| t.styles.clone()) else { return };
+        looks.retain_mut(|look| self.layers.iter_mut().find(|l| l.id == look.layer).map(|l| look.swap(l)).is_some());
+        self.dressed = looks;
+    }
+
+    /// Takes a theme's looks off again.
+    pub fn undress(&mut self) {
+        for mut look in std::mem::take(&mut self.dressed) {
+            if let Some(l) = self.layers.iter_mut().find(|l| l.id == look.layer) {
+                look.swap(l);
+            }
+        }
+    }
+
+    /// Makes its layers look as theme `name` keeps them, for good. A layer keeps its own name.
+    pub fn wear(&mut self, name: &str) {
+        for mut look in self.theme(name).map(|t| t.styles.clone()).unwrap_or_default() {
+            if let Some(l) = self.layers.iter_mut().find(|l| l.id == look.layer) {
+                look.name.clone_from(&l.name);
+                look.swap(l);
+            }
+        }
     }
 
     /// The layers shown now, as a theme keeps them.
@@ -2425,6 +2518,9 @@ pub struct Map {
     /// and the Layers panel can switch to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub themes: Vec<MapTheme>,
+    /// The layers' own looks while a theme's are on ([`Map::dress`]).
+    #[serde(skip)]
+    dressed: Vec<LayerDress>,
     #[serde(default = "yes")]
     pub graticule: bool,
     /// What the graticule draws: latitudes and longitudes, a measured grid, the UTM zones or MGRS.
@@ -2580,6 +2676,7 @@ impl Map {
             camera: _,
             bookmarks: _,
             themes: _,
+            dressed: _,
             graticule: _,
             graticule_type: _,
             graticule_crs: _,
@@ -2633,6 +2730,7 @@ impl Map {
             camera: Camera::world(),
             bookmarks: Vec::new(),
             themes: Vec::new(),
+            dressed: Vec::new(),
             graticule: true,
             graticule_type: graticule::GraticuleType::Degrees,
             graticule_crs: None,
@@ -4411,6 +4509,7 @@ impl Map {
             camera: _,
             bookmarks: _,
             themes: _,
+            dressed: _,
             graticule: _,
             graticule_type: _,
             graticule_crs: _,

@@ -51,7 +51,7 @@ pub fn commands() -> Vec<C> {
         C::new("book.make", "Make an Atlas", "Publish › Map Book", make).inputs(map_inputs).roles(&[]).effects(none)
         .params(r##"{"title"?: default the project's name, "subtitle"?, "author"?, "map"?: default the active one, "layer"?: a polygon layer: a page for each of its features (default: none, the map as it is in view), "nameField"?: names the pages, "fields"?: [names] (shown on each page; default up to eight), "cover"?: "band"|"planet"|"letters"|"mist", "page"?, "orientation"?, "accent"?, "most"?: features at most (default 150)} → cover, title page, contents, the map across two pages, a page a feature, back cover"##),
         C::new("book.addPage", "Add Book Page", "Publish › Map Book", add_page).inputs(map_inputs).roles(&[]).effects(none.with(crate::policy::Effect::Files)).when(need_book)
-        .params(r#"{"book"?, "kind": "map"|"mapText"|"maps" (a map and four details)|"spread" (a map across two facing pages)|"chapter"|"text"|"picture"|"title"|"contents"|"cover"|"back"|"blank", "title"?, "text"?, "map"?: name (default the active map, as it is in view), "path"?|"image"?: base64|"data"?: base64 (a picture's), "cover"?: "band"|"planet"|"letters"|"mist", "at"?: page index (default: the end, before the back cover)} → the page and its layout, to change as any layout"#),
+        .params(r#"{"book"?, "kind": "map"|"mapText"|"maps" (a map and four details)|"spread" (a map across two facing pages)|"chapter"|"text"|"picture"|"title"|"contents"|"cover"|"back"|"blank", "title"?, "text"?, "author"? (a title page's or cover's), "columns"?: 1|2 (contents), "map"?: name (default the active map, as it is in view), "theme"?: a map theme its frames follow, "path"?|"image"?: base64|"data"?: base64 (a picture's), "cover"?: "band"|"planet"|"letters"|"mist", "at"?: page index (default: the end, before the back cover)} → the page and its layout, to change as any layout"#),
         C::new("book.addLayouts", "Add Layouts to Book", "Publish › Map Book", add_layouts).inputs(object_inputs).roles(&[]).effects(none).when(need_book)
         .params(r#"{"book"?, "layouts": [names], "at"?: page index} (one with a map series gives a page for each of its features; one twice as wide as the book's pages lies across two)"#),
         C::new("book.setPage", "Book Page", "Publish › Map Book", set_page).inputs(object_inputs).roles(&[]).effects(none).when(need_book)
@@ -183,6 +183,8 @@ struct Sheet<'a> {
     /// How large it is beside an A4 page: its margins and texts grow with it.
     k: f64,
     accent: Rgba,
+    /// The map theme its frames follow.
+    theme: Option<String>,
 }
 
 const INK: Rgba = Rgba([0x22, 0x2B, 0x33, 0xFF]);
@@ -241,7 +243,7 @@ impl<'a> Sheet<'a> {
         let name = super::numbered(&base, |n| s.project.layouts.iter().any(|l| l.name.eq_ignore_ascii_case(n)));
         s.project.layouts.push(Layout::new(name, w * across, h));
         let li = s.project.layouts.len() - 1;
-        Ok(Sheet { s, li, w: w * across, h, k: (w * h / (210.0 * 297.0)).sqrt(), accent })
+        Ok(Sheet { s, li, w: w * across, h, k: (w * h / (210.0 * 297.0)).sqrt(), accent, theme: None })
     }
 
     fn margin(&self) -> f64 {
@@ -272,6 +274,9 @@ impl<'a> Sheet<'a> {
         let id = v["element"].as_u64().and_then(|v| u32::try_from(v).ok()).ok_or("no map frame was made")?;
         let border = if bare { json!({"width": 0}) } else { json!({"width": 0.75, "color": "#40484F"}) };
         self.run("layout.update", json!({"element": id, "border": border}))?;
+        if let Some(theme) = self.theme.clone() {
+            self.run("layout.frameLayers", json!({"element": id, "theme": theme}))?;
+        }
         Ok(id)
     }
 
@@ -370,6 +375,7 @@ fn add_page(s: &mut Session, p: &Value) -> CmdResult {
 /// The layout of a page of `kind`, and the book's pages that show it.
 fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &Value) -> Result<Vec<BookPage>, String> {
     let named = |fallback: &str| if title.is_empty() { fallback.to_string() } else { title.to_string() };
+    let theme = ps(p, "theme").map(str::to_string);
     let book = s.project.books.get(i).map(|b| b.name.clone()).ok_or("no map book")?;
     let about = |fallback: &str| if text.is_empty() { fallback.to_string() } else { text.to_string() };
     const WRITE: &str = "Write about this map here: what it shows, where the data come from and what to look for. Open the page to change its words, maps and pictures.";
@@ -378,6 +384,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         "map" => {
             let (map, title) = (map_named(s, p)?, named("Map"));
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (m, w, h) = (sh.margin(), sh.w, sh.h);
             let top = sh.heading(&title, w);
             let at = (m, top, w - 2.0 * m, h - top - m);
@@ -388,6 +395,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         "mapText" => {
             let (map, title) = (map_named(s, p)?, named("Map"));
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (m, w, h, k) = (sh.margin(), sh.w, sh.h, sh.k);
             let top = sh.heading(&title, w);
             let wide = w > h;
@@ -406,6 +414,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         "maps" => {
             let (map, title) = (map_named(s, p)?, named("Map and Details"));
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (m, w, h, k) = (sh.margin(), sh.w, sh.h, sh.k);
             let top = sh.heading(&title, w);
             let gap = 3.0 * k;
@@ -431,6 +440,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         "spread" => {
             let (map, title) = (map_named(s, p)?, named("Map"));
             let mut sh = Sheet::new(s, i, &title, 2.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             let accent = sh.accent;
             // The map to the edges, a column of words at the far right.
@@ -467,6 +477,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
             let title = named("Chapter");
             let number = s.project.books.get(i).map_or(1, |b| b.pages.iter().filter(|p| p.chapter).count() + 1);
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             let accent = sh.accent;
             sh.fill("Band", (0.0, 0.0, w, h * 0.42), accent);
@@ -493,6 +504,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         "text" => {
             let title = named("About");
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, m) = (sh.w, sh.h, sh.margin());
             let top = sh.heading(&title, w);
             sh.text("Text", (m, top, w - 2.0 * m, h - top - m), &about("Write here."), Set::of(14.0, INK));
@@ -505,6 +517,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
             };
             let title = named("Picture");
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             sh.run(
                 "layout.addElement",
@@ -516,6 +529,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         "title" => {
             let (title, author) = (named(&book), ps(p, "author").unwrap_or("").trim().to_string());
             let mut sh = Sheet::new(s, i, "Title Page", 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             let accent = sh.accent;
             let mid = TextAlign::Center;
@@ -536,6 +550,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
             let long = s.project.books.get(i).is_some_and(|b| b.pages.iter().filter(|p| !p.title.is_empty()).count() > 42);
             let columns = usize::from(long || uint(p, "columns") == Some(2)) + 1;
             let mut sh = Sheet::new(s, i, &title, 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             let top = sh.heading(&title, w) + 3.0 * k;
             let gap = 10.0 * k;
@@ -563,6 +578,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
                 .ok_or_else(|| format!("cover is one of {}", COVERS.map(|c| c.0).join(", ")))?;
             let (map, title, author) = (map_named(s, p)?, named(&book), ps(p, "author").unwrap_or("").trim().to_string());
             let mut sh = Sheet::new(s, i, "Front Cover", 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             let accent = sh.accent;
             // Of the book's colour, the map is over it; else over the whole page.
@@ -585,6 +601,7 @@ fn lay_out(s: &mut Session, i: usize, kind: &str, title: &str, text: &str, p: &V
         _ => {
             let title = named(&book);
             let mut sh = Sheet::new(s, i, "Back Cover", 1.0)?;
+            sh.theme.clone_from(&theme);
             let (w, h, k, m) = (sh.w, sh.h, sh.k, sh.margin());
             let accent = sh.accent;
             sh.fill("Ground", (0.0, 0.0, w, h), accent);

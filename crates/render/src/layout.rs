@@ -344,6 +344,20 @@ fn element_bounds(layout: &Layout, id: u32, dpi: f64) -> Option<Option<(tiny_ski
     Some(bounds.map(|b| (b, k, [x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k])))
 }
 
+/// The map frame an element is, or is drawn of.
+fn frame_of_element(e: &rustgis_map::layout::Element) -> Option<u32> {
+    match &e.kind {
+        ElementKind::MapFrame { .. } => Some(e.id),
+        ElementKind::Legend { frame, .. }
+        | ElementKind::Colorbar { frame, .. }
+        | ElementKind::Table { frame, .. }
+        | ElementKind::Chart { frame, .. }
+        | ElementKind::ScaleBar { frame, .. }
+        | ElementKind::NorthArrow { frame, .. } => Some(*frame),
+        _ => None,
+    }
+}
+
 /// Draws the selected region with the full layout's frame and dynamic-text context, recorded
 /// when `record` holds a list (see [`render_drawing`]), which gets the names of the frames
 /// drawn as pictures. `pending` records the frames and legends drawn without content still on
@@ -351,7 +365,27 @@ fn element_bounds(layout: &Layout, id: u32, dpi: f64) -> Option<Option<(tiny_ski
 /// interactive page never waits for them, exports and other pages wait, as they always did.
 /// A source read that stops the page supplies its named error; the caller checks the page's
 /// archive revision before reporting it.
+#[expect(clippy::too_many_arguments, reason = "as the page's drawing takes them")]
 fn draw_page(
+    layout: &Layout,
+    maps: &mut [Map],
+    page: (&PageInfo, &Env),
+    k: f64,
+    bounds: tiny_skia::IntRect,
+    element: Option<u32>,
+    record: Option<&mut Vec<(u32, String)>>,
+    pending: (&mut PagePending, bool),
+    source_error: &mut Option<String>,
+) -> Option<Canvas> {
+    let drawn = draw_page_dressed(layout, maps, page, k, bounds, element, record, pending, source_error);
+    // Whichever way it ended, the layers have their own looks again.
+    maps.iter_mut().for_each(Map::undress);
+    drawn
+}
+
+/// [`draw_page`], the maps' layers left looking as the last frame's theme has them.
+#[expect(clippy::too_many_arguments, reason = "as the page's drawing takes them")]
+fn draw_page_dressed(
     layout: &Layout,
     maps: &mut [Map],
     (info, env): (&PageInfo, &Env),
@@ -398,6 +432,7 @@ fn draw_page(
             && let Some(&(_, mi, cam, fw, fh)) = frame(*f)
             && let Some(map) = maps.get_mut(mi)
         {
+            map.dress(layout.frame_theme(*f));
             let view = View { width: fw, height: fh, pixels_per_point: 1.0, camera: cam, sky: false };
             let lonlat = crate::view_lonlat(map, &view);
             let own = crate::view_own(map, &view);
@@ -450,6 +485,13 @@ fn draw_page(
             let clip = clipped(of, how, maps, pending, source_error);
             pending.frames |=
                 look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env }, clip);
+        }
+        // A frame that follows a theme, and what is drawn of it, wear its layers' looks.
+        if let Some(of) = frame_of_element(e)
+            && let Some(&(_, mi, ..)) = frame(of)
+            && let Some(map) = maps.get_mut(mi)
+        {
+            map.dress(layout.frame_theme(of));
         }
         // Each element is a layer of the recording, named after it (#1815) and identified by its
         // id: the same layer on every page of a series, whatever other elements draw there.

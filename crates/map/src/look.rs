@@ -436,6 +436,7 @@ impl MapLook {
             // Not compared (see `same`), so not kept.
             bookmarks: _,
             themes: _,
+            dressed: _,
             graticule,
             graticule_type,
             graticule_crs,
@@ -472,6 +473,7 @@ impl MapLook {
                 camera: *camera,
                 bookmarks: Vec::new(),
                 themes: Vec::new(),
+                dressed: Vec::new(),
                 graticule: *graticule,
                 graticule_type: *graticule_type,
                 graticule_crs: graticule_crs.clone(),
@@ -516,6 +518,7 @@ impl MapLook {
             camera,
             bookmarks: _,
             themes: _,
+            dressed: _,
             graticule,
             graticule_type,
             graticule_crs,

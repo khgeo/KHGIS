@@ -171,6 +171,7 @@ pub const CAPABILITIES: &[&str] = &[
     "layout-look",
     "layout-look-design",
     "map-books",
+    "theme-styles",
 ];
 /// An offline area keeping the versions that lost a sync or a Bring Back
 /// (`OfflineArea::conflicts`, #2468): an older reader would save it again without them.

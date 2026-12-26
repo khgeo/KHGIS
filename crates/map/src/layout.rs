@@ -496,6 +496,11 @@ impl Layout {
         self.elements.iter().find(|e| matches!(e.kind, ElementKind::MapFrame { .. })).map(|e| e.id)
     }
 
+    /// The theme of its map frame `id` follows, if any.
+    pub fn frame_theme(&self, id: u32) -> Option<&str> {
+        self.frame_layers.get(&id)?.theme.as_deref()
+    }
+
     /// The layers (ids) frame `id` shows of `map`: its theme's when it follows one there, else
     /// those it locked; `None` when it shows what the map shows now.
     pub fn frame_shown(&self, id: u32, map: &crate::Map) -> Option<Vec<u32>> {

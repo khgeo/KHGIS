@@ -22,7 +22,7 @@ arcgis.status
 arcgis.token url token
 book.activate book
 book.addLayouts book? layouts at?
-book.addPage book? kind title? text? map? path? image? data? cover? at?
+book.addPage book? kind title? text? author? columns? map? theme? path? image? data? cover? at?
 book.duplicatePage book? page
 book.export book? path arrange? section? dpi?
 book.make title? subtitle? author? map? layer? nameField? fields? cover? page? orientation? accent? most?
@@ -471,7 +471,7 @@ map.setScale scale
 map.setTiles name? index? id? visible? opacity? blend? resampling? brightness? contrast? saturation? hue? grayscale? invert? move? to? rename? bands? range? dequantize? legend? hiddenLayers? singleImage? tileSize?
 map.styleBasemap style? light? lang? replace?
 map.terrain layer? tiles? encoding? exaggeration? block? water? off?
-map.themeAdd name
+map.themeAdd name names?
 map.themeApply name
 map.themeRemove name
 map.thumbnail create? image? path? clear?
