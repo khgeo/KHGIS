@@ -88,6 +88,7 @@ mod layerchooser;
 mod layerprops;
 mod layoutview;
 mod leelab;
+mod lifelike;
 #[cfg(not(target_arch = "wasm32"))]
 mod localagents;
 mod mapgpu;
@@ -1416,6 +1417,7 @@ pub struct UiState {
     /// Layer › Create Layer.
     pub new_layer: newlayer::State,
     pub crafts: crafts::State,
+    pub lifelike: lifelike::State,
     pub shortcuts: bool,
     /// The keyboard shortcuts.
     pub keymap: keymap::Keymap,
@@ -1765,6 +1767,7 @@ impl Default for UiState {
             about: false,
             problem_report: None,
             new_layer: Default::default(),
+            lifelike: Default::default(),
             crafts: Default::default(),
             shortcuts: false,
             keymap: keymap::Keymap::default(),
@@ -6681,6 +6684,7 @@ impl RustGisApp {
             "ui.projectContents" => doctabs::open(self, doctabs::Doc::Contents),
             "ui.projectPlan" => doctabs::open(self, doctabs::Doc::Plan),
             "ui.mapCrafts" => crafts::open(self, p),
+            "ui.lifelike" => lifelike::open(self, p),
             "ui.metroMap" => doctabs::open(self, doctabs::Doc::Metro),
             "ui.mapBook" => doctabs::open(self, doctabs::Doc::Book),
             "ui.exportPresentation" => {
@@ -8921,6 +8925,7 @@ impl RustGisApp {
         chrome::about(self, &ctx);
         newlayer::window(self, &ctx);
         crafts::window(self, &ctx);
+        lifelike::window(self, &ctx);
         problemreport::show(self, &ctx);
         #[cfg(not(target_arch = "wasm32"))]
         agentthreads::windows(self, &ctx);

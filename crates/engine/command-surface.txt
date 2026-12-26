@@ -317,6 +317,7 @@ layer.indent layer?
 layer.innerGlow layer? style? color? width? outline?
 layer.invertRamp layer?
 layer.inverted layer? on
+layer.lifelike layer? style size? field? surface? lanes? sidewalk? median? markings? trees?
 layer.lightShade layer? style light? strength? size?
 layer.lightShadow layer? lighting? shadows?
 layer.lineStrokes layer? strokes value? index? other?
@@ -702,6 +703,7 @@ report.statistics report? field kind? remove?
 report.subreport report? relationship fields?
 report.supplementalPage report? title? text? end?
 report.update report? name? title? layer? where? selectedOnly? sort? descending? page? orientation? width? height?
+road.build layer? style? width? lanes? surface? sidewalk? sidewalkWidth? median? medianWidth? kerb? markings? crossings? corner? trees? lamps? trees3d? name?
 s3.connect name? endpoint? region? buckets? accessKeyId? secretAccessKey? sessionToken? profile? anonymous? environment?
 s3.connections
 s3.disconnect name

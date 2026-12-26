@@ -707,6 +707,31 @@ Heights** (the Turbo colours of a point cloud by height, lit), **Paper Cut** (gr
 layers with Tanaka's light and shadow on every contour, as cut paper), **Night Vision** (greens)
 and **Cyber Cyan** (fine cyan contours on navy).
 
+## Lifelike styles
+
+**Lifelike Styles** (the View menu, or **Lifelike Styles…** in a layer's styling) draws a layer as the
+thing it is, picked from pictures:
+
+- **Lines**: residential street, villa estate, boulevard, pedestrian street, highway, concrete, gravel
+  and laterite road, farm track, cycle path, footpath, railway, runway, river, canal, dike, hedge,
+  brick wall, fence and pipeline.
+- **Areas**: rice, flooded rice, dry field, vegetable beds, orchard, palms, forest, lawn, lake, lotus
+  pond, sand, red soil, asphalt, concrete, pavers, gravel, tiled and metal roofs.
+- **Points**: tree, palm, shrub, car, boat and street lamp, seen from above.
+
+A road's surface, lanes, middle (none, a double yellow line or planted), sidewalks, markings and trees
+can each be changed, and **Size** sets how wide it is drawn. **By Road Class** gives each class in a
+field (OpenStreetMap's `highway` or `fclass`, or a `class` or `type`) the road its name tells: a trunk
+road is a highway, a track a farm track. **Plain** is the layer's own symbol again.
+
+These are drawn at the same size on screen at every scale. For streets at their real size, set the
+width in metres under **Real Size** and press **Build Streets**: the road, its kerbs, sidewalks,
+planted middle, lane markings, zebra crossings and stop lines where streets meet, trees and lamps are
+made as layers in a group, along the layer's lines (or the selected ones, up to 60 km at once). Build
+again after a change and they are replaced. Traffic keeps to the right.
+
+The commands are `layer.lifelike` and `road.build`.
+
 ## Diagrams
 
 A diagram draws a small chart on each feature from **several numeric fields**, over the renderer's

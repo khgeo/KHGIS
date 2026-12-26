@@ -220,7 +220,7 @@ impl Look {
 }
 
 /// A local plane around `o` in metres (longitude/latitude), or the layer's own units.
-struct Plane {
+pub(super) struct Plane {
     o: Coord,
     kx: f64,
     ky: f64,
@@ -228,7 +228,7 @@ struct Plane {
 
 impl Plane {
     /// The plane for `parts`: in their own units, or in metres around their middle.
-    fn around(parts: &[Vec<Vec<Coord>>], own: bool) -> Plane {
+    pub(super) fn around(parts: &[Vec<Vec<Coord>>], own: bool) -> Plane {
         let all: Vec<Coord> = parts.iter().flatten().flatten().copied().filter(|c| c.is_finite()).collect();
         let n = all.len().max(1) as f64;
         let mid = Coord::new(all.iter().map(|c| c.x).sum::<f64>() / n, all.iter().map(|c| c.y).sum::<f64>() / n);
@@ -239,10 +239,10 @@ impl Plane {
             Plane { o: mid, kx: k * mid.y.to_radians().cos().max(1e-6), ky: k }
         }
     }
-    fn to(&self, c: Coord) -> [f64; 2] {
+    pub(super) fn to(&self, c: Coord) -> [f64; 2] {
         [(c.x - self.o.x) * self.kx, (c.y - self.o.y) * self.ky]
     }
-    fn back(&self, p: [f64; 2]) -> Coord {
+    pub(super) fn back(&self, p: [f64; 2]) -> Coord {
         Coord::new(self.o.x + p[0] / self.kx, self.o.y + p[1] / self.ky)
     }
     fn ring(&self, r: &[[f64; 2]]) -> Vec<Coord> {
@@ -254,7 +254,7 @@ impl Plane {
         }
         ring
     }
-    fn poly(&self, p: &[siteplan::Ring]) -> Vec<Vec<Coord>> {
+    pub(super) fn poly(&self, p: &[siteplan::Ring]) -> Vec<Vec<Coord>> {
         p.iter().map(|r| self.ring(r)).collect()
     }
     fn sites(&self, parts: &[Vec<Vec<Coord>>]) -> Vec<Vec<Poly>> {
@@ -275,7 +275,7 @@ impl Rng {
     }
 }
 
-fn area(polys: &[Poly]) -> f64 {
+pub(super) fn area(polys: &[Poly]) -> f64 {
     polys
         .iter()
         .map(|p| {

@@ -6918,3 +6918,67 @@ Move Page	រំកិលទំព័រ
 Page to Its Own Layout	ទំព័រទៅជាប្លង់ដោយឡែក
 Add Layouts as Pages	បន្ថែមប្លង់ជាទំព័រ
 Repeat on Pages	ដាក់លើទំព័រផ្សេងទៀត
+Lifelike Styles…	រចនាប័ទ្មដូចការពិត…
+Lifelike Styles	រចនាប័ទ្មដូចការពិត
+Lifelike Style	រចនាប័ទ្មដូចការពិត
+Lifelike Styles: Roads, Rivers, Fields…	រចនាប័ទ្មដូចការពិត៖ ផ្លូវ ទន្លេ វាលស្រែ…
+Build Streets from Lines…	សង់ផ្លូវពីខ្សែបន្ទាត់…
+Roads, rivers, fields, paving and trees as they look	ផ្លូវ ទន្លេ វាលស្រែ កម្រាល និងដើមឈើ ដូចរូបរាងពិត
+Add a layer of roads, areas or points first	សូមបន្ថែមស្រទាប់ផ្លូវ ផ្ទៃ ឬចំណុចជាមុនសិន
+By Road Class	តាមប្រភេទផ្លូវ
+Each class of road in its own style, from the field that holds it	ប្រភេទផ្លូវនីមួយៗមានរចនាប័ទ្មផ្ទាល់ តាមវាលទិន្នន័យដែលកត់ប្រភេទវា
+Plain	ធម្មតា
+The plain symbol again	ត្រឡប់ទៅនិមិត្តសញ្ញាធម្មតាវិញ
+Usual	ធម្មតា
+Residential	ផ្លូវលំនៅឋាន
+Villa Estate	បុរី
+Boulevard	មហាវិថី
+Pedestrian	ផ្លូវអ្នកថ្មើរជើង
+Highway	ផ្លូវជាតិ
+Concrete Road	ផ្លូវបេតុង
+Gravel Road	ផ្លូវក្រួស
+Laterite Road	ផ្លូវដីក្រហម
+Farm Track	ផ្លូវលំ
+Cycle Path	ផ្លូវកង់
+Footpath	ផ្លូវថ្មើរជើង
+Runway	ផ្លូវរត់យន្តហោះ
+Canal	ប្រឡាយ
+Dike	ទំនប់
+Hedge	របងដើមឈើ
+Brick Wall	ជញ្ជាំងឥដ្ឋ
+Fence	របង
+Pipeline	បំពង់
+Rice Field	វាលស្រែ
+Flooded Rice	ស្រែមានទឹក
+Dry Field	ចម្ការស្ងួត
+Vegetable Beds	រងបន្លែ
+Palm Plantation	ចម្ការដូង
+Lawn	ស្មៅ
+Lake	បឹង
+Lotus Pond	បឹងឈូក
+Red Soil	ដីក្រហម
+Asphalt	កៅស៊ូ
+Concrete	បេតុង
+Pavers	ឥដ្ឋការ៉ូ
+Gravel	ក្រួស
+Laterite	ដីក្រហម
+Tiled Roof	ដំបូលក្បឿង
+Metal Roof	ដំបូលស័ង្កសី
+Palm	ដើមត្នោត
+Shrub	គុម្ពឈើ
+Boat	ទូក
+Street Lamp	បង្គោលភ្លើង
+Lanes	គន្លង
+Planted	ដាំដើមឈើ
+Sidewalks	ចិញ្ចើម
+Both Sides	សងខាង
+Markings	គំនូសផ្លូវ
+Real Size	ទំហំពិត
+Crossings	គំនូសឆ្លងកាត់
+Lamps	បង្គោលភ្លើង
+3D Trees	ដើមឈើ 3D
+Build Streets	សង់ផ្លូវ
+Road, kerbs, sidewalks, markings and trees as layers at their real size, along the layer's lines (the selected ones, if any)	ផ្លូវ គែម ចិញ្ចើម គំនូស និងដើមឈើ ជាស្រទាប់តាមទំហំពិត តាមខ្សែបន្ទាត់របស់ស្រទាប់ (ឬតែខ្សែដែលបានជ្រើស)
+Streets built: {km} km, {n} junctions, {area} m² of road	បានសង់ផ្លូវ៖ {km} គ.ម ផ្លូវប្រសព្វ {n} ផ្ទៃផ្លូវ {area} ម²
+Road Middle	ពុះចែកទ្រូងផ្លូវ
+Street Trees	ដើមឈើតាមផ្លូវ

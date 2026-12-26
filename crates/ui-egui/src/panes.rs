@@ -5884,6 +5884,10 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.add_space(8.0);
         crate::crafts::section(app, ui, &l);
     }
+    if !l.graphics && !l.is_raster() {
+        ui.add_space(6.0);
+        crate::lifelike::row(app, ui, l.id);
+    }
     let qgis = app.ui.qgis_layout;
     let single = matches!(l.renderer, Renderer::Single(_));
     if matches!(g, GeometryType::Polyline | GeometryType::Point) && !l.graphics {

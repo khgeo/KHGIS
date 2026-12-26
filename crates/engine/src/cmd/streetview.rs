@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(s.map().tiles.iter().find(|t| t.name == NAME).map(|t| t.connection.clone()), Some(id));
         let path = std::env::temp_dir().join(format!("khgis-street-view-{}.kgis", std::process::id()));
         s.run("project.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
-        let saved = std::fs::read_to_string(&path).unwrap();
+        let saved = crate::project::file_text(std::fs::read(&path).unwrap()).unwrap();
         std::fs::remove_file(&path).unwrap();
         assert!(saved.contains("tiles.mapillary.com") && !saved.contains("secret"), "no token in the project");
         for bad in [json!({"since": 1999}), json!({"since": "soon"}), json!({"connection": "nope"})] {

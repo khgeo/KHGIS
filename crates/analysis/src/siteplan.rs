@@ -205,7 +205,7 @@ fn to_geo(polys: &[Poly]) -> MultiPolygon<f64> {
     )
 }
 
-fn from_geo(m: &MultiPolygon<f64>) -> Vec<Poly> {
+pub(crate) fn from_geo(m: &MultiPolygon<f64>) -> Vec<Poly> {
     let ring = |l: &LineString<f64>| -> Ring { l.coords().map(|c| [c.x, c.y]).collect() };
     m.iter().map(|p| std::iter::once(ring(p.exterior())).chain(p.interiors().iter().map(ring)).collect()).collect()
 }
@@ -215,7 +215,7 @@ fn rect(u0: f64, v0: f64, u1: f64, v1: f64) -> MultiPolygon<f64> {
 }
 
 /// The union of `parts`, two by two so no step grows large.
-fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> {
+pub(crate) fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> {
     if parts.is_empty() {
         return MultiPolygon::new(Vec::new());
     }

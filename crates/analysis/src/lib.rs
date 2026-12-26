@@ -45,6 +45,7 @@ pub mod siteplan;
 pub mod sketch_edit;
 pub mod spatialstats;
 mod stats;
+pub mod streets;
 pub mod texture;
 pub mod tissot;
 mod tools;
