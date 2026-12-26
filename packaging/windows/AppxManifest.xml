@@ -29,6 +29,7 @@
           <uap:FileTypeAssociation Name="rgis">
             <uap:DisplayName>KHGIS project</uap:DisplayName>
             <uap:SupportedFileTypes>
+              <uap:FileType>.kgis</uap:FileType>
               <uap:FileType>.rgis</uap:FileType>
               <uap:FileType>.rgisx</uap:FileType>
             </uap:SupportedFileTypes>

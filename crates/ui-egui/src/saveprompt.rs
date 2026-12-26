@@ -123,7 +123,7 @@ pub(crate) fn start_project_save(app: &mut RustGisApp, in_place: bool) -> Result
     let (text, report) = app.session.project.saved_text(copy_dir.as_deref())?;
     // Refused before it started (the phone busy with another file): nothing touched the document,
     // so Save still writes back there.
-    save(&file, text.into_bytes(), target.as_deref())?;
+    save(&file, rustgis_engine::project::file_bytes(&file, text)?, target.as_deref())?;
     app.save_prompt.reported = None;
     app.save_prompt.pending = Some(PendingSave {
         snapshot: app.session.save_snapshot(),

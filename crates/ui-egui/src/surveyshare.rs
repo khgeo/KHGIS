@@ -152,7 +152,7 @@ fn pick(app: &mut RustGisApp) {
 
 /// A copy picked: reviewed now, or after those picked before it.
 pub(crate) fn received(app: &mut RustGisApp, name: &str, bytes: Vec<u8>) {
-    let Ok(text) = String::from_utf8(bytes) else {
+    let Ok(text) = rustgis_engine::project::file_text(bytes) else {
         app.session.notify(fmt("{file} isn't a KHGIS project", &[("file", name)]), true);
         return;
     };
@@ -285,6 +285,7 @@ fn file_for(app: &mut RustGisApp, who: &str) -> Result<(String, String), String>
 
 fn send(app: &mut RustGisApp, who: &str) -> Result<(), String> {
     let (name, text) = file_for(app, who)?;
+    // (Sent as text: phones share a file they know, and it opens the same.)
     let bytes = Arc::new(text.into_bytes());
     if matches!(app.services.share_file.as_ref().map(|s| s(&name, bytes.clone())), Some(Ok(()))) {
         return Ok(());
@@ -294,7 +295,8 @@ fn send(app: &mut RustGisApp, who: &str) -> Result<(), String> {
         return Ok(());
     }
     if let Some(path) = crate::dialogs::pick_save(&name, &["kgis"], tl!("KHGIS project")) {
-        std::fs::write(&path, &*bytes).map_err(|e| e.to_string())?;
+        let bytes = rustgis_engine::project::file_bytes(&path, String::from_utf8_lossy(&bytes).into_owned())?;
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

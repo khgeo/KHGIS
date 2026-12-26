@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-rustgis-project">
-    <comment>RustGIS project</comment>
-    <sub-class-of type="application/json"/>
+    <comment>KHGIS project</comment>
+    <icon name="rustgis"/>
+    <glob pattern="*.kgis"/>
     <glob pattern="*.rgis"/>
     <glob pattern="*.rgisx"/>
   </mime-type>

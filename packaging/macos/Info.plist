@@ -19,6 +19,7 @@
   <array>
     <dict>
       <key>CFBundleTypeName</key><string>KHGIS project</string>
+      <key>CFBundleTypeIconFile</key><string>document</string>
       <key>CFBundleTypeExtensions</key><array><string>kgis</string><string>rgis</string><string>rgisx</string></array>
       <key>LSItemContentTypes</key><array><string>org.rustgis.project</string></array>
       <key>CFBundleTypeRole</key><string>Editor</string>
@@ -36,7 +37,8 @@
     <dict>
       <key>UTTypeIdentifier</key><string>org.rustgis.project</string>
       <key>UTTypeDescription</key><string>KHGIS project</string>
-      <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeIconFile</key><string>document</string>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key><array><string>kgis</string><string>rgis</string><string>rgisx</string></array>

@@ -7065,6 +7065,23 @@ fn project_extension_is_rgis_and_legacy_rgisx_opens() {
     s.run("project.saveAs", &json!({"path": dir.join("atlas").display().to_string()})).unwrap();
     let saved = dir.join(format!("atlas.{}", crate::project::EXTENSION));
     assert!(saved.exists(), "a path without an extension gets .kgis");
+    // Packed, and no larger than it need be; the older extensions stay text. Each opens whichever
+    // way it was written, a .kgis file of plain text (an earlier version's) included.
+    let packed = std::fs::read(&saved).unwrap();
+    assert!(packed.starts_with(b"PK"));
+    let text = crate::project::file_text(packed.clone()).unwrap();
+    assert!(text.starts_with('{') && packed.len() * 2 < text.len(), "{} of {}", packed.len(), text.len());
+    s.run("project.saveAs", &json!({"path": dir.join("plain.rgis").display().to_string()})).unwrap();
+    assert!(std::fs::read(dir.join("plain.rgis")).unwrap().starts_with(b"{"));
+    std::fs::write(dir.join("before.kgis"), &text).unwrap();
+    let cut = dir.join("cut.kgis");
+    std::fs::write(&cut, packed.get(..packed.len() / 2).unwrap()).unwrap();
+    let mut u = Session::new(Project::default());
+    u.run("project.open", &json!({"path": dir.join("before.kgis").display().to_string()})).unwrap();
+    assert_eq!(u.map().layers.len(), 4);
+    assert!(u.run("project.open", &json!({"path": cut.display().to_string()})).unwrap_err().contains("isn't a KHGIS project"));
+    // Its maps are taken into another project from the packed file too.
+    u.run("map.import", &json!({"path": saved.display().to_string()})).unwrap();
     let legacy = dir.join("old.rgisx");
     std::fs::copy(&saved, &legacy).unwrap();
     let mut t = Session::new(Project::default());

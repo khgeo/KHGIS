@@ -60,7 +60,7 @@ Press ++ctrl+t++ for the attribute table. The 13 countries are outlined on the m
 
 ## 6. Save the project
 
-Press ++ctrl+s++. The project is one `.kgis` file with your maps, styles and layouts. In the browser it
+Press ++ctrl+s++. The project is one `.kgis` file with your maps, styles and layouts, packed to take little space. In the browser it
 downloads to your computer, so check that the download finished before you close the page.
 
 ## Next

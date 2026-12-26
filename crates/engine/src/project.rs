@@ -43,6 +43,33 @@ pub fn is_project_file(name: &str) -> bool {
     [EXTENSION].iter().chain(LEGACY_EXTENSIONS.iter()).any(|x| n.strip_suffix(x).is_some_and(|s| s.ends_with('.')))
 }
 
+/// Whether a project saved under this name is packed: a `.kgis` file is a small zip archive holding
+/// the project's text. The older extensions stay plain text, which upstream RustGIS reads.
+fn packs(name: &str) -> bool {
+    name.to_ascii_lowercase().strip_suffix(EXTENSION).is_some_and(|s| s.ends_with('.'))
+}
+
+/// The project file named `name` holding `text` (from [`Project::saved_text`]): packed where the
+/// name is a `.kgis` one, unless it is more than an archive is read back with.
+pub fn file_bytes(name: &str, text: String) -> Result<Vec<u8>, String> {
+    if !packs(name) || text.len() > rustgis_data::zip::MAX_TOTAL {
+        return Ok(text.into_bytes());
+    }
+    rustgis_data::zip::write(&[(format!("project.{EXTENSION}"), text.into_bytes())])
+}
+
+/// The text of a project file, packed or plain, as every version wrote it. An
+/// error when it is neither.
+pub fn file_text(bytes: Vec<u8>) -> Result<String, String> {
+    if !bytes.starts_with(b"PK\x03\x04") {
+        return String::from_utf8(bytes).map_err(|_| "not a KHGIS project".to_string());
+    }
+    let budget = usize::try_from(max_bytes()).unwrap_or(usize::MAX);
+    let inside = rustgis_data::zip::read_matching_within(&bytes, is_project_file, budget)?;
+    let (_, text) = inside.into_iter().next().ok_or("not a KHGIS project")?;
+    String::from_utf8(text).map_err(|_| "the project file is damaged".to_string())
+}
+
 /// The extension of a project package (`project.package`): a project with its data, which opens
 /// as a new, unsaved project.
 pub const PACKAGE_EXTENSION: &str = "rgispkg";
@@ -2007,7 +2034,8 @@ impl Project {
     pub fn save(&mut self, path: &Path) -> Result<crate::durable::Report, String> {
         let dir = std::path::absolute(path).ok().and_then(|p| p.parent().map(Path::to_path_buf));
         let (text, stripped) = self.saved_text(dir.as_deref())?;
-        rustgis_data::io::write_atomic(path, text.as_bytes()).map_err(|e| format!("could not save {}: {e}", path.display()))?;
+        let bytes = file_bytes(&path.to_string_lossy(), text)?;
+        rustgis_data::io::write_atomic(path, &bytes).map_err(|e| format!("could not save {}: {e}", path.display()))?;
         Ok(stripped)
     }
 
@@ -2247,7 +2275,11 @@ impl Project {
             ));
         }
         let bytes = read_file(path, max)?;
-        let text = String::from_utf8(bytes).map_err(|_| format!("{} isn't a KHGIS project", path.display()))?;
+        let packed = bytes.starts_with(b"PK");
+        let text = file_text(bytes).map_err(|e| match packed {
+            true => format!("{} isn't a KHGIS project: {e}", path.display()),
+            false => format!("{} isn't a KHGIS project", path.display()),
+        })?;
         let dir = std::path::absolute(path).ok().and_then(|p| p.parent().map(Path::to_path_buf));
         Self::read_json(&text, true, dir.as_deref(), true, None, held)
     }

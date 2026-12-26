@@ -1012,7 +1012,7 @@ fn a_browser_project_save_downloads_the_project() {
         assert_eq!((s.project.name.as_str(), said(&s, mark)), ("Untitled", Vec::new()), "{command}");
         let (name, bytes, answer) = deliver(&mut s, &pending, None);
         assert_eq!(name, file);
-        let saved = Project::from_json(std::str::from_utf8(&bytes).unwrap()).unwrap();
+        let saved = Project::from_json(&crate::project::file_text(bytes).unwrap()).unwrap();
         assert_eq!(saved.name, named, "{command}");
         assert_eq!(s.project.name, named, "{command}");
         assert_eq!(answer.unwrap()["path"], file);

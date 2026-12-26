@@ -98,6 +98,7 @@ Section "Install"
   File "${STAGE}\rustgis-cli.exe"
   File /oname=LICENSE.txt "${STAGE}\LICENSE"
   File "${STAGE}\THIRD-PARTY-LICENSES.txt"
+  File "${STAGE}\document.ico"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\KHGIS.exe"
@@ -113,8 +114,9 @@ Section "Install"
 
   ; Projects open in RustGIS; GeoJSON lists it under Open with.
   WriteRegStr HKCU "Software\Classes\RustGIS.Project" "" "KHGIS project"
-  WriteRegStr HKCU "Software\Classes\RustGIS.Project\DefaultIcon" "" '"$INSTDIR\KHGIS.exe",0'
+  WriteRegStr HKCU "Software\Classes\RustGIS.Project\DefaultIcon" "" '"$INSTDIR\document.ico"'
   WriteRegStr HKCU "Software\Classes\RustGIS.Project\shell\open\command" "" '"$INSTDIR\KHGIS.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\.kgis" "" "RustGIS.Project"
   WriteRegStr HKCU "Software\Classes\.rgis" "" "RustGIS.Project"
   WriteRegStr HKCU "Software\Classes\.rgisx" "" "RustGIS.Project"
   WriteRegStr HKCU "Software\Classes\.geojson\OpenWithProgids" "RustGIS.Project" ""
@@ -157,6 +159,9 @@ Section "Uninstall"
 
   ; Only the associations this installer made: another program may own .geojson.
   DeleteRegValue HKCU "Software\Classes\.geojson\OpenWithProgids" "RustGIS.Project"
+  ReadRegStr $0 HKCU "Software\Classes\.kgis" ""
+  StrCmp $0 "RustGIS.Project" 0 +2
+    DeleteRegKey HKCU "Software\Classes\.kgis"
   ReadRegStr $0 HKCU "Software\Classes\.rgis" ""
   StrCmp $0 "RustGIS.Project" 0 +2
     DeleteRegKey HKCU "Software\Classes\.rgis"
@@ -170,6 +175,7 @@ Section "Uninstall"
   Delete "$INSTDIR\rustgis-cli.exe"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY-LICENSES.txt"
+  Delete "$INSTDIR\document.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

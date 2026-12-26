@@ -152,7 +152,7 @@ licence, and the two read and write the same open formats.
 | **Plugins** | Sandboxed WebAssembly; unsandboxed desktop/CLI process and Python plugins; registry | Python, thousands in the official repository |
 | **AI** | Built-in assistant using engine commands and project undo; MCP server | Through plugins |
 | **Server and mobile** | Static web build or Dockerfile you can host | QGIS Server; QField and Mergin Maps |
-| **Project file** | `.kgis` (open JSON) | `.qgs` / `.qgz` (open XML) |
+| **Project file** | `.kgis` (open JSON, zipped) | `.qgs` / `.qgz` (open XML) |
 
 ## KHGIS for QGIS users
 

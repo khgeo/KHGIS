@@ -966,6 +966,7 @@ fn download(s: &mut Session, command: &str, path: PathBuf, rename: bool) -> CmdR
         for note in construction_notes {
             s.say(note);
         }
+        let bytes = crate::project::file_bytes(file, text)?;
         let answer = json!({"path": file, "stripped": report.layer_addresses()});
         let done = format!("Download offered: {file}. The browser doesn't say whether it saved the file.");
         let taken: Box<dyn FnOnce(&mut Session) + Send> = Box::new(move |s: &mut Session| {
@@ -974,7 +975,7 @@ fn download(s: &mut Session, command: &str, path: PathBuf, rename: bool) -> CmdR
                 s.mark_unsaved();
             }
         });
-        Ok(super::exports::Made { done: Some(done), taken: Some(taken), ..super::exports::Made::new(text.into_bytes(), answer) })
+        Ok(super::exports::Made { done: Some(done), taken: Some(taken), ..super::exports::Made::new(bytes, answer) })
     })
 }
 

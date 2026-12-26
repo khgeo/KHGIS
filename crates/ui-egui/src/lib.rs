@@ -3557,7 +3557,12 @@ impl RustGisApp {
             self.session.notify(e.clone(), true);
             return Err(e);
         }
-        let Ok(text) = std::str::from_utf8(bytes) else {
+        let unpacked = if rustgis_engine::project::is_project_file(name) && bytes.starts_with(b"PK") {
+            Some(rustgis_engine::project::file_text(bytes.to_vec()).inspect_err(|e| self.session.notify(format!("{name}: {e}"), true))?)
+        } else {
+            None
+        };
+        let Some(text) = unpacked.as_deref().or_else(|| std::str::from_utf8(bytes).ok()) else {
             let e = crate::i18n::fmt("{name} is not a text file: KHGIS opens GeoJSON, CSV, GeoTIFF and .kgis here", &[("name", name)]);
             self.session.notify(e.clone(), true);
             return Err(e);
@@ -7238,8 +7243,8 @@ impl RustGisApp {
             {
                 return Err(tl!("Embedded sessions open peer project JSON only").into());
             }
-            let text = std::str::from_utf8(bytes).map_err(|_| tl!("Not a KHGIS project").to_string())?;
-            self.open_peer_text(text)?;
+            let text = rustgis_engine::project::file_text(bytes.to_vec()).map_err(|_| tl!("Not a KHGIS project").to_string())?;
+            self.open_peer_text(&text)?;
             self.map.invalidate();
             return Ok(Value::Null);
         }
@@ -7256,7 +7261,7 @@ impl RustGisApp {
         let text = if package {
             rustgis_engine::cmd::items::package_text(bytes)?
         } else {
-            std::str::from_utf8(bytes).map_err(|_| tl!("Not a KHGIS project").to_string())?.to_string()
+            rustgis_engine::project::file_text(bytes.to_vec()).map_err(|_| tl!("Not a KHGIS project").to_string())?
         };
         let mut p = json!({"text": text, "package": package});
         if let Some(f) = file.filter(|_| !package) {
@@ -12782,6 +12787,26 @@ mod look_tests {
         assert!(seen.lock().unwrap().iter().all(|(u, r)| u == "https://example.com/scene.tif" && *r == address::Reach::Public));
         drop(_turn);
         assert_eq!(cache::ceiling_for("https://example.com/scene.tif"), address::Reach::Local);
+    }
+
+    /// A packed project file opens picked, dropped or downloaded, as a plain one does.
+    #[test]
+    fn a_packed_project_file_opens() {
+        let mut from = RustGisApp::with_sample();
+        from.run("project.rename", serde_json::json!({"name": "Packed"})).unwrap();
+        let (text, _) = from.session.project.saved_text(None).unwrap();
+        let packed = rustgis_engine::project::file_bytes("Packed.kgis", text.clone()).unwrap();
+        assert!(packed.starts_with(b"PK"));
+        for bytes in [packed.as_slice(), text.as_bytes()] {
+            let mut app = RustGisApp::with_sample();
+            app.open_bytes("Packed.kgis", bytes).unwrap();
+            assert_eq!(app.session.project.name, "Packed");
+            let mut app = RustGisApp::with_sample();
+            app.open_project_bytes(Some("Packed.kgis"), bytes).unwrap();
+            assert_eq!(app.session.project.name, "Packed");
+        }
+        let mut app = RustGisApp::with_sample();
+        assert!(app.open_bytes("Packed.kgis", packed.get(..200).unwrap()).is_err());
     }
 
     #[test]

@@ -24,7 +24,9 @@ In the browser, **Save** downloads a `.kgis` file to your downloads folder. If K
 offers to recover unsaved work the next time it opens.
 
 **Can I open older projects?**
-Yes. `.rgis` projects still open, and save as `.kgis`.
+Yes. `.rgis` projects still open, and save as `.kgis`. A `.kgis` file is packed (a zip archive), so it is much
+smaller and shows no text. `.kgis` files saved before that open as they did; a packed one needs this version of
+KHGIS or a later one. To keep a project as plain text, save it under a name ending in `.rgis`.
 
 **Is my data uploaded?**
 Files you open are processed on your computer. Web services, the AI Assistant and bridges receive only

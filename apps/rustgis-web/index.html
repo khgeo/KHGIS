@@ -10,6 +10,7 @@
   <link data-trunk rel="copy-file" href="khgis-logo.svg" />
   <link data-trunk rel="copy-file" href="khgis-loading.svg" />
   <link data-trunk rel="copy-file" href="khgis-icon.svg" />
+  <link data-trunk rel="copy-file" href="khgis-document.png" />
   <link data-trunk rel="copy-file" href="oauth-callback.html" />
   <link data-trunk rel="copy-file" href="gee-callback.html" />
   <link data-trunk rel="copy-file" href="../../LICENSE" />
@@ -185,6 +186,23 @@
         });
       };
     })();
+    // KHGIS installed as an app: a .kgis file opened from the computer's folders is handed to the
+    // page, which takes it as a file dropped on the map once the app is running.
+    if ("launchQueue" in window && window.launchQueue.setConsumer) {
+      window.launchQueue.setConsumer(function (launch) {
+        if (!launch.files || !launch.files.length) return;
+        Promise.all(launch.files.map(function (f) { return f.getFile(); })).then(function (files) {
+          var give = function () {
+            if (document.getElementById("rustgis_loading")) { setTimeout(give, 200); return; }
+            var data = new DataTransfer();
+            files.forEach(function (f) { data.items.add(f); });
+            var at = { bubbles: true, cancelable: true, dataTransfer: data };
+            document.getElementById("rustgis_canvas").dispatchEvent(new DragEvent("drop", at));
+          };
+          give();
+        }).catch(function (e) { console.error(e); });
+      });
+    }
     // Browsers block the app's module and WebAssembly from file:// pages, which would leave the
     // loading spinner turning forever, with the reason only in the developer console.
     if (location.protocol === "file:") {

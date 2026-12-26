@@ -209,6 +209,14 @@ SPEC
       logo "$iconset/icon_${s}x${s}@2x.png" "$((s * 2))"
     done
     iconutil -c icns "$iconset" -o "$app/Contents/Resources/rustgis.icns"
+    # The icon of a .kgis file in Finder.
+    iconset="$work/document.iconset"
+    mkdir -p "$iconset"
+    for s in 16 32 128 256 512; do
+      sips -z "$s" "$s" "$root/packaging/document.png" --out "$iconset/icon_${s}x${s}.png" >/dev/null
+      sips -z "$((s * 2))" "$((s * 2))" "$root/packaging/document.png" --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$iconset" -o "$app/Contents/Resources/document.icns"
     cp "$root/LICENSE" "$notices" "$app/Contents/Resources/"
     # Signing: with MACOS_SIGN_IDENTITY (a Developer ID Application identity in the keychain)
     # the app and CLI get a hardened-runtime signature; without it, an ad-hoc one, which
@@ -294,7 +302,8 @@ SPEC
     s="$work/installer"
     mkdir -p "$s"
     cp "$bin/rustgis.exe" "$s/KHGIS.exe"
-    cp "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$root/packaging/windows/path.ps1" "$s/"
+    cp "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$root/packaging/windows/path.ps1" \
+      "$root/packaging/windows/document.ico" "$s/"
     "$bin/rustgis-cli.exe" logo "$s/rustgis.ico"
     "$bin/rustgis-cli.exe" logo "$s/sidebar.bmp" --size 128 --canvas 164x314
     "$bin/rustgis-cli.exe" logo "$s/banner.bmp" --size 44 --canvas 493x58 --at 440,7
