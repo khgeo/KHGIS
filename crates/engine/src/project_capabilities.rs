@@ -2458,7 +2458,7 @@ mod tests {
             (&["glass-styles"], "layout.callout", json!({"style": "lens"})),
             (&["layout-ornaments"], "layout.update", json!({"element": 2, "style": "capsule"})),
             (&["layout-ornaments"], "layout.addElement", json!({"kind": "scaleBar", "units": "NM"})),
-            (&["layout-look-design", "layout-ornaments"], "layout.look", json!({"element": 1, "border": "leaves"})),
+            (&["layout-ornaments", "layout-look", "layout-look-design"], "layout.look", json!({"element": 1, "border": "leaves"})),
             (&["crafted-styles"], "map.sampler", json!({"size": 6})),
             (&["crafted-styles"], "layer.marker", json!({"shape": "Glossy hexagon"})),
             (&["crafted-styles"], "raster.reliefLook", json!({"look": "rose-and-teal"})),

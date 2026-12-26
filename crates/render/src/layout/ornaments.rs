@@ -297,9 +297,9 @@ pub(super) fn draw(pm: &mut Canvas, (x, y, w, h): (f32, f32, f32, f32), wide: f3
             e.stroke(pm, c, 0.5, color, 0.28 * wide, Some((1.7 * wide, 0.9 * wide)), LineCap::Butt);
         }
         BorderKind::Plaque => lines(pm, Scoop(1.1 * wide), &[(0.0, 0.3), (0.58, 0.7)]),
-        BorderKind::Octagon => lines(pm, Cut(2.4 * wide), &[(0.0, 0.46)]),
+        BorderKind::Octagon => lines(pm, Cut(1.9 * wide), &[(0.0, 0.46)]),
         BorderKind::OctagonInlay => {
-            let c = Cut(2.4 * wide);
+            let c = Cut(1.9 * wide);
             e.ring(pm, both(c), (0.0, 1.0), color);
             e.ring(pm, both(c), (0.36, 0.62), paper);
         }

@@ -6527,7 +6527,7 @@ fn scale_bars_without_details_draw_as_before() {
         return;
     }
     let mut drawn = Vec::new();
-    for style in ScaleBarStyle::ALL {
+    for style in ScaleBarStyle::ALL.into_iter().filter(|s| !s.is_newer()) {
         for units in [ScaleUnits::Auto, ScaleUnits::Miles, ScaleUnits::Feet, ScaleUnits::Meters] {
             for divisions in [1, 4, 10] {
                 for ground in [0.37, 100.0, 7.84] {
