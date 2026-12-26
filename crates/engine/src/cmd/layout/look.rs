@@ -565,7 +565,7 @@ mod tests {
     fn lights_bends_and_clips_are_drawn_and_told_to_older_apps() {
         let (mut s, id) = page();
         // Red above to blue below.
-        s.run("layout.look", &json!({"element": id, "gradient": {"from": "#FF0000", "to": "#0000FF", "angle": 0}})).unwrap();
+        s.run("layout.look", &json!({"element": id, "gradient": {"from": "#FF0000", "to": "#0000FF", "angle": 90}})).unwrap();
         let [a, b] = seen(&mut s, &[(40.0, 22.0), (40.0, 58.0)])[..] else { panic!() };
         assert!((a[0] > a[2]) != (b[0] > b[2]), "{a:?} {b:?}");
         let text = serde_json::to_value(&s.project).unwrap();

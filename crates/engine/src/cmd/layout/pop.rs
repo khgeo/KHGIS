@@ -286,7 +286,7 @@ const COVER: &str = "Cover: ";
 pub const COVERS: [(&str, &str); 3] = [("planet", "From Space"), ("letters", "Map in Letters"), ("mist", "Mist")];
 
 /// A page text's line, in its size.
-const LINE: f64 = 1.62;
+pub(crate) const LINE: f64 = 1.62;
 
 /// The largest size (points) at which the lines of `text` fit `w` × `h` mm.
 fn title_size(text: &str, w: f64, h: f64) -> f64 {
@@ -547,7 +547,13 @@ mod tests {
         for style in super::style_ids() {
             s.run("layout.outOfFrame", &json!({"style": style, "layer": "shore"})).unwrap();
         }
-        let look = |s: &Session| s.project.layouts[0].elements.iter().find(|e| e.w == 150.0).and_then(|e| e.look.clone());
+        let look = |s: &Session| {
+            s.project.layouts[0]
+                .elements
+                .iter()
+                .find(|e| matches!(e.kind, rustgis_map::layout::ElementKind::MapFrame { .. }))
+                .and_then(|e| e.look.clone())
+        };
         s.run("layout.outOfFrame", &json!({"style": "atlas", "layer": "shore"})).unwrap();
         assert!(look(&s).is_some_and(|l| l.border.is_some() && l.pop_out.is_some()));
         s.run("layout.outOfFrame", &json!({"style": "none"})).unwrap();
