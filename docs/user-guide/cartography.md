@@ -505,6 +505,26 @@ layer.innerGlow={"layer":"Provinces","style":"water","width":20}
 layer.innerGlow={"layer":"Provinces","style":"ribbon","color":"class"}
 ```
 
+### Glassy orbs and callouts
+
+**Glassy Orbs**, in a point layer's symbology, draws its points as balls of coloured glass, each with
+its reflections and a see-through shadow with the light gathered in its middle. Click a colour; on
+**Unique** or **Graduated** symbology, one button gives every class an orb in its own colour, and
+graduated sizes keep their steps. **None** makes them circles again. They are drawn as shapes in PDF
+and SVG, and **Orb** is also in the symbol's **Shape** list.
+
+**Callout**, in a polygon layer's symbology, makes each polygon see-through with a shaded ring round
+it, so it stands out of the map without hiding it: **Shaded ring**, **Lens**, **Sunken** or **Soft
+shade**. Set how large it is and the ring's colour. To ring a place with no polygon, use **Callout**
+or **Callout Box** in **Edit** (Graphics) and drag on the map. The callouts drawn share a layer: pick
+it, and its symbology changes them all.
+
+```
+layer.orbs={"layer":"Schools","color":"#1F6FD6","size":20}
+layer.callout={"layer":"Protected areas","style":"ring","size":0.8}
+graphics.callout={"shape":"rectangle","style":"lens","points":[[103.3,12.4],[104.5,13.3]]}
+```
+
 A gradient's `from` and `to` are places in the feature's box (`[across, down]`, 0 to 1) or
 `"centroid"`, or in the map view's box with `"inView": true`; `stops` adds colours between the two
 (`[[0.5, "#RRGGBB"], …]`), held rather than blended with `"discrete": true`.

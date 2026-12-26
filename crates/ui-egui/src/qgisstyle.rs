@@ -90,6 +90,11 @@ pub(crate) fn defaults(g: GeometryType) -> Vec<Preset> {
         ]
         .into_iter()
         .map(|(n, c, m)| p(n, sym(hex(c), hex("#232323"), 0.6, if n == "black dot" { 4.0 } else { 8.0 }, m), Vec::new(), None))
+        .chain(
+            [("blue orb", "#1f6fd6"), ("green orb", "#22a652"), ("red orb", "#e0303a"), ("amber orb", "#f59e0b")]
+                .into_iter()
+                .map(|(n, c)| p(n, sym(hex(c), hex("#232323"), 0.0, 18.0, Marker::Orb), Vec::new(), None)),
+        )
         .collect(),
         GeometryType::Polyline => vec![
             p("simple black", sym(none, hex("#232323"), 0.8, 6.0, Marker::Circle), Vec::new(), None),

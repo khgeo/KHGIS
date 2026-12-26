@@ -1752,7 +1752,11 @@ fn graphics_group(app: &mut RustGisApp, ui: &mut Ui) {
                 ("g_circle", "Circle", "Drag from the centre to draw a circle.", "graphicCircle"),
                 ("g_ellipse", "Ellipse", "Drag a box to draw an ellipse.", "graphicEllipse"),
             ],
-            &[("keep_tool", "Keep Tool", "Keep the last drawing tool active after each graphic.", "")],
+            &[
+                ("callout", "Callout", "Drag from the centre out to ring a place with a shaded callout.", "graphicCallout"),
+                ("callout_box", "Callout Box", "Drag a box to frame a place with a shaded callout.", "graphicCalloutBox"),
+                ("keep_tool", "Keep Tool", "Keep the last drawing tool active after each graphic.", ""),
+            ],
         ];
         for column in tools {
             col(ui, |ui| {

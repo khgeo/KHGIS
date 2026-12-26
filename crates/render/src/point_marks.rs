@@ -140,6 +140,11 @@ pub(crate) fn draw(pm: &mut Canvas, x: f32, y: f32, sym: &Symbol, strokes: &[Lin
         {
             continue;
         }
+        if m.shape == LineMark::Marker(rustgis_map::Marker::Orb) {
+            let own = Symbol { fill: m.fill, stroke: m.outline.map_or(Rgba::TRANSPARENT, |o| o.0), ..*sym };
+            crate::orb::draw(pm, (x + dx, y + dy), size.max(ppp) / 2.0, &own, 1.0, if ink { None } else { halo }, ink, ppp);
+            continue;
+        }
         let hash = matches!(m.shape, LineMark::Hash);
         let path = match m.shape {
             LineMark::Marker(shape) => marker_path(0.0, 0.0, size.max(ppp) / 2.0, shape),

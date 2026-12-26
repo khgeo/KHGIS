@@ -673,6 +673,7 @@ fn patch_sized(p: &egui::Painter, r: Rect, s: &Symbol, g: GeometryType, k: Optio
                 return;
             }
             match s.marker {
+                Marker::Orb => crate::glass::orb(p, c, size * 0.9, if s.fill.a() > 0 { s.fill } else { s.stroke }),
                 Marker::Square => {
                     p.rect_filled(Rect::from_center_size(c, vec2(rad * 1.8, rad * 1.8)), 0.0, c32(s.fill));
                     p.rect_stroke(
@@ -5865,6 +5866,10 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             size_by_rows(app, ui, &l);
         }
     }
+    if g == GeometryType::Point && !l.graphics {
+        ui.add_space(8.0);
+        crate::glass::orbs(app, ui, &l, t);
+    }
     let qgis = app.ui.qgis_layout;
     let single = matches!(l.renderer, Renderer::Single(_));
     if matches!(g, GeometryType::Polyline | GeometryType::Point) && !l.graphics {
@@ -5883,6 +5888,10 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if l.has_geometry(GeometryType::Polygon) && !l.graphics {
         ui.add_space(8.0);
         crate::glowpicker::section(app, ui, &l, t);
+    }
+    if !l.is_raster() && if l.graphics { !l.fill_layers.is_empty() } else { l.has_geometry(GeometryType::Polygon) } {
+        ui.add_space(8.0);
+        crate::glass::section(app, ui, &l, t);
     }
     // The QGIS layout's single symbol has its fills in its tree.
     if l.has_geometry(GeometryType::Polygon) && !l.graphics && !(qgis && single) {
@@ -7047,7 +7056,7 @@ pub(crate) fn symbol_rows(
                 egui::ComboBox::from_id_salt("marker_shape")
                     .selected_text(tl!(s.marker.label()))
                     .show_ui(ui, |ui| {
-                        for m in Marker::ALL {
+                        for m in Marker::NAMED {
                             if ui.selectable_label(m == s.marker, tl!(m.label())).clicked() {
                                 let _ = app.run("layer.marker", json!({"shape": m.label()}));
                             }
@@ -7654,6 +7663,7 @@ fn marker_preview(p: &egui::Painter, m: &LineMarkers, x: (f32, f32), y: f32, k: 
                     p.rect_stroke(r, CornerRadius::ZERO, o, egui::StrokeKind::Middle);
                 }
             }
+            LineMark::Marker(Marker::Orb) => crate::glass::orb(p, pos2(at, y), 2.0 * half, crate::theme::rgba(c)),
             // An outline-only character shows in its outline's colour, as a plain patch's does.
             LineMark::Marker(Marker::Char(g)) => {
                 let col = match outline {

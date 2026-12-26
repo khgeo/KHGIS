@@ -46,7 +46,7 @@ pub fn commands() -> Vec<C> {
 
 /// Adds a graphics layer with a unique name and makes it active. The suffix that tells it apart
 /// fits within the name's 200 characters: the name given gives way to it, and that is said.
-fn new_layer(s: &mut Session, name: &str) -> u32 {
+pub(super) fn new_layer(s: &mut Session, name: &str) -> u32 {
     let base: String = name.chars().take(200).collect();
     let mut name = base.clone();
     let mut i = 1;
@@ -74,10 +74,10 @@ fn target(s: &mut Session, p: &Value) -> Result<u32, String> {
         return if s.map().layer(id).is_some_and(|l| l.graphics) { Ok(id) } else { Err("that isn't a graphics layer".into()) };
     }
     let map = s.map();
-    let found = s
-        .active_layer
-        .filter(|id| map.layer(*id).is_some_and(|l| l.graphics))
-        .or_else(|| map.layers.iter().find(|l| l.graphics).map(|l| l.id));
+    // (Not one of callouts, whose shade every graphic in it would have.)
+    let plain = |l: &rustgis_map::Layer| l.graphics && l.fill_layers.is_empty();
+    let found =
+        s.active_layer.filter(|id| map.layer(*id).is_some_and(plain)).or_else(|| map.layers.iter().find(|l| plain(l)).map(|l| l.id));
     Ok(match found {
         Some(id) => id,
         None => new_layer(s, "Graphics"),
@@ -327,6 +327,22 @@ pub fn geometry(shape: &str, pts: Vec<Coord>, plane: &Plane) -> Result<Geometry,
             }
             Geometry::Polygon(vec![vec![ellipse(Coord::new(c.x - r, c.y - r), Coord::new(c.x + r, c.y + r), plane, shape)?]])
         }
+        // A callout's, drawn by a tool of its own.
+        "callout" => geometry("circle", pts, plane)?,
+        "calloutbox" => {
+            let (a, b) = corners(&pts, plane, "callout")?;
+            let (x0, x1, y0, y1) = (a.x.min(b.x), a.x.max(b.x), a.y.min(b.y), a.y.max(b.y));
+            let r = (x1 - x0).min(y1 - y0) * 0.16;
+            // Its corners round, a quarter turn at each.
+            let turns = [(x1 - r, y1 - r), (x0 + r, y1 - r), (x0 + r, y0 + r), (x1 - r, y0 + r)];
+            let around = turns.into_iter().enumerate().flat_map(|(q, (cx, cy))| {
+                (0..=8).map(move |k| {
+                    let t = (q as f64 + k as f64 / 8.0) * std::f64::consts::FRAC_PI_2;
+                    Coord::new(cx + r * t.cos(), cy + r * t.sin())
+                })
+            });
+            Geometry::Polygon(vec![vec![ring(plane.all_back(around, "callout")?)]])
+        }
         "ellipse" => {
             let (a, b) = corners(&pts, plane, shape)?;
             Geometry::Polygon(vec![vec![ellipse(a, b, plane, shape)?]])
@@ -538,6 +554,37 @@ fn add(s: &mut Session, p: &Value) -> CmdResult {
     l.touch_geometry();
     say_clamped(s, clamped);
     Ok(json!({"layer": id, "row": row, "shape": shape}))
+}
+
+/// A callout's outline from `points`, as a graphic's is made; a rectangle's corners are round.
+pub(super) fn callout_shape(s: &Session, p: &Value, shape: &str) -> Result<(Geometry, usize), String> {
+    let plane = Plane::of(s, p)?;
+    let (pts, clamped) = points(p, &plane)?;
+    let shape = if shape == "rectangle" { "calloutbox" } else { shape };
+    Ok((geometry(shape, pts, &plane)?, clamped))
+}
+
+/// Adds area `g` (longitude/latitude) to graphics layer `id`, outlined `width` points wide in
+/// `outline`; returns its row.
+pub(super) fn push_area(s: &mut Session, id: u32, g: (Geometry, usize), (outline, width): (Rgba, f32)) -> Result<usize, String> {
+    let held = super::design::held_places(s, id, &[], &[&g.0]);
+    let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
+    let attrs = vec![
+        Attr::Text("polygon".into()),
+        Attr::Null,
+        Attr::Text(Rgba::TRANSPARENT.hex8()),
+        Attr::Text(outline.hex8()),
+        Attr::Float(f64::from(width)),
+        Attr::Null,
+        Attr::Null,
+        Attr::Null,
+    ];
+    let area = l.dataset.edit_from_lonlat(g.0, &held)?;
+    l.dataset.push(Some(area), attrs);
+    l.touch_geometry();
+    let row = l.dataset.features.len() - 1;
+    say_clamped(s, g.1);
+    Ok(row)
 }
 
 fn style(s: &mut Session, p: &Value) -> CmdResult {

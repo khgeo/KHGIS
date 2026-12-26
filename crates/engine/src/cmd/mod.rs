@@ -6,6 +6,7 @@ pub mod bivariate;
 pub(crate) mod block_model;
 pub mod bombsoil;
 pub mod book;
+pub mod callout;
 pub mod catalogs;
 pub mod census;
 pub mod chart;
@@ -165,6 +166,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(deeplearning::commands());
     v.extend(view::commands());
     v.extend(relief3d::commands());
+    v.extend(callout::commands());
     v.extend(circles::commands());
     v.extend(thematic::commands());
     v.extend(workspace::commands());

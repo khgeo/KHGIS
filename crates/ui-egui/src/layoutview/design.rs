@@ -294,6 +294,7 @@ pub(super) fn panel(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usiz
         section(ui, "Out of the Frame", true, |ui| frame_styles(app, ui, layout, li, t));
     }
     section(ui, "Cover", false, |ui| covers(app, ui, li, t));
+    section(ui, "Callout", false, |ui| callouts(app, ui, li, t));
     tools(app, ui, t);
     shapes(app, ui);
     ui.add_space(4.0);
@@ -731,6 +732,28 @@ fn covers(app: &mut RustGisApp, ui: &mut Ui, li: usize, t: &Tokens) {
         }
     });
     ui.label(egui::RichText::new(tl!("Zoom the map to mountains first, for a title standing in them.")).small().color(t.text_dim));
+}
+
+/// The callouts to set on the page: a shape, and a style that puts one in its middle.
+fn callouts(app: &mut RustGisApp, ui: &mut Ui, li: usize, t: &Tokens) {
+    let id = egui::Id::unique("design_callout_shape");
+    let mut at = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+    const SHAPES: [(&str, &str); 3] = [("Circle", "circle"), ("Ellipse", "ellipse"), ("Rectangle", "rectangle")];
+    ui.horizontal(|ui| {
+        for (k, (name, _)) in SHAPES.iter().enumerate() {
+            if ui.selectable_label(at == k, tl!(*name)).clicked() {
+                at = k;
+                ui.data_mut(|d| d.insert_temp(id, k));
+            }
+        }
+    });
+    if let Some(style) = crate::glass::styles(ui, t, None, false) {
+        let shape = SHAPES.get(at).map_or("circle", |s| s.1);
+        match app.run_by_user("layout.callout", json!({"layout": li, "shape": shape, "style": style})) {
+            Ok(v) => app.layout.choose_made(&v),
+            Err(e) => app.session.notify(e, true),
+        }
+    }
 }
 
 /// What can be drawn or placed on the page, a button each.

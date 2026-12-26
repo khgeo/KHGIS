@@ -1866,6 +1866,16 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
         "g_circle" => {
             p.circle(12.0, 12.0, 8.5, Some(p.tint(70)), Some((1.4, ink)));
         }
+        "callout" => {
+            p.circle(13.2, 13.6, 8.6, Some(p.tint(40)), None);
+            p.circle(12.0, 11.6, 8.4, Some(p.tint(28)), Some((2.2, ink)));
+            p.circle(12.0, 11.6, 5.6, None, Some((0.9, p.tint(150))));
+        }
+        "callout_box" => {
+            p.rect(4.6, 6.8, 17.4, 13.2, Some(p.tint(40)), None, 3.0);
+            p.rect(3.0, 5.0, 17.4, 13.2, Some(p.tint(28)), Some((2.2, ink)), 3.0);
+            p.rect(5.8, 7.8, 11.8, 7.6, None, Some((0.9, p.tint(150))), 1.5);
+        }
         "g_ellipse" => {
             let pts: Vec<(f32, f32)> = (0..48)
                 .map(|i| {

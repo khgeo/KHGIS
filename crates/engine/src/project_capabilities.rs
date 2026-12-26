@@ -64,6 +64,9 @@ impl Project {
         if !required.contains(&"svg-markers") && self.styles.iter().any(|s| s.renderer.any_picture(svg_picture)) {
             required.push("svg-markers");
         }
+        if !required.contains(&"glass-styles") && self.styles.iter().any(|s| s.renderer.has_orbs()) {
+            required.push("glass-styles");
+        }
         // And its class order (#3319): an older reader would apply the style with the classes sorted.
         if !required.contains(&UNIQUE_KEEP_ORDER) && self.styles.iter().any(|s| keeps_class_order(&s.renderer)) {
             required.push(UNIQUE_KEEP_ORDER);
@@ -212,6 +215,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("shaded-relief-neutral", command_sets_neutral),
     ("fill-tiling", command_sets_tiling_fill),
     ("inner-glow", command_sets_inner_glow),
+    ("glass-styles", command_sets_glass),
     ("blend-modes", command_sets_new_blend),
     ("raster-screen-shapes", command_sets_screen_shape),
     ("point-spikes", command_raises_points),
@@ -313,6 +317,21 @@ fn command_sets_inner_glow(id: &str, params: &Value) -> bool {
             })
         }),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_inner_glow)),
+        _ => false,
+    }
+}
+
+/// Whether a layer's points are glassy orbs, or its graphics callouts.
+fn is_glass(layer: &Layer) -> bool {
+    layer.renderer.has_orbs() || (layer.graphics && !layer.fill_layers.is_empty())
+}
+
+/// A saved command that makes glassy orbs or callouts: an older reader has none of them.
+fn command_sets_glass(id: &str, params: &Value) -> bool {
+    match id {
+        "layer.orbs" | "layer.callout" | "graphics.callout" | "layout.callout" => true,
+        "layer.marker" => params.get("shape").and_then(Value::as_str).is_some_and(|s| s.trim().eq_ignore_ascii_case("orb")),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_glass)),
         _ => false,
     }
 }
@@ -1614,6 +1633,9 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         // A geometric tiling fill: an older reader would leave it out and save the layer so.
         (layer.has_tiling_fills(), "fill-tiling"),
         (layer.has_inner_glow(), "inner-glow"),
+        // Points as glassy orbs, and a graphics layer's callouts: an older reader refuses the
+        // marker, or draws the callouts without their band.
+        (is_glass(layer), "glass-styles"),
         (layer.blend.is_newer(), "blend-modes"),
         (sets_screen_shape(layer), "raster-screen-shapes"),
         // Points raised in 3D, or breathing with a glow: an older reader would draw them flat
@@ -1664,6 +1686,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
     let (mut neutral, mut tiling, mut screens, mut glows, mut blends) = (false, false, false, false, false);
+    let mut glass = false;
     let (mut spikes, mut pulse, mut contour_colors, mut mist) = (false, false, false, false);
     for map in maps {
         spikes |= map.layers.iter().any(|l| l.spikes.is_some());
@@ -1672,6 +1695,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         mist |= map.layers.iter().any(lays_mist);
         tiling |= map.layers.iter().any(Layer::has_tiling_fills);
         glows |= map.layers.iter().any(Layer::has_inner_glow);
+        glass |= map.layers.iter().any(is_glass);
         blends |= map.layers.iter().any(|l| l.blend.is_newer()) || map.tiles.iter().any(|t| t.blend.is_newer());
         screens |= map.layers.iter().any(sets_screen_shape);
         offline_area_id |= map.offline_area_id.is_some();
@@ -1746,6 +1770,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (neutral, "shaded-relief-neutral"),
         (tiling, "fill-tiling"),
         (glows, "inner-glow"),
+        (glass, "glass-styles"),
         (blends, "blend-modes"),
         (screens, "raster-screen-shapes"),
         (spikes, "point-spikes"),
@@ -2365,6 +2390,9 @@ mod tests {
             (&["picture-markers", "svg-markers"], "layer.marker", json!({"image": svg})),
             (&["blend-modes"], "layer.blend", json!({"mode": "softlight"})),
             (&["inner-glow"], "layer.innerGlow", json!({"style": "ribbon"})),
+            (&["glass-styles"], "layer.marker", json!({"shape": "Orb"})),
+            (&[], "layer.marker", json!({"shape": "star"})),
+            (&["glass-styles"], "layout.callout", json!({"style": "lens"})),
             (&["inner-glow"], "layer.fillLayers", json!({"fills": [{"color": "#ff0000", "fade": 12}]})),
             (&["fill-tiling"], "layer.fillLayers", json!({"fills": [{"pattern": "tiling", "tiling": "cubes"}]})),
             (&[], "layer.fillLayers", json!({"fills": [{"pattern": "hatch"}]})),

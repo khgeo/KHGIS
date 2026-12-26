@@ -73,6 +73,7 @@ pub mod formview;
 mod geocodeui;
 mod geolibreui;
 mod geometrycalc;
+mod glass;
 mod globe_drape;
 mod globeopts;
 mod glowpicker;

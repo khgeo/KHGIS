@@ -500,6 +500,8 @@ pub const GRAPHIC_TOOLS: &[(&str, &str, &str)] = &[
     ("rectangle", "graphicRectangle", "Rectangle"),
     ("circle", "graphicCircle", "Circle"),
     ("ellipse", "graphicEllipse", "Ellipse"),
+    ("callout", "graphicCallout", "Callout"),
+    ("calloutbox", "graphicCalloutBox", "Callout Box"),
     ("picture", "graphicPicture", "Picture"),
 ];
 

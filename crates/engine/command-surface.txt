@@ -197,6 +197,7 @@ gpkg.discardEdits layer?
 gpkg.pendingEdits layer?
 gpkg.saveEdits layer?
 graphics.add shape points layer? text? fill? outline? width? size? fontSize? bold? italic? align? letterSpacing? image? path? frame?
+graphics.callout shape? points style? color? size? frame?
 graphics.edit layer row points? text? fontSize? bold? italic? align? letterSpacing? fill? outline? width? size?
 graphics.keepTool on?
 graphics.newLayer name?
@@ -281,6 +282,7 @@ layer.bivariate layer? field1 field2 classes? method? palette?
 layer.blend layer? mode
 layer.buildingTypes layer? field preset? types?
 layer.buildings3d layer?
+layer.callout layer? style? color? size?
 layer.cartogram layer? field kind? iterations? name?
 layer.circles layer? field breaks? minSize? maxSize? fill? outline? outlineWidth?
 layer.cityShapes layer? on field?
@@ -329,6 +331,7 @@ layer.moveDown layer?
 layer.moveUp layer?
 layer.noFill layer?
 layer.offset layer? x? y?
+layer.orbs layer? on? color? size?
 layer.orderClasses layer? values? by?
 layer.outdent layer?
 layer.outline layer? color? width? dash? join?
@@ -373,6 +376,7 @@ layout.align layout? elements to
 layout.arrange layout? element to
 layout.arrangement favourite? save? arrangement? remove?
 layout.bivariateLegend layout? layer? x? y? size?
+layout.callout layout? shape? x? y? w? h? style? color? size? blend?
 layout.close
 layout.combine layout? elements how
 layout.copyStyle layout? from elements

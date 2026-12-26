@@ -73,7 +73,11 @@ enum DragKind {
 /// Graphic shapes drawn by dragging rather than clicking.
 fn drag_shape(tool: Tool) -> Option<&'static str> {
     match tool {
-        Tool::Graphic(s) if matches!(s, "rectangle" | "circle" | "ellipse" | "freehand" | "lasso" | "picture") => Some(s),
+        Tool::Graphic(s)
+            if matches!(s, "rectangle" | "circle" | "ellipse" | "callout" | "calloutbox" | "freehand" | "lasso" | "picture") =>
+        {
+            Some(s)
+        }
         _ => None,
     }
 }
@@ -4185,7 +4189,12 @@ pub fn finish_graphic(app: &mut RustGisApp, shape: &str, pts: Vec<Coord>) {
     }
     let coords: Vec<[f64; 2]> = pts.iter().map(|c| [c.x, c.y]).collect();
     // Built as the view faces, as the drag previewed it.
-    let ok = app.run("graphics.add", json!({"shape": shape, "points": coords, "frame": "view"})).is_ok();
+    let ok = match shape {
+        "callout" => app.run("graphics.callout", json!({"points": coords, "frame": "view"})),
+        "calloutbox" => app.run("graphics.callout", json!({"shape": "rectangle", "points": coords, "frame": "view"})),
+        _ => app.run("graphics.add", json!({"shape": shape, "points": coords, "frame": "view"})),
+    }
+    .is_ok();
     app.map.cancel_sketch();
     // A failed graphic (a click without a drag) keeps the tool; the error is in the notices.
     if ok && !app.session.keep_tool {
@@ -4600,7 +4609,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         Tool::Graphic("line" | "curve") => Some("Click to add vertices; double-click to finish"),
         Tool::Graphic("polygon") => Some("Click to add vertices; double-click to close"),
         Tool::Graphic("freehand" | "lasso") => Some("Drag to draw"),
-        Tool::Graphic("circle") => Some("Drag from the centre out"),
+        Tool::Graphic("circle" | "callout") => Some("Drag from the centre out"),
         Tool::Graphic(_) => Some("Drag a box"),
         Tool::Shape(s) => Some(crate::digitize::hint(s)),
         Tool::Explore => None,

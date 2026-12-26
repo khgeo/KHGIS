@@ -18,6 +18,9 @@ pub enum Marker {
     Triangle,
     Diamond,
     Star,
+    /// A ball of coloured glass with its reflections and its shadow, in the symbol's fill (its
+    /// outline isn't drawn), as large as its size.
+    Orb,
     /// A character of a font, as QGIS's font markers draw one: the size is the font's em.
     Char(Glyph),
     /// A PNG, JPEG or SVG image, as QGIS's raster image and SVG markers draw one: the size is its width,
@@ -26,8 +29,11 @@ pub enum Marker {
 }
 
 impl Marker {
-    /// The shapes (every marker but [`Marker::Char`] and [`Marker::Picture`]).
+    /// The plain shapes, outlines filled in one colour (every marker but [`Marker::Orb`],
+    /// [`Marker::Char`] and [`Marker::Picture`]).
     pub const ALL: [Marker; 5] = [Marker::Circle, Marker::Square, Marker::Triangle, Marker::Diamond, Marker::Star];
+    /// The markers known by their name alone: the plain shapes and the orb.
+    pub const NAMED: [Marker; 6] = [Marker::Circle, Marker::Square, Marker::Triangle, Marker::Diamond, Marker::Star, Marker::Orb];
     pub fn label(self) -> &'static str {
         match self {
             Marker::Circle => "Circle",
@@ -35,6 +41,7 @@ impl Marker {
             Marker::Triangle => "Triangle",
             Marker::Diamond => "Diamond",
             Marker::Star => "Star",
+            Marker::Orb => "Orb",
             Marker::Char(_) => "Character",
             Marker::Picture(_) => "Image",
         }
@@ -2724,10 +2731,20 @@ impl Renderer {
         }
     }
 
-    /// Whether any symbol is a character of a font ([`Marker::Char`]) or an image
-    /// ([`Marker::Picture`]): markers the GPU has no template for.
+    /// Whether any symbol is an orb ([`Marker::Orb`]).
+    pub fn has_orbs(&self) -> bool {
+        let orb = |s: &Symbol| s.marker == Marker::Orb;
+        match self {
+            Renderer::Single(s) | Renderer::Proportional { base: s, .. } => orb(s),
+            Renderer::Unique { classes, other, .. } => orb(other) || classes.iter().any(|c| orb(&c.1)),
+            Renderer::Graduated { symbols, .. } => symbols.iter().any(orb),
+        }
+    }
+
+    /// Whether any symbol is a character of a font ([`Marker::Char`]), an image
+    /// ([`Marker::Picture`]) or an orb: markers the GPU has no template for.
     pub fn has_char_or_picture_markers(&self) -> bool {
-        let char = |s: &Symbol| matches!(s.marker, Marker::Char(_) | Marker::Picture(_));
+        let char = |s: &Symbol| matches!(s.marker, Marker::Char(_) | Marker::Picture(_) | Marker::Orb);
         match self {
             Renderer::Single(s) | Renderer::Proportional { base: s, .. } => char(s),
             Renderer::Unique { classes, other, .. } => char(other) || classes.iter().any(|c| char(&c.1)),
@@ -4544,7 +4561,7 @@ mod tests {
     /// file can't make long or many, or stop the rest from reading.
     #[test]
     fn character_markers_keep_their_font_and_shapes_their_saved_form() {
-        for m in Marker::ALL {
+        for m in Marker::NAMED {
             assert_eq!(serde_json::to_value(m).unwrap(), serde_json::json!(m.label()));
             assert_eq!(serde_json::from_value::<Marker>(serde_json::json!(m.label())).unwrap(), m);
         }

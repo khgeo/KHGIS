@@ -1347,8 +1347,9 @@ impl Layer {
     /// A polygon row's stacked fills: its class's own, else the layer's `fill_layers` (none: its
     /// symbol's single fill).
     pub fn fills(&self, row: usize) -> &[fills::FillLayer] {
+        // A graphics layer's are every graphic's: a layer of callouts.
         if self.graphics {
-            return &[];
+            return &self.fill_layers;
         }
         // A class without fills of its own takes the layer's: a layer with no class fills isn't
         // classed for them.
@@ -1381,7 +1382,7 @@ impl Layer {
 
     /// Whether some feature may be drawn with stacked fills ([`Layer::fills`]).
     pub fn has_fills(&self) -> bool {
-        !self.graphics && (!self.fill_layers.is_empty() || self.renderer.has_class_fills())
+        !self.fill_layers.is_empty() || (!self.graphics && self.renderer.has_class_fills())
     }
 
     /// Whether any marker the layer keeps is an image ([`Marker::Picture`]): its renderer's, its

@@ -33,6 +33,7 @@ mod mesh_tiles;
 pub mod metro;
 mod models;
 mod native_tiles;
+mod orb;
 mod pattern_fill;
 pub mod pdf;
 mod picture;
@@ -713,6 +714,18 @@ pub fn picture_marker_is_svg(b64: &str) -> bool {
 /// Whether picture marker `p` draws rather than a circle ([`picture_marker_kept_check`]).
 pub fn picture_marker_draws(p: rustgis_map::Picture) -> bool {
     picture_marker_kept_check(p).is_ok()
+}
+
+/// A glassy orb of colour `fill` on a clear picture, its ball `ball` pixels across in the middle
+/// and its shadow whole (a preview's).
+pub fn orb_image(fill: Rgba, ball: u32) -> Option<Pixmap> {
+    let size = ball.clamp(4, 512) as f32;
+    let side = (size * orb::REACH * 2.0).ceil() as u32;
+    let mut c = Canvas::new(side, side)?;
+    let s = Symbol { fill, stroke: fill, stroke_width: 0.0, size, marker: Marker::Orb };
+    let mid = side as f32 / 2.0;
+    orb::draw(&mut c, (mid, mid), size / 2.0, &s, 1.0, None, true, 1.0);
+    Some(c.into_pixmap())
 }
 
 /// Picture marker `p`'s image at most `side` pixels per side (a preview's), and its height for its
@@ -2203,7 +2216,7 @@ fn marker_path_report(x: f32, y: f32, r: f32, marker: Marker) -> (Option<tiny_sk
     let mut pb = PathBuilder::new();
     let mut missing = None;
     match marker {
-        Marker::Circle => pb.push_circle(x, y, r),
+        Marker::Circle | Marker::Orb => pb.push_circle(x, y, r),
         Marker::Square => {
             if let Some(rect) = tiny_skia::Rect::from_xywh(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8) {
                 pb.push_rect(rect)
@@ -2293,6 +2306,7 @@ pub(crate) fn marker_reach(marker: Marker) -> f32 {
         Marker::Char(g) => glyphs::shape(g).map_or(0.6, |s| s.reach),
         // To its corners, however it's turned.
         Marker::Picture(p) => picture::marker_aspect(p).map_or(0.6, |a| 0.5 * (1.0 + a * a).sqrt()),
+        Marker::Orb => orb::REACH,
         _ => 0.6,
     }
 }
@@ -2303,6 +2317,10 @@ fn draw_marker(pm: &mut Canvas, x: f32, y: f32, s: &Symbol, opacity: f32, halo: 
     if let Marker::Picture(p) = s.marker
         && picture_marker(pm, p, 2.0 * r, Transform::from_translate(x, y), opacity, halo, true, ppp)
     {
+        return None;
+    }
+    if s.marker == Marker::Orb {
+        orb::draw(pm, (x, y), r, s, opacity, halo, true, ppp);
         return None;
     }
     let (path, missing) = marker_path_report(x, y, r, s.marker);
@@ -4477,7 +4495,7 @@ impl UprightMarker {
 /// fills, as a circle of its size (while a tilted view moves; the settled view draws it).
 pub fn marker_outline(marker: Marker, x: f32, y: f32, r: f32) -> Vec<(f32, f32)> {
     match marker {
-        Marker::Circle | Marker::Char(_) | Marker::Picture(_) => (0..24)
+        Marker::Circle | Marker::Orb | Marker::Char(_) | Marker::Picture(_) => (0..24)
             .map(|i| {
                 let a = std::f32::consts::TAU * i as f32 / 24.0;
                 (x + r * a.cos(), y + r * a.sin())
@@ -6599,7 +6617,7 @@ fn render_frame(
                                     let marks = styler.marks(row, strokes);
                                     match sym.marker {
                                         _ if !marks.is_empty() => point_marks::reach(&sym, &marks),
-                                        Marker::Picture(_) => sym.size * marker_reach(sym.marker),
+                                        Marker::Picture(_) | Marker::Orb => sym.size * marker_reach(sym.marker),
                                         _ => return false,
                                     }
                                 }

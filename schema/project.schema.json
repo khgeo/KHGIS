@@ -1331,7 +1331,8 @@
           "layout-look",
           "layout-look-design",
           "map-books",
-          "theme-styles"
+          "theme-styles",
+          "glass-styles"
         ],
         "type": "string"
       },
@@ -1491,7 +1492,8 @@
     "layout-look",
     "layout-look-design",
     "map-books",
-    "theme-styles"
+    "theme-styles",
+    "glass-styles"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

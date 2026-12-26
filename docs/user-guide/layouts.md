@@ -1111,6 +1111,10 @@ layout.setPath={"element":4,"opacity":0.6,"blend":"multiply","shadow":{"x":2,"y"
 The layout's right panel has a **Design** tab that works as an image editor does. It is for any
 element on the page: a map, a picture, a text, a shape, a legend.
 
+- **Callout**: pick a circle, an ellipse or a rectangle and click a style to put a shaded ring in the
+  middle of the page, then drag it over the place to point out. It is a drawn path: move its nodes,
+  resize it, or blend it into the map with Soft Light above the layers
+  (`layout.callout={"shape":"circle","style":"lens","x":40,"y":40,"w":60}`).
 - **Out of the Frame**: click a style (Atlas, Old Map, Sea Chart, Clean, Night or Bold) and the map
   gets a border with its degrees, a paper under it, and land that runs out over the border with some
   sea round it. Then choose which layer is the land, how much sea goes with it, and how large the
