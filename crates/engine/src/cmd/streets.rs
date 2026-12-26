@@ -71,7 +71,7 @@ pub(crate) fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .when(super::need_feature_layer)
-            .params(r#"{"layer"?, "style": for lines "residential"|"villa"|"boulevard"|"pedestrian"|"highway"|"concrete"|"gravel"|"laterite"|"track"|"cycle"|"footpath"|"railway"|"runway"|"river"|"canal"|"dike"|"hedge"|"wall"|"fence"|"pipeline"|"byClass" (each value of "field" its own road, told from words like motorway, residential, track, footway, rail, in English, OSM tags or Khmer); for polygons "rice"|"flooded"|"dryField"|"vegetables"|"orchard"|"palms"|"forest"|"lawn"|"lake"|"lotus"|"sand"|"soil"|"asphalt"|"concrete"|"paver"|"gravel"|"tileRoof"|"metalRoof"; for points "tree"|"palm"|"shrub"|"car"|"boat"|"lamp"; "none" (the plain symbol again), "size"?: points (a line's whole width, 2 to 90; an area's pattern, 6 to 120; a point's width, 3 to 80; default the style's), "field"?: byClass's field (default: the one named as a road's class), "surface"?: "asphalt"|"concrete"|"paver"|"gravel"|"laterite" (this and what follows for the roads up to laterite; default the style's), "lanes"?: 1 to 6, "sidewalk"?: "both"|"left"|"right"|"none", "median"?: "none"|"double" (two yellow lines)|"green" (planted), "markings"?: bool, "trees"?: bool} (sizes are on screen or paper; road.build makes streets at their real size)"#),
+            .params(r#"{"layer"?, "style": for lines "residential"|"villa"|"boulevard"|"pedestrian"|"highway"|"concrete"|"gravel"|"laterite"|"track"|"cycle"|"footpath"|"railway"|"runway"|"river"|"canal"|"dike"|"hedge"|"wall"|"fence"|"pipeline"|"byClass" (each value of "field" its own road, told from words like motorway, residential, track, footway, rail, in English, OSM tags or Khmer); for polygons "rice"|"flooded"|"dryField"|"vegetables"|"orchard"|"palms"|"forest"|"lawn"|"lake"|"lotus"|"sand"|"soil"|"asphalt"|"concrete"|"paver"|"gravel"|"tileRoof"|"metalRoof"; for points "tree"|"palm"|"shrub"|"car"|"boat"|"lamp"; "none" (the plain symbol again), "size"?: points (a line's whole width, 2 to 90; an area's pattern, 6 to 120; a point's width, 3 to 80; default the style's), "field"?: byClass's field (default: the one named as a road's class), "surface"?: "asphalt"|"concrete"|"paver"|"gravel"|"laterite" (this and what follows for the roads up to laterite; default the style's), "lanes"?: 1 to 6, "sidewalk"?: "both"|"left"|"right"|"none", "median"?: "none"|"double" (two yellow lines)|"green" (planted), "markings"?: bool, "trees"?: bool, "kerb"?: bool, "width"?, "sidewalkWidth"?, "medianWidth"?: metres (a road's proportions)} (sizes are on screen or paper; road.build makes streets at their real size)"#),
         C::new("road.build", "Build Streets", "Style › Drawing", build)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -268,7 +268,6 @@ fn made(mut r: Road, p: &Value) -> Result<Road, String> {
     }
     r.kerb = b(p, "kerb").unwrap_or(r.kerb);
     r.markings = b(p, "markings").unwrap_or(r.markings);
-    r.crossings = b(p, "crossings").unwrap_or(r.crossings);
     Ok(r)
 }
 
@@ -1102,7 +1101,7 @@ fn build(s: &mut Session, p: &Value) -> CmdResult {
             median: r.median,
             median_width: r.median_width,
             markings: r.markings,
-            crossings: r.crossings,
+            crossings: b(p, "crossings").unwrap_or(r.crossings),
             corner,
             trees,
             lamps,

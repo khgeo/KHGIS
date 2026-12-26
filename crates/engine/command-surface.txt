@@ -317,7 +317,7 @@ layer.indent layer?
 layer.innerGlow layer? style? color? width? outline?
 layer.invertRamp layer?
 layer.inverted layer? on
-layer.lifelike layer? style size? field? surface? lanes? sidewalk? median? markings? trees?
+layer.lifelike layer? style size? field? surface? lanes? sidewalk? median? markings? trees? kerb? width? sidewalkWidth? medianWidth?
 layer.lightShade layer? style light? strength? size?
 layer.lightShadow layer? lighting? shadows?
 layer.lineStrokes layer? strokes value? index? other?
