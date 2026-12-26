@@ -61,7 +61,7 @@ rustgis-cli run --sample \
   --cmd 'layer.symbology={"layer":"Countries_Summarize","type":"graduated","field":"point_count"}' \
   --cmd 'bookmark.go={"name":"Europe"}' \
   --cmd 'share.exportMap={"path":"europe.png","dpi":192}' \
-  --save atlas.rgis
+  --save atlas.kgis
 ```
 
 Each non-null command result goes to standard output as JSON. `--cmd 'id'` runs a command with
@@ -131,10 +131,6 @@ rustgis-cli run --data dem.tif \
   --cmd 'share.exportMap={"path":"relief.png","dpi":192}'
 ```
 
-<figure markdown="span">
-  ![A map of Europe exported by rustgis-cli](https://assets.rustgis.app/images/cli-export.webp)
-  <figcaption>A map exported by <code>rustgis-cli</code>, with no window open.</figcaption>
-</figure>
 
 ### Strict runs
 
@@ -180,7 +176,7 @@ then the model answers and acts on the project through commands; `--save` keeps 
 ```sh
 export ANTHROPIC_API_KEY=…            # or OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, …
 rustgis-cli ask --sample "Which 5 countries have the largest GDP?"
-rustgis-cli ask --sample "Buffer the cities by 200 km and label them" --save buffered.rgis
+rustgis-cli ask --sample "Buffer the cities by 200 km and label them" --save buffered.kgis
 rustgis-cli ask --data parcels.geojson --provider ollama --model qwen3:8b "Summarise the fields"
 rustgis-cli ask --sample --image reference.png "Style the countries like this map"
 rustgis-cli ask --models --provider openai          # the provider's models

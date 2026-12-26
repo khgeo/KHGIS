@@ -1,23 +1,54 @@
 <h1 align="center">KHGIS</h1>
-<h2 align="center">ប្រព័ន្ធព័ត៌មានភូមិសាស្ត្រសម្រាប់កម្ពុជា</h2>
 
 <p align="center">
-  <b>A desktop GIS for Cambodia, in Khmer and English.</b><br>
-  Cambodian boundaries, OpenStreetMap data and one-click workflows built in, with a full Khmer
-  interface and print-ready A4 maps in either language.
+  <b>A free, open-source GIS for mapping, remote sensing and publishing, anywhere in the world.</b><br>
+  In your browser or on your computer, in 23 languages.
 </p>
 
 <p align="center">
-  <img alt="written in Rust" src="https://img.shields.io/badge/written%20in-Rust-b7410e">
+  <b>កម្មវិធី GIS ឥតគិតថ្លៃ និងបើកចំហកូដ សម្រាប់ធ្វើផែនទី ការយកព័ត៌មានពីចម្ងាយ និងការបោះពុម្ពផ្សាយ</b>
+</p>
+
+<p align="center">
+  <a href="https://khgeo.github.io/KHGIS/"><b>Open KHGIS</b></a> |
+  <a href="https://khgeo.github.io/KHGIS/docs/getting-started/">Your first map</a> |
+  <a href="https://khgeo.github.io/KHGIS/docs/user-guide/">User Guide</a> |
+  <a href="https://khgeo.github.io/KHGIS/docs/km/">មគ្គុទ្ទេសក៍ជាភាសាខ្មែរ</a> |
+  <a href="https://github.com/khgeo/KHGIS/releases">Download</a>
+</p>
+
+<p align="center">
   <img alt="licence Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
-  <img alt="interface Khmer and English" src="https://img.shields.io/badge/interface-ខ្មែរ%20%7C%20English-0891B2">
+  <img alt="23 languages" src="https://img.shields.io/badge/languages-23-0891B2">
+  <img alt="runs in the browser and on Windows, macOS and Linux" src="https://img.shields.io/badge/runs%20on-Web%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-0f766e">
 </p>
 
----
+<p align="center">
+  <img src="docs/assets/guide/en/hero.jpg" alt="KHGIS with a world map coloured by population, the Layers panel and Layer Styling">
+</p>
 
-KHGIS is a desktop and web GIS made for Cambodian work, usable without setup: the interface speaks Khmer, the country's provinces and districts
-are bundled, and the everyday tasks — load a province, find villages far from a school, print an
-A4 map — are single commands.
+One project file holds your maps, satellite imagery, tables, statistics, reports and even a whole atlas.
+KHGIS began as a GIS for Cambodia and now works for any place in the world.
+
+- **Map any place.** Shapefile, GeoPackage, GeoJSON, GeoTIFF, Excel and many more. Open boundaries,
+  OpenStreetMap and satellite imagery for any country.
+- **Familiar panels.** Menus, toolbars, Browser, Layers and Layer Styling laid out as in QGIS. Projects go
+  to and from QGIS.
+- **Analysis and statistics.** Overlay, proximity, zonal statistics, spatial statistics, and tests that
+  explain their result in plain words.
+- **Remote sensing.** Sentinel, Landsat and radar, indices, classification and accuracy, with no account.
+- **Publishing.** Print layouts, dashboards, research papers, and books of maps.
+- **Field work.** GPS, forms and photos on a phone, in the browser.
+
+## An atlas made with KHGIS
+
+<p align="center">
+  <img src="docs/assets/guide/atlas/samples.jpg" alt="Five pages of the Atlas of Cambodia: cover, chapter opening, land cover of Phnom Penh and a province page">
+</p>
+
+The *Atlas of Cambodia* by YAM Sarath has 106 pages in English and Khmer, all designed, laid out and exported in
+KHGIS. [See how it was made](https://khgeo.github.io/KHGIS/docs/guide/atlas/), and make one of your own
+country, province or city.
 
 ## Demo video
 
@@ -71,18 +102,15 @@ A4 map — are single commands.
 
 **Play the bombing.** Bomb–Soil Dot Map › Play the Bombing, Month by Month replays 1965–73 on the time slider: each cell's dot grows as the tonnes fall, each month's strikes send out a ring that fades, and the tonnes dropped so far count up in the corner. Pause, drag through the months, or save it as an animated GIF from the time slider.
 
-## What KHGIS adds
+## Special tools
 
-- **Khmer interface.** 1,255 translated strings (`crates/ui-egui/src/i18n/km.tsv`). Switch the
-  whole app between English and ភាសាខ្មែរ; anything untranslated falls back to English.
-- **Khmer text that renders correctly.** Noto Sans Khmer is bundled and the renderer shapes
-  Khmer properly, so labels, legends and exported maps are readable rather than broken clusters.
-- **Cambodia built in.** Province (ADM1) and district (ADM2) boundaries ship with the app — no
-  download, no projection fiddling before you start.
-- **One-click area loading.** `khgis.loadArea` takes a province or district and adds its
-  boundary plus roads, rivers, schools, health facilities and villages from OpenStreetMap,
-  clipped to the area, with layer names in Khmer or English.
-- **Workflows.** `khgis.recipe` runs four chains end to end:
+- **Khmer that reads correctly.** The interface, labels, layouts and PDF draw Khmer script properly, with
+  the Moul and Battambang fonts included.
+- **Data for Cambodia, built in.** 25 provinces, 209 districts and 1,702 communes (2024), the 2008 census,
+  geology and protected areas. It is the first country pack; for other countries, KHGIS finds open data online.
+- **One-click area loading (Cambodia).** `khgis.loadArea` takes a province or district and adds its boundary plus
+  roads, rivers, schools, health facilities and villages from OpenStreetMap, named in Khmer or English.
+- **Workflows (Cambodia).** `khgis.recipe` runs four chains end to end:
   | id | what it answers |
   |---|---|
   | `floodExposure` | villages within a distance of rivers and water |
@@ -98,7 +126,7 @@ A4 map — are single commands.
   its Processing algorithms — QGIS's and every installed QGIS plugin's — run on KHGIS layers from
   the Processing Toolbox and the Vector and Raster menus; the web app uses a QGIS bridge service
   (`packaging/qgis-bridge`). See [QGIS layout and QGIS plugins](docs/user-guide/qgis.md).
-- **LEE RS Lab, built in.** A remote sensing lab after the LEE RS Lab QGIS plugin, docked beside
+- **LEE RS Lab, built in.** A remote sensing lab for any place in the world, after the LEE RS Lab QGIS plugin, docked beside
   Layer Styling and in **Raster › LEE RS Lab**: a province, district, commune, the view or your
   own polygon; Sentinel-2, Landsat 4–9, Sentinel-1, Copernicus DEM, WorldCover, Esri land cover or
   JRC water, clouds masked, median composites and multi-season stacks; spectral profiles,
@@ -129,7 +157,7 @@ A4 map — are single commands.
   turn the map, or use Orbit, to see them from any side, on the flat map or the globe.
 - **Cambodia 3D.** **View › Open in Cambodia 3D** opens the middle of the map in
   [Cambodia 3D](https://khgeo.github.io/cambodia-3d/): terrain, imagery, trees, houses and roads.
-- **A Cambodia-aware assistant.** The bundled `cambodia` skill understands province names in
+- **An assistant that knows Cambodia.** The bundled `cambodia` skill understands province names in
   Khmer, English and loose romanisations ("Kompong Cham", "Siemreap"), and replies in Khmer when
   you write in Khmer.
 
@@ -141,7 +169,10 @@ districts.
 
 ## Get KHGIS
 
-Build from source (Rust 1.90 or later):
+- **In the browser:** [khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/), nothing to install.
+- **On your computer:** installers for Windows, macOS and Linux are on the
+  [releases page](https://github.com/khgeo/KHGIS/releases). They are development builds for now.
+- **From source** (Rust 1.92 or later):
 
 ```sh
 git clone https://github.com/khgeo/KHGIS
@@ -156,7 +187,7 @@ cargo run --release -p rustgis
 
 ```sh
 cargo run --release -p rustgis                  # the desktop app
-cargo run --release -p rustgis -- data.geojson  # open data (or a .rgis project)
+cargo run --release -p rustgis -- data.geojson  # open data (or a .kgis project)
 ```
 
 Every action is a command, so the Cambodia tools work from the command line too:
@@ -167,12 +198,13 @@ rustgis-cli run \
   --cmd 'khgis.loadArea={"province":"Kandal","themes":["water","places"],"lang":"km"}' \
   --cmd 'khgis.recipe={"id":"floodExposure","distance":3,"lang":"km"}' \
   --cmd 'khgis.autoLayout={"lang":"km"}' \
-  --save kandal.rgis
+  --save kandal.kgis
 ```
 
 ## License and credits
 
-KHGIS is licensed under [Apache-2.0](LICENSE). Its engine comes from an open-source project by
+KHGIS is made by YAM Sarath ([@khgeo](https://github.com/khgeo)) and licensed under
+[Apache-2.0](LICENSE). Its engine comes from [RustGIS](https://github.com/opengeos/RustGIS), an open-source project by
 Qiusheng Wu ([@giswqs](https://github.com/giswqs)) and its contributors, under the same licence;
 its copyright notice is kept in [LICENSE](LICENSE), as the licence asks.
 

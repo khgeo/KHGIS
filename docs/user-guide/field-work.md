@@ -223,7 +223,7 @@ are never removed by themselves. **Remove Unused Copies**, in the More sheet, fi
 project in the window doesn't use, says how many there are and how much room they take, and
 removes them once you agree. A copy still being made is kept.
 
-A project (`.rgis`) opened with **Open Project** is different: **Save** writes it back to the file
+A project (`.kgis`) opened with **Open Project** is different: **Save** writes it back to the file
 it was opened from, where the system lets the app write there (the device's storage, and storage
 apps that allow it). **Save As** asks where, and **Save** then writes to the file chosen. Where the
 app may not write the original (a read-only file, a field package, a project recovered after a
@@ -491,9 +491,9 @@ guess its home from names. After verifying which original home offline area it b
 user can explicitly recover it from the native command line:
 
 ```sh
-rustgis-cli run --project home.rgis \
+rustgis-cli run --project home.kgis \
   --cmd 'offline.bringBack={"path":"legacy-return.rgisfield","legacyArea":"Site"}' \
-  --save recovered-home.rgis
+  --save recovered-home.kgis
 ```
 
 `legacyArea` accepts entirely ID-less returns and direct User dispatch. Assistant, MCP, plugin
@@ -506,7 +506,7 @@ If the older field copy was saved as a plain `.rgis` project, send its existing 
 first with the explicit legacy-return option:
 
 ```sh
-rustgis-cli run --project edited-field.rgis \
+rustgis-cli run --project edited-field.kgis \
   --cmd 'offline.package={"path":"legacy-return.rgisfield","legacyReturn":true}'
 ```
 

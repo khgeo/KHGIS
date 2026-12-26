@@ -1,9 +1,5 @@
 # AI Assistant
 
-<figure markdown="span">
-  ![The AI Assistant pane: asked for the five most populous African countries, it read the Countries table, selected them and zoomed to them](https://assets.rustgis.app/images/assistant.webp)
-  <figcaption>The AI Assistant selects the five most populous African countries and zooms to them.</figcaption>
-</figure>
 
 **Analyze › AI Assistant** (also View › Windows, or Command Search) opens a chat pane. Ask a
 question about your data or say what to do with the map, and the assistant answers by running
@@ -61,7 +57,7 @@ set up in the desktop interface.
 
 ## Turning the assistant off
 
-The AI Assistant is an [extension](index.md#extensions), on until you turn it off in
+The AI Assistant is an [extension](window.md#extensions), on until you turn it off in
 **Plugins › Extensions** (on a phone, in the desktop interface). While it is off, its pane, its
 buttons and its entries in Command Search, the Keyboard Shortcuts editor, the Quick Access
 Toolbar and the macOS menu bar are gone, and `ui.pane.assistant` is refused, from a shortcut you
@@ -379,7 +375,7 @@ fetch the USGS stream gauges in Texas and add them to the map."
   **Approve agents' actions without asking** explicitly bypasses this queue for these local
   agents and allows subsequent delegations without confirmation; turn it on only if you trust
   the agent and its inputs. It also selects the agent's own full-access mode where available.
-- **Its work is kept.** Each task gets a folder in `Documents/RustGIS/Agent work`, and what the
+- **Its work is kept.** Each task gets a folder in `Documents/KHGIS/Agent work`, and what the
   agent adds to the map comes from there. The assistant's reply names the folder.
 - **Its relay token carries its thread's permission.** It reaches the map through the MCP relay
   with a token of its own, which KHGIS revokes when the thread ends. **Stop** in its window, or

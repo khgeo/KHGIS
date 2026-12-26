@@ -193,19 +193,7 @@ visits.
 
 ## Website analytics
 
-The websites we host, the documentation at [rustgis.app](https://rustgis.app) and the web app at
-[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/), use Google Analytics 4 to count page visits and see
-which pages are used. Google receives your IP address, the page you are on, the referring page and
-general device and browser information, and sets its own cookies in your browser. It is governed
-by [Google's privacy policy](https://policies.google.com/privacy).
-
-KHGIS does not send layer contents, files or projects to Google Analytics. The web app's
-page-view event reports its address trimmed to the site and path (`https://khgeo.github.io/KHGIS/`),
-without the query string or map hash; its referring address is trimmed the same way. The
-documentation reports the standard page address, which can include a query string, such as the
-words of a site search.
-
-You can block analytics with a content blocker or your browser's tracking protection; the sites
-work normally without them. Analytics run only on the sites we host: the measurement ID is added
-when those sites are deployed, so the desktop app, the command line, the Android and iOS apps
-and any copy you build yourself never load them.
+The KHGIS web app and this documentation, both at
+[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/), carry no analytics and set no tracking cookies.
+They are hosted on GitHub Pages, and GitHub logs visitors' IP addresses for security, as its
+[privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) describes.

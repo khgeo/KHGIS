@@ -1,49 +1,12 @@
-# Video Tutorials
-
-Recorded walkthroughs of KHGIS, oldest first: start at the top for a guided tour, or jump to
-the one that matches your task. Every video is part of the
-[KHGIS playlist](https://www.youtube.com/playlist?list=PLBQuwPke8dNI) on the Open Geospatial
-Solutions channel; subscribe there to catch new ones.
-
-For written, step-by-step versions of the same workflows, see
-[Getting Started](getting-started.md) and the [User Guide](user-guide/index.md).
-
-[Watch the full playlist](https://www.youtube.com/playlist?list=PLBQuwPke8dNI){ .md-button .md-button--primary }
-
-## KHGIS: A Fast, Free GIS That Runs on Your Desktop and in Your Browser
+# Video
 
 <div class="video-embed">
-  <iframe src="https://www.youtube-nocookie.com/embed/XFhqlSiKn6U" title="KHGIS: A Fast, Free GIS That Runs on Your Desktop and in Your Browser" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/t9KHClgGL4s" title="KHGIS v0.1: one project, one file, one environment" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
 </div>
 
-**38:57 · November 2026 · [Watch on YouTube](https://youtu.be/XFhqlSiKn6U)**
+**KHGIS v0.1: one project, one file, one environment.** 6 min 17 s, December 2026,
+[watch on YouTube](https://youtu.be/t9KHClgGL4s).
 
-The full introduction, and the best place to start. Covers what KHGIS is and why it was
-built, then tours its main features: loading data, symbology, the attribute table,
-geoprocessing with 1,000+ GeoLibre/Whitebox tools, rasters, the 3D globe, web basemaps and the
-AI Assistant.
+A demo by YAM Sarath, on his channel ភូមិវិទ្យាបច្ចេកទេស (Technical Geography).
 
-Related: [Getting Started](getting-started.md) · [Data](user-guide/data.md) ·
-[Cartography](user-guide/cartography.md) · [Analysis](user-guide/analysis.md) ·
-[Maps and Basemaps](user-guide/maps.md) · [AI Assistant](user-guide/assistant.md)
-
-## KHGIS v0.1: One Project, One File, One Environment
-
-<div class="video-embed">
-  <iframe src="https://www.youtube-nocookie.com/embed/t9KHClgGL4s" title="KHGIS v0.1: One Project, One File, One Environment" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>
-</div>
-
-**6:17, December 2026, [Watch on YouTube](https://youtu.be/t9KHClgGL4s)**
-
-A demo by YAM Sarath, on his channel ភូមិវិទ្យាបច្ចេកទេស - Technical Geography.
-
-## More videos
-
-The channel also covers GeoLibre, GeoAI, DuckDB and geospatial Python more broadly:
-
-- [Open Geospatial Solutions on YouTube](https://youtube.com/@giswqs)
-- [GeoLibre playlist](https://www.youtube.com/playlist?list=PLAxJ4-o7ZoPf3nB7t3RKjQoYKvvswLdWL)
-- [GeoAI playlist](https://www.youtube.com/playlist?list=PLAxJ4-o7ZoPcvENqwaPa_QwbbkZ5sctZE)
-
-Have a workflow you would like covered? Open a
-[discussion](https://github.com/khgeo/KHGIS/discussions) and suggest it.
+To follow the same steps in writing, start with [Your first map](getting-started.md).

@@ -375,7 +375,7 @@ runs again from the top, with what it already made, printed or drew kept). **Sav
 
 ![The A4 layout of Kong Pisei district's land cover](../assets/screenshots/lee-map.jpg)
 
-**6 Map**: the A4 layout with a title made from the area and the date (in Khmer, e.g.
+**7 Map**: the A4 layout with a title made from the area and the date (in Khmer, e.g.
 *ផែនទីការប្រើប្រាស់ដី និងគម្របដី ស្រុក/ខណ្ឌ … ខេត្ត… ឆ្នាំ២០២៥*), the **PDF report** (an A4
 page with the map, north arrow, scale bar and legend, the class areas as a table and a bar
 chart, the accuracy and the largest changes, and the data credits, then saved as PDF), the
@@ -383,7 +383,7 @@ chart, the accuracy and the largest changes, and the data credits, then saved as
 
 <figure markdown="span">
   ![An A4 print layout titled LULC of Chheu Teal commune, 2026, with the land cover map, an overview map, a legend and data sources](../assets/screenshots/lee-map.jpg)
-  <figcaption>6 Map: the A4 layout of the land cover map, with an overview, legend, scale bar, graticule and data sources.</figcaption>
+  <figcaption>7 Map: the A4 layout of the land cover map, with an overview, legend, scale bar, graticule and data sources.</figcaption>
 </figure>
 
 Commands the lab uses, which scripts can use too: `raster.process` (`stack`, and `merge` with
@@ -516,7 +516,7 @@ A script can reach Earth Engine and nothing else: it can't read your projects or
 
 ## 3D relief map
 
-**3D relief map** in the LEE RS Lab's **6 Map** step (or `map.relief3d`) shows a land cover map
+**3D relief map** in the LEE RS Lab's **7 Map** step (or `map.relief3d`) shows a land cover map
 as a printed 3D poster does: the map draped over a DEM and lit by it. The DEM's light and shade
 are laid over the map with an Overlay blend (flat ground mid grey, which keeps the land cover's
 own colours; slopes turned from the sun darker, slopes facing it brighter, with cast shadows and
@@ -550,7 +550,7 @@ block, the paper's colour to hide them): they belong to the 3D view, not to a la
 when layers are hidden; turn the 3D view off with the terrain button to remove them. The command
 is `map.relief3dShade {"shade": 0.4, "strength": 0.7, "shadows": false, "walls": "#D9D2C5"}`.
 
-![Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
+![Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 7 Map step](../assets/screenshots/lee-relief3d.jpg)
 
 ```
 map.relief3d {"layer": "LULC 2023", "dem": "Cambodia_SRTM_DEM_30m", "area": "Aoral"}

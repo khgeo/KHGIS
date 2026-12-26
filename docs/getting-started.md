@@ -1,74 +1,70 @@
-# Getting Started
+# Your first map
 
-## Open the app
+In about ten minutes you will open a world map, colour it, ask it a question and save it as a PDF. No
+data of your own is needed.
 
-- **In the browser**: open [khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/). Nothing to install.
-- **On the desktop**: [install](installation.md) KHGIS and start it. On first launch it opens
-  the World Atlas sample: countries, cities, rivers and lakes from Natural Earth.
-- **From source**:
+## 1. Open KHGIS
 
-```sh
-cargo run --release -p rustgis -- --sample    # always opens the World Atlas sample
-cargo run --release -p rustgis -- places.geojson
-cargo run --release -p rustgis -- atlas.rgis   # a saved project
-cargo run --release -p rustgis -- lesson.rgispkg   # a project package, opened unsaved
-```
+Go to **[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/)** in Chrome, Edge, Firefox or Safari. To
+use the desktop program instead, see [Installation](installation.md).
 
-## Five minutes with the World Atlas
+The switch at the top right changes the language between **ខ្មែរ** and **EN**. Other languages are in
+**Settings › Language**.
 
-If you already changed the start-up settings, use **Project › New › World Atlas** to open the
-sample again. **Settings › Start-up › Start With** chooses what opens next time.
+## 2. Open the World Atlas
 
-1. **Explore.** Drag to pan, scroll to zoom, and click a country to see its attributes in a
-   pop-up. Press ++home++ for the full extent, or pick a place from **Home › Bookmarks**.
-2. **Style a layer.** Click *Countries* in the Layers pane, then open **Style › Symbology**.
-   In the Symbology pane, choose *Graduated Colors*, set *Field* to `pop_est` and pick a colour
-   scheme. *Unique Values* instead colours categories such as `continent`.
-3. **Select.** Open **Home › Select By Attributes**, choose *Countries* under *Input Rows*,
-   enter `continent = 'Asia'` under *Where*, and press *Apply*. Open the attribute table with
-   ++ctrl+t++. Rows and map features stay in sync.
-4. **Analyze.** Open **Analyze › Buffer**. Set *Input Features* to *Cities*, *Distance* to
-   `300`, *Units* to *Kilometers* and *Dissolve* to *All*, then press *Run*. The result is added
-   as a new layer, and the run is listed under **Analyze › History**.
-5. **Change the view.** **View › Globe** turns the map into a 3D globe; **View › Projection**
-   offers Equal Earth, Robinson and other projections. **Home › Add › Basemap** switches the basemap or
-   adds a web tile layer, and its **Celestial Bodies** take the map to the Moon or Mars.
-   Right-drag (or ++ctrl++-drag) turns and tilts the map; click the north arrow to reset it.
-6. **Share.** **Publish › Export Map** saves a PNG with labels and a scale bar. **Home › New
-   Layout** offers page sizes and **Publication Layout** presets for sheets (in one of seven styles) and figures;
-   its **Layout Wizard…**, also on **Publish › New**, builds one step by step.
-   Choose a page size for a page with a map frame, legend, north arrow and scale bar.
-   **Project › Save As** writes a `.rgis` project.
+Press ++ctrl+k++ (++cmd+k++ on a Mac), type `World Atlas` and press ++enter++. This opens a sample project with
+four layers: Cities, Rivers, Lakes and Countries.
 
-!!! tip "Command search"
-    Press ++ctrl+k++ to find any command or geoprocessing tool by name.
-    On macOS, use ++cmd++ in place of ++ctrl++ for shortcuts.
+![The World Atlas sample in KHGIS](assets/guide/en/window.jpg)
 
-## Your own data
+Drag the map to move it, and turn the mouse wheel to zoom. Click a country to see its figures.
 
-**Home › Add › Add Data** opens data files directly; its arrow offers other ways to add data,
-including delimited text, URLs and services. Shapefiles work in the browser too: pick or drop
-the `.shp` and `.dbf` together, with `.shx` and `.prj` if available, or use a ZIP containing
-them. **Home › Add › Data Sources** opens saved data connections and recent sources.
+!!! tip "Command Search finds everything"
+    If you can't find a button, press ++ctrl+k++ and type what you want: `buffer`, `globe`, `layout`.
 
-**Project › New › Map** starts a blank project. **Home › Add › Web Data** finds public satellite imagery,
-Overture Maps, OpenStreetMap, NASA Earthdata, open-data portals and more
-(see [Web Data](user-guide/web-data.md)). Desktop database connections include PostGIS,
-MySQL/MariaDB and SQL Server/Azure SQL. See [Data](user-guide/data.md) and
-[Supported Data Formats](user-guide/data-formats.md) for format and platform limits.
+## 3. Colour the countries
 
-## Ask the AI Assistant
+1. Click **Countries** in the Layers panel.
+2. In **Layer Styling** on the right, choose **Graduated**.
+3. Set **Field** to `pop_est`, the population.
+4. Set **Classes** to 5, and open **Color ramp** to try other colours.
 
-**Analyze › AI Assistant** opens a chat pane. Choose a model provider (Anthropic, OpenAI,
-your ChatGPT account, Gemini, OpenRouter, a local Ollama, or any OpenAI-compatible server) and ask, for example,
-"Which 5 countries have the largest GDP?" or "Label the cities and zoom to Tokyo".
-By default, the assistant asks before file, network and plugin operations. Undo restores
-project changes, not files already written. See [AI Assistant](user-guide/assistant.md).
+The map changes as you choose.
 
-## Next steps
+## 4. Ask a question
 
-- The [User Guide](user-guide/index.md) walks through every part of the app.
-- [Command Line](cli.md) shows how to script KHGIS with `rustgis-cli`.
-- [Plugins](plugins.md) shows how to add tools from the plugin registry, or write your own.
-- [Python](python.md) covers sessions, rendering and the interactive notebook map.
-- [MCP](mcp.md) connects external AI agents to KHGIS.
+*Which Asian countries have more than 50 million people?*
+
+1. Press ++ctrl+k++, type `Select By Attributes` and press ++enter++.
+2. Under **Where**, type:
+
+    ```
+    continent = 'Asia' AND pop_est > 50000000
+    ```
+
+3. KHGIS checks it as you type and says how many rows match. Press **Apply**.
+
+![Select By Attributes with a valid expression that matches 13 rows](assets/guide/en/select.jpg)
+
+Press ++ctrl+t++ for the attribute table. The 13 countries are outlined on the map.
+
+## 5. Make a page to print
+
+1. Choose **Project › New Print Layout**.
+2. The page already has the map, title, legend, north arrow and scale bar. Click one to select it, drag
+   it to move it, and change it under **Item Properties**.
+3. Choose **Layout › Export as PDF…**.
+
+![A print layout of the world map with a title, legend, north arrow and scale bar](assets/guide/en/layout.jpg)
+
+## 6. Save the project
+
+Press ++ctrl+s++. The project is one `.kgis` file with your maps, styles and layouts. In the browser it
+downloads to your computer, so check that the download finished before you close the page.
+
+## Next
+
+- [Add your own data](guide/data.md)
+- [Style the map](guide/style.md)
+- [Make an atlas](guide/atlas.md)

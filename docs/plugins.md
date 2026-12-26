@@ -5,7 +5,7 @@ Plugins add commands, geoprocessing tools and assistant skills to KHGIS. A plugi
 in the desktop app, on the command line and in the web app. [Process plugins](#process-plugins)
 run a local program instead and need the desktop app or command line.
 Parts of KHGIS itself that you can turn on or off without installing anything are
-[extensions](user-guide/index.md#extensions).
+[extensions](user-guide/window.md#extensions).
 
 Browse the [plugin catalog](https://plugins.rustgis.app/catalog/).
 [opengeos/rustgis-plugins](https://github.com/opengeos/rustgis-plugins) holds the registry,

@@ -8,7 +8,7 @@ documentation. KHGIS needs no model API key in this mode: the MCP client supplie
 
 ```sh
 rustgis-cli mcp --sample                # the World Atlas sample
-rustgis-cli mcp --data parcels.geojson  # your own data (--data more than once, or --project p.rgis)
+rustgis-cli mcp --data parcels.geojson  # your own data (--data more than once, or --project p.kgis)
 rustgis-cli mcp --yes                   # also allow file and network access
 rustgis-cli mcp --attach [--yes]        # the desktop app that is already open (its MCP Relay)
 ```
@@ -391,7 +391,7 @@ your operating-system account and their own tool permissions; a program allowed 
 relay token can use its native-client access described above.
 
 Local agents launched by the assistant use `Relay::grant_reviewed(auto)`, not an unrestricted
-run grant. With automatic approval off, gated tool calls wait in a RustGIS-side queue scoped to
+run grant. With automatic approval off, gated tool calls wait in a KHGIS-side queue scoped to
 that grant and exact message, including all tool calls in a batch. `--yes` and the general relay
 checkbox do not bypass it. An approval cannot revive an expired request; revoking the grant or
 stopping the relay cancels pending work. The approval wait has a separate 15-minute bound;

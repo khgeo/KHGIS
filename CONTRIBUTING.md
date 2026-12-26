@@ -54,7 +54,7 @@ proposal gets no reply.
 
 Roadmap themes are not releases or an order. A pull request that lands a roadmap item removes it
 from the roadmap, or narrows it to what is left; one that lands an item of the
-[GeoLibre parity checklist](docs/geolibre-parity.md) updates that file. Either change goes in the same pull
+[GeoLibre parity checklist](https://github.com/opengeos/RustGIS/blob/main/docs/geolibre-parity.md) updates that file. Either change goes in the same pull
 request.
 
 ## Adding an AI provider

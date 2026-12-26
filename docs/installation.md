@@ -1,13 +1,32 @@
 # Installation
 
-KHGIS is the Khmer and Cambodian edition of [KHGIS](https://github.com/khgeo/KHGIS). It has
-no installers of its own yet: use it in the browser, or build the desktop app from source.
-
 ## In the browser
 
-Open **[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/)**. Nothing to install: the
-whole app runs in the browser, in Khmer or English, and your files stay on your computer. It is
-rebuilt from the [KHGIS repository](https://github.com/khgeo/KHGIS) each time it changes.
+Open **[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/)**. There is nothing to install, and files
+you open stay on your computer. Use a recent Chrome, Edge, Firefox or Safari. You can also
+[install the page as an app](#install-the-web-app), on a phone too.
+
+## On your computer
+
+Choose the desktop program for large data, databases, GDAL formats and your own QGIS. Download it from the
+[releases page](https://github.com/khgeo/KHGIS/releases):
+
+| Computer | File |
+| --- | --- |
+| Windows | `…-windows-x86_64-setup.exe`, or `…-portable.zip` to run without installing |
+| Mac with Apple Silicon | `…-macos-aarch64.dmg` |
+| Mac with Intel | `…-macos-x86_64.dmg` |
+| Linux | `…-linux-x86_64.AppImage`, or the `.deb` or `.rpm` |
+
+!!! note "These are development builds"
+    The files marked *dev* are built from the newest code, so new tools arrive first and may still have
+    faults. Keep a copy of important projects.
+
+The installers aren't signed yet. On Windows, SmartScreen asks the first time: choose **More info › Run
+anyway**. On a Mac, choose **System Settings › Privacy & Security › Open Anyway**. Download only from the
+page above.
+
+**Help › Check for Updates…** offers the newest build.
 
 ## From source
 
@@ -34,12 +53,9 @@ RUSTGIS_DATA_DIR=/path/to/data cargo build --release
 
 | Platform | Status |
 | --- | --- |
-| Linux (X11 and Wayland) | Supported |
-| macOS | Supported |
-| Windows | Supported |
-| Android | The [field app](user-guide/field-work.md) from [Google Play](https://play.google.com/store/apps/details?id=org.rustgis.mobile), or the signed APKs with each release from v0.7.0 on |
-| iOS and iPadOS | The [field app](user-guide/field-work.md) from the [App Store](https://apps.apple.com/app/rustgis/id6834987896) |
-| Web browser | Supported: [khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/) (WebGPU or WebGL2), installable as an app on iOS, Android and desktops ([how](#install-the-web-app)) |
+| Web browser | Supported, with WebGPU or WebGL2 |
+| Windows, macOS, Linux | Supported |
+| Android, iPhone and iPad | In the phone's browser, with the [touch interface](guide/phone.md). There is no KHGIS app in the stores yet |
 
 ## Web app
 
@@ -47,7 +63,7 @@ KHGIS also runs in the browser, compiled to WebAssembly: open
 **[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/)**. It is the same app, with these differences:
 
 - **Open** and **Add Data** use the browser's file picker, and you can drop files on the page.
-  GeoJSON, CSV, GeoTIFF, ASCII grids, `.rgis` projects and the other formats in
+  GeoJSON, CSV, GeoTIFF, ASCII grids, `.kgis` projects and the other formats in
   [Data formats](user-guide/data-formats.md) work; pick or drop a Shapefile's `.shp` and `.dbf`
   together (with its `.shx` and `.prj` if it has them), or its zip.
 - **Save** and **Export** download the file. **Save As**, and the first **Save** of a project,
@@ -90,7 +106,7 @@ A MapLibre-style position after a `#` places the map: `#zoom/latitude/longitude/
 the last two optional, so `?style=<address>#15.5/40.7484/-73.9857/30/60` opens a style tilted over
 Midtown Manhattan.
 
-`?project=<address>` opens a whole project by its web address: a `.rgis` file (or a
+`?project=<address>` opens a whole project by its web address: a `.kgis` file (or a
 `.rgispkg` package), or any address that answers with a project's JSON, such as an API that
 builds the project on the fly. Its maps, layers, symbology and view open as saved, so one link
 shares a styled map. The project replaces the start-up one, so `?data=`, `?stac=`, `?style=`,
@@ -116,11 +132,11 @@ the project with the page that frames it through `postMessage` (the messages are
 
 The web app installs like an app on phones, tablets and computers, with its own icon and a window
 without the browser's toolbars, and starts without a network connection once it has been opened
-online. Nothing is downloaded from an app store, and it updates itself from web.rustgis.app.
+online. Nothing is downloaded from an app store, and it updates itself from khgeo.github.io/KHGIS.
 
 | Platform | How |
 | --- | --- |
-| iPhone and iPad | Open web.rustgis.app in Safari, tap **Share**, then **Add to Home Screen** |
+| iPhone and iPad | Open khgeo.github.io/KHGIS in Safari, tap **Share**, then **Add to Home Screen** |
 | Android | Open it in Chrome, tap the **⋮** menu, then **Install app** (or **Add to Home screen**) |
 | Windows, macOS, Linux, ChromeOS | In Chrome or Edge, click the install icon at the right of the address bar (or **⋮ › Cast, save and share › Install page as app**) |
 | Mac (Safari 17 or later) | **File › Add to Dock** |
@@ -152,7 +168,7 @@ stale cache.
 
 ### Self-host the static build
 
-Download `RustGIS-<version>-web.zip` from the
+Download `KHGIS-<version>-web.zip` from the
 [GitHub release](https://github.com/khgeo/KHGIS/releases) and unzip it into a directory of
 its own (or the document root, if the server serves nothing else). Serve it over HTTP, rather
 than opening `index.html` as a local file. For a local preview, run `python3 -m http.server 8080`
@@ -186,7 +202,7 @@ docker run --rm -p 8080:8080 rustgis
 
 The image holds only the built files and runs nginx as a non-root user on port 8080. Its pages
 check for a newer build on every load, so the app's new-version notice offers the next image you
-deploy. Unlike web.rustgis.app, it carries no analytics. Put it behind a reverse proxy that
+deploy. It carries no analytics. Put it behind a reverse proxy that
 serves HTTPS: browsers install the app and start its service worker only over HTTPS (or on
 `localhost`). The app's addresses are relative, so the proxy can also serve it under a path,
 such as `https://example.com/rustgis/`, passing requests on without the path. Signing in to

@@ -5,7 +5,7 @@ linked issues over this page._
 
 This page lists the work planned for KHGIS and where help is most useful; details of each item
 live in its linked issue. Gaps nobody has planned are listed in the
-[GeoLibre parity checklist](docs/geolibre-parity.md) without a theme.
+[GeoLibre parity checklist](https://github.com/opengeos/RustGIS/blob/main/docs/geolibre-parity.md) without a theme.
 
 ## Goals
 - **What exists works.** A feature that crashes, misreads data or is undocumented costs more
@@ -48,7 +48,7 @@ Before proposing something, check that KHGIS doesn't already do it: the
 live lists of commands and geoprocessing tools (`rustgis-cli commands`, `rustgis-cli tools`; over
 MCP, `search_commands` and `search_tools`).
 
-The [GeoLibre parity checklist](docs/geolibre-parity.md) compares KHGIS with GeoLibre feature by feature: a
+The [GeoLibre parity checklist](https://github.com/opengeos/RustGIS/blob/main/docs/geolibre-parity.md) compares KHGIS with GeoLibre feature by feature: a
 source of ideas, not a plan ([#951](https://github.com/opengeos/RustGIS/discussions/951)). Issues
 labelled [good first issue](https://github.com/opengeos/RustGIS/labels/good%20first%20issue) are a
 place to start.

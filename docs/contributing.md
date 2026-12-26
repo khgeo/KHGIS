@@ -414,7 +414,7 @@ pane (see [AI Assistant](user-guide/assistant.md#choosing-a-model)).
 3. Refresh third-party notices if dependencies changed (`cargo xtask notices`).
 4. Run the **Release dry run** workflow, which checks the version and builds the desktop/CLI
    packages without publishing anything:
-   `gh workflow run release-dry-run.yml -R opengeos/RustGIS --ref main -f version=<version>`
+   `gh workflow run release-dry-run.yml -R khgeo/KHGIS --ref main -f version=<version>`
 5. When it passes, publish a GitHub release tagged `v<version>` (the tag must match `Cargo.toml`).
 
 The **Release** workflow then builds and attaches the Windows installers, zip and MSIX, the

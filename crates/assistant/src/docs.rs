@@ -18,13 +18,28 @@ macro_rules! pages {
     };
 }
 
-/// Every page, in the site's order.
+/// Every English page, in the site's order. The Khmer guide (`docs/km/`) says the same as `guide/`
+/// and is on the site only, to keep the browser download small.
 pub const PAGES: &[Page] = pages![
     "index.md",
     "installation.md",
     "getting-started.md",
     "videos.md",
+    "about.md",
     "user-guide/index.md",
+    "guide/data.md",
+    "guide/style.md",
+    "guide/analysis.md",
+    "guide/editing.md",
+    "guide/tables.md",
+    "guide/remote-sensing.md",
+    "guide/layout.md",
+    "guide/atlas.md",
+    "guide/phone.md",
+    "guide/connect.md",
+    "guide/cambodia.md",
+    "guide/help.md",
+    "user-guide/window.md",
     "user-guide/data.md",
     "user-guide/web-data.md",
     "user-guide/data-formats.md",
@@ -41,10 +56,7 @@ pub const PAGES: &[Page] = pages![
     "user-guide/field-work.md",
     "user-guide/assistant.md",
     "user-guide/qgis.md",
-    "comparison/index.md",
-    "comparison/geolibre.md",
     "comparison/qgis.md",
-    "geolibre-parity.md",
     "cli.md",
     "python.md",
     "mcp.md",
@@ -56,7 +68,6 @@ pub const PAGES: &[Page] = pages![
     "maintaining.md",
     "acknowledgements.md",
     "citation.md",
-    "sponsor.md",
     "privacy.md",
 ];
 

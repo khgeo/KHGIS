@@ -3,7 +3,7 @@
 ## Layouts
 
 <figure markdown="span">
-  ![A landscape A4 page layout with a map frame, title, legend, north arrow and scale bar, and the Publish tab open](https://assets.rustgis.app/images/layout.webp)
+  ![A page layout with a map frame, title, legend, north arrow and scale bar](../assets/guide/en/layout.jpg)
   <figcaption>A page layout with a map frame, title, legend, north arrow and scale bar.</figcaption>
 </figure>
 

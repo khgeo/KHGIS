@@ -105,7 +105,7 @@ fn start(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 .color(t.accent_text),
         );
     });
-    ui.label(egui::RichText::new(tl!("GIS and remote sensing for Cambodia, in Khmer and English.")).color(t.text_dim));
+    ui.label(egui::RichText::new(tl!("Mapping, GIS and remote sensing for anywhere in the world.")).color(t.text_dim));
     ui.add_space(24.0);
     ui.label(egui::RichText::new(tl!("New Project")).font(semibold(15.0)));
     ui.add_space(8.0);
@@ -202,6 +202,8 @@ fn about(ui: &mut Ui, t: &Tokens) {
         regular(12.5),
         t.text,
     );
+    ui.add_space(6.0);
+    crate::i18n::paragraph(ui, crate::chrome::ABOUT_SCOPE, regular(12.5), t.text);
     ui.add_space(4.0);
     crate::chrome::project_links(ui);
     ui.add_space(8.0);

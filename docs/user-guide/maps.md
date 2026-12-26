@@ -4,7 +4,7 @@ A project holds one or more maps (**Home › Project › New Map**), each with i
 projection, bookmarks and view settings. Maps open as tabs above the map view. In the Browser,
 right-click a map to rename, duplicate or delete it; the project always keeps at least one map.
 For selecting, grouping, reordering and copying layers between maps, see
-[The window](index.md#the-window).
+[The window](window.md#the-window).
 
 ## Navigating
 
@@ -94,10 +94,6 @@ frames take their own bearing and pitch (see [Layouts](layouts.md)), and the glo
 the same way: tilted, its camera swings back about the centre of view, so the horizon comes into
 sight past the curve of the Earth.
 
-<figure markdown="span">
-  ![Countries extruded by population on a map tilted 55° and turned 20°, lit and shaded, with labels on their roofs](https://assets.rustgis.app/images/extrusion.webp)
-  <figcaption>Countries extruded by population on a map tilted 55°.</figcaption>
-</figure>
 
 **Terrain** gives a tilted map relief, as MapLibre's terrain does: the map is draped over the
 ground's heights, labels and point markers stand on it, and nearer slopes hide what lies behind
@@ -277,10 +273,6 @@ toward black at the outline and fading inward, as relief artists draw the edge o
 `"shore"` sets how dark it is at the outline, 0 (none) to 1 (black), 0.35 by default. It is
 drawn with the water layer, so it shows only where that layer is drawn.
 
-<figure markdown="span">
-  ![Mount Rainier in USGS imagery draped over Terrarium elevation tiles, tilted 65°](https://assets.rustgis.app/images/terrain.webp)
-  <figcaption>Mount Rainier: USGS imagery draped over Terrarium elevation tiles.</figcaption>
-</figure>
 
 **Export Orbit** (`map.exportOrbit`, on desktop) writes a turn of the view about its centre as an
 animation: a tilted map with relief reads best when it moves. It turns the bearing by `"turn"`
@@ -303,7 +295,7 @@ and writes nothing. From a script or the command line the command runs to its en
 answers:
 
 ```bash
-rustgis-cli run --cmd 'project.open={"path":"massif.rgis"}' --cmd 'map.setPitch={"pitch":60}' --cmd 'map.exportOrbit={"path":"massif.gif","frames":72,"width":800,"height":500}'
+rustgis-cli run --cmd 'project.open={"path":"massif.kgis"}' --cmd 'map.setPitch={"pitch":60}' --cmd 'map.exportOrbit={"path":"massif.gif","frames":72,"width":800,"height":500}'
 ```
 
 **Export Block** (`map.exportBlock`, on desktop) writes a map's block diagram as a 3D model, for
@@ -326,7 +318,7 @@ waited for, up to a minute); from a script or the command line it runs to its en
 answers:
 
 ```bash
-rustgis-cli run --cmd 'project.open={"path":"massif.rgis"}' --cmd 'map.exportBlock={"path":"massif.glb","texture":4096}'
+rustgis-cli run --cmd 'project.open={"path":"massif.kgis"}' --cmd 'map.exportBlock={"path":"massif.glb","texture":4096}'
 ```
 
 MapLibre map links carry a view in their address, as
@@ -548,10 +540,6 @@ a site. It opens on the centre of the map view, a third of the view around it.
 
 ## Basemaps
 
-<figure markdown="span">
-  ![A MapLibre style from OpenFreeMap drawn over Paris, with the Basemap gallery listing the built-in basemaps and the web tile layer](https://assets.rustgis.app/images/tiles.webp)
-  <figcaption>An OpenFreeMap MapLibre style over Paris, and the Basemap gallery.</figcaption>
-</figure>
 
 **Home › Add › Basemap** offers five built-in basemaps drawn from a world outline (Paper, Midnight,
 Ocean, Atlas, Blank), which need no network, and web tile layers over them. On Blank, **Paper
@@ -686,7 +674,7 @@ Search). CLI, Python, MCP and the Assistant use
 `map.reloadTiles={"index":0}`; `"name"` or catalog `"id"` can select the archive instead.
 No replacement path is accepted. The desktop app also watches the archive (and an MBTiles file's
 `-wal` and `-journal`) and marks its row **(changed on disk)** with a notification offering
-**Reload Data**; see [Changed on disk](index.md#reload-data). KHGIS doesn't reload it until you choose.
+**Reload Data**; see [Changed on disk](window.md#reload-data). KHGIS doesn't reload it until you choose.
 Reload rereads that archive's metadata and tiles without clearing other archives or web layers.
 The layer keeps its name, visibility, opacity, blend, drawing order, source-layer visibility,
 style and other presentation settings; the map's view stays where it is. Undo cannot restore
@@ -776,10 +764,6 @@ rustgis-cli run --cmd 'service.add={"url":"https://wms.geo.admin.ch/","layer":"c
 
 ### Other worlds
 
-<figure markdown="span">
-  ![Mars on the 3D globe, on the Viking mosaic, with Valles Marineris across the middle](https://assets.rustgis.app/images/mars-globe.webp)
-  <figcaption>Mars on the globe, on the Viking mosaic: Valles Marineris crosses the middle.</figcaption>
-</figure>
 
 A map can be on the Moon, Mars or another body instead of the Earth. Pick the body from the
 planet button at the top of the Layers pane, or under **Celestial Bodies** in the Basemap
@@ -802,10 +786,6 @@ adds what browsers need, reprojects the USGS mosaics and caches the tiles. From 
 `map.body={"name": "mars"}` (`"basemap"` picks another of its basemaps, or `false` adds none, still
 taking other bodies' basemaps off) and `map.bodies`.
 
-<figure markdown="span">
-  ![The Moon's near side on the LOLA hillshaded albedo basemap, its maria dark among the cratered highlands](https://assets.rustgis.app/images/moon.webp)
-  <figcaption>The Moon's near side on LOLA's hillshaded albedo.</figcaption>
-</figure>
 
 ### Worldview
 
@@ -996,7 +976,7 @@ project's system or that of the map's first layer with one, and Apply draws the 
 ## Globe
 
 <figure markdown="span">
-  ![The World Atlas on the 3D globe, with the View tab open](https://assets.rustgis.app/images/globe.webp)
+  ![The World Atlas on the 3D globe](../assets/guide/en/globe.jpg)
   <figcaption>The World Atlas on the 3D globe.</figcaption>
 </figure>
 
@@ -1050,10 +1030,6 @@ The grid's numbers and circles are drawn on a flat map, in exports and in layout
 
 ## View effects
 
-<figure markdown="span">
-  ![Dark mode over Europe on the Midnight basemap, with the View tab open](https://assets.rustgis.app/images/dark.webp)
-  <figcaption>Dark mode on the Midnight basemap.</figcaption>
-</figure>
 
 The View tab adds effects drawn over the map: **Illumination** (day and night shading for a time,
 with twilight), **Weather** (haze, fog, rain, snow), **Visual Effect** (vignette, edges, the stars around the globe), **Camera

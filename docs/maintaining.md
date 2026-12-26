@@ -3,7 +3,7 @@
 This page is for the [maintainers](https://github.com/orgs/opengeos/teams/rustgis-maintainers):
 who approves a coordinate-first change, what happens when a proposal gets no reply, and what
 reviewers check on saved files and dependencies. Contributors need only
-[CONTRIBUTING.md](https://github.com/opengeos/RustGIS/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/khgeo/KHGIS/blob/main/CONTRIBUTING.md).
 
 ## Who approves a coordinate-first change
 

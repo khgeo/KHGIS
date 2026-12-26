@@ -1,7 +1,7 @@
 # Python
 
 [![PyPI](https://img.shields.io/pypi/v/rustgis.svg)](https://pypi.org/project/rustgis/)
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/opengeos/RustGIS/blob/main/apps/rustgis-python/examples/getting-started.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/khgeo/KHGIS/blob/main/apps/rustgis-python/examples/getting-started.ipynb)
 
 The `rustgis` package runs the KHGIS engine inside Python, headless. It opens data and
 projects, runs engine commands and geoprocessing tools, styles layers, renders maps and saves
@@ -16,7 +16,7 @@ pip install rustgis               # pip install "rustgis[geopandas]" for GeoData
 ```
 
 A [getting-started notebook](https://github.com/khgeo/KHGIS/blob/main/apps/rustgis-python/examples/getting-started.ipynb) walks
-through what follows; [open it in Colab](https://colab.research.google.com/github/opengeos/RustGIS/blob/main/apps/rustgis-python/examples/getting-started.ipynb) to try it without installing anything.
+through what follows; [open it in Colab](https://colab.research.google.com/github/khgeo/KHGIS/blob/main/apps/rustgis-python/examples/getting-started.ipynb) to try it without installing anything.
 
 ## A first session
 
@@ -29,7 +29,7 @@ buffers = s.run_tool("buffer", input=s["Cities"], distance=100)
 s["Countries"].style("graduated", field="pop_est")
 s.zoom_to(buffers)
 s.to_png("map.png", width=1600, height=900)
-s.save("atlas.rgis")
+s.save("atlas.kgis")
 ```
 
 In Jupyter, a session on the last line of a cell shows its map as a picture. For the app itself,
@@ -113,7 +113,7 @@ m.set_center(10, 50, scale=5_000_000)
 m.add_tiles("https://tile.openstreetmap.org/{z}/{x}/{y}.png", name="OpenStreetMap")
 
 m.info()["center"]                                  # where the app's map is now
-m.save("sites.rgis")                                # with what was done in the app
+m.save("sites.kgis")                                # with what was done in the app
 m.run_in_app("ui.language", code="de")              # a command only the app has
 ```
 
@@ -351,7 +351,7 @@ only), as Load All Features does, and rows that can't be read are left out and s
 FlatGeobuf, GeoPackage or GeoParquet it writes a chunk at a time where the source allows;
 otherwise it reads the layer whole too.
 
-Open an existing project with `Session(project="atlas.rgis")` or `s.open("atlas.rgis")`.
+Open an existing project with `Session(project="atlas.kgis")` or `s.open("atlas.kgis")`.
 `s.project_json()` returns JSON with the same credential removal as Save, with notices available
 through `s.notices()`. Like Save, this explicit serialization retains a bounded, process-local
 credential-restoration snapshot for reopening its exact text; repeated identical text replaces

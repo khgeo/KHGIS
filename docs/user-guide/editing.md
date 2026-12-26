@@ -80,10 +80,6 @@ recorded parcel, which can differ from the mapped boundary.
 
 ## Modifying features
 
-<figure markdown="span">
-  ![Edit Vertices on Lake Victoria: square vertex handles and round midpoint handles around the selected lake](https://assets.rustgis.app/images/editing.webp)
-  <figcaption>Edit Vertices: drag a square handle to move a vertex, a round one to add a vertex.</figcaption>
-</figure>
 
 The Edit tab's **Edit** button turns feature editing on or off for the map; with it off,
 feature creation, geometry changes and attribute edits are disabled. The Editing pane

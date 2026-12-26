@@ -57,3 +57,34 @@ img.store-badge-play {
   height: auto;
   width: 100%;
 }
+
+/* Khmer: a font that has the script (the landing page's copy, at /about/), without the letter spacing
+   that pulls its clusters apart. */
+@font-face {
+  font-family: "KHGIS Khmer";
+  src: url("../../about/NotoSansKhmer-Regular.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+1780-17FF, U+19E0-19FF, U+200B-200D, U+25CC;
+}
+
+body,
+input {
+  font-family: "KHGIS Khmer", var(--md-text-font, "Roboto"), -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  letter-spacing: normal;
+}
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset .md-button,
+.md-nav,
+.md-tabs {
+  letter-spacing: normal;
+}
+
+/* Screenshots stand off the page. */
+.md-content img[src*="/guide/"],
+.md-content img[src*="/screenshots/"] {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.3rem;
+}

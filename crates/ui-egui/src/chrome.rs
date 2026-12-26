@@ -2242,6 +2242,9 @@ pub(crate) fn licence_links(ui: &mut egui::Ui) {
     });
 }
 
+/// Where KHGIS works and who makes it, in both About screens.
+pub(crate) const ABOUT_SCOPE: &str = "It works anywhere in the world, with maps, satellite imagery, field work, reports and atlases in one project file. Data for Cambodia is built in. KHGIS is made by YAM Sarath.";
+
 pub fn about(app: &mut RustGisApp, ctx: &egui::Context) {
     if app.ui.about {
         let logo_tex = app.logo(ctx);
@@ -2267,6 +2270,8 @@ pub fn about(app: &mut RustGisApp, ctx: &egui::Context) {
                 regular(12.5),
                 t.text,
             );
+            ui.add_space(4.0);
+            crate::i18n::paragraph(ui, ABOUT_SCOPE, regular(12.5), t.text);
             ui.add_space(4.0);
             project_links(ui);
             ui.add_space(6.0);

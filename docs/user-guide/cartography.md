@@ -3,8 +3,8 @@
 ## Symbology
 
 <figure markdown="span">
-  ![The Style tab and the Symbology pane with graduated colours; the larger African countries are selected on the map and in the attribute table](https://assets.rustgis.app/images/symbology-table.webp)
-  <figcaption>Graduated colours in the Symbology pane, with a selection synced between map and table.</figcaption>
+  ![Graduated colours for the Countries layer in Layer Styling](../assets/guide/en/window.jpg)
+  <figcaption>Graduated colours for the Countries layer in Layer Styling.</figcaption>
 </figure>
 
 <figure markdown="span">
@@ -1012,10 +1012,6 @@ Turn labels on per layer (Labeling › Labels › **Label**), then:
   it. Web Style and Web Layer exports (**Publish › Share As**) use Default only, and have no labels
   when Default is hidden.
 
-<figure markdown="span">
-  ![Europe with the Countries and Cities labelled; the city names sit above and to the right of their points](https://assets.rustgis.app/images/labels.webp)
-  <figcaption>City labels placed above and to the right of their points, beside the country labels.</figcaption>
-</figure>
 
 ## Layer properties
 

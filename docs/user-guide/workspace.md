@@ -35,7 +35,7 @@ file needs this version or a later one: an older release refuses it, naming
 longitude/latitude are saved as before and don't need it.
 
 **Open** also accepts a project package (`.rgispkg`), as do drag-and-drop and the desktop
-command line. A package opens as a new, unsaved project; Save writes a plain `.rgis` file.
+command line. A package opens as a new, unsaved project; Save writes a plain `.kgis` file.
 Opening or creating a project clears undo history; saving does not.
 
 A project, package, template, map, layer or style file, or a field package brought back, received
@@ -45,7 +45,7 @@ open from your own disk reaches your own servers as before. Either way, opening 
 such addresses says how many, and names the first three. One that something received from the
 internet named earlier in the session stays held, and the notice says so.
 
-This version already reads format 2, a newer `.rgis` format
+This version already reads format 2, a newer `.kgis` format
 ([#1853](https://github.com/khgeo/KHGIS/issues/1853)), when the file needs nothing this
 version lacks, and saves it in the format it writes today. A project, package, template, map,
 layer or layout file that needs something this version can't read (what it lists under `requires`) is
@@ -589,7 +589,7 @@ Scripts and UI automation can use these UI-layer commands (the AI Assistant stil
 | `ui.shortcuts.export` | No parameters opens Save/download; `path` writes a desktop file; `text: true` returns the document as `text` without a file dialog. |
 | `ui.shortcuts.import` | No parameters opens a file picker. `text`, base64 `data`, or desktop `path` validates and opens the preview, returning `bindings`, `conflicts`, `unknown_commands`. Pass the same document with `confirm: true` to merge and save it. |
 
-See the [keyboard shortcut reference](index.md#keyboard-shortcuts) for project, map and editing
+See the [keyboard shortcut reference](window.md#keyboard-shortcuts) for project, map and editing
 shortcuts, macOS bindings and text-field undo behavior. **Help › Shortcuts** lists the active
 bindings in the app. Feature editing is described in [Editing](editing.md); layout deletion,
 duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
@@ -717,10 +717,6 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
       `motion.layer`, `motion.title`, `motion.element` (pins, routes, pictures), `motion.media` (video and sound files), `motion.generate`, `motion.template`, `motion.clear` and `map.exportMotion`.
 - **Time Slider** (View › Time) shows data through time, in a timeline docked under the map.
 
-    <figure markdown="span">
-      ![The Time Slider under the map at 2018, showing a layer of dated events cumulatively, with a bar for each year](https://assets.rustgis.app/images/time-slider.webp)
-      <figcaption>The Time Slider in cumulative mode: every event up to 2018 is drawn.</figcaption>
-    </figure>
 
     - **Bound to the time slider** (the Time tab of a layer's [Layer Properties](cartography.md#layer-properties),
       or the bar's **Layers** menu) picks the layer's date field: the one it is bound to already (by
@@ -773,7 +769,7 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 - **Plugins**: **Plugins › Plugin Manager** installs, updates and removes [plugins](../plugins.md)
   from the registry at [plugins.rustgis.app](https://plugins.rustgis.app) or from a file.
 - **Language**: **Settings › Language** switches the interface among
-  [22 languages](../i18n.md) and chooses the [worldview](maps.md#worldview) of the built-in
+  [23 languages](../i18n.md) and chooses the [worldview](maps.md#worldview) of the built-in
   borders.
 - **Theme**: **Settings › Theme** picks the interface colours, spacing and text sizes, from the
   built-in Light and Dark themes, a theme [file](../themes.md) in the desktop app’s themes folder, or
@@ -788,7 +784,7 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
   isn't saved with a project (`ui.threads={"threads": 8}`, `null` for Automatic; the same as
   [`gp.threads`](analysis.md#analysis-workflows)). The web app runs on one thread.
 - **Start-up**: **Settings › Start-up** sets what KHGIS opens with: **Start With** the World Atlas
-  sample or a blank map, or, in the desktop app, **Last Project** (the `.rgis` project last opened
+  sample or a blank map, or, in the desktop app, **Last Project** (the `.kgis` project last opened
   or saved) or **Choose Project…** (one you pick once), the **Projection** the map opens in (a
   preset or a supported projected EPSG or ESRI code, such as `3010` or `ESRI:102033`, found by
   name or code as in [Finding a coordinate system](maps.md#finding-a-coordinate-system)), and the

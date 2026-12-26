@@ -1,21 +1,51 @@
 [project]
 site_name = "KHGIS"
-site_description = "A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser"
+site_description = "KHGIS: a free and open-source GIS for mapping, remote sensing, field work and atlases, anywhere in the world, in English and Khmer"
 site_author = "khgeo"
 site_url = "https://khgeo.github.io/KHGIS/docs/"
 repo_url = "https://github.com/khgeo/KHGIS"
 repo_name = "khgeo/KHGIS"
-copyright = "KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu"
+copyright = "KHGIS &copy; 2026 YAM Sarath (khgeo). Engine from RustGIS &copy; 2026 Qiusheng Wu. Apache-2.0"
 extra_css = ["stylesheets/extra.css"]
 
 nav = [
   { "Home" = "index.md" },
-  { "Installation" = "installation.md" },
-  { "Getting Started" = "getting-started.md" },
-  { "Video Tutorials" = "videos.md" },
-  { "Web App" = "https://khgeo.github.io/KHGIS/" },
   { "User Guide" = [
     "user-guide/index.md",
+    { "Your first map" = "getting-started.md" },
+    { "Add data" = "guide/data.md" },
+    { "Style the map" = "guide/style.md" },
+    { "Select and analyse" = "guide/analysis.md" },
+    { "Draw and edit" = "guide/editing.md" },
+    { "Tables, dashboards and reports" = "guide/tables.md" },
+    { "Remote sensing" = "guide/remote-sensing.md" },
+    { "Print layouts" = "guide/layout.md" },
+    { "Make an atlas" = "guide/atlas.md" },
+    { "On a phone" = "guide/phone.md" },
+    { "QGIS, AI and code" = "guide/connect.md" },
+    { "Data for Cambodia" = "guide/cambodia.md" },
+    { "Questions and shortcuts" = "guide/help.md" },
+  ] },
+  { "មគ្គុទ្ទេសក៍ (ខ្មែរ)" = [
+    "km/index.md",
+    { "ផែនទីដំបូងរបស់អ្នក" = "km/getting-started.md" },
+    { "បន្ថែមទិន្នន័យ" = "km/data.md" },
+    { "រចនាផែនទី" = "km/style.md" },
+    { "ជ្រើសរើស និងវិភាគ" = "km/analysis.md" },
+    { "គូរ និងកែសម្រួល" = "km/editing.md" },
+    { "តារាង និងរបាយការណ៍" = "km/tables.md" },
+    { "ការយកព័ត៌មានពីចម្ងាយ" = "km/remote-sensing.md" },
+    { "ប្លង់បោះពុម្ព" = "km/layout.md" },
+    { "បង្កើតអាត្លាស" = "km/atlas.md" },
+    { "ប្រើលើទូរសព្ទ" = "km/phone.md" },
+    { "QGIS, AI និងកូដ" = "km/connect.md" },
+    { "ទិន្នន័យកម្ពុជា" = "km/cambodia.md" },
+    { "សំណួរ និងផ្លូវកាត់" = "km/help.md" },
+  ] },
+  { "Installation" = "installation.md" },
+  { "Reference" = [
+    "user-guide/window.md",
+    "user-guide/qgis.md",
     "user-guide/data.md",
     "user-guide/web-data.md",
     "user-guide/data-formats.md",
@@ -31,28 +61,30 @@ nav = [
     "user-guide/workspace.md",
     "user-guide/field-work.md",
     "user-guide/assistant.md",
-    "user-guide/qgis.md",
+    { "Themes" = "themes.md" },
+    { "Languages" = "i18n.md" },
   ] },
-  { "Comparison" = [
-    "comparison/index.md",
-    "comparison/geolibre.md",
-    "comparison/qgis.md",
+  { "Automate" = [
+    { "Command Line" = "cli.md" },
+    { "Python" = "python.md" },
+    { "MCP Server" = "mcp.md" },
+    { "Plugins" = "plugins.md" },
   ] },
-  { "Command Line" = "cli.md" },
-  { "Python" = "python.md" },
-  { "MCP Server" = "mcp.md" },
-  { "Plugins" = "plugins.md" },
-  { "Themes" = "themes.md" },
-  { "30DayMapChallenge" = "https://jgregoriorincon.github.io/30DayMapChallenge-2026/" },
-  { "Languages" = "i18n.md" },
-  { "Architecture" = "architecture.md" },
-  { "Contributing" = "contributing.md" },
-  { "Maintaining" = "maintaining.md" },
-  { "Acknowledgements" = "acknowledgements.md" },
-  { "How to Cite" = "citation.md" },
-  { "Sponsor" = "sponsor.md" },
-  { "Privacy" = "privacy.md" },
-  { "Report Issues" = "https://github.com/khgeo/KHGIS/issues" },
+  { "About" = [
+    "about.md",
+    { "Video" = "videos.md" },
+    { "KHGIS and QGIS" = "comparison/qgis.md" },
+    { "How to Cite" = "citation.md" },
+    { "Privacy" = "privacy.md" },
+    { "Acknowledgements" = "acknowledgements.md" },
+  ] },
+  { "Develop" = [
+    { "Architecture" = "architecture.md" },
+    { "Contributing" = "contributing.md" },
+    { "Maintaining" = "maintaining.md" },
+    { "Report Issues" = "https://github.com/khgeo/KHGIS/issues" },
+  ] },
+  { "Open KHGIS" = "https://khgeo.github.io/KHGIS/" },
 ]
 
 [project.theme]
@@ -63,6 +95,7 @@ features = [
   "navigation.indexes",
   "navigation.footer",
   "navigation.instant",
+  "navigation.tabs",
   "navigation.top",
   "navigation.tracking",
   "search.highlight",
@@ -74,15 +107,15 @@ repo = "fontawesome/brands/github"
 
 [[project.theme.palette]]
 scheme = "default"
-primary = "deep orange"
-accent = "indigo"
+primary = "cyan"
+accent = "cyan"
 toggle.icon = "material/toggle-switch-off-outline"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 scheme = "slate"
-primary = "deep orange"
-accent = "indigo"
+primary = "cyan"
+accent = "cyan"
 toggle.icon = "material/toggle-switch"
 toggle.name = "Switch to light mode"
 
@@ -96,6 +129,8 @@ toggle.name = "Switch to light mode"
 [project.markdown_extensions.pymdownx.inlinehilite]
 [project.markdown_extensions.pymdownx.tabbed]
 alternate_style = true
+[project.markdown_extensions.pymdownx.tasklist]
+custom_checkbox = true
 [project.markdown_extensions.toc]
 permalink = true
 [project.markdown_extensions.pymdownx.keys]
@@ -104,13 +139,3 @@ permalink = true
 icon = "fontawesome/brands/github"
 link = "https://github.com/khgeo/KHGIS"
 name = "KHGIS on GitHub"
-
-[[project.extra.social]]
-icon = "fontawesome/solid/heart"
-link = "https://github.com/sponsors/giswqs"
-name = "Sponsor RustGIS on GitHub"
-
-[[project.extra.social]]
-icon = "fontawesome/solid/mug-hot"
-link = "https://buymeacoffee.com/giswqs"
-name = "Buy the maintainer a coffee"

@@ -1633,10 +1633,6 @@ serialization continue to use the original source data and existing read limits.
 
 ## Rasters
 
-<figure markdown="span">
-  ![A shaded-relief elevation raster of the Sierra Nevada with the Style tab open](https://assets.rustgis.app/images/raster.webp)
-  <figcaption>An elevation raster of the Sierra Nevada with shaded-relief symbology.</figcaption>
-</figure>
 
 Add a GeoTIFF or an ASCII grid with **Add Data**, by dropping it on the window, or in the web app
 by picking it. Local ASCII grids can be up to 1 GiB; ASCII-grid uploads are limited to 256 MiB in the web app.
@@ -2100,7 +2096,7 @@ closing KHGIS, sign in again or add the protected sources with their credentials
 and user text remain data, so review them before sharing.
 
 A layer added from a saved web-service connection records the connection's id (`"connection"`
-in the `.rgis` file; never its login), so the project needs no token in its addresses. See
+in the `.kgis` file; never its login), so the project needs no token in its addresses. See
 [Web-service logins](#web-service-logins) for what happens when it opens where that connection or
 its login is missing.
 

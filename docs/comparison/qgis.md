@@ -2,11 +2,10 @@
 
 "How does KHGIS compare to QGIS?" is the question people ask most. This page answers it
 directly: where each one is stronger, how QGIS concepts map onto KHGIS, and how to use the two
-together. For KHGIS beside GeoLibre, ArcGIS Pro and ArcGIS Online as well, see the
-[full comparison](index.md).
+together.
 
 !!! note "How to read this"
-    This page is written by the RustGIS project, so read it with that in mind. It reflects
+    This page is written by the KHGIS project, so read it with that in mind. It reflects
     KHGIS as of **October 2026** and QGIS's out-of-the-box behaviour, not everything
     reachable through its plugins. Found something wrong or out of date? Please
     [open an issue](https://github.com/khgeo/KHGIS/issues).
@@ -29,30 +28,23 @@ best, keep using QGIS. KHGIS suits people who want something lighter to install,
 version with nothing to install, a command-driven engine, or a ribbon workflow without a
 licence, and the two read and write the same open formats.
 
-## What they look like
-
-The same World Atlas data, styled the same way, in each app.
+## What KHGIS looks like
 
 <figure markdown="span">
-  [![KHGIS with the World Atlas on the globe: the ribbon, the Layers pane and the AI Assistant](https://assets.rustgis.app/images/hero.webp)](https://assets.rustgis.app/images/hero.webp){ target="_blank" rel="noopener" title="Open the full-size image" }
-  <figcaption>KHGIS: the ribbon, the Layers pane and the AI Assistant.</figcaption>
+  ![KHGIS with the World Atlas sample](../assets/guide/en/window.jpg)
+  <figcaption>KHGIS with the World Atlas sample.</figcaption>
 </figure>
 
-<figure markdown="span">
-  [![QGIS with the same World Atlas data on an orthographic globe: toolbars, the Browser and Layers panels](https://assets.rustgis.app/images/qgis-world-atlas.webp)](https://assets.rustgis.app/images/qgis-world-atlas.webp){ target="_blank" rel="noopener" title="Open the full-size image" }
-  <figcaption>QGIS with the same data and styling: toolbars and the Browser and Layers panels.</figcaption>
-</figure>
 
 ## Where KHGIS is stronger
 
 - **Installing it.** KHGIS's core app is a single program with no Python, Qt or GDAL inside.
-  Packages include a portable Windows zip, a macOS DMG, AppImage, `.deb`/`.rpm`, Homebrew,
-  winget, the AUR and Fedora COPR. Optional GeoLibre tools, GDAL, DuckDB and process plugins
+  Packages include a Windows installer and portable zip, a macOS DMG, AppImage, `.deb` and `.rpm`. Optional GeoLibre tools, GDAL, DuckDB and process plugins
   use separate programs. QGIS installers bundle a Python interpreter, Qt, GDAL, GRASS and more.
   See
   [Installation](../installation.md).
 - **In the browser.** The WebAssembly app runs at
-  [web.rustgis.app](https://web.rustgis.app): add files, style them, load the optional
+  [khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS): add files, style them, load the optional
   1,000+ GeoLibre/Whitebox suite, build layouts and export. Live database connections and
   external programs are desktop only, and GeoPackage export is not available on web.
   You can serve the static build yourself. QGIS has no official browser version;
@@ -134,13 +126,13 @@ The same World Atlas data, styled the same way, in each app.
   charts, map series, reports and PDF/PNG export.
 - **Plugins and integrations.** QGIS has thousands of Python plugins for niche tasks, an
   in-app Python console, QGIS Server for OGC services, and QField and Mergin Maps for field
-  work. KHGIS's plugin registry is new and small, and it has no server or mobile app.
+  work. KHGIS's plugin registry is new and small, and it has no server; on a phone it runs in the browser.
 - **3D and point clouds.** QGIS's 3D map views, mesh layers and point-cloud rendering go
   further than KHGIS's globe, terrain-draped tilted views, 2.5D extrusion and LiDAR point layers.
 - **Maturity and community.** QGIS has two decades of releases, a long-term-release cycle,
   translated documentation, courses, books, user groups and commercial support. KHGIS
   released its first version in 2026; many features are first versions and some workflows will
-  have gaps. See the [roadmap](https://github.com/opengeos/RustGIS/blob/main/ROADMAP.md).
+  have gaps. See the [roadmap](https://github.com/khgeo/KHGIS/blob/main/ROADMAP.md).
 
 ## Side by side
 
@@ -160,7 +152,7 @@ The same World Atlas data, styled the same way, in each app.
 | **Plugins** | Sandboxed WebAssembly; unsandboxed desktop/CLI process and Python plugins; registry | Python, thousands in the official repository |
 | **AI** | Built-in assistant using engine commands and project undo; MCP server | Through plugins |
 | **Server and mobile** | Static web build or Dockerfile you can host | QGIS Server; QField and Mergin Maps |
-| **Project file** | `.rgis` (open JSON) | `.qgs` / `.qgz` (open XML) |
+| **Project file** | `.kgis` (open JSON) | `.qgs` / `.qgz` (open XML) |
 
 ## KHGIS for QGIS users
 
@@ -179,7 +171,7 @@ Most QGIS ideas have a counterpart under a different name:
 | Field Calculator | Calculate Field |
 | Print Layout, Atlas | Layouts, Map Series |
 | Plugin Manager | **Plugins › Plugin Manager** |
-| Project (`.qgz`) | Project (`.rgis`), or a package (`.rgispkg`) with its data inside; a QGIS project opens as a map |
+| Project (`.qgz`) | Project (`.kgis`), or a package (`.rgispkg`) with its data inside; a QGIS project opens as a map |
 
 The [User Guide](../user-guide/index.md) walks through the interface, and
 [Getting Started](../getting-started.md) is a short tour.
@@ -232,11 +224,11 @@ also why the browser version works. GDAL is optional: when its programs are inst
 uses them for the formats it doesn't read itself.
 
 **Can I open a QGIS project?**
-Not yet. Open the project's data in KHGIS (GeoPackage is the easiest route) and restyle it.
+Yes. **Project › Open…** opens `.qgs` and `.qgz` projects and QGIS projects stored in a GeoPackage, and says what it
+couldn't bring over. **Project › Save As GeoPackage for QGIS…** goes the other way.
 
 ## See also
 
-- [Full comparison](index.md): KHGIS beside GeoLibre, QGIS, ArcGIS Pro and ArcGIS Online
 - [Installation](../installation.md) and [Getting Started](../getting-started.md)
 - [Data formats](../user-guide/data-formats.md): what KHGIS reads and writes
 - [Command Line](../cli.md) and [Python](../python.md): scripting KHGIS
