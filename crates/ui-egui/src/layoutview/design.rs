@@ -691,7 +691,7 @@ fn frame_styles(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize, t
 
 /// Ground heights for what stands in the map: its terrain or a layer of heights, else the world's
 /// elevation tiles are turned on.
-fn with_ground(app: &mut RustGisApp) {
+pub(crate) fn with_ground(app: &mut RustGisApp) {
     let map = app.session.map();
     let has = map.view.terrain.is_some()
         || map.layers.iter().any(|l| l.raster.as_ref().and_then(|r| r.data.as_ref()).is_some_and(|r| r.bands.len() == 1));

@@ -57,6 +57,22 @@ mod tilings;
 mod value_mask;
 pub use pattern_fill::fills_picture;
 
+/// A picture as a JPEG at `quality` (1 to 100), over white.
+pub fn jpeg(img: &Pixmap, quality: u8) -> Result<Vec<u8>, String> {
+    let rgb: Vec<u8> = img
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let clear = 255 - p.alpha();
+            [p.red(), p.green(), p.blue()].map(|c| c.saturating_add(clear))
+        })
+        .collect();
+    let rgb = image::RgbImage::from_raw(img.width(), img.height(), rgb).ok_or("the picture has no size")?;
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100)).encode_image(&rgb).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
 /// How wide `text` is in the built-in sans face at `size` points, in points.
 pub fn text_width(text: &str, size: f32, bold: bool) -> f32 {
     text::measure(text, size, bold)

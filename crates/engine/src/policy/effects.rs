@@ -125,6 +125,7 @@ pub(super) fn command(s: &crate::cmd::InputContext<'_>, spec: &CommandSpec, para
         spec.id,
         "layout.export"
             | "presentation.export"
+            | "book.export"
             | "share.exportMap"
             | "animation.export"
             | "map.exportOrbit"

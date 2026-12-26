@@ -101,3 +101,8 @@ pub(in crate::cmd::layout) fn series_page(s: &mut Session, p: &Value) -> CmdResu
     let name = series_info(s, li, page).map(|x| x.1).unwrap_or_default();
     Ok(json!({"page": page, "pages": n, "name": name}))
 }
+
+/// Turns layout `li`'s map series to `page`, as `layout.seriesPage` does.
+pub(crate) fn turn_series(s: &mut Session, li: usize, page: usize) -> Result<(), String> {
+    series_page(s, &json!({"layout": li, "page": page})).map(|_| ())
+}

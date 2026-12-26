@@ -3,6 +3,7 @@
 
 pub mod antimeridian;
 pub mod arcgis_style;
+pub mod book;
 pub mod camera;
 pub mod citation;
 pub mod color;

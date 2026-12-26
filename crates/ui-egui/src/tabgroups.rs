@@ -80,7 +80,11 @@ pub(crate) enum Slot {
 pub(crate) fn all(app: &RustGisApp) -> Vec<Tab> {
     let p = &app.session.project;
     let maps = p.maps.iter().enumerate().map(|(i, m)| Tab::Map(i, m.name.clone()));
-    let layouts = p.layouts.iter().enumerate().map(|(i, l)| Tab::Layout(i, l.name.clone()));
+    // A book's pages are opened from it, not each a tab: the one open is.
+    let open = app.session.active_layout;
+    let shown =
+        move |(i, l): &(usize, &rustgis_engine::map::layout::Layout)| open == Some(*i) || !crate::bookview::bound(&p.books, &l.name);
+    let layouts = p.layouts.iter().enumerate().filter(shown).map(|(i, l)| Tab::Layout(i, l.name.clone()));
     let docs = app.ui.doc_tabs.open.iter().map(|d| Tab::Doc(*d));
     maps.chain(layouts).chain(crate::mapview::model_tab_name(app).map(Tab::Model)).chain(docs).collect()
 }

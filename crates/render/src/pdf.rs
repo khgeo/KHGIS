@@ -152,6 +152,21 @@ impl Page {
     }
 }
 
+/// A printed side of paper holding whole pages or parts of them ([`write_sheets_within`]).
+pub struct Sheet {
+    pub width_mm: f64,
+    pub height_mm: f64,
+    pub parts: Vec<Placed>,
+}
+
+/// Where page `page` lies on a [`Sheet`]: its top-left corner, and the box of the sheet it shows
+/// in (x, y, width, height), in millimetres from the sheet's own.
+pub struct Placed {
+    pub page: usize,
+    pub at: [f64; 2],
+    pub clip: [f64; 4],
+}
+
 /// A page side that isn't a positive number would make the page box invalid.
 fn page_mm(v: f64) -> f64 {
     if v.is_finite() && v > 0.0 { v.min(5000.0) } else { 210.0 }
@@ -398,8 +413,28 @@ pub fn write_with_within(pages: &[Page], title: &str, options: Options, limit: &
     Ok((file, outlined))
 }
 
+/// [`write_within`] with the pages laid on `sheets`, one or more to each: facing pages side by
+/// side, or a booklet's folded sheets.
+pub fn write_sheets_within(pages: &[Page], sheets: &[Sheet], title: &str, limit: &Limit) -> rustgis_data::Result<Vec<u8>> {
+    limit.file(|out| {
+        write_on(out, pages, Some(sheets), title, OUTLINED)?;
+        Ok(())
+    })
+}
+
 /// [`write_with`]'s document written to `out` as it is made, up to the first write refused.
 fn write_to(out: &mut dyn Write, pages: &[Page], title: &str, options: Options) -> std::io::Result<Vec<Outlined>> {
+    write_on(out, pages, None, title, options)
+}
+
+/// [`write_to`], the pages laid on `sheets` when given.
+fn write_on(
+    out: &mut dyn Write,
+    pages: &[Page],
+    sheets: Option<&[Sheet]>,
+    title: &str,
+    options: Options,
+) -> std::io::Result<Vec<Outlined>> {
     // Every face's glyphs, gathered before any is written: a face is embedded or not as a whole,
     // and its glyphs' codes are the subset's.
     let mut used: Vec<(&'static ab_glyph::FontRef<'static>, Vec<ab_glyph::GlyphId>)> = Vec::new();
@@ -428,7 +463,7 @@ fn write_to(out: &mut dyn Write, pages: &[Page], title: &str, options: Options) 
     // geospatial measures are defined (since taken into ISO 32000-2); an embedded CFF face makes
     // it 1.6, where OpenType font files are; layers (optional content) make it 1.5; what else it
     // holds is 1.4.
-    let geo = pages.iter().any(|p| !p.viewports.is_empty());
+    let geo = sheets.is_none() && pages.iter().any(|p| !p.viewports.is_empty());
     let layered = options.layers && pages.iter().any(|p| matches!(&p.content, Content::Vector { items, .. } if has_layer(items)));
     let version = if geo {
         "1.7"
@@ -441,10 +476,25 @@ fn write_to(out: &mut dyn Write, pages: &[Page], title: &str, options: Options) 
     };
     let mut doc = Doc::of_version(out, version);
     let (catalog, tree, info) = (doc.reserve(), doc.reserve(), doc.reserve());
-    let ids: Vec<usize> = pages.iter().map(|_| doc.reserve()).collect();
+    let ids: Vec<usize> = (0..sheets.map_or(pages.len(), <[Sheet]>::len)).map(|_| doc.reserve()).collect();
     let mut fonts = fonts::Fonts::with_real(&mut doc, real);
     let mut layers = Layers { on: layered, ..Layers::default() };
-    for (p, &page) in pages.iter().zip(&ids) {
+    for (sheet, &page) in sheets.unwrap_or_default().iter().zip(&ids) {
+        if doc.refused() {
+            break;
+        }
+        let k = 72.0 / 25.4;
+        let (contents, resources) = content::sheet(&mut doc, &mut fonts, &mut layers, sheet, pages);
+        let (pw, ph) = (page_mm(sheet.width_mm) * k, page_mm(sheet.height_mm) * k);
+        doc.put(
+            page,
+            format!(
+                "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 {pw:.2} {ph:.2}] /Resources {resources} 0 R /Contents {contents} 0 R >>"
+            )
+            .as_bytes(),
+        );
+    }
+    for (p, &page) in if sheets.is_some() { &[][..] } else { pages }.iter().zip(&ids) {
         if doc.refused() {
             break;
         }
@@ -486,7 +536,7 @@ fn write_to(out: &mut dyn Write, pages: &[Page], title: &str, options: Options) 
     let extensions = if geo { " /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 3 >> >>" } else { "" };
     doc.put(catalog, format!("<< /Type /Catalog /Pages {tree} 0 R{extensions}{optional} >>").as_bytes());
     let kids: Vec<String> = ids.iter().map(|i| format!("{i} 0 R")).collect();
-    doc.put(tree, format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), pages.len()).as_bytes());
+    doc.put(tree, format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), ids.len()).as_bytes());
     doc.put(info, format!("<< /Title {} /Producer (KHGIS) >>", text_string(title)).as_bytes());
     doc.finish(catalog, info)?;
     Ok(outlined)
@@ -578,6 +628,23 @@ pub(crate) mod tests {
             out.push((dict, data));
         }
         out
+    }
+
+    /// Two pages side by side on one sheet, a drawing and a picture, each in its own half.
+    #[test]
+    fn two_pages_lie_on_a_sheet() {
+        let mut red = Pixmap::new(4, 4).unwrap();
+        red.fill(tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+        let mut c = crate::Canvas::recording(100, 100).unwrap();
+        c.fill(tiny_skia::Color::from_rgba8(0, 0, 255, 255));
+        let pages = [Page::drawing(c.into_drawing().unwrap(), 50.0, 80.0), Page::new(&red, 50.0, 80.0)];
+        let part = |page: usize, x: f64| Placed { page, at: [x, 0.0], clip: [x, 0.0, 50.0, 80.0] };
+        let sheets = [Sheet { width_mm: 100.0, height_mm: 80.0, parts: vec![part(0, 0.0), part(1, 50.0), part(9, 0.0)] }];
+        let mut out = Vec::new();
+        write_on(&mut out, &pages, Some(&sheets), "Book", OUTLINED).unwrap();
+        let all: String = objects(&out).iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>().join("\n");
+        assert!(all.contains("/Count 1") && all.contains("/MediaBox [0 0 283.46 226.77]"), "{all}");
+        assert_eq!(all.matches("/Subtype /Image").count(), 1);
     }
 
     #[test]

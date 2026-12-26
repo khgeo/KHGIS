@@ -93,6 +93,18 @@ pub fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
         .show(ui, |ui| {
             let full = ui.max_rect();
             ui.horizontal_centered(|ui| {
+                // A book's page goes back to its book.
+                if let Some(at) = crate::bookview::page_of(app)
+                    && ui
+                        .add(
+                            egui::Button::new(egui::RichText::new(format!("← {}", tl!("Back to Book"))).color(t.on_accent))
+                                .fill(t.accent)
+                                .corner_radius(11),
+                        )
+                        .clicked()
+                {
+                    crate::bookview::back(app, at);
+                }
                 // Back to the map, then the layout's name: which window this is, at a glance.
                 if ui
                     .add(

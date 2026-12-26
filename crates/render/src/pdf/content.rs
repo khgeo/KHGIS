@@ -40,6 +40,53 @@ pub(super) fn page(
     (contents, resources)
 }
 
+/// [`page`] for a sheet with one or more of `pages` on it, each clipped to its place; its content
+/// stream's and resource dictionary's object numbers.
+pub(super) fn sheet(
+    doc: &mut Doc<'_>,
+    fonts: &mut Fonts,
+    layers: &mut Layers,
+    sheet: &super::Sheet,
+    pages: &[super::Page],
+) -> (usize, usize) {
+    let k = 72.0 / 25.4;
+    let (contents, resources) = (doc.reserve(), doc.reserve());
+    let mut w = Writer { doc, fonts, layers, res: Resources::default(), resources, parent: None, siblings: HashMap::new() };
+    let mut out = Vec::new();
+    // Millimetres from the top left, as the places are given in.
+    let high = super::page_mm(sheet.height_mm) * k;
+    for part in &sheet.parts {
+        let Some(p) = pages.get(part.page) else { continue };
+        let [x, y, cw, ch] = part.clip.map(|v| v * k);
+        let [px, py] = part.at.map(|v| v * k);
+        let (pw, ph) = (p.width_mm * k, p.height_mm * k);
+        let _ = writeln!(out, "q {} {} {} {} re W n", fnum(x), fnum(high - y - ch), fnum(cw), fnum(ch));
+        match &p.content {
+            super::Content::Picture { width, height, rgb_z } => {
+                let image = w.doc.reserve();
+                w.doc.stream(
+                    image,
+                    &format!("/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB /BitsPerComponent 8"),
+                    rgb_z,
+                    true,
+                );
+                w.res.xobjects.push(image);
+                let _ = writeln!(out, "{} 0 0 {} {} {} cm /X{image} Do", fnum(pw), fnum(ph), fnum(px), fnum(high - py - ph));
+            }
+            super::Content::Vector { width, height, items, .. } => {
+                let (sx, sy) = (pw / f64::from(*width), ph / f64::from(*height));
+                let _ = writeln!(out, "{} 0 0 {} {} {} cm", fnum(sx), fnum(-sy), fnum(px), fnum(high - py));
+                w.items(&mut out, &mut State::default(), items);
+            }
+        }
+        let _ = writeln!(out, "Q");
+    }
+    w.doc.stream(contents, "", &out, false);
+    let dict = w.res.dict();
+    w.doc.put(resources, dict.as_bytes());
+    (contents, resources)
+}
+
 /// What a page (and the groups on it) refers to by name.
 #[derive(Default)]
 struct Resources {

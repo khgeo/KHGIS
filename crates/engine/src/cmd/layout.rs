@@ -177,7 +177,12 @@ pub fn commands() -> Vec<C> {
         .view(),
         C::new("layout.remove", "Delete Layout", "Browser", |s, p| {
             let i = index(s, &by_name(p))?;
-            s.project.layouts.remove(i);
+            let gone = s.project.layouts.remove(i).name;
+            // A book's pages that showed it go with it.
+            for book in &mut s.project.books {
+                book.pages.retain(|x| x.layout.is_empty() || !x.layout.eq_ignore_ascii_case(&gone));
+                book.settle();
+            }
             // Deleting another layout keeps the one open (a layout tab's close button).
             s.active_layout = match s.active_layout {
                 Some(a) if a > i => Some(a - 1),
@@ -215,6 +220,9 @@ pub fn commands() -> Vec<C> {
                         text.clone_from(&unique);
                     }
                 }
+            }
+            for page in s.project.books.iter_mut().flat_map(|x| &mut x.pages).filter(|x| x.layout.eq_ignore_ascii_case(&old)) {
+                page.layout.clone_from(&unique);
             }
             super::say_name_cut(s, "Rename Layout", "the name given", &name, &unique);
             Ok(json!({"name": unique}))

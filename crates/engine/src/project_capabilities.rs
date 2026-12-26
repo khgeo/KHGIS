@@ -109,6 +109,9 @@ impl Project {
                 required.push(name);
             }
         }
+        if !required.contains(&"map-books") && !self.books.is_empty() {
+            required.push("map-books");
+        }
         // A presentation's map page draws its title over its map frame, where a layer statistic is
         // filled in (#2853); the title of a page with no map frame is drawn as written.
         if !required.contains(&"layout-text-statistics") && self.presentations.iter().any(presentation_uses_text_statistics) {
@@ -213,6 +216,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("raster-mist", command_lays_mist),
     ("layout-look", command_sets_look),
     ("layout-look-design", command_sets_design),
+    ("map-books", command_makes_book),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -265,6 +269,14 @@ fn command_sets_design(id: &str, params: &Value) -> bool {
         "layout.look" => NEWER.iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null())),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_design)),
         _ => false,
+    }
+}
+
+/// A saved command of a map book, which an older reader's projects don't keep.
+fn command_makes_book(id: &str, params: &Value) -> bool {
+    match id {
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_makes_book)),
+        _ => id.starts_with("book."),
     }
 }
 
@@ -1791,6 +1803,7 @@ fn project_needs_wkt(project: &Project) -> bool {
         offline_areas,
         reports: _,
         presentations: _,
+        books: _,
         notebooks: _,
         dl_models: _,
         shared: _,
@@ -2296,6 +2309,7 @@ mod tests {
             (&["layout-publication-legend"], "layout.publication", json!({"legend": "none"})),
             (&["layout-look"], "layout.look", json!({"element": 1, "opacity": 0.5})),
             (&["layout-look-design"], "layout.outOfFrame", json!({"style": "atlas"})),
+            (&["map-books"], "book.new", json!({"name": "Atlas"})),
             (&["layout-publication-crs"], "layout.publication", json!({"crs": "EPSG:3857"})),
             (&["shaded-relief-shadow-softness"], "raster.symbology", json!({"type": "shadedRelief", "shadowSoftness": 1.5})),
             // `null` is the default an older reader draws.

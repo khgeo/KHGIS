@@ -5,6 +5,7 @@ pub mod arcgis;
 pub mod bivariate;
 pub(crate) mod block_model;
 pub mod bombsoil;
+pub mod book;
 pub mod catalogs;
 pub mod census;
 pub mod chart;
@@ -149,6 +150,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(layout::commands());
     v.extend(report::commands());
     v.extend(presentation::commands());
+    v.extend(book::commands());
     v.extend(notebook::commands());
     v.extend(items::commands());
     v.extend(design::commands());

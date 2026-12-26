@@ -170,6 +170,7 @@ pub const CAPABILITIES: &[&str] = &[
     "raster-mist",
     "layout-look",
     "layout-look-design",
+    "map-books",
 ];
 /// An offline area keeping the versions that lost a sync or a Bring Back
 /// (`OfflineArea::conflicts`, #2468): an older reader would save it again without them.
@@ -536,6 +537,10 @@ pub struct Project {
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub presentations: Vec<rustgis_map::presentation::Presentation>,
+    /// Map books: layouts bound in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
+    pub books: Vec<rustgis_map::book::Book>,
     /// Notebooks of text and command cells.
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
@@ -1390,6 +1395,7 @@ impl Project {
             offline_areas: Vec::new(),
             reports: Vec::new(),
             presentations: Vec::new(),
+            books: Vec::new(),
             notebooks: Vec::new(),
             dl_models: Vec::new(),
             shared: Vec::new(),
@@ -1638,6 +1644,7 @@ impl Project {
         for (what, len) in [
             ("report(s)", self.reports.len()),
             ("presentation(s)", self.presentations.len()),
+            ("map book(s)", self.books.len()),
             ("notebook(s)", self.notebooks.len()),
             ("deep-learning model(s)", self.dl_models.len()),
             ("shared item(s)", self.shared.len()),
@@ -1648,6 +1655,7 @@ impl Project {
         }
         self.reports.truncate(MAX_ITEMS);
         self.presentations.truncate(MAX_ITEMS);
+        self.books.truncate(MAX_ITEMS);
         self.notebooks.truncate(MAX_ITEMS);
         self.dl_models.truncate(MAX_ITEMS);
         self.dl_models.retain(|m| {
@@ -1667,11 +1675,17 @@ impl Project {
             let repairs = p.clamp();
             done.content(repairs, &p.name);
         }
+        for x in &mut self.books {
+            let repairs = x.clamp();
+            done.content(repairs, &x.name);
+            x.settle();
+        }
         for nb in &mut self.notebooks {
             let repairs = nb.clamp();
             done.content(repairs, &nb.name);
         }
         done.renamed.add_kind(unique_names(self.presentations.iter_mut().map(|p| &mut p.name)), "presentation(s)");
+        done.renamed.add_kind(unique_names(self.books.iter_mut().map(|x| &mut x.name)), "map book(s)");
         done.renamed.add_kind(unique_names(self.notebooks.iter_mut().map(|nb| &mut nb.name)), "notebook(s)");
         done.renamed.add_kind(unique_names(self.dl_models.iter_mut().map(|m| &mut m.name)), "deep-learning model(s)");
         // Custom ramps are found by name, before them the built-in schemes: a hand edit's repeated
@@ -2968,6 +2982,7 @@ impl Durable for Project {
             offline_areas,
             reports: _,
             presentations,
+            books: _,
             notebooks,
             dl_models: _,
             shared: _,

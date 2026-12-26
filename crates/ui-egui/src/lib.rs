@@ -108,6 +108,7 @@ mod projecthub;
 pub mod rslabphone;
 mod tabgroups;
 pub use markerpick::{MarkerImage, marker_file_too_large};
+mod bookview;
 mod console;
 mod explodeview;
 mod geelulc;
@@ -1278,6 +1279,8 @@ pub struct UiState {
     pub(crate) hub: projecthub::State,
     pub(crate) plan: plan::State,
     pub(crate) metro: metro::State,
+    /// The Map Book tab.
+    pub(crate) book: bookview::State,
     /// The Statistics tab, and the sheets read for charts.
     pub(crate) stats: statistics::State,
     pub(crate) plots: plotsend::State,
@@ -1676,6 +1679,7 @@ impl Default for UiState {
             hub: projecthub::State::default(),
             plan: plan::State::default(),
             metro: metro::State::default(),
+            book: bookview::State::default(),
             stats: statistics::State::default(),
             plots: plotsend::State::default(),
             sheet: sheetview::State::default(),
@@ -3429,6 +3433,12 @@ impl RustGisApp {
             }
             use base64::Engine;
             let mut p = json!({"data": base64::engine::general_purpose::STANDARD.encode(bytes)});
+            if cmd == "book.addPage"
+                && let Some(mut at) = self.ui.book.picture.take()
+            {
+                at["data"] = p["data"].take();
+                p = at;
+            }
             // A colour ramp file's name tells its format and names its ramp.
             if cmd == "ramp.add" {
                 p["file"] = json!(name);
@@ -6635,6 +6645,7 @@ impl RustGisApp {
             "ui.projectContents" => doctabs::open(self, doctabs::Doc::Contents),
             "ui.projectPlan" => doctabs::open(self, doctabs::Doc::Plan),
             "ui.metroMap" => doctabs::open(self, doctabs::Doc::Metro),
+            "ui.mapBook" => doctabs::open(self, doctabs::Doc::Book),
             "ui.exportPresentation" => {
                 let i = rustgis_engine::cmd::presentation::index(&self.session, p)?;
                 docpanes::refresh(self, i, None);
@@ -10046,6 +10057,8 @@ mod record_tests {
         const SOMETHING_ELSE: &[&str] = &[
             // The land that runs out of a map frame, picked from the map when not named.
             "layout.outOfFrame",
+            // The layer an atlas has a page for each feature of; none, no such pages.
+            "book.make",
             // A layer whose extent or polygons a grid or random points cover, else an extent given.
             "analysis.grid",
             "analysis.randomPoints",

@@ -358,6 +358,7 @@ fn project_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "save_as", "Save As…", "ui.saveAs", Value::Null);
     menu_item(ui, app, "folder", "Project Contents", "ui.projectContents", Value::Null);
     menu_item(ui, app, "calendar", "Project Plan", "ui.projectPlan", Value::Null);
+    menu_item(ui, app, "atlas", "Map Book", "ui.mapBook", Value::Null);
     menu_item(ui, app, "metro_map", "Metro Map", "ui.metroMap", Value::Null);
     menu_item(ui, app, "package", "Save As GeoPackage for QGIS…", "ui.saveGpkgQgis", Value::Null);
     ui.separator();

@@ -20,6 +20,18 @@ arcgis.signIn portal? clientId? port?
 arcgis.signOut portal?
 arcgis.status
 arcgis.token url token
+book.activate book
+book.addLayouts book? layouts at?
+book.addPage book? kind title? text? map? path? image? data? cover? at?
+book.duplicatePage book? page
+book.export book? path arrange? section? dpi?
+book.make title? subtitle? author? map? layer? nameField? fields? cover? page? orientation? accent? most?
+book.movePage book? page to
+book.new name? page? orientation? width? height? accent?
+book.remove book? keepLayouts?
+book.removePage book? page keepLayout?
+book.set book? name? numbers? heads? accent?
+book.setPage book? page title? chapter? plain?
 bookmark.add name? description? map?
 bookmark.describe name description map?
 bookmark.go name map? pan?

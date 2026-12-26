@@ -1071,6 +1071,8 @@ pub struct Session {
     pub active_report: Option<usize>,
     /// The presentation and notebook open in their panes, if any.
     pub active_presentation: Option<usize>,
+    /// The map book open in the Map Book tab.
+    pub active_book: Option<usize>,
     pub active_notebook: Option<usize>,
     /// Drawing tools stay active after a graphic is drawn (Edit › Graphics).
     pub keep_tool: bool,
@@ -1614,6 +1616,7 @@ impl Session {
             history_from_file: 0,
             active_report: None,
             active_presentation: None,
+            active_book: None,
             active_notebook: None,
             constructions: Default::default(),
             edit_counts: std::collections::HashMap::new(),
@@ -4461,6 +4464,9 @@ impl Session {
         }
         if self.active_presentation.is_some_and(|i| i >= self.project.presentations.len()) {
             self.active_presentation = None;
+        }
+        if self.active_book.is_some_and(|i| i >= self.project.books.len()) {
+            self.active_book = None;
         }
         if self.active_notebook.is_some_and(|i| i >= self.project.notebooks.len()) {
             self.active_notebook = None;

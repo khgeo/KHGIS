@@ -1299,6 +1299,43 @@ locator frame that shows the index layer. Feature IDs are local to each layer, s
 comparison on the index layer. Outside a series page the comparison never matches, and every
 feature gets the gray style.
 
+## Map books and atlases
+
+**Project ▸ Map Book** (also under **＋**) is a book of your maps: it lies open on the screen, its
+pages turn as real ones do, and it prints as it looks.
+
+**Make an Atlas…** makes the whole book at once. Give a title and author, choose the layer to have a
+page for each of its areas (provinces, communes, parcels), its name field, a cover, the page size
+and a colour. You get a cover, a title page, the contents, the map across two pages, a page for each
+area with its map, where it is and its facts, and a back cover. **Empty Book** starts with only the
+covers, title and contents.
+
+- **Turn pages** by dragging a page over, clicking a side, the arrow keys, or **◀ ▶**; on a phone,
+  swipe. **+** zooms in, and a drag then moves the book.
+- **Pages** shows them all: drag one to another place, double-click to open the book there.
+- **Add ▾** puts in a page: a map, a map with text, a map with four details, a map across two pages,
+  a chapter, text, a picture, or layouts you already have (one with a map series gives a page for
+  each of its features).
+- **Page ▾ ▸ Edit Page** opens it as a layout, with every layout and Design tool; **Back to Book**
+  returns to it. The pages of an atlas's areas share one layout, so a change to one is on all. The
+  menu also names a page in the contents, starts a chapter there, copies, moves or removes it.
+- **Look ▾** has the book's name and colour, page numbers and running heads. The contents and the
+  numbers follow the pages by themselves.
+
+**Export ▾**:
+
+- **PDF, Page by Page**: one page a sheet, for a print shop or to read.
+- **PDF, Facing Pages**: two pages a sheet, as the book lies open.
+- **PDF Booklet to Fold**: print on both sides, flipping on the short edge, then fold the pile and
+  staple the fold. A4 pages need A3 paper, or print A5 pages on A4.
+- **Web Page to Turn**: one file to send, which opens in any browser and turns like a book.
+
+```text
+book.make={"title":"Atlas of Cambodia","layer":"Provinces","nameField":"NAME","cover":"planet"}
+book.addPage={"kind":"spread","title":"Rivers"}
+book.export={"path":"atlas.pdf","arrange":"booklet"}
+```
+
 ## Reports
 
 **Publish › New Report** lists the selected layer's records page after page; the **Report** pane

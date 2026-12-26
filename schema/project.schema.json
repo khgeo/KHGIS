@@ -1071,6 +1071,13 @@
       "minimum": 0,
       "type": "integer"
     },
+    "books": {
+      "description": "Map books: layouts bound in order.",
+      "items": {
+        "$ref": "#/$defs/Open"
+      },
+      "type": "array"
+    },
     "coordinate_system": {
       "anyOf": [
         {
@@ -1322,7 +1329,8 @@
           "contour-colors",
           "raster-mist",
           "layout-look",
-          "layout-look-design"
+          "layout-look-design",
+          "map-books"
         ],
         "type": "string"
       },
@@ -1480,7 +1488,8 @@
     "contour-colors",
     "raster-mist",
     "layout-look",
-    "layout-look-design"
+    "layout-look-design",
+    "map-books"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

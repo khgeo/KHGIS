@@ -386,6 +386,7 @@ fn uses_fonts(command: &str) -> bool {
             | "layout.export"
             | "report.export"
             | "presentation.export"
+            | "book.export"
             | "map.exportOrbit"
             | "map.exportMotion"
             | "map.exportBlock"
