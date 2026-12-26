@@ -112,6 +112,7 @@ pub use markerpick::{MarkerImage, marker_file_too_large};
 mod bookview;
 mod console;
 mod explodeview;
+mod geecode;
 mod geelulc;
 mod matchcount;
 mod measure_units;
@@ -735,6 +736,8 @@ pub struct Services {
     /// Local folders the browser can read (Chrome, Edge), for the Browser panel; `None` on the
     /// desktop (which reads folders itself) and in browsers without folder access.
     pub local_folders: Option<LocalFolders>,
+    /// Runs Earth Engine Code's scripts (the browser's worker); `None` where there is none.
+    pub gee: Option<GeeRunner>,
     /// The 3D models Rupa 3D Studio sent to this browser (khgeo.github.io shares its storage
     /// between Rupa, Cambodia 3D and KHGIS), for the 3D Models pane; `None` on the desktop.
     pub shared_models: Option<SharedModels>,
@@ -817,6 +820,21 @@ pub struct Services {
     /// for an account without two-factor authentication), putting who signed in, or why not, in
     /// the slot (the browser, which sends the request itself; the desktop runs `copernicus.login`).
     pub copernicus_sign_in: Option<Box<dyn Fn(String, String, String, Slot<Result<String, String>>)>>,
+}
+
+/// What a running Earth Engine script says, oldest first.
+pub type GeeEvents = Arc<std::sync::Mutex<Vec<Value>>>;
+
+/// Runs scripts written for Earth Engine's Code Editor ([`Services::gee`]): one at a time, what it
+/// prints, draws and charts told as messages (see the web app's `gee/worker.js`).
+pub struct GeeRunner {
+    /// Runs a script, ending the one before it.
+    pub start: Box<dyn Fn(&Value, GeeEvents)>,
+    /// Tells the script something: a click, a widget's new value, a task to run.
+    pub post: Box<dyn Fn(&Value)>,
+    pub stop: Box<dyn Fn()>,
+    /// Signs in with Google by an OAuth client id: the access token and how many seconds it lasts.
+    pub sign_in: Box<dyn Fn(&str, Slot<Result<(String, f64), String>>)>,
 }
 
 /// A 3D model Rupa 3D Studio sent: its id, name, height in metres and faces.
@@ -1227,6 +1245,8 @@ pub enum RightPane {
     Models3d,
     /// GEE LULC Toolkit: land cover on Google Earth Engine through the GEE bridge (`geelulc`).
     GeeLulc,
+    /// Earth Engine Code: JavaScript for Google Earth Engine, written and run (`geecode`).
+    GeeCode,
     /// Site Planner: a site laid out as land lots or a car park (`siteplan`).
     SitePlanner,
     /// The Console: results shown, as Google Earth Engine's Console shows them (`console`).
@@ -1538,6 +1558,8 @@ pub struct UiState {
     pub siteplan: siteplan::State,
     /// The GEE LULC Toolkit panel: its choices, results and the request to the GEE bridge.
     pub gee: geelulc::State,
+    /// The Earth Engine Code pane.
+    pub gee_code: geecode::State,
     /// The 3D Models pane: the model chosen, where clicks place it, Rupa 3D Studio's models.
     pub models3d: modelspane::State,
     /// Overture Maps and Source Cooperative: choices, results and the request under way.
@@ -1798,6 +1820,7 @@ impl Default for UiState {
             pc: Default::default(),
             siteplan: Default::default(),
             gee: Default::default(),
+            gee_code: Default::default(),
             models3d: Default::default(),
             catalogs: Default::default(),
             opendata: Default::default(),
@@ -4270,6 +4293,7 @@ impl RustGisApp {
         rslab::follow_project(self);
         self.ui.siteplan = siteplan::State::default();
         geelulc::follow_project(self);
+        geecode::follow_project(self);
         doctabs::follow_project(self);
         sheetview::follow_project(self);
         dashboard::follow_project(self);
@@ -4344,6 +4368,7 @@ impl RustGisApp {
         if matches!(id, "project.save" | "project.saveAs" | "project.package" | "project.saveTemplate" | "ui.save" | "ui.saveAs") {
             rslab::keep_in_project(self);
             geelulc::keep_in_project(self);
+            geecode::keep_in_project(self);
             doctabs::keep_in_project(self);
             sheetview::keep_in_project(self);
             dashboard::keep_in_project(self);
@@ -5098,6 +5123,7 @@ impl RustGisApp {
                 self.ui.open_right(RightPane::GeeLulc);
             }
             "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
+            "ui.pane.geeCode" => toggle_right(&mut self.ui, RightPane::GeeCode),
             "ui.pane.sitePlanner" => toggle_right(&mut self.ui, RightPane::SitePlanner),
             "ui.pane.console" => toggle_right(&mut self.ui, RightPane::Console),
             "ui.pane.motion" => toggle_right(&mut self.ui, RightPane::Motion),
@@ -8444,6 +8470,7 @@ impl RustGisApp {
         bombsoilui::poll(self, ctx);
         rslab::poll(self, ctx);
         geelulc::poll(self, ctx);
+        geecode::poll(self, ctx);
         phonegee::poll(self, ctx);
         phonegps::poll(self, ctx);
         modelspane::poll(self);
@@ -8862,6 +8889,7 @@ impl RustGisApp {
         layoutview::save_drafts(self);
         graphicformat::save_draft(self);
         dialogs::show(self, &ctx);
+        geecode::windows(self, &ctx);
         layerchooser::show(self, &ctx);
         analysispane::script_details(self, &ctx);
         mapview::confirm_delete(self, &ctx);

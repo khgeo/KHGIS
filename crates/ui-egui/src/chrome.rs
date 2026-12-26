@@ -1512,6 +1512,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.pane.charts", "Chart Gallery", "Vector › Chart Gallery"),
     ("ui.pane.pointClouds", "Point Cloud Studio", "Analyze › Point Clouds"),
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),
+    ("ui.pane.geeCode", "Earth Engine Code (JavaScript)", "Raster › Earth Engine Code"),
     ("ui.pane.sitePlanner", "Site Planner: Land Lots and Car Parks", "Vector › Site Planner"),
     ("ui.pane.console", "Console (Results and Charts)", "View › Panes"),
     ("ui.present", "Present Full Screen", "Publish › Presentation"),

@@ -106,6 +106,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         let (id, width) = match right {
             RightPane::WebData => ("right_pane_web", 440.0),
             RightPane::Notebook => ("right_pane_notebook", (room / 2.0).max(320.0).min(max)),
+            // Code wants room too.
+            RightPane::GeeCode => ("right_pane_gee_code", (room * 0.42).clamp(320.0, 600.0).min(max)),
             _ => ("right_pane", 320.0),
         };
         let pane = egui::Panel::right(id).resizable(true).default_size(width).size_range(260.0..=max).frame(frame).show(ui, |ui| {
@@ -185,6 +187,7 @@ fn right_title(pane: RightPane) -> (&'static str, &'static str) {
         RightPane::PointClouds => ("Point Cloud Studio", "ui.pane.pointClouds"),
         RightPane::Models3d => ("3D Models", "ui.pane.models3d"),
         RightPane::GeeLulc => ("GEE LULC", "ui.pane.geeLulc"),
+        RightPane::GeeCode => ("Earth Engine Code", "ui.pane.geeCode"),
         RightPane::SitePlanner => ("Site Planner", "ui.pane.sitePlanner"),
         RightPane::Console => ("Console", "ui.pane.console"),
         RightPane::Motion => ("Motion Studio", "ui.pane.motion"),
@@ -207,7 +210,7 @@ fn right_name(app: &RustGisApp, pane: RightPane) -> String {
 }
 
 /// Every right pane, for the QGIS layout's saved dock arrangement.
-pub(crate) const RIGHT_PANES: [RightPane; 36] = [
+pub(crate) const RIGHT_PANES: [RightPane; 37] = [
     RightPane::Geoprocessing,
     RightPane::Symbology,
     RightPane::History,
@@ -241,6 +244,7 @@ pub(crate) const RIGHT_PANES: [RightPane; 36] = [
     RightPane::PointClouds,
     RightPane::Models3d,
     RightPane::GeeLulc,
+    RightPane::GeeCode,
     RightPane::SitePlanner,
     RightPane::Console,
     RightPane::Motion,
@@ -322,6 +326,7 @@ fn right_contents(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Token
             RightPane::Charts => crate::chartpane::pane(app, ui),
             RightPane::PointClouds => crate::pcpane::pane(app, ui),
             RightPane::GeeLulc => crate::geelulc::pane(app, ui),
+            RightPane::GeeCode => crate::geecode::pane(app, ui),
             RightPane::SitePlanner => crate::siteplan::pane(app, ui),
             RightPane::Console => crate::console::show(app, ui, t),
             RightPane::Motion => crate::motionstudio::properties(app, ui, t),

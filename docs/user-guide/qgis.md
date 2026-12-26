@@ -474,6 +474,46 @@ tiles, as the toolkit shows it in QGIS: the stack in true colour, clusters and c
 colours, at full resolution however large the area. Those tiles last some hours (Earth Engine's
 map links expire), so the downloaded file is the copy a project keeps.
 
+## Earth Engine Code
+
+Write JavaScript for Google Earth Engine and run it, as in Earth Engine's own Code Editor:
+**Raster › Earth Engine Code**, the ribbon's Imagery › Labs, or `ui.pane.geeCode`. Scripts run in
+KHGIS in the browser.
+
+- **Run** (or Ctrl+Enter) runs the script. Its `Map.addLayer` layers go on the map and into the
+  Layers pane, and `Map.centerObject` moves the view. Running it again takes the last run's layers
+  away first. An error names its line, which is washed red.
+- **Console** shows what `print` prints (images, collections, dictionaries as trees to open) and
+  `ui.Chart` charts: `image.series`, `seriesByRegion`, `doySeries`, `histogram`, `byRegion`,
+  `byClass`, `regions`, `feature.byFeature`, `byProperty`, `groups`, `histogram`, `array.values` and
+  a chart of your own table. Point at a chart for its values; copy it as CSV, or add it as a table.
+- **Inspector**: click the map for every layer's values there.
+- **Tasks** lists the script's `Export` calls. **Bring into KHGIS** adds the image as a raster layer
+  or the table as features (at most 5,000), with nothing to download by hand. **Run** sends it to
+  your Google Drive, assets or Cloud Storage; it needs your own account.
+- **Widgets** (`ui.Label`, `Button`, `Slider`, `Select`, `Checkbox`, `Textbox`, `Panel`, a chart)
+  added to `Map` or `ui.root` show in a window over the map and work as in an Earth Engine app.
+- **Insert** writes KHGIS's places into the script: the study area, the map's view, or the active
+  layer's features. **Scripts** saves yours in this browser, and the script open goes with the
+  project. **Copy and open the Code Editor** takes it to Google's.
+
+Not here: `require` of other scripts, `Map.drawingTools`, more than one map (`ui.Map`,
+`ui.SplitPanel`) and `Export.map`.
+
+### How it reaches Earth Engine
+
+**KHGIS bridge** needs no sign-in: the script's requests go through the KHGIS GEE bridge, which
+reads and computes only. A bridge deployed before version 3 can't do this: run its deploy command
+again (`packaging/gee-bridge/README.md`).
+
+**My Google account** uses your own Earth Engine access. It asks for your Cloud project (registered
+for Earth Engine) and an OAuth client ID, made once in the Google Cloud console: **Create
+credentials › OAuth client ID › Web application**, with `https://khgeo.github.io` as the authorized
+JavaScript origin and `https://khgeo.github.io/KHGIS/gee-callback.html` as the authorized redirect
+URI. The sign-in lasts an hour, is kept in memory only, and is not shown to the script.
+
+A script can reach Earth Engine and nothing else: it can't read your projects or other sites.
+
 ## 3D relief map
 
 **3D relief map** in the LEE RS Lab's **6 Map** step (or `map.relief3d`) shows a land cover map

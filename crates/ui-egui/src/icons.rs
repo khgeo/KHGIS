@@ -1434,6 +1434,14 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             }
         }
         // GEE LULC Toolkit: a globe whose land is a classified map (forest, crop, water, built).
+        // Earth Engine Code: a globe between code's brackets.
+        "gee_code" => {
+            p.circle(12.0, 12.0, 5.2, Some(Color32::from_rgb(0x2B, 0x7C, 0xB5)), Some((1.1, ink)));
+            p.fill(&[(8.6, 10.0), (12.0, 7.6), (13.6, 11.4), (10.2, 13.4)], Color32::from_rgb(0x7A, 0xC1, 0x43));
+            p.fill(&[(12.4, 13.0), (15.6, 12.2), (14.6, 15.6), (12.2, 16.2)], Color32::from_rgb(0x7A, 0xC1, 0x43));
+            p.line(&[(6.0, 4.5), (2.2, 12.0), (6.0, 19.5)], 1.8, ink);
+            p.line(&[(18.0, 4.5), (21.8, 12.0), (18.0, 19.5)], 1.8, ink);
+        }
         "gee_lulc" => {
             p.circle(12.0, 12.0, 9.5, Some(Color32::from_rgb(0x2B, 0x7C, 0xB5)), None);
             p.fill(&[(5.0, 8.0), (11.0, 4.0), (12.5, 11.0), (6.5, 13.5)], Color32::from_rgb(0x1A, 0x74, 0x31));

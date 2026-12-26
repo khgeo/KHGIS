@@ -23,6 +23,8 @@ mod copernicus;
 #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "native builds only test it"))]
 mod embed;
 #[cfg(target_arch = "wasm32")]
+mod gee;
+#[cfg(target_arch = "wasm32")]
 mod geo;
 #[cfg(target_arch = "wasm32")]
 mod geolibre;

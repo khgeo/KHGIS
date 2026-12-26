@@ -262,6 +262,7 @@ fn tick_at(app: &mut RustGisApp, ctx: Option<&egui::Context>, now: Instant) {
     // with the copy, as with a save: a recovered project comes back with them.
     crate::rslab::keep_in_project(app);
     crate::geelulc::keep_in_project(app);
+    crate::geecode::keep_in_project(app);
     let Some(store) = &app.services.recovery else { return };
     // Cheap: layers' features (`Features`), raster pixels and embedded bytes are `Arc`s shared
     // with the copy, as they are with the undo snapshot every edit already takes; only the

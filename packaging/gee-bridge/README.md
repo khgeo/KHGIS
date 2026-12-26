@@ -72,6 +72,10 @@ and `KHGIS_BRIDGE_TOKEN` (given to your students) keeps everyone else out.
   → `{"ok": {…, "files": [{"name", "url", "scale"}]}}` or `{"error": "…"}`.
 - `GET /proxy?u=<Earth Engine download link>` → the GeoTIFF (Earth Engine's own hosts only), so a
   browser can read it.
+- `GET` or `POST /ee/v1/projects/…` → Earth Engine's own API, signed in as the bridge, for
+  KHGIS's **Earth Engine Code**: reading and computing only (values, map tiles, pictures, asset
+  descriptions), charged to the bridge's project. Exports, tasks and changes to assets are refused.
+  A bridge before version 3 has no such address: run the deploy command again.
 
 The tools are the toolkit's: **stack** (Tool 1: a Sentinel-2, Landsat, Sentinel-1, fusion or
 Satellite Embedding composite with its indices), **samples** (Tool 2: ESA WorldCover-stratified

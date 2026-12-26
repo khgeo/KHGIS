@@ -391,7 +391,7 @@ pub(crate) fn follow_project(app: &mut RustGisApp) {
 // ------------------------------------------------------------------------------ the bridge
 
 /// The bridge's address and token, read once from the prefs.
-fn load(app: &mut RustGisApp) {
+pub(crate) fn load(app: &mut RustGisApp) {
     if app.ui.gee.loaded {
         return;
     }
@@ -411,6 +411,11 @@ fn store(app: &RustGisApp) {
 fn base(app: &RustGisApp) -> String {
     let own = app.ui.gee.url.trim();
     if own.is_empty() { DEFAULT_BRIDGE } else { own }.trim_end_matches('/').to_string()
+}
+
+/// The bridge's address and token, for Earth Engine Code.
+pub(crate) fn bridge(app: &RustGisApp) -> (String, String) {
+    (base(app), app.ui.gee.token.trim().to_string())
 }
 
 /// A request to the bridge: `GET path`, or `POST path` with a JSON body.

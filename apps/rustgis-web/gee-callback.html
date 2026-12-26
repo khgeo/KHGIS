@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>KHGIS: signing in to Google</title>
+</head>
+<!-- Google's sign-in for Earth Engine Code comes back here: its answer goes to the KHGIS page of
+     this site that asked for it (which checks it is its own), and this window closes. -->
+<body style="font-family: sans-serif; max-width: 32em; margin: 4em auto">
+  <h1>Signed in</h1>
+  <p>KHGIS is taking it from here. You can close this window.</p>
+  <script>
+    (function () {
+      var answer = location.hash.slice(1) || location.search.slice(1);
+      history.replaceState(null, "", location.pathname);
+      var c = new BroadcastChannel("khgis-gee-sign-in");
+      c.postMessage(answer);
+      setTimeout(function () { window.close(); }, 200);
+    })();
+  </script>
+</body>
+</html>

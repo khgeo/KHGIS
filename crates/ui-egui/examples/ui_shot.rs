@@ -194,6 +194,17 @@ fn main() {
             app.with_services(rustgis_ui_egui::Services { recovery: Some(Box::new(store)), ..Default::default() })
         };
     }
+    // `"geeSays": file`: Earth Engine Code's runner answers every script with the file's messages.
+    if let Some(path) = lines.first().and_then(|l| l.get("geeSays")).and_then(Value::as_str) {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let says: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
+        app.services.gee = Some(rustgis_ui_egui::GeeRunner {
+            start: Box::new(move |_, events| events.lock().unwrap_or_else(|e| e.into_inner()).extend(says.clone())),
+            post: Box::new(|m| println!("gee: {m}")),
+            stop: Box::new(|| {}),
+            sign_in: Box::new(|_, _| {}),
+        });
+    }
     if lines.first().and_then(|l| l.get("memorySecrets")).and_then(Value::as_bool) == Some(true) {
         app.session.database_logins.set_store(Some(std::sync::Arc::new(rustgis_engine::data::secrets::MemorySecrets::new())));
     }

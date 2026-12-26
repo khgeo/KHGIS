@@ -21,6 +21,7 @@ import base64
 import json
 import math
 import os
+import re
 import sys
 import threading
 import traceback
@@ -29,7 +30,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-BRIDGE_VERSION = 2
+BRIDGE_VERSION = 3
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
@@ -64,13 +65,14 @@ from gee_lulc_toolkit import auto_lulc as al  # noqa: E402
 from gee_lulc_toolkit import gee_utils as gu  # noqa: E402
 
 _ee = None
+_creds = None
 _ee_lock = threading.Lock()
 
 
 def ee():
     """Earth Engine, initialised once: the service account on Cloud Run, the user's own
     credentials (`earthengine authenticate`) on a computer."""
-    global _ee
+    global _ee, _creds
     with _ee_lock:
         if _ee is None:
             import ee as e
@@ -80,8 +82,10 @@ def ee():
                 creds, default_project = google.auth.default(
                     scopes=["https://www.googleapis.com/auth/earthengine", "https://www.googleapis.com/auth/cloud-platform"])
                 e.Initialize(creds, project=project or default_project)
+                _creds = creds
             except Exception:  # noqa: BLE001 - fall back to the user's saved credentials
                 e.Initialize(project=project)
+                _creds = e.data.get_persistent_credentials()
             _ee = e
         return _ee
 
@@ -660,6 +664,44 @@ def explain(err):
         return str(err)
 
 
+# --------------------------------------------------------------- Earth Engine Code
+# What a script run in KHGIS's Earth Engine Code may ask of Earth Engine through this bridge:
+# reading and computing. Exports, imports, tasks and changes to assets are refused, since they
+# would be made as the bridge's own account; for those a user signs in with their own.
+EE_API = "https://earthengine.googleapis.com"
+EE_READS = re.compile(r"^/v1/projects/[^/:]+/(algorithms|assets/.+)$|^/v1/projects/[^/:]+/assets(:listAssets)?$")
+EE_COMPUTES = re.compile(r"^/v1/projects/[^/:]+/(value:compute|maps|thumbnails|filmstripThumbnails|videoThumbnails|tables)$")
+
+
+def ee_path(method, path, project):
+    """The Earth Engine address a request goes on to, its computing charged to `project`; None for
+    one this bridge doesn't pass on."""
+    path = urllib.parse.unquote(path)
+    if ".." in path or "\\" in path:
+        return None
+    if method == "POST" and EE_COMPUTES.match(path):
+        return re.sub(r"^/v1/projects/[^/:]+/", "/v1/projects/{}/".format(project), path)
+    if method == "GET" and EE_READS.match(path):
+        if path.endswith("/algorithms"):
+            return "/v1/projects/{}/algorithms".format(project)
+        return path
+    return None
+
+
+def ee_pass(method, path, query, body):
+    """A script's request passed on to Earth Engine, signed in as this bridge: (status, bytes)."""
+    import google.auth.transport.requests
+    ee()
+    to = ee_path(method, path, os.environ.get("EE_PROJECT") or "earthengine-legacy")
+    if to is None:
+        return 403, json.dumps({"error": {"code": 403, "message": "The KHGIS bridge only reads and computes. "
+                                          "Sign in with your own Google account to export or change assets."}}).encode()
+    s = google.auth.transport.requests.AuthorizedSession(_creds)
+    url = EE_API + urllib.parse.quote(to, safe="/:@!$&'()*+,;=-._~") + ("?" + query if query else "")
+    r = s.request(method, url, data=body, headers={"Content-Type": "application/json"}, timeout=600)
+    return r.status_code, r.content
+
+
 # --------------------------------------------------------------- the service
 ORIGINS = [o.strip() for o in os.environ.get("KHGIS_BRIDGE_ORIGINS", "*").split(",") if o.strip()]
 TOKEN = os.environ.get("KHGIS_BRIDGE_TOKEN", "")
@@ -727,9 +769,32 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return None
-        return self._json(404, {"error": "GET /health, GET /proxy?u=…, POST /run"})
+        if path.path.startswith("/ee/"):
+            return self._ee("GET", path, None)
+        return self._json(404, {"error": "GET /health, GET /proxy?u=…, GET /ee/…, POST /run"})
+
+    def _ee(self, method, path, body):
+        if not self._allowed():
+            return self._json(401, {"error": {"code": 401, "message": "this bridge needs its token"}})
+        try:
+            code, data = ee_pass(method, path.path[3:], path.query, body)
+        except Exception as err:  # noqa: BLE001
+            return self._json(502, {"error": {"code": 502, "message": "Earth Engine isn't reachable: " + explain(err)}})
+        self.send_response(code)
+        self._cors()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+        return None
 
     def do_POST(self):  # noqa: N802
+        path = urllib.parse.urlparse(self.path)
+        if path.path.startswith("/ee/"):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BYTES:
+                return self._json(413, {"error": {"code": 413, "message": "the script's request is too large"}})
+            return self._ee("POST", path, self.rfile.read(n))
         if urllib.parse.urlparse(self.path).path != "/run":
             return self._json(404, {"error": "POST /run"})
         if not self._allowed():

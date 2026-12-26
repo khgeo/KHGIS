@@ -367,6 +367,7 @@ mod tests {
     #[test]
     fn points_become_orbs_in_their_own_colours_and_circles_again() {
         let mut s = world();
+        s.run("layer.symbology", &json!({"layer": "Cities", "type": "single"})).unwrap();
         s.run("layer.orbs", &json!({"layer": "Cities", "color": "#1F6FD6"})).unwrap();
         let y = s.map().layer_by_name("Cities").unwrap().renderer.base_symbol();
         assert_eq!((y.marker, y.fill), (Marker::Orb, Rgba::rgb(0x1F, 0x6F, 0xD6)));

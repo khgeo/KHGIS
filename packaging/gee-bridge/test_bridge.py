@@ -91,5 +91,18 @@ class Recipes(unittest.TestCase):
         self.assertEqual(r.bbox_of(g), [104.8, 11.4, 105.1, 11.9])
 
 
+class EarthEngineCode(unittest.TestCase):
+    def test_a_script_may_read_and_compute_only(self):
+        ok = lambda m, p: b.ee_path(m, p, "mine")
+        self.assertEqual(ok("POST", "/v1/projects/other/value:compute"), "/v1/projects/mine/value:compute")
+        self.assertEqual(ok("POST", "/v1/projects/x/maps"), "/v1/projects/mine/maps")
+        self.assertEqual(ok("GET", "/v1/projects/x/algorithms"), "/v1/projects/mine/algorithms")
+        self.assertEqual(ok("GET", "/v1/projects/earthengine-public/assets/COPERNICUS/S2"), "/v1/projects/earthengine-public/assets/COPERNICUS/S2")
+        for m, p in (("POST", "/v1/projects/x/image:export"), ("POST", "/v1/projects/x/table:import"), ("POST", "/v1/projects/x/assets"),
+                     ("DELETE", "/v1/projects/x/assets/a"), ("GET", "/v1/projects/x/operations"), ("GET", "/v1/projects/x/assets/../../y"),
+                     ("GET", "/v1/projects/x/assets/%2e%2e/y"), ("POST", "/v1/projects/x/assets/a:setIamPolicy")):
+            self.assertIsNone(ok(m, p), m + p)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6724,3 +6724,79 @@ Amber	លឿងទុំ
 Orange	ទឹកក្រូច
 Pink	ផ្កាឈូក
 Violet	ស្វាយ
+Stopped	បានបញ្ឈប់
+Give your Cloud project and OAuth client ID first (Account).	សូមបញ្ចូលគម្រោង Cloud និង OAuth client ID ជាមុនសិន (គណនី)។
+Connecting to Earth Engine…	កំពុងភ្ជាប់ទៅ Earth Engine…
+Earth Engine didn't answer through the KHGIS GEE bridge. If the bridge was deployed before Earth Engine Code, run its deploy command again (packaging/gee-bridge/README.md), or use your own Google account (Account).	Earth Engine មិនឆ្លើយតបតាមស្ពាន GEE របស់ KHGIS ទេ។ បើស្ពាននេះបានដាក់ឱ្យដំណើរការមុនមានកូដ Earth Engine សូមដំណើរការពាក្យបញ្ជាដាក់វាម្ដងទៀត (packaging/gee-bridge/README.md) ឬប្រើគណនី Google ផ្ទាល់ខ្លួន (គណនី)។
+The script asks for the map type {type}: choose a basemap in Home, Basemap.	ស្គ្រីបសុំប្រភេទផែនទី {type}៖ ជ្រើសផែនទីមូលដ្ឋាននៅ ទំព័រដើម ផែនទីមូលដ្ឋាន។
+Only the first 5,000 features were brought in.	បានយកមកតែធាតុ ៥០០០ ដំបូងប៉ុណ្ណោះ។
+Scripts run in KHGIS in the browser:	ស្គ្រីបដំណើរការក្នុង KHGIS លើកម្មវិធីរុករក៖
+open it there	បើកវានៅទីនោះ
+Run the script (Ctrl+Enter)	ដំណើរការស្គ្រីប (Ctrl+Enter)
+Examples	ឧទាហរណ៍
+My account	គណនីខ្ញុំ
+KHGIS bridge	ស្ពាន KHGIS
+How the script reaches Earth Engine	របៀបដែលស្គ្រីបភ្ជាប់ទៅ Earth Engine
+Signing in…	កំពុងចូលគណនី…
+Draft	សេចក្ដីព្រាង
+Script name	ឈ្មោះស្គ្រីប
+Download .js	ទាញយក .js
+Copy the script instead	សូមចម្លងស្គ្រីបជំនួសវិញ
+Copy and open the Code Editor	ចម្លង ហើយបើក Code Editor
+Paste it there: the script is on the clipboard	បិទភ្ជាប់វានៅទីនោះ៖ ស្គ្រីបស្ថិតក្នុងក្ដារតម្បៀតខ្ទាស់
+LEE RS Lab's study area, as the variable aoi	តំបន់សិក្សារបស់ LEE RS Lab ជាអថេរ aoi
+The map's box now, as the variable view	ប្រអប់ផែនទីបច្ចុប្បន្ន ជាអថេរ view
+the view shows no part of the Earth	ទិដ្ឋភាពនេះមិនបង្ហាញផ្នែកណាមួយនៃផែនដីទេ
+Active layer	ស្រទាប់សកម្ម
+The active layer's features, as a FeatureCollection	ធាតុនៃស្រទាប់សកម្ម ជា FeatureCollection
+{name} is too large to write into a script: select fewer features, or upload it to Earth Engine as an asset	{name} ធំពេកសម្រាប់សរសេរចូលស្គ្រីប៖ ជ្រើសធាតុឱ្យតិចជាង ឬផ្ទុកវាឡើង Earth Engine ជា asset
+No sign-in: the Geoinformatics and Research Lab's Earth Engine. It reads and computes; exports need your own account.	មិនបាច់ចូលគណនី៖ Earth Engine របស់ Geoinformatics and Research Lab។ វាអាន និងគណនា; ការនាំចេញត្រូវការគណនីផ្ទាល់ខ្លួន។
+My Google account	គណនី Google របស់ខ្ញុំ
+Cloud project	គម្រោង Cloud
+OAuth client ID	OAuth client ID
+Signed in	បានចូលគណនី
+Sign in with Google	ចូលដោយ Google
+Make a client ID	បង្កើត client ID
+Create credentials, OAuth client ID, Web application. Authorized JavaScript origin: this site. Authorized redirect URI: this site's gee-callback.html.	Create credentials, OAuth client ID, Web application។ Authorized JavaScript origin៖ គេហទំព័រនេះ។ Authorized redirect URI៖ gee-callback.html នៃគេហទំព័រនេះ។
+The sign-in lasts an hour and is never saved.	ការចូលគណនីមានសុពលភាពមួយម៉ោង ហើយមិនត្រូវបានរក្សាទុកទេ។
+Inspector	ត្រួតពិនិត្យ
+Click the map	ចុចលើផែនទី
+What the script prints and charts shows here.	អ្វីដែលស្គ្រីបបោះពុម្ព និងគូរក្រាហ្វ បង្ហាញនៅទីនេះ។
+Line {n}: {text}	បន្ទាត់ {n}៖ {text}
+Copy CSV	ចម្លង CSV
+Add as table	បន្ថែមជាតារាង
+The chart's values as a table of the project	តម្លៃនៃក្រាហ្វ ជាតារាងក្នុងគម្រោង
+Click the map for the layers' values there.	ចុចលើផែនទី ដើម្បីមើលតម្លៃនៃស្រទាប់នៅទីនោះ។
+Run a script, then click the map for its layers' values.	ដំណើរការស្គ្រីប រួចចុចលើផែនទី ដើម្បីមើលតម្លៃនៃស្រទាប់របស់វា។
+A script's exports wait here.	ការនាំចេញរបស់ស្គ្រីបរង់ចាំនៅទីនេះ។
+Bring into KHGIS	យកចូល KHGIS
+Exports run with your own Google account (Account)	ការនាំចេញដំណើរការដោយគណនី Google ផ្ទាល់ខ្លួន (គណនី)
+Computing…	កំពុងគណនា…
+Added to the map	បានបន្ថែមលើផែនទី
+Cancelled	បានបោះបង់
+{n} elements	{n} ធាតុ
+{n} bands	{n} ប៊ែន
+{n} properties	{n} លក្ខណៈ
+{n} more	{n} ទៀត
+Earth Engine app	កម្មវិធី Earth Engine
+Open the picture	បើករូបភាព
+Earth Engine is computing the chart…	Earth Engine កំពុងគណនាក្រាហ្វ…
+The chart has no values.	ក្រាហ្វគ្មានតម្លៃទេ។
+Sentinel-2 image without clouds	រូបភាព Sentinel-2 គ្មានពពក
+Flooded area (Sentinel-1 radar)	តំបន់លិចទឹក (រ៉ាដា Sentinel-1)
+Rainfall by month	ទឹកភ្លៀងតាមខែ
+Land cover and its areas	គម្របដី និងផ្ទៃក្រឡា
+Random Forest classification	ចំណាត់ថ្នាក់ Random Forest
+A small app: pick a year	កម្មវិធីតូច៖ ជ្រើសឆ្នាំ
+Values where you click	តម្លៃនៅកន្លែងដែលចុច
+Export an image and a table	នាំចេញរូបភាព និងតារាង
+Map.onChangeBounds isn't followed in KHGIS.	KHGIS មិនតាមដាន Map.onChangeBounds ទេ។
+Map.drawingTools isn't in KHGIS: draw a layer in KHGIS and use Insert to bring it into the script.	KHGIS គ្មាន Map.drawingTools ទេ៖ គូរស្រទាប់ក្នុង KHGIS រួចប្រើ បញ្ចូល ដើម្បីយកវាទៅក្នុងស្គ្រីប។
+ui.Map: KHGIS shows one map; its layers are drawn there.	ui.Map៖ KHGIS បង្ហាញផែនទីតែមួយ; ស្រទាប់របស់វាគូរនៅទីនោះ។
+ui.SplitPanel: KHGIS shows one map; use Swipe in the View tab to compare two layers.	ui.SplitPanel៖ KHGIS បង្ហាញផែនទីតែមួយ; ប្រើ Swipe ក្នុងផ្ទាំងទិដ្ឋភាព ដើម្បីប្រៀបធៀបស្រទាប់ពីរ។
+Export.map isn't in KHGIS.	KHGIS គ្មាន Export.map ទេ។
+Earth Engine Code	កូដ Earth Engine
+Earth Engine Code (JavaScript)	កូដ Earth Engine (JavaScript)
+Earth Engine Code (JavaScript)…	កូដ Earth Engine (JavaScript)…
+Write and run Google Earth Engine JavaScript, as in its Code Editor.	សរសេរ និងដំណើរការ JavaScript របស់ Google Earth Engine ដូចក្នុង Code Editor។
+Raster › Earth Engine Code	រ៉ាស្ទ័រ › កូដ Earth Engine

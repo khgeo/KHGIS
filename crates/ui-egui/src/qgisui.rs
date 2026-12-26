@@ -510,6 +510,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::Charts, "Chart Gallery", "ui.pane.charts"),
         (RightPane::PointClouds, "Point Cloud Studio", "ui.pane.pointClouds"),
         (RightPane::GeeLulc, "GEE LULC Toolkit", "ui.pane.geeLulc"),
+        (RightPane::GeeCode, "Earth Engine Code", "ui.pane.geeCode"),
         (RightPane::SitePlanner, "Site Planner", "ui.pane.sitePlanner"),
         (RightPane::Models3d, "3D Models", "ui.pane.models3d"),
         (RightPane::Script, "Python Console (Scripts)", "ui.pane.script"),
@@ -778,6 +779,7 @@ fn tools_menu(app: &mut RustGisApp, ui: &mut Ui, raster: bool) {
         menu_item(ui, app, "satellite", "LEE RS Lab…", "ui.pane.rslab", Value::Null);
         menu_item(ui, app, "console", "Console (Results and Charts)", "ui.pane.console", Value::Null);
         menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)…", "ui.pane.geeLulc", Value::Null);
+        menu_item(ui, app, "gee_code", "Earth Engine Code (JavaScript)…", "ui.pane.geeCode", Value::Null);
         crate::qgismore::raster(app, ui);
     } else {
         menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks…", "ui.pane.sitePlanner", Value::Null);
@@ -859,6 +861,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "new_layout", "A4 Map Layout (Khmer or English)", "khgis.autoLayout", json!({"lang": lang()}));
     menu_item(ui, app, "satellite", "LEE RS Lab (Satellite Imagery)", "ui.pane.rslab", Value::Null);
     menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null);
+    menu_item(ui, app, "gee_code", "Earth Engine Code (JavaScript)", "ui.pane.geeCode", Value::Null);
     menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks", "ui.pane.sitePlanner", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}));
     submenu_row(ui, "table", tl!("Built-in Data"), |ui| {
@@ -1105,6 +1108,8 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             );
             let gee = app.ui.right == Some(RightPane::GeeLulc);
             button(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null, gee);
+            let code = app.ui.right == Some(RightPane::GeeCode);
+            button(ui, app, "gee_code", "Earth Engine Code (JavaScript)", "ui.pane.geeCode", Value::Null, code);
             let models = app.ui.right == Some(RightPane::Models3d);
             button(ui, app, "models_3d", "3D Models: place trees, crops and Rupa 3D models", "ui.pane.models3d", Value::Null, models);
             button(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}), false);

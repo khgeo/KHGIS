@@ -1504,6 +1504,7 @@ fn services(
                 forget: Box::new(crate::webfolders::forget),
             }
         }),
+        gee: Some(crate::gee::runner(ctx.clone())),
         shared_models: Some({
             let (c1, c2) = (ctx.clone(), ctx.clone());
             rustgis_ui_egui::SharedModels {

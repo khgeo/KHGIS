@@ -3789,6 +3789,10 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         if crate::pluginpanel::map_click(app, c) {
             return;
         }
+        // Earth Engine Code's Inspector, or a script following clicks.
+        if crate::geecode::map_click(app, c) {
+            return;
+        }
         // Directions waiting for a place, or a click on another route, takes the click.
         let nav = &app.ui.nav;
         let other = (nav.routes.len() > 1 && app.ui.right == Some(crate::RightPane::Directions))

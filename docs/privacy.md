@@ -184,6 +184,10 @@ updates when it loads and returns to view, and fetches app icons from `assets.ru
 The desktop, phone and web apps automatically download fallback fonts from `assets.rustgis.app`
 when text needs glyphs that the current fonts lack; native apps keep them in the font cache
 for offline restarts. These requests download font files, not the text or project. The web
+Earth Engine Code downloads Google's Earth Engine client from jsDelivr when a script first runs, and
+sends the script's computations to Google Earth Engine, through the KHGIS bridge or with your own
+Google account.
+
 GeoLibre tools download their runner from jsDelivr when needed; the tool list is cached between
 visits.
 

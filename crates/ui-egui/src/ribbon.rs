@@ -5391,6 +5391,17 @@ fn imagery_groups(app: &mut RustGisApp, ui: &mut Ui) {
                 Value::Null,
                 gee,
             );
+            let code = app.ui.right_open.contains(&RightPane::GeeCode);
+            small(
+                ui,
+                app,
+                "gee_code",
+                "Earth Engine Code",
+                "Write and run Google Earth Engine JavaScript, as in its Code Editor.",
+                "ui.pane.geeCode",
+                Value::Null,
+                code,
+            );
             let charts = app.ui.right_open.contains(&RightPane::Charts);
             small(
                 ui,
