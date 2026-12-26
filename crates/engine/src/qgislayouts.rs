@@ -237,6 +237,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                         U::Meters => ("m", "m", 1.0),
                         U::Miles => ("mi", "mi", 1609.344),
                         U::Feet => ("ft", "ft", 0.3048),
+                        U::NauticalMiles => ("nautical miles", "NM", 1852.0),
                         _ => ("km", "km", 1000.0),
                     };
                     item_open(

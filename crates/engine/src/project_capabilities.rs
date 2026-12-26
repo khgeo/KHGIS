@@ -220,6 +220,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("inner-glow", command_sets_inner_glow),
     ("glass-styles", command_sets_glass),
     ("crafted-styles", command_sets_crafted),
+    ("layout-ornaments", command_sets_ornaments),
     ("blend-modes", command_sets_new_blend),
     ("raster-screen-shapes", command_sets_screen_shape),
     ("point-spikes", command_raises_points),
@@ -336,6 +337,36 @@ fn command_sets_glass(id: &str, params: &Value) -> bool {
         "layer.orbs" | "layer.callout" | "graphics.callout" | "layout.callout" => true,
         "layer.marker" => params.get("shape").and_then(Value::as_str).is_some_and(|s| s.trim().eq_ignore_ascii_case("orb")),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_glass)),
+        _ => false,
+    }
+}
+
+/// Whether an element has a border, scale bar style or unit an older reader can't read.
+fn is_ornamented(e: &rustgis_map::layout::Element) -> bool {
+    use rustgis_map::layout::{ElementKind, ScaleUnits};
+    let bar = match &e.kind {
+        ElementKind::ScaleBar { style, units, .. } => style.is_newer() || *units == ScaleUnits::NauticalMiles,
+        ElementKind::Profile(p) => p.units == ScaleUnits::NauticalMiles,
+        _ => false,
+    };
+    bar || e.look.as_ref().and_then(|l| l.border).is_some_and(|b| b.kind.is_newer())
+}
+
+/// A saved layout command that gives an element one of those.
+fn command_sets_ornaments(id: &str, params: &Value) -> bool {
+    use rustgis_map::layout::{BorderKind, ScaleBarStyle, ScaleUnits};
+    let word = |k: &str| params.get(k).and_then(Value::as_str);
+    match id {
+        "layout.addElement" | "layout.update" => {
+            word("style").and_then(ScaleBarStyle::from_name).is_some_and(ScaleBarStyle::is_newer)
+                || word("units").and_then(ScaleUnits::from_name) == Some(ScaleUnits::NauticalMiles)
+        }
+        "layout.look" => {
+            let border = params.get("border");
+            let kind = border.and_then(Value::as_str).or_else(|| border.and_then(|b| b.get("kind")).and_then(Value::as_str));
+            kind.and_then(BorderKind::from_code).is_some_and(BorderKind::is_newer)
+        }
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_ornaments)),
         _ => false,
     }
 }
@@ -1971,6 +2002,7 @@ fn layout_capabilities(layouts: &[rustgis_map::layout::Layout]) -> Vec<&'static 
         (elements().any(text_statistics), "layout-text-statistics"),
         (elements().any(|e| e.look.is_some() || newer_path(e)), "layout-look"),
         (elements().any(|e| e.look.as_ref().is_some_and(|l| l.is_newer())), "layout-look-design"),
+        (elements().any(is_ornamented), "layout-ornaments"),
     ]
     .into_iter()
     .filter_map(|(used, name)| used.then_some(name))
@@ -2424,6 +2456,9 @@ mod tests {
             (&["glass-styles"], "layer.marker", json!({"shape": "Orb"})),
             (&[], "layer.marker", json!({"shape": "star"})),
             (&["glass-styles"], "layout.callout", json!({"style": "lens"})),
+            (&["layout-ornaments"], "layout.update", json!({"element": 2, "style": "capsule"})),
+            (&["layout-ornaments"], "layout.addElement", json!({"kind": "scaleBar", "units": "NM"})),
+            (&["layout-look-design", "layout-ornaments"], "layout.look", json!({"element": 1, "border": "leaves"})),
             (&["crafted-styles"], "map.sampler", json!({"size": 6})),
             (&["crafted-styles"], "layer.marker", json!({"shape": "Glossy hexagon"})),
             (&["crafted-styles"], "raster.reliefLook", json!({"look": "rose-and-teal"})),

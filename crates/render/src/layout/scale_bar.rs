@@ -280,6 +280,8 @@ pub(super) struct BarLayout {
     pub(super) right: f32,
     /// Its unit label shortened with an ellipsis or left out to fit its room: said, as a cut text.
     pub(super) unit_cut: Option<UnitLabelCut>,
+    /// Metres it is long, for a second unit's numbers.
+    pub(super) metres: f64,
     /// Its box is too small for its labels and bar: too short, the bar drawn below it or its
     /// lines below the bar past its foot, or too narrow, an end label reaching past its side
     /// further than the default size's does or, above the default size, over its first label.
@@ -331,8 +333,21 @@ pub(super) fn bar_layout(r: Rect, ground_per_pt: f64, bar: &BarOptions<'_>, ppp:
     };
     let has_unit = !unit.trim().is_empty();
     let unit_at = bar.unit_label_position;
-    let rows = bar_rows(bar.label_position, unit_at, has_unit);
-    let bar_h = (r.height() * 0.28).min(6.0 * p);
+    let mut rows = bar_rows(bar.label_position, unit_at, has_unit);
+    if bar.style == ScaleBarStyle::Dual {
+        // The second unit's numbers have a line on the other side.
+        let below = bar.label_position == ScaleLabelPosition::Above;
+        if below {
+            rows.down += 1
+        } else {
+            rows.up += 1
+        }
+        if unit_at == if below { UnitLabelPosition::Below } else { UnitLabelPosition::Above } {
+            rows.unit_row += 1;
+        }
+    }
+    // One with a shape of its own is drawn larger where its box has room.
+    let bar_h = (r.height() * 0.28).min(if super::bars::shaped(bar.style) { 8.5 } else { 6.0 } * p);
     // Its labels' size, and the default's, in pixels.
     let (px, px8) = (SCALE_BAR_TEXT_PT as f32 * k * 1.33 * p, SCALE_BAR_TEXT_PT as f32 * 1.33 * p);
     let measure_at = |s: &str, px: f32| text::measure(s, px / 1.33, false);
@@ -495,7 +510,24 @@ pub(super) fn bar_layout(r: Rect, ground_per_pt: f64, bar: &BarOptions<'_>, ppp:
             _ => false,
         };
     let cramped = low || past_side || clash;
-    Some(BarLayout { x0, y0, len, bar_h, px, label_y, labels, before, divs, parts, total, unit, right, unit_cut, cramped })
+    Some(BarLayout {
+        x0,
+        y0,
+        len,
+        bar_h,
+        px,
+        label_y,
+        labels,
+        before,
+        divs,
+        parts,
+        total,
+        unit,
+        right,
+        unit_cut,
+        metres: total * unit_m,
+        cramped,
+    })
 }
 
 /// A scale bar filling most of the element's width as `bar` asks, placed by [`bar_layout`]: its
@@ -503,7 +535,7 @@ pub(super) fn bar_layout(r: Rect, ground_per_pt: f64, bar: &BarOptions<'_>, ppp:
 /// subdivisions. `ground_per_pt` is ground metres per logical point of paper; `colors` are its
 /// lines, dark divisions and labels, then the alternating bar's light divisions.
 pub(super) fn scale_bar(pm: &mut Canvas, r: Rect, ground_per_pt: f64, bar: &BarOptions<'_>, colors: (Rgba, Rgba), ppp: f64, comma: bool) {
-    let Some(BarLayout { x0, y0, len, bar_h, px, label_y, labels, before, divs, parts, unit, .. }) =
+    let Some(BarLayout { x0, y0, len, bar_h, px, label_y, labels, before, divs, parts, unit, metres, .. }) =
         bar_layout(r, ground_per_pt, bar, ppp, comma)
     else {
         return;
@@ -527,8 +559,11 @@ pub(super) fn scale_bar(pm: &mut Canvas, r: Rect, ground_per_pt: f64, bar: &BarO
             pm.stroke_path(&p, &paint(dark, 1.0), w, Transform::identity(), None);
         }
     };
+    let ink = super::bars::ink(bar.style, dark);
     match bar.style {
-        ScaleBarStyle::Alternating => {
+        ScaleBarStyle::Alternating | ScaleBarStyle::Dual => {
+            // With numbers on both sides it is half as tall.
+            let (y0, bar_h) = if bar.style == ScaleBarStyle::Dual { (y0 + bar_h * 0.25, bar_h * 0.5) } else { (y0, bar_h) };
             for j in 0..divs {
                 let x = x0 + seg * j as f32;
                 if j == before && parts > 1 {
@@ -577,14 +612,102 @@ pub(super) fn scale_bar(pm: &mut Canvas, r: Rect, ground_per_pt: f64, bar: &BarO
                 stroke(pm, &[(x, base), (x, base - bar_h * 0.3)], &line);
             }
         }
+        style => {
+            let cells = (0..divs).flat_map(|j| {
+                let (x, n) = (x0 + seg * j as f32, if j == before { parts } else { 1 });
+                let part = seg / n as f32;
+                (0..n).map(move |p| {
+                    let on = if j == before && parts > 1 { p.is_multiple_of(2) } else { filled_dark(j) };
+                    (x + part * p as f32, x + part * (p + 1) as f32, on)
+                })
+            });
+            let marks = labels.iter().map(|l| l.0).collect();
+            let shape = super::bars::Bar { x: x0, y: y0, len, h: bar_h, cells: cells.collect(), marks, ppp: ppp as f32 };
+            super::bars::draw(pm, &shape, style, dark, light);
+        }
+    }
+    if bar.style == ScaleBarStyle::Dual {
+        second_unit(pm, (x0, y0, len, bar_h), metres, bar, (px, label_y), dark, ppp as f32, comma);
     }
     // Labels at the divisions, over or under the bar, and the unit label where it is asked.
     for (x, s) in &labels {
-        text::text_at(pm, s, *x, label_y, px, dark, false, text::Align::Center, false);
+        text::text_at(pm, s, *x, label_y, px, ink, false, text::Align::Center, false);
     }
     if let Some(BarUnit { x, y, text: shown, align }) = unit {
-        text::text_at(pm, &shown, x, y, px, dark, false, align, false);
+        text::text_at(pm, &shown, x, y, px, ink, false, align, false);
     }
+}
+
+/// A bar's other unit along its other side: ticks at round numbers of miles by a metric bar, or
+/// of kilometres by any other, as far as the bar goes, each numbered where there is room.
+#[expect(clippy::too_many_arguments, reason = "the bar's place, its length on the ground and how its numbers are written")]
+fn second_unit(
+    pm: &mut Canvas,
+    (x0, y0, len, bar_h): (f32, f32, f32, f32),
+    metres: f64,
+    bar: &BarOptions<'_>,
+    (px, label_y): (f32, f32),
+    ink: Rgba,
+    ppp: f32,
+    comma: bool,
+) {
+    let metric = matches!(bar.units, ScaleUnits::Auto | ScaleUnits::Kilometers | ScaleUnits::Meters);
+    let (unit_m, abbr) = match metric {
+        true if metres >= 1609.344 => (1609.344, "mi"),
+        true => (0.3048, "ft"),
+        false if metres >= 1000.0 => (1000.0, "km"),
+        false => (1.0, "m"),
+    };
+    let total = metres / unit_m;
+    let step = rustgis_geom::nice_distance(total / 2.0);
+    if !(step.is_finite() && step > 0.0) {
+        return;
+    }
+    let below = bar.label_position == ScaleLabelPosition::Above;
+    let (mid, half) = (y0 + bar_h / 2.0, bar_h * 0.25);
+    let edge = if below { mid + half } else { mid - half };
+    let tip = if below { edge + bar_h * 0.35 } else { edge - bar_h * 0.35 };
+    // As far from the bar as its own numbers are, on the other side.
+    let y = 2.0 * mid - label_y;
+    let n = (total / step + 1e-9).floor() as usize;
+    let measure = |s: &str| text::measure(s, px / 1.33, false);
+    let mut right = f32::MIN;
+    for i in 0..=n.min(20) {
+        let v = step * i as f64;
+        let x = x0 + (v / total) as f32 * len;
+        let mut pb = PathBuilder::new();
+        pb.move_to(x, edge);
+        pb.line_to(x, tip);
+        if let Some(p) = pb.finish() {
+            pm.stroke_path(&p, &paint(ink, 1.0), &Stroke { width: 0.8 * ppp, ..Stroke::default() }, Transform::identity(), None);
+        }
+        let number = decimal(scale_number(v, step), comma);
+        let s = if i == n { format!("{number} {abbr}") } else { number };
+        if x - measure(&s) / 2.0 > right {
+            text::text_at(pm, &s, x, y, px, ink, false, text::Align::Center, false);
+            right = x + measure(&s) / 2.0 + 3.0 * ppp;
+        }
+    }
+}
+
+/// A picture of a scale bar in `style` and its usual colours, `w` × `h` pixels on clear (a
+/// picker's).
+pub fn scale_bar_image(style: ScaleBarStyle, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+    let mut c = Canvas::new(w, h)?;
+    let mut kind = ElementKind::scale_bar(0);
+    if let ElementKind::ScaleBar { style: s, label_position, .. } = &mut kind {
+        *s = style;
+        *label_position = ScaleLabelPosition::Below;
+    }
+    let bar = BarOptions::of(&kind)?;
+    let k = f64::from(h) / 34.0;
+    // (Two rows of numbers need the picture's whole height.)
+    let up = if style == ScaleBarStyle::Dual { -1.0 } else { 6.0 } * k as f32;
+    let r = Rect::from_xywh(17.0 * k as f32, -up, w as f32 - 22.0 * k as f32, h as f32 + up)?;
+    // A little over 20 km long.
+    let per = 22_000.0 / (f64::from(r.width()) / k * BAR_SHARE);
+    scale_bar(&mut c, r, per, &bar, style.usual(), k, false);
+    Some(c.into_pixmap())
 }
 
 /// The last label of a scale bar, its number `v` followed by `unit`, as it fits `room` pixels

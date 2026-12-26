@@ -113,6 +113,7 @@ mod bookview;
 mod console;
 mod crafts;
 mod explodeview;
+mod framepicker;
 mod geecode;
 mod geelulc;
 mod matchcount;

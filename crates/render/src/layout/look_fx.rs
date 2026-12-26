@@ -563,6 +563,37 @@ pub(super) fn border(pm: &mut Canvas, e: &Element, b: &LookBorder, at: Place, fr
     let wide = (b.width * at.k) as f32;
     let oval = matches!(&e.kind, ElementKind::MapFrame { shape: FrameShape::Circle | FrameShape::Ellipse, .. })
         || matches!(e.kind, ElementKind::Ellipse { .. });
+    let steps = frame.filter(|_| !oval).map(|(m, v)| Steps::of(m, &v));
+    // A shaped border goes over the element ([`border_over`]); round an oval it is two lines.
+    let kind = match (super::ornaments::drawn_over(b.kind), oval) {
+        (true, false) => return,
+        (true, true) => BorderKind::Double,
+        _ => b.kind,
+    };
+    plain_border(pm, (x0, y0, w, h), wide, kind, (b.color, b.paper), oval, steps.map(|s| (s, b.degrees && kind == b.kind)));
+}
+
+/// Draws a border with shape or ornament over its element, whose corners it may cover.
+pub(super) fn border_over(pm: &mut Canvas, e: &Element, b: &LookBorder, at: Place) {
+    let oval = matches!(&e.kind, ElementKind::MapFrame { shape: FrameShape::Circle | FrameShape::Ellipse, .. })
+        || matches!(e.kind, ElementKind::Ellipse { .. });
+    if !oval && super::ornaments::drawn_over(b.kind) {
+        let (x, y, w, h) = box_px(e, at);
+        super::ornaments::draw(pm, (x as f32, y as f32, w as f32, h as f32), (b.width * at.k) as f32, b.kind, b.color, b.paper);
+    }
+}
+
+/// Lines round a box, `wide` pixels to the outermost, with a frame's degree steps, written if so
+/// asked.
+pub(super) fn plain_border(
+    pm: &mut Canvas,
+    (x0, y0, w, h): (f32, f32, f32, f32),
+    wide: f32,
+    kind: BorderKind,
+    (color, paper): (Rgba, Rgba),
+    oval: bool,
+    steps: Option<(Steps, bool)>,
+) {
     let ring = |pm: &mut Canvas, a: f32, z: f32, color: Rgba| {
         if color.a() == 0 || z <= a {
             return;
@@ -576,24 +607,23 @@ pub(super) fn border(pm: &mut Canvas, e: &Element, b: &LookBorder, at: Place, fr
             pm.fill_path(&p, &paint(color, 1.0), FillRule::EvenOdd, Transform::identity(), None);
         }
     };
-    let steps = frame.filter(|_| !oval).map(|(m, v)| Steps::of(m, &v));
-    ring(pm, 0.0, wide, b.paper);
+    ring(pm, 0.0, wide, paper);
     // Each line between two shares of the width; the band the degrees go in.
-    let (lines, band): (&[(f32, f32)], (f32, f32)) = match b.kind {
+    let (lines, band): (&[(f32, f32)], (f32, f32)) = match kind {
         BorderKind::Band => (&[(0.0, 1.0)], (0.2, 0.8)),
         BorderKind::Double => (&[(0.0, 0.07), (0.72, 1.0)], (0.10, 0.70)),
         BorderKind::Atlas => (&[(0.0, 0.13), (0.62, 0.66), (0.77, 0.80), (0.91, 1.0)], (0.15, 0.60)),
         BorderKind::Checker => (&[(0.0, 0.05), (0.26, 0.31), (0.92, 1.0)], (0.33, 0.90)),
-        BorderKind::Fine => (&[(0.84, 1.0)], (0.10, 0.80)),
+        _ => (&[(0.84, 1.0)], (0.10, 0.80)),
     };
-    if b.kind == BorderKind::Checker {
-        checks(pm, (x0, y0, w, h), (0.05 * wide, 0.26 * wide), b.color, steps.as_ref());
+    if kind == BorderKind::Checker {
+        checks(pm, (x0, y0, w, h), (0.05 * wide, 0.26 * wide), color, steps.as_ref().map(|s| &s.0));
     }
     for (a, z) in lines {
-        ring(pm, a * wide, z * wide, b.color);
+        ring(pm, a * wide, z * wide, color);
     }
-    if let Some(steps) = steps.filter(|_| b.degrees) {
-        let ink = if b.kind == BorderKind::Band { b.paper } else { b.color };
+    if let Some((steps, true)) = steps {
+        let ink = if kind == BorderKind::Band { paper } else { color };
         steps.write(pm, (x0, y0, w, h), (band.0 * wide, band.1 * wide), ink);
     }
 }
@@ -644,7 +674,7 @@ struct Mark {
 }
 
 /// The degree steps along a frame's sides: top, bottom, left, right.
-struct Steps {
+pub(super) struct Steps {
     step: f64,
     sides: [Vec<Mark>; 4],
 }

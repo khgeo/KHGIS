@@ -322,6 +322,34 @@ mod tests {
     }
 
     #[test]
+    fn borders_and_scale_bars_come_in_their_own_colours_until_others_are_chosen() {
+        use rustgis_map::Rgba;
+        use rustgis_map::layout::ElementKind;
+        let mut s = world();
+        s.run("layout.new", &json!({"name": "L", "template": "blank"})).unwrap();
+        let frame = s.run("layout.addFrame", &json!({"x": 20, "y": 20, "w": 120, "h": 90})).unwrap()["element"].clone();
+        let border = |s: &Session| s.project.layouts[0].elements[0].look.as_ref().unwrap().border.unwrap();
+        s.run("layout.look", &json!({"element": frame, "border": "leaves"})).unwrap();
+        let green = border(&s).color;
+        s.run("layout.look", &json!({"element": frame, "border": "rounded"})).unwrap();
+        assert!(border(&s).color != green && border(&s).color.b() > 150);
+        s.run("layout.look", &json!({"element": frame, "border": {"color": "#AA0000"}})).unwrap();
+        s.run("layout.look", &json!({"element": frame, "border": "ornate"})).unwrap();
+        assert_eq!(border(&s).color, Rgba::rgb(0xAA, 0, 0), "a colour chosen stays");
+        let bar =
+            s.run("layout.addElement", &json!({"kind": "scaleBar", "frame": frame, "style": "capsule", "units": "NM"})).unwrap()["element"]
+                .clone();
+        let ink = |s: &Session| match &s.project.layouts[0].elements[1].kind {
+            ElementKind::ScaleBar { color, .. } => *color,
+            _ => Rgba::TRANSPARENT,
+        };
+        assert!(ink(&s).b() > 150, "{:?}", ink(&s));
+        s.run("layout.update", &json!({"element": bar, "style": "alternating"})).unwrap();
+        assert_eq!(ink(&s), Rgba::rgb(0x22, 0x22, 0x22));
+        assert!(s.run("layout.update", &json!({"element": bar, "style": "zigzag"})).unwrap_err().contains("ridge"));
+    }
+
+    #[test]
     fn terrain_is_blended_over_imagery() {
         let mut s = world();
         for style in ["chiffon", "bumpify", "warRoom"] {

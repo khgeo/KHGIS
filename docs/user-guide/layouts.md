@@ -1053,6 +1053,25 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   dpi, and the notice says so; a page that would need less than 36 dpi is too large to copy, so
   export it instead.
 
+
+## Frames and scale bars with a style
+
+Pick a map frame and open **Border**: **Style** shows 25 borders as pictures, from plain lines,
+dashes, dots and checks to rounded, cut or scooped corners, corner stars, a ruler, a crest, gilded
+scrolls, leaves and cut stones. Each comes in colours of its own; the **Design** tab's **Border** row
+changes its two colours and its width, and puts the same borders round a picture, a legend or any
+other item.
+
+A scale bar's **Style** shows 16 the same way: checkered, rounded, slider, spectrum, solid block,
+leaf, mountain range, beads, diamonds, arrows, ticks hanging or crossing, and **Two units**, which
+adds miles along a kilometre bar, or kilometres along any other. **Units** has **Nautical Miles** too.
+All of them measure as the plain bar does, and are drawn as shapes in PDF and SVG.
+
+```
+layout.look={"element":1,"border":{"kind":"leaves","width":4}}
+layout.update={"element":2,"style":"dual","units":"kilometers"}
+```
+
 ## Drawing
 
 The layout's toolbar draws as an illustration program does, for a legend drawn by hand or a

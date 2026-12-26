@@ -143,10 +143,99 @@ pub enum BorderKind {
     Checker,
     /// A thin line, set off from the map.
     Fine,
+    /// Three lines, the outer and inner heavy.
+    Triple,
+    /// A band with a light line let into it.
+    Inlay,
+    /// The same with round corners.
+    Rounded,
+    /// Black and white by turns, with round corners.
+    RoundChecker,
+    /// Two thin lines with a square at each corner.
+    Squares,
+    /// Dashes.
+    Dashed,
+    /// Round dots.
+    Dotted,
+    /// Dashes with round corners.
+    RoundDashed,
+    /// Two lines, their corners scooped out.
+    Plaque,
+    /// Two lines with squares linked at the corners.
+    Deco,
+    /// Two lines with a star of four points at each corner.
+    Stars,
+    /// A heavy line, its corners cut.
+    Octagon,
+    /// A band with cut corners and a second colour let into it.
+    OctagonInlay,
+    /// A band wider at the corners, which are cut across the map.
+    Mount,
+    /// Slanted stripes, as an airmail envelope's.
+    Stripes,
+    /// Ticks and blocks along it, as a ruler.
+    Ruler,
+    /// Two colours, with a gem at the middle of the top.
+    Crest,
+    /// A gilded band with scrolls and leaves at the corners.
+    Ornate,
+    /// Two lines with leaves at the corners.
+    Leaves,
+    /// A band with cut stones at the corners.
+    Facets,
 }
 
 impl BorderKind {
-    pub const ALL: [BorderKind; 5] = [BorderKind::Atlas, BorderKind::Checker, BorderKind::Double, BorderKind::Band, BorderKind::Fine];
+    pub const ALL: [BorderKind; 25] = [
+        BorderKind::Atlas,
+        BorderKind::Checker,
+        BorderKind::Double,
+        BorderKind::Band,
+        BorderKind::Fine,
+        BorderKind::Triple,
+        BorderKind::Inlay,
+        BorderKind::Rounded,
+        BorderKind::RoundChecker,
+        BorderKind::Squares,
+        BorderKind::Dashed,
+        BorderKind::Dotted,
+        BorderKind::RoundDashed,
+        BorderKind::Plaque,
+        BorderKind::Deco,
+        BorderKind::Stars,
+        BorderKind::Octagon,
+        BorderKind::OctagonInlay,
+        BorderKind::Mount,
+        BorderKind::Stripes,
+        BorderKind::Ruler,
+        BorderKind::Crest,
+        BorderKind::Ornate,
+        BorderKind::Leaves,
+        BorderKind::Facets,
+    ];
+
+    /// Whether it came after the first five: an older reader can't read it.
+    pub fn is_newer(self) -> bool {
+        !matches!(self, BorderKind::Atlas | BorderKind::Checker | BorderKind::Double | BorderKind::Band | BorderKind::Fine)
+    }
+
+    /// The colours it starts in: its lines, and between them.
+    pub fn usual(self) -> (Rgba, Rgba) {
+        let (color, paper) = match self {
+            BorderKind::Inlay => ("#0B4DB8", "#FFFFFF"),
+            BorderKind::Rounded => ("#0B4DB8", "#FFFFFF"),
+            BorderKind::Mount => ("#0B3F94", "#9FC3F2"),
+            BorderKind::Stripes => ("#1F6FD6", "#FFFFFF"),
+            BorderKind::Crest => ("#D99A1C", "#0F4596"),
+            BorderKind::Ornate => ("#D9981E", "#FFFFFF"),
+            BorderKind::Leaves => ("#2E9140", "#FFFFFF"),
+            BorderKind::Facets => ("#1F7A45", "#1C6F8C"),
+            BorderKind::OctagonInlay => ("#14181F", "#3A6EA8"),
+            BorderKind::Plaque => ("#1B2B4B", "#FFFFFF"),
+            _ => return (LookBorder::USUAL.color, LookBorder::USUAL.paper),
+        };
+        (Rgba::from_hex(color).unwrap_or(LookBorder::USUAL.color), Rgba::from_hex(paper).unwrap_or(LookBorder::USUAL.paper))
+    }
 
     pub fn code(self) -> &'static str {
         match self {
@@ -155,6 +244,26 @@ impl BorderKind {
             BorderKind::Atlas => "atlas",
             BorderKind::Checker => "checker",
             BorderKind::Fine => "fine",
+            BorderKind::Triple => "triple",
+            BorderKind::Inlay => "inlay",
+            BorderKind::Rounded => "rounded",
+            BorderKind::RoundChecker => "roundChecker",
+            BorderKind::Squares => "squares",
+            BorderKind::Dashed => "dashed",
+            BorderKind::Dotted => "dotted",
+            BorderKind::RoundDashed => "roundDashed",
+            BorderKind::Plaque => "plaque",
+            BorderKind::Deco => "deco",
+            BorderKind::Stars => "stars",
+            BorderKind::Octagon => "octagon",
+            BorderKind::OctagonInlay => "octagonInlay",
+            BorderKind::Mount => "mount",
+            BorderKind::Stripes => "stripes",
+            BorderKind::Ruler => "ruler",
+            BorderKind::Crest => "crest",
+            BorderKind::Ornate => "ornate",
+            BorderKind::Leaves => "leaves",
+            BorderKind::Facets => "facets",
         }
     }
 
@@ -165,6 +274,26 @@ impl BorderKind {
             BorderKind::Atlas => "Atlas",
             BorderKind::Checker => "Checkered",
             BorderKind::Fine => "Fine Line",
+            BorderKind::Triple => "Triple Line",
+            BorderKind::Inlay => "Inlaid Band",
+            BorderKind::Rounded => "Rounded Band",
+            BorderKind::RoundChecker => "Rounded Checkered",
+            BorderKind::Squares => "Corner Squares",
+            BorderKind::Dashed => "Dashed",
+            BorderKind::Dotted => "Dotted",
+            BorderKind::RoundDashed => "Rounded Dashes",
+            BorderKind::Plaque => "Plaque",
+            BorderKind::Deco => "Art Deco",
+            BorderKind::Stars => "Corner Stars",
+            BorderKind::Octagon => "Cut Corners",
+            BorderKind::OctagonInlay => "Cut Corners, Inlaid",
+            BorderKind::Mount => "Photo Mount",
+            BorderKind::Stripes => "Slanted Stripes",
+            BorderKind::Ruler => "Ruler",
+            BorderKind::Crest => "Crest",
+            BorderKind::Ornate => "Gilded Scrolls",
+            BorderKind::Leaves => "Leaves",
+            BorderKind::Facets => "Cut Stones",
         }
     }
 
@@ -607,7 +736,9 @@ impl Look {
         let soft = |s: &DropShadow| f64::from(s.blur * 1.5 + s.offset_x.abs().max(s.offset_y.abs())) / PT_PER_MM;
         let round = [self.shadow.as_ref().map(soft), self.glow.as_ref().map(soft), self.outline.map(|o| o.width / PT_PER_MM)];
         let round = round.into_iter().flatten().fold(0.0, f64::max) + self.adjust.blur * 1.5 / PT_PER_MM;
-        let past = self.pop_out.as_ref().map_or(0.0, |p| p.reach(w, h)).max(self.border.map_or(0.0, |b| b.width));
+        // A crest stands above its border, and a star's points past it.
+        let border = self.border.map_or(0.0, |b| if b.kind.is_newer() { b.width * 2.0 } else { b.width });
+        let past = self.pop_out.as_ref().map_or(0.0, |p| p.reach(w, h)).max(border);
         // Turned or bent, a corner gets as far as half the box's diagonal from its middle.
         let swung = if self.turn != 0.0 || self.bend != 0.0 { (w.hypot(h) - w.min(h)) / 2.0 + w * 0.2 } else { 0.0 };
         round + past + swung

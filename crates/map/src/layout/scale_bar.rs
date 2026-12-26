@@ -12,10 +12,13 @@ pub enum ScaleUnits {
     Meters,
     Miles,
     Feet,
+    /// Nautical miles.
+    NauticalMiles,
 }
 
 impl ScaleUnits {
-    pub const ALL: [ScaleUnits; 5] = [ScaleUnits::Auto, ScaleUnits::Kilometers, ScaleUnits::Meters, ScaleUnits::Miles, ScaleUnits::Feet];
+    pub const ALL: [ScaleUnits; 6] =
+        [ScaleUnits::Auto, ScaleUnits::Kilometers, ScaleUnits::Meters, ScaleUnits::Miles, ScaleUnits::Feet, ScaleUnits::NauticalMiles];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -24,6 +27,7 @@ impl ScaleUnits {
             ScaleUnits::Meters => "meters",
             ScaleUnits::Miles => "miles",
             ScaleUnits::Feet => "feet",
+            ScaleUnits::NauticalMiles => "nauticalMiles",
         }
     }
 
@@ -34,6 +38,7 @@ impl ScaleUnits {
             ScaleUnits::Meters => "Meters",
             ScaleUnits::Miles => "Miles",
             ScaleUnits::Feet => "Feet",
+            ScaleUnits::NauticalMiles => "Nautical Miles",
         }
     }
 
@@ -44,6 +49,7 @@ impl ScaleUnits {
             "meters" | "metres" | "m" => Some(ScaleUnits::Meters),
             "miles" | "mi" => Some(ScaleUnits::Miles),
             "feet" | "ft" => Some(ScaleUnits::Feet),
+            "nauticalmiles" | "nautical miles" | "nm" => Some(ScaleUnits::NauticalMiles),
             _ => None,
         }
     }
@@ -59,6 +65,7 @@ impl ScaleUnits {
             ScaleUnits::Kilometers => (1000.0, "km"),
             ScaleUnits::Miles => (1609.344, "mi"),
             ScaleUnits::Feet => (0.3048, "ft"),
+            ScaleUnits::NauticalMiles => (1852.0, "NM"),
         }
     }
 }
@@ -73,16 +80,105 @@ pub enum ScaleBarStyle {
     Stepped,
     /// A single line with a tick at each division.
     Line,
+    /// Two rows, dark and light by turns.
+    Checkered,
+    /// A glossy bar with round ends.
+    Capsule,
+    /// A glossy rounded bar with its light divisions let into it.
+    Slider,
+    /// A rounded bar running through many colours.
+    Spectrum,
+    /// A bar in three dimensions.
+    Block,
+    /// A leaf, its divisions in two greens.
+    Leaf,
+    /// A range of hills.
+    Ridge,
+    /// A band with a bead at each number.
+    Beads,
+    /// A band with a pointed star at each number.
+    Diamonds,
+    /// A line with an arrow at each end.
+    Arrows,
+    /// A line, its ticks under it.
+    Hanging,
+    /// A line, its ticks across it.
+    Crossed,
+    /// A thin bar with a second unit's numbers on its other side: miles by kilometres, kilometres by miles.
+    Dual,
 }
 
 impl ScaleBarStyle {
-    pub const ALL: [ScaleBarStyle; 3] = [ScaleBarStyle::Alternating, ScaleBarStyle::Stepped, ScaleBarStyle::Line];
+    pub const ALL: [ScaleBarStyle; 16] = [
+        ScaleBarStyle::Alternating,
+        ScaleBarStyle::Stepped,
+        ScaleBarStyle::Line,
+        ScaleBarStyle::Checkered,
+        ScaleBarStyle::Capsule,
+        ScaleBarStyle::Slider,
+        ScaleBarStyle::Spectrum,
+        ScaleBarStyle::Block,
+        ScaleBarStyle::Leaf,
+        ScaleBarStyle::Ridge,
+        ScaleBarStyle::Beads,
+        ScaleBarStyle::Diamonds,
+        ScaleBarStyle::Arrows,
+        ScaleBarStyle::Hanging,
+        ScaleBarStyle::Crossed,
+        ScaleBarStyle::Dual,
+    ];
+
+    /// Whether it came after the first three: an older reader can't read it.
+    pub fn is_newer(self) -> bool {
+        !matches!(self, ScaleBarStyle::Alternating | ScaleBarStyle::Stepped | ScaleBarStyle::Line)
+    }
+
+    /// The colours it starts in: its lines and dark divisions, and its light ones.
+    pub fn usual(self) -> (Rgba, Rgba) {
+        let (color, fill) = match self {
+            ScaleBarStyle::Capsule => ("#0B4DB8", "#FFFFFF"),
+            ScaleBarStyle::Slider => ("#1467D8", "#E4EAF2"),
+            ScaleBarStyle::Spectrum => ("#222222", "#FFFFFF"),
+            ScaleBarStyle::Leaf => ("#2F9A2B", "#A6DE2E"),
+            ScaleBarStyle::Ridge => ("#1C6CCB", "#FFFFFF"),
+            ScaleBarStyle::Beads => ("#1B5FBF", "#FFFFFF"),
+            ScaleBarStyle::Diamonds => ("#D9981E", "#FFFFFF"),
+            _ => ("#222222", "#FFFFFF"),
+        };
+        (Rgba::from_hex(color).unwrap_or(Rgba::rgb(0x22, 0x22, 0x22)), Rgba::from_hex(fill).unwrap_or(Rgba::rgb(255, 255, 255)))
+    }
+
+    /// Whether it draws light divisions, in its fill.
+    pub fn has_light(self) -> bool {
+        !matches!(
+            self,
+            ScaleBarStyle::Stepped
+                | ScaleBarStyle::Line
+                | ScaleBarStyle::Arrows
+                | ScaleBarStyle::Hanging
+                | ScaleBarStyle::Crossed
+                | ScaleBarStyle::Diamonds
+        )
+    }
 
     pub fn code(self) -> &'static str {
         match self {
             ScaleBarStyle::Alternating => "alternating",
             ScaleBarStyle::Stepped => "stepped",
             ScaleBarStyle::Line => "line",
+            ScaleBarStyle::Checkered => "checkered",
+            ScaleBarStyle::Capsule => "capsule",
+            ScaleBarStyle::Slider => "slider",
+            ScaleBarStyle::Spectrum => "spectrum",
+            ScaleBarStyle::Block => "block",
+            ScaleBarStyle::Leaf => "leaf",
+            ScaleBarStyle::Ridge => "ridge",
+            ScaleBarStyle::Beads => "beads",
+            ScaleBarStyle::Diamonds => "diamonds",
+            ScaleBarStyle::Arrows => "arrows",
+            ScaleBarStyle::Hanging => "hanging",
+            ScaleBarStyle::Crossed => "crossed",
+            ScaleBarStyle::Dual => "dual",
         }
     }
 
@@ -91,6 +187,19 @@ impl ScaleBarStyle {
             ScaleBarStyle::Alternating => "Alternating bar",
             ScaleBarStyle::Stepped => "Stepped line",
             ScaleBarStyle::Line => "Single line",
+            ScaleBarStyle::Checkered => "Checkered bar",
+            ScaleBarStyle::Capsule => "Rounded bar",
+            ScaleBarStyle::Slider => "Slider",
+            ScaleBarStyle::Spectrum => "Colour spectrum",
+            ScaleBarStyle::Block => "Solid block",
+            ScaleBarStyle::Leaf => "Leaf",
+            ScaleBarStyle::Ridge => "Mountain range",
+            ScaleBarStyle::Beads => "Beads",
+            ScaleBarStyle::Diamonds => "Diamonds",
+            ScaleBarStyle::Arrows => "Arrows",
+            ScaleBarStyle::Hanging => "Hanging ticks",
+            ScaleBarStyle::Crossed => "Crossing ticks",
+            ScaleBarStyle::Dual => "Two units",
         }
     }
 

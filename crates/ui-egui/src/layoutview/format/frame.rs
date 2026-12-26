@@ -475,6 +475,23 @@ pub(super) fn frame_sections(
             let range = 0.0..=rustgis_engine::map::layout::MAX_FRAME_BORDER_WIDTH;
             let line = Outline { key: "border", drag: drag_key("borderWidth"), color: *border_color, width: *border_width, range };
             outline_rows(app, ui, ("border_props", id), line, Some(tl!("0 draws no border")), &update);
+            // A drawn one, outside it (`layout.look`).
+            let now = e.look.as_ref().and_then(|l| l.border);
+            ui.horizontal(|ui| {
+                let label = ui.label(tl!("Style"));
+                let (response, picked) = crate::framepicker::border_picker(ui, ("frame_border_style", id), now.map(|b| b.kind), 130.0);
+                response.labelled_by(label.id);
+                let mut give =
+                    picked.map(|k| if now.is_some() { json!({"kind": k.code()}) } else { json!({"kind": k.code(), "width": 4}) });
+                if now.is_some() && ui.small_button(tl!("None")).clicked() {
+                    give = Some(json!(false));
+                }
+                if let Some(border) = give
+                    && let Err(err) = app.run_by_user("layout.look", json!({"layout": li, "element": id, "border": border}))
+                {
+                    app.session.notify(err, true);
+                }
+            });
             if e.kind.has_custom_border() && ui.button(tl!("Default Border")).clicked() {
                 update(app, json!({"border": null}));
             }

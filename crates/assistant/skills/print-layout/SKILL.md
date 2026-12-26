@@ -20,7 +20,8 @@ description: Make a printable page layout — map frame, title, legend, north ar
    `"northArrow"`, `"scaleBar"`, and optionally `"dynamicText"` (the date or a source line). Keep a margin of about
    10 mm. The legend and scale bar usually go along the bottom or the right edge. A north arrow takes a `"style"`
    (`"classic"`, `"compass"`, `"triangle"`, `"star"`); a scale bar `"units"` (`"auto"`, `"kilometers"`, `"meters"`,
-   `"miles"`, `"feet"`), `"divisions"` and a `"style"` (`"alternating"`, `"stepped"`, `"line"`); it can also take
+   `"miles"`, `"feet"`, `"nauticalMiles"`), `"divisions"` and a `"style"` (`"alternating"`, `"stepped"`, `"line"`, or a
+   drawn one such as `"capsule"`, `"ridge"`, `"dual"`); it can also take
    `"subdivisions"` (0–10), `"divisionsBeforeZero"` (0–2), `"labelPosition"` (`"above"`, `"below"`), `"unitLabel"`
    (text; `""` for none), `"unitLabelPosition"` (`"afterLabels"`, `"afterBar"`, `"above"`, `"below"`), `"decimals"`
    (`"auto"`, the default, or 0–3 fixed with the thousands set apart, as a chart's), `"textSize"` (4–100 pt, its

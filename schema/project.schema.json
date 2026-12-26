@@ -1333,7 +1333,8 @@
           "map-books",
           "theme-styles",
           "glass-styles",
-          "crafted-styles"
+          "crafted-styles",
+          "layout-ornaments"
         ],
         "type": "string"
       },
@@ -1495,7 +1496,8 @@
     "map-books",
     "theme-styles",
     "glass-styles",
-    "crafted-styles"
+    "crafted-styles",
+    "layout-ornaments"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

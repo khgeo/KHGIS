@@ -28,7 +28,7 @@ fn ink(c: Rgba, by: f64, solid: f32) -> Color {
 
 /// Fills `path` with a gradient over it: from `a` to `b`, or out from `a` as far as `b` (`round`),
 /// in the space `t` places.
-fn shade(pm: &mut Canvas, path: &Path, t: Transform, (a, b): ((f32, f32), (f32, f32)), round: bool, stops: &[(f32, Color)]) {
+pub(crate) fn shade(pm: &mut Canvas, path: &Path, t: Transform, (a, b): ((f32, f32), (f32, f32)), round: bool, stops: &[(f32, Color)]) {
     let r = (a.0 - b.0).hypot(a.1 - b.1);
     if pm.is_recording() {
         let Some(path) = path.clone().transform(t) else { return };

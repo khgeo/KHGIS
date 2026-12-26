@@ -41,17 +41,16 @@ pub(super) fn scale_bar_rows(
     let id = e.id;
     let drag_key = |field: &str| number_key(li, id, field);
     let input_label = ui.label(tl!("Style"));
-    egui::ComboBox::from_id_salt(("scale_style", id))
-        .selected_text(tl!(style.label()))
-        .show_ui(ui, |ui| {
-            for v in ScaleBarStyle::ALL {
-                if ui.selectable_label(*style == v, tl!(v.label())).clicked() && *style != v {
-                    update(app, json!({"style": v.code()}));
-                }
-            }
-        })
-        .response
-        .labelled_by(input_label.id);
+    let (response, picked) = crate::framepicker::bar_picker(ui, ("scale_style", id), *style);
+    response.labelled_by(input_label.id);
+    if let Some(v) = picked {
+        let mut p = json!({"style": v.code()});
+        // One with a shape of its own is clearer with its numbers under it.
+        if v.is_newer() && v != ScaleBarStyle::Dual && !style.is_newer() && *label_position == ScaleLabelPosition::default() {
+            p["labelPosition"] = json!(ScaleLabelPosition::Below.code());
+        }
+        update(app, p);
+    }
     ui.end_row();
     let input_label = ui.label(tl!("Units"));
     egui::ComboBox::from_id_salt(("scale_units", id))
@@ -204,9 +203,9 @@ pub(super) fn scale_bar_rows(
             .labelled_by(input_label.id);
         ui.end_row();
     }
-    // The fill is the alternating bar's light divisions: the other styles draw none.
+    // The fill is its light divisions; some styles draw none.
     let colors = [("Color", "color", *color), ("Fill", "fill", *fill)];
-    let shown = if *style == ScaleBarStyle::Alternating { 2 } else { 1 };
+    let shown = if style.has_light() { 2 } else { 1 };
     for (label, key, current) in colors.into_iter().take(shown) {
         ui.label(tl!(label));
         let mut c = crate::theme::c32(current);

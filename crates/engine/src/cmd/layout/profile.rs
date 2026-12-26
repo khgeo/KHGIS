@@ -179,8 +179,9 @@ fn profile_params(s: &Session, l: &Layout, p: &Value, mut base: Profile) -> Resu
     {
         return Err(format!("min ({lo}) isn't below max ({hi}): the value axis runs from min at its base up to max"));
     }
-    if let Some(v) = given_name(p, "units", "auto, kilometers, meters, miles or feet")? {
-        base.units = ScaleUnits::from_name(v).ok_or_else(|| format!("unknown units '{v}' (auto, kilometers, meters, miles or feet)"))?;
+    if let Some(v) = given_name(p, "units", "auto, kilometers, meters, miles, feet or nauticalMiles")? {
+        base.units = ScaleUnits::from_name(v)
+            .ok_or_else(|| format!("unknown units '{v}' (auto, kilometers, meters, miles, feet or nauticalMiles)"))?;
     }
     match p.get("guides").filter(|v| !v.is_null()) {
         Some(Value::Bool(v)) => base.guides = *v,

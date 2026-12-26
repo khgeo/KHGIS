@@ -263,12 +263,20 @@ fn look_of(p: &Value, base: Look, bx: (f64, f64, f64, f64)) -> Result<Look, Stri
             None
         } else {
             let was = l.border.unwrap_or(LookBorder::USUAL);
+            let kind = match v.as_str().or_else(|| ps(v, "kind")) {
+                None => was.kind,
+                Some(c) => BorderKind::from_code(c)
+                    .ok_or_else(|| format!("unknown border '{c}' ({})", BorderKind::ALL.map(BorderKind::code).join(", ")))?,
+            };
+            // Another kind comes in its own colours, over the last one's own; colours chosen stay.
+            let was = if (was.color, was.paper) == was.kind.usual() {
+                let (color, paper) = kind.usual();
+                LookBorder { color, paper, ..was }
+            } else {
+                was
+            };
             Some(LookBorder {
-                kind: match v.as_str().or_else(|| ps(v, "kind")) {
-                    None => was.kind,
-                    Some(c) => BorderKind::from_code(c)
-                        .ok_or_else(|| format!("unknown border '{c}' ({})", BorderKind::ALL.map(BorderKind::code).join(", ")))?,
-                },
+                kind,
                 color: color(v, "color", was.color)?,
                 paper: color(v, "paper", was.paper)?,
                 width: num(v, "width", was.width, (0.2, LookBorder::MAX_WIDTH))?,

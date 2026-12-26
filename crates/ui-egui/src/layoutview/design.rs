@@ -8,7 +8,7 @@ use super::*;
 use egui::PointerButton;
 use rustgis_engine::map::Rgba;
 use rustgis_engine::map::effects::Blend;
-use rustgis_engine::map::layout::{Adjust, BorderKind, Element, LightKind, Look, LookMask, TextureKind};
+use rustgis_engine::map::layout::{Adjust, Element, LightKind, Look, LookMask, TextureKind};
 
 /// The tools: icon, name, tip and the tool's word.
 pub(crate) const TOOLS: [(&str, &str, &str); 9] = [
@@ -1055,20 +1055,16 @@ fn effects(app: &mut RustGisApp, ui: &mut Ui, look: &Look, frame: bool, set: &dy
         tick(app, ui, "border", tl!("Border"), look.border.is_some());
         ui.horizontal_wrapped(|ui| {
             let Some(b) = look.border else { return };
-            egui::ComboBox::from_id_salt("design_border").selected_text(tl!(b.kind.label())).width(92.0).show_ui(ui, |ui| {
-                for k in BorderKind::ALL {
-                    if ui.selectable_label(k == b.kind, tl!(k.label())).clicked() {
-                        set(app, json!({"border": {"kind": k.code()}}));
-                    }
-                }
-            });
+            if let Some(k) = crate::framepicker::border_picker(ui, "design_border", Some(b.kind), 92.0).1 {
+                set(app, json!({"border": {"kind": k.code()}}));
+            }
             color_of(app, ui, b.color, "border", "color", tl!("Lines"));
             color_of(app, ui, b.paper, "border", "paper", tl!("Between the lines"));
             if let Some(v) = settled(ui, b.width, 0.2..=40.0, ("", " mm")) {
                 set(app, json!({"border": {"width": v}}));
             }
             let mut on = b.degrees;
-            if frame && ui.checkbox(&mut on, tl!("Degrees")).changed() {
+            if frame && !b.kind.is_newer() && ui.checkbox(&mut on, tl!("Degrees")).changed() {
                 set(app, json!({"border": {"degrees": on}}));
             }
         });

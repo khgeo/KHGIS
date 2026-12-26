@@ -19,6 +19,7 @@ use tiny_skia::{FillRule, Mask, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, 
 
 use crate::{View, paint, point_marks, text};
 
+mod bars;
 mod cells;
 mod chart;
 mod colorbar;
@@ -32,6 +33,7 @@ mod look;
 mod look_fx;
 mod losses;
 mod north;
+mod ornaments;
 mod picture;
 mod profile;
 mod scale_bar;
@@ -50,6 +52,7 @@ pub use grid::*;
 pub use legend::*;
 pub use losses::*;
 use north::*;
+pub use ornaments::border_image;
 pub use picture::*;
 pub use profile::*;
 pub use scale_bar::*;
@@ -902,6 +905,9 @@ fn draw_page_dressed(
                     }
                 }
             }
+        }
+        if let Some(b) = e.look.as_ref().and_then(|l| l.border.as_ref()) {
+            look_fx::border_over(&mut pm, e, b, place_on_page);
         }
     }
     if let Some((page, of, how)) = held.take() {
