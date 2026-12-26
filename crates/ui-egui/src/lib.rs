@@ -6222,7 +6222,7 @@ impl RustGisApp {
             // Layouts: export (PDF/PNG/SVG), print, save and import layout files, draw frames.
             "ui.exportLayout" | "ui.printLayout" => {
                 let li = self.session.active_layout.ok_or("open a layout first")?;
-                let name = self.session.project.layouts.get(li).map(|l| l.name.clone()).unwrap_or_default();
+                let name = self.session.project.layouts.get(li).map(|l| l.title().to_string()).unwrap_or_default();
                 let print = id == "ui.printLayout";
                 // The format asked for (Export as PDF, as Image, as SVG), PDF when none is.
                 let format = if print {
@@ -7150,7 +7150,7 @@ impl RustGisApp {
                             Some(n) => pr.layouts.iter().find(|l| l.name.eq_ignore_ascii_case(n)),
                             None => self.session.active_layout.and_then(|i| pr.layouts.get(i)),
                         }
-                        .map(|l| l.name.clone())
+                        .map(|l| l.title().to_string())
                     };
                     let Some(name) = found else {
                         self.dialogs.open = None;

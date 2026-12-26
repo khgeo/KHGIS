@@ -65,6 +65,8 @@ mod profile;
 use profile::*;
 pub(crate) mod publication;
 pub use publication::*;
+mod pages;
+pub use pages::{page_info, pages_of};
 mod series;
 pub use series::*;
 mod text;
@@ -177,24 +179,35 @@ pub fn commands() -> Vec<C> {
         .view(),
         C::new("layout.remove", "Delete Layout", "Browser", |s, p| {
             let i = index(s, &by_name(p))?;
-            let gone = s.project.layouts.remove(i).name;
-            // A book's pages that showed it go with it.
-            for book in &mut s.project.books {
-                book.pages.retain(|x| x.layout.is_empty() || !x.layout.eq_ignore_ascii_case(&gone));
-                book.settle();
-            }
-            // Deleting another layout keeps the one open (a layout tab's close button).
-            s.active_layout = match s.active_layout {
-                Some(a) if a > i => Some(a - 1),
-                Some(a) if a < i => Some(a),
-                _ => None,
-            };
+            // Its other pages go with it.
+            let all = pages_of(s, i);
+            pages::take_out(s, &all);
             Ok(Value::Null)
         }).inputs(named_object_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-        .params(r#"{"name"?: string, "layout"?: name|index (instead of name; default: the open layout)}"#),
+        .params(r#"{"name"?: string, "layout"?: name|index (instead of name; default: the open layout)} (one of several pages: all of them; layout.removePage removes one)"#),
         // The order of the layout tabs and the Browser's layouts (#2802); the open one stays open.
         C::new("layout.move", "Move Layout", "Browser", |s, p| {
             let from = index(s, &by_name(p))?;
+            let all = pages_of(s, from);
+            if all.len() > 1 {
+                // Its pages together, in their order, by the layout now there.
+                let to = usize::try_from(super::uint(p, "to").ok_or("to is required (an index)")?).unwrap_or(usize::MAX).min(s.project.layouts.len() - 1);
+                if all.contains(&to) {
+                    s.request_only = true;
+                    return Ok(Value::Null);
+                }
+                let after = to > all[0];
+                let (open, there) = (s.active_layout.map(|i| s.project.layouts[i].instance_id()), s.project.layouts[to].instance_id());
+                let (mut taken, mut rest) = (Vec::new(), Vec::new());
+                for (i, l) in std::mem::take(&mut s.project.layouts).into_iter().enumerate() {
+                    if all.contains(&i) { taken.push(l) } else { rest.push(l) }
+                }
+                let at = rest.iter().position(|l| l.instance_id() == there).map_or(rest.len(), |i| i + usize::from(after));
+                rest.splice(at..at, taken);
+                s.project.layouts = rest;
+                s.active_layout = s.project.layouts.iter().position(|l| Some(l.instance_id()) == open);
+                return Ok(Value::Null);
+            }
             let to = super::move_item(s, |s| &mut s.project.layouts, from, p)?;
             s.active_layout = s.active_layout.map(|a| super::after_move(a, from, to));
             Ok(Value::Null)
@@ -204,6 +217,14 @@ pub fn commands() -> Vec<C> {
             let name = ps(p, "newName").map(str::trim).filter(|n| !n.is_empty()).ok_or("newName is required")?;
             let i = index(s, &by_name(p))?;
             let name = super::within("newName", "a layout's name", name, super::MAX_NAME)?;
+            let all = pages_of(s, i);
+            if all.len() > 1 {
+                // The layout's name, its pages' after it.
+                pages::settle(s, &all, &name);
+                let unique = s.project.layouts.get(i).map(|l| l.title().to_string()).unwrap_or_default();
+                super::say_name_cut(s, "Rename Layout", "the name given", &name, &unique);
+                return Ok(json!({"name": unique}));
+            }
             // Unique among the other layouts, so names keep finding one layout.
             let unique = numbered(&name, |n| s.project.layouts.iter().enumerate().any(|(j, l)| j != i && l.name.eq_ignore_ascii_case(n)));
             let old = s.project.layouts.get_mut(i).map(|l| std::mem::replace(&mut l.name, unique.clone())).unwrap_or_default();
@@ -235,6 +256,28 @@ pub fn commands() -> Vec<C> {
             // A name given past the limit is refused, as layout.rename refuses it, not cut (#2639).
             let given = ps(p, "newName").map(str::trim).filter(|n| !n.is_empty());
             let given = given.map(|n| super::within("newName", "a layout's name", n, super::MAX_NAME)).transpose()?;
+            let all = pages_of(s, i);
+            if all.len() > 1 {
+                // All its pages, after the last.
+                if s.project.layouts.len() + all.len() > crate::project::MAX_LAYOUTS {
+                    return Err(format!("a project holds at most {} layouts and pages; remove one first", crate::project::MAX_LAYOUTS));
+                }
+                let of = s.project.layouts.get(i).map(|l| l.title().to_string()).unwrap_or_default();
+                let (name, _) = super::copy_name("Duplicate Layout", given.as_deref(), &of, |n| {
+                    s.project.layouts.iter().any(|x| x.name.eq_ignore_ascii_case(n))
+                });
+                let at = all[all.len() - 1] + 1;
+                for (k, from) in all.iter().enumerate() {
+                    let mut l = s.project.layouts[*from].clone();
+                    l.renew_instance_id();
+                    // (No name of the pages copied, for what shows those to keep showing them.)
+                    (l.name, l.pages_of) = (format!("{name} \u{1} {k}"), Some(name.clone()));
+                    s.project.layouts.insert(at + k, l);
+                }
+                pages::settle(s, &(at..at + all.len()).collect::<Vec<_>>(), &name);
+                s.active_layout = Some(at);
+                return Ok(json!({"name": s.project.layouts[at].name, "layout": at}));
+            }
             let mut l = s.project.layouts.get(i).ok_or("open a layout first")?.clone();
             let (name, cut) = super::copy_name("Duplicate Layout", given.as_deref(), &l.name, |n| {
                 s.project.layouts.iter().any(|x| x.name.eq_ignore_ascii_case(n))
@@ -254,6 +297,25 @@ pub fn commands() -> Vec<C> {
         .params(r#"{"name"?: string, "layout"?: name|index (instead of name; default: the open layout), "newName"?: string (default: "<layout> copy")}"#),
         C::new("layout.page", "Page Size", "Publish › Page Setup", page).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"layout"?, "page"?: page id, "orientation"?: "landscape"|"portrait", "width"?: mm, "height"?: mm, "decimal"?: "."|"," (the decimal mark of the numbers its surrounds print), "color"?: "#RRGGBB" (the page's colour, painted under every element in the view and every export; opaque only; null or #FFFFFF: white, the default; left out: as it was)}"##,
+        ),
+        C::new("layout.addPage", "Add Page", "Publish › Pages", pages::add_page).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layout"?: any of its pages (default: the open one), "with"?: "nothing" (default)|"map" (a frame of the map in view, filling the page)|"copy" (all this page holds), "count"?: 1..100 (default 1), "at"?: page number it takes (default: after this page), "page"?: page id, "orientation"?: "landscape"|"portrait", "width"?, "height"?: mm (default: this page's size)} → the page, open: {"layout": index, "name", "page": its number, "pages": how many}. Each page is a layout of its own, taken by every layout command by its name ("<layout>, page 2") or index, in one tab; {page} and {pages} in a text count them"#,
+        ),
+        C::new("layout.goToPage", "Go to Page", "Publish › Pages", pages::go_to_page).roles(&[]).effects(crate::policy::Effects::NONE).view()
+            .params(r#"{"layout"?, "page": number, from 1}"#),
+        C::new("layout.movePage", "Move Page", "Publish › Pages", pages::move_page).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?: the page (default: the open one), "to": page number, from 1}"#),
+        C::new("layout.removePage", "Delete Page", "Publish › Pages", pages::remove_page).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?: the page (default: the open one)} (the last page left can't be removed)"#),
+        C::new("layout.splitPage", "Page to Its Own Layout", "Publish › Pages", pages::split_page).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?: the page (default: the open one)}"#),
+        C::new("layout.joinPages", "Add Layouts as Pages", "Publish › Pages", pages::join_pages).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "add": a layout's name | [names] (each with all its pages, put after the last page)}"#),
+        C::new("layout.repeatElement", "Repeat on Pages", "Publish › Pages", pages::repeat_element).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layout"?: the page they are on (default: the open one), "element"?: id, "elements"?: [ids] (one or the other), "pages"?: [page numbers] (default: every other page)} → a title, logo or legend at the same place on the other pages, in place of any of the same name and kind there (so repeating it again updates them); what belongs to a map frame goes to the frame of the same name there, or the first"#,
+        ),
+        C::new("layout.pageNumbers", "Page Numbers", "Publish › Pages", pages::page_numbers).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layout"?, "on"?: bool (default true; false: taken off), "text"?: default "{page} / {pages}", "place"?: "bottom" (default)|"bottom-left"|"bottom-right"|"top"|"top-left"|"top-right", "size"?: 4..72 points (default 9), "from"?: page number (default 1; 2: none on the cover)} → a text on every page, changed on each as any other"#,
         ),
         C::new("layout.addFrame", "Map Frame", "Publish › Map Frames", add_frame).inputs(add_frame_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layout"?, "shape"?: "rectangle"|"circle"|"ellipse"|"polygon"|"lasso", "points"?: [[u, v], …] (polygon/lasso, 0..1 across the frame), "map"?: name, "x"?, "y"?, "w"?, "h"?: mm}"#,
@@ -518,7 +580,7 @@ pub fn commands() -> Vec<C> {
             .params(r#"{"layout"?}"#),
         C::new("layout.export", "Export Layout", "Publish › Output", |s, p| super::exports::write_here(s, p, "layout.export")).inputs(layout_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
             .view()
-            .params(r#"{"layout"?, "path": "*.png|*.pdf|*.svg" (PNG/SVG: current page; SVG: each element a group of its own; text and shapes as SVG, map frames and surrounds as vectors, rasters and tiles in them as pictures at dpi), "dpi"?: 72..600, "allPages"?: bool (PDF only; default true: every map series page, up to 500; false: the current page), "georeference"?: bool (PDF only; default true: map frames carry their coordinates, a GeoPDF; false: none), "pdf"?: {"layers"?: bool (default true: each element, and in a map frame each layer and its labels, a PDF layer that vector editors open as a layer; false: none), "text"?: "fonts" (default: text in its faces, embedded as subsets, editable in a vector editor; a face that can't be is set in outlines, and said)|"outlines" (glyphs as outlines, as print shops ask)}}"#),
+            .params(r#"{"layout"?, "path": "*.png|*.pdf|*.svg" (PNG/SVG: current page; SVG: each element a group of its own; text and shapes as SVG, map frames and surrounds as vectors, rasters and tiles in them as pictures at dpi), "dpi"?: 72..600, "allPages"?: bool (PDF only; default true: every page of the layout, and of a map series up to 500; false: the current page), "georeference"?: bool (PDF only; default true: map frames carry their coordinates, a GeoPDF; false: none), "pdf"?: {"layers"?: bool (default true: each element, and in a map frame each layer and its labels, a PDF layer that vector editors open as a layer; false: none), "text"?: "fonts" (default: text in its faces, embedded as subsets, editable in a vector editor; a face that can't be is set in outlines, and said)|"outlines" (glyphs as outlines, as print shops ask)}}"#),
         C::new("layout.save", "Save Layout File", "Publish › Save As", |s, p| {
             super::exports::file_command(s, "layout.save", p, |s, out| {
                 let l = active(s, p)?.clone();

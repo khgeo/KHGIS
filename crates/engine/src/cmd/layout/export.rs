@@ -68,12 +68,7 @@ pub fn layout_png(s: &mut Session, li: usize, dpi: f64, region: Option<[f64; 4]>
         s.warn(note);
     }
     let page = layout.series.as_ref().map_or(0, |sr| sr.page);
-    let series = series_info(s, li, page);
-    let info = rustgis_render::layout::PageInfo {
-        page: page + 1,
-        pages: series.as_ref().map_or(1, |i| i.0),
-        page_name: series.map(|i| i.1).unwrap_or_default(),
-    };
+    let info = page_info(s, li, page);
     let mut clipped = rustgis_render::layout::clipped_text(&layout, &s.project.maps, dpi, &info);
     // A region says the texts cut off in it, not those elsewhere on the page it doesn't show.
     if let Some(r) = region {
@@ -190,6 +185,37 @@ pub(in crate::cmd::layout) fn layout_bytes_inner(
     options: rustgis_render::pdf::Options,
     download: Option<(crate::cmd::exports::Room, &str)>,
 ) -> Result<Vec<u8>, String> {
+    // A PDF of a layout of several pages has them all, one after another.
+    let sheets = if all && pdf { pages_of(s, li) } else { vec![li] };
+    let title = s.project.layouts.get(li).ok_or("no layout")?.title().to_string();
+    let mut pages = Vec::new();
+    for i in sheets {
+        let (more, png) = drawn_pages(s, i, pdf, dpi, all, georeference, download)?;
+        if !pdf {
+            return png.ok_or_else(|| "nothing to draw".to_string());
+        }
+        pages.extend(more);
+        let held: usize = pages.iter().map(rustgis_render::pdf::Page::len).sum();
+        if held > PDF_BUDGET {
+            return Err(format!("the PDF passed {} MB at page {}; export at a lower dpi, or fewer pages", PDF_BUDGET >> 20, pages.len()));
+        }
+    }
+    let (bytes, outlined) =
+        crate::cmd::exports::held_to(download, |limit| rustgis_render::pdf::write_with_within(&pages, &title, options, limit))?;
+    outlined_notice(s, &outlined);
+    Ok(bytes)
+}
+
+/// Layout `li`'s own page, or every page of its map series, drawn for a PDF, or as a PNG.
+fn drawn_pages(
+    s: &mut Session,
+    li: usize,
+    pdf: bool,
+    dpi: f64,
+    all: bool,
+    georeference: bool,
+    download: Option<(crate::cmd::exports::Room, &str)>,
+) -> Result<(Vec<rustgis_render::pdf::Page>, Option<Vec<u8>>), String> {
     let saved = s.project.layouts.get(li).ok_or("no layout")?.clone();
     if let Some(note) = named_fonts_unread(&saved) {
         s.warn(note);
@@ -207,7 +233,8 @@ pub(in crate::cmd::layout) fn layout_bytes_inner(
     {
         s.warn(format!("The map series' index layer '{}' isn't in its frame's map: the PDF holds the current page only", series.layer));
     }
-    let total = info.as_ref().map_or(1, |i| i.0);
+    let numbered = page_info(s, li, 0);
+    let (before, total) = (numbered.page - 1, numbered.pages);
     // Every page of a map series (PDF), or just the layout as it is now.
     let pages: Vec<usize> = match (&names, all && pdf) {
         (Some(n), true) => {
@@ -242,7 +269,7 @@ pub(in crate::cmd::layout) fn layout_bytes_inner(
             }
             let layout = s.project.layouts.get(li).ok_or("no layout")?;
             let info = rustgis_render::layout::PageInfo {
-                page: page + 1,
+                page: before + page + 1,
                 pages: total,
                 page_name: match &names {
                     Some(n) => n.get(*page).cloned().unwrap_or_default(),
@@ -334,13 +361,7 @@ pub(in crate::cmd::layout) fn layout_bytes_inner(
     }
     pictured_notices(s, &frames_pictured, &pages_pictured);
     georeference_notices(s, &left_out, &by_corners, pages.len());
-    if !pdf {
-        return png.ok_or_else(|| "nothing to draw".to_string());
-    }
-    let (bytes, outlined) =
-        crate::cmd::exports::held_to(download, |limit| rustgis_render::pdf::write_with_within(&pages, &saved.name, options, limit))?;
-    outlined_notice(s, &outlined);
-    Ok(bytes)
+    Ok((pages, png))
 }
 
 /// Says which faces a PDF set in outlines though its text was to be in fonts (#1815), with why:
@@ -551,12 +572,7 @@ pub(crate) fn export_work(s: &Session, p: &Value) -> Result<crate::cmd::exports:
 fn layout_svg(s: &mut Session, li: usize, dpi: f64, download: Option<(crate::cmd::exports::Room, &str)>) -> Result<String, String> {
     let dpi = if dpi.is_finite() { dpi.clamp(36.0, 600.0) } else { 150.0 };
     let current = s.project.layouts.get(li).ok_or("no layout")?.series.as_ref().map_or(0, |sr| sr.page);
-    let series = series_info(s, li, current);
-    let info = rustgis_render::layout::PageInfo {
-        page: current + 1,
-        pages: series.as_ref().map_or(1, |i| i.0),
-        page_name: series.map(|i| i.1).unwrap_or_default(),
-    };
+    let info = page_info(s, li, current);
     // Rendering borrows the current layout; it does not step or modify the series page.
     let layout = s.project.layouts.get(li).ok_or("no layout")?;
     let clipped = rustgis_render::layout::clipped_text(layout, &s.project.maps, dpi, &info);

@@ -707,6 +707,21 @@ impl ElementKind {
         }
     }
 
+    /// Gives an element that belongs to a map frame to another.
+    pub fn set_frame(&mut self, id: u32) {
+        match self {
+            ElementKind::NorthArrow { frame, .. }
+            | ElementKind::ScaleBar { frame, .. }
+            | ElementKind::Legend { frame, .. }
+            | ElementKind::Colorbar { frame, .. }
+            | ElementKind::Table { frame, .. }
+            | ElementKind::Chart { frame, .. }
+            | ElementKind::Profile(Profile { frame, .. })
+            | ElementKind::Exploded(Exploded { frame, .. }) => *frame = id,
+            _ => {}
+        }
+    }
+
     /// Whether this is a table with its fields chosen, its text sized or its header left off
     /// (#3409): an older reader would draw it without and save it again without.
     pub fn table_uses_look(&self) -> bool {

@@ -372,6 +372,7 @@ layout.addElement layout? kind frame? of? text? size? color? bold? italic? align
 layout.addExploded layout? frame? x? y? w? h? radius? layers? slabs? shape? spacing? tilt? rotation? composite? imagery? guides? labels? color?
 layout.addFrame layout? shape? points? map? x? y? w? h?
 layout.addItems layout? items x? y?
+layout.addPage layout? with? count? at? page? orientation? width? height?
 layout.addPath layout? nodes? shape? sides? inner? closed? fill? fills? strokes? color? width? dash? cap? join? head? ticks? brush? opacity? blend? shadow? glow? x? y? w? h? name?
 layout.align layout? elements to
 layout.arrange layout? element to
@@ -389,24 +390,30 @@ layout.eraseColor layout? element x? y? tolerance? everywhere?
 layout.export layout? path dpi? allPages? georeference? pdf?
 layout.frameLayers layout? element lock? theme?
 layout.frameZoom layout? element? frame? to? layer?
+layout.goToPage layout? page
 layout.group layout? elements
 layout.guides layout? x? y? clear?
 layout.hoop layout? element? color? width?
 layout.import path? text?
+layout.joinPages layout? add
 layout.legendItem layout? label symbol? x? y? w? size?
 layout.legendKit layout? rows? signs? headings? columns? x? y? w? size? lang?
 layout.look layout? element? elements? opacity? blend? shadow? glow? outline? adjust? mask? popOut? border? texture? gradient? innerShadow? bevel? light? sink? preset? bend? turn? clip? from? reset?
 layout.move name? layout? to
 layout.moveElements layout? elements dx? dy?
+layout.movePage layout? to
 layout.new name? page? orientation? width? height? template?
 layout.outOfFrame layout? element? style? layer? buffer? zoom? room?
 layout.page layout? page? orientation? width? height? decimal? color?
+layout.pageNumbers layout? on? text? place? size? from?
 layout.parcelSheet layer? parcelField? title? fields? scale? lang? name?
 layout.publication profile? extent? crs? name? title? subtitle? sources? reference? note? author? headings? locator? decimal? colorbar? veil? contextInLegend? northArrow? grid? scaleBar? legend? legendBox? style? paper? kicker? figures? accent? arrangement? coverage?
 layout.remove name? layout?
 layout.removeElement layout? element
 layout.removeElements layout? elements
+layout.removePage layout?
 layout.rename name? layout? newName
+layout.repeatElement layout? element? elements? pages?
 layout.save layout? path
 layout.series layout? layer nameField? frame? margin? off?
 layout.seriesPage layout? page
@@ -415,6 +422,7 @@ layout.setCells layout? element rows? source? frozen? show? title? header? total
 layout.setExploded layout? element frame? radius? layers? slabs? shape? spacing? tilt? rotation? composite? imagery? guides? labels? color?
 layout.setPath layout? element nodes? closed? fill? fills? strokes? color? width? dash? cap? join? head? ticks? brush? opacity? blend? shadow? glow?
 layout.sheetIndex layout? center sheets? x? y? size? title? lang?
+layout.splitPage layout?
 layout.topoSheet layout? title? sheet? contour? magnetic? year? producer? columns? share? lang?
 layout.tracePicture layout? element mode? colors? detail? keep?
 layout.ungroup layout? elements

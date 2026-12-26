@@ -20,6 +20,7 @@ mod format;
 mod handles;
 mod interact;
 mod items;
+pub(crate) mod pages;
 mod section;
 mod snap;
 #[cfg(test)]
@@ -242,6 +243,8 @@ pub struct LayoutView {
     pub(crate) symbols: serde_json::Map<String, serde_json::Value>,
     /// The Pen's, Pencil's and shapes' drawing, and the node chosen on a drawn path.
     pub(crate) draw: draw::DrawState,
+    /// The strip of its pages.
+    pub(crate) pages: pages::PagesView,
     /// Zoom 100% asked for: the page at its printed size, set as the page is next drawn (which
     /// knows the size it fits).
     actual_size: bool,
@@ -526,10 +529,14 @@ impl LayoutView {
     }
 }
 
+/// Points per millimetre with the whole page in view.
+fn fit(area: Rect, l: &Layout) -> f32 {
+    ((area.width() - 48.0) / l.width as f32).min((area.height() - 48.0) / l.height as f32).max(0.05)
+}
+
 /// Page geometry on screen: the page rectangle and points per millimetre.
 fn page_rect(lv: &LayoutView, area: Rect, l: &Layout) -> (Rect, f32) {
-    let fit = ((area.width() - 48.0) / l.width as f32).min((area.height() - 48.0) / l.height as f32).max(0.05);
-    let s = fit * if lv.zoom > 0.0 { lv.zoom } else { 1.0 };
+    let s = fit(area, l) * if lv.zoom > 0.0 { lv.zoom } else { 1.0 };
     let size = vec2(l.width as f32 * s, l.height as f32 * s);
     (Rect::from_center_size(area.center() + lv.pan, size), s)
 }
@@ -560,6 +567,8 @@ fn shown_layout(app: &mut RustGisApp, li: usize) -> Option<std::rc::Rc<Layout>> 
 /// keys go through `interact`; the selected element's right-click menu is `element_menu`.
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let Some(li) = app.session.active_layout else { return };
+    pages::keys(app, ui, li);
+    let li = app.session.active_layout.unwrap_or(li);
     let Some(layout) = shown_layout(app, li) else { return };
     app.layout.view_layout(&layout.name);
     let t = Tokens::get(ui.ctx());
@@ -581,21 +590,24 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             ui.ctx().request_repaint();
         }
     }
-    let area = ui.available_rect_before_wrap();
+    let (strip, area) = pages::split(app, ui, li);
     app.layout.view_area = Some(area);
     // A stable id: dragging an element selects it and opens the Format pane beside the page,
     // and an automatic id would change with it, losing the drag before it is dropped (#325).
-    ui.advance_cursor_after_rect(area);
+    ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
     let resp = ui.interact(area, ui.scope_id().with("layout_page"), Sense::click_and_drag());
     let painter = ui.painter_at(area);
     painter.rect_filled(area, 0.0, if t.dark { Color32::from_gray(38) } else { Color32::from_rgb(0xD9, 0xDD, 0xE3) });
     if std::mem::take(&mut app.layout.actual_size) {
         // 96 points to the inch: 3.78 points to the millimetre, as the page fits it now.
-        let fit = ((area.width() - 48.0) / layout.width as f32).min((area.height() - 48.0) / layout.height as f32).max(0.05);
-        app.layout.zoom = (96.0 / 25.4 / fit).clamp(0.2, 12.0);
+        app.layout.zoom = (96.0 / 25.4 / fit(area, &layout)).clamp(0.2, 12.0);
         app.layout.pan = egui::Vec2::ZERO;
     }
     let (page, s) = page_rect(&app.layout, area, &layout);
+    // The pages before and after; one opened is drawn from the next frame, where it lies.
+    if pages::beside(app, ui, &resp, area, li, page, s) {
+        return;
+    }
     interact(app, ui, &resp, &layout, li, page, s);
     // The right-click menu of the selected element: a right-click on empty page cleared the
     // selection, so none opens there, nor while a drawing tool is picked. Before the page is
@@ -948,6 +960,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     painter.rect_filled(bg, CornerRadius::same(10), t.ribbon.gamma_multiply(0.9));
     painter.galley(bg.min + vec2(7.0, 4.0), g, t.text_dim);
     overview(app, ui, area, page, s, &layout, &t);
+    match strip {
+        Some(r) => pages::strip(app, ui, r, li, &t),
+        None => pages::pill(app, ui, area, li, &t),
+    }
     if layout.series.is_some()
         && let Some((total, name)) = series_label(app, li)
     {
@@ -981,6 +997,9 @@ fn series_label(app: &mut RustGisApp, li: usize) -> Option<(usize, String)> {
 /// Page values for dynamic text in the view.
 pub fn page_info(app: &mut RustGisApp, li: usize) -> rustgis_engine::render::layout::PageInfo {
     let page = app.session.project.layouts.get(li).and_then(|l| l.series.as_ref()).map_or(0, |s| s.page);
+    if rustgis_engine::cmd::layout::pages_of(&app.session, li).len() > 1 {
+        return rustgis_engine::cmd::layout::page_info(&app.session, li, page);
+    }
     let (pages, page_name) = series_label(app, li).unwrap_or((1, String::new()));
     rustgis_engine::render::layout::PageInfo { page: page + 1, pages, page_name }
 }

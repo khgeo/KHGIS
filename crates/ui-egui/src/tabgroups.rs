@@ -84,9 +84,21 @@ pub(crate) fn all(app: &RustGisApp) -> Vec<Tab> {
     let open = app.session.active_layout;
     let shown =
         move |(i, l): &(usize, &rustgis_engine::map::layout::Layout)| open == Some(*i) || !crate::bookview::bound(&p.books, &l.name);
-    let layouts = p.layouts.iter().enumerate().filter(shown).map(|(i, l)| Tab::Layout(i, l.name.clone()));
+    // A layout of several pages is one tab, by its first.
+    let mut titles: Vec<&str> = Vec::new();
+    for (_, l) in p.layouts.iter().enumerate().filter(shown) {
+        if !titles.contains(&l.title()) {
+            titles.push(l.title());
+        }
+    }
+    let layouts = titles.into_iter().map(|n| Tab::Layout(first_page(p, n), n.to_string()));
     let docs = app.ui.doc_tabs.open.iter().map(|d| Tab::Doc(*d));
     maps.chain(layouts).chain(crate::mapview::model_tab_name(app).map(Tab::Model)).chain(docs).collect()
+}
+
+/// Where the first page of layout `name` is.
+fn first_page(p: &rustgis_engine::Project, name: &str) -> usize {
+    p.layouts.iter().position(|l| l.title() == name).unwrap_or(0)
 }
 
 /// The tab in view.
@@ -99,7 +111,7 @@ pub(crate) fn in_view(app: &RustGisApp) -> Option<Tab> {
         return Some(Tab::Doc(d));
     }
     if let Some(i) = app.session.active_layout {
-        return p.layouts.get(i).map(|l| Tab::Layout(i, l.name.clone()));
+        return p.layouts.get(i).map(|l| Tab::Layout(first_page(p, l.title()), l.title().to_string()));
     }
     p.maps.get(p.active_map).map(|m| Tab::Map(p.active_map, m.name.clone()))
 }
@@ -142,8 +154,10 @@ pub(crate) fn follow(app: &mut RustGisApp) {
         return;
     }
     let p = &app.session.project;
-    let now: Vec<String> =
-        p.maps.iter().map(|m| format!("map:{}", m.name)).chain(p.layouts.iter().map(|l| format!("layout:{}", l.name))).collect();
+    let mut now: Vec<String> =
+        p.maps.iter().map(|m| format!("map:{}", m.name)).chain(p.layouts.iter().map(|l| format!("layout:{}", l.title()))).collect();
+    let mut seen = std::collections::HashSet::new();
+    now.retain(|n| seen.insert(n.clone()));
     let d = &mut app.ui.doc_tabs;
     if d.names.0 != now {
         if d.names.0.len() == now.len() {
@@ -284,7 +298,7 @@ pub(crate) fn show(app: &mut RustGisApp, t: &Tab) {
         Tab::Layout(_, n) => {
             app.mb.active = false;
             crate::doctabs::leave(app);
-            let _ = app.run("layout.activate", serde_json::json!({"name": n}));
+            crate::layoutview::pages::open(app, n);
             app.ui.tab = "Publish".into();
         }
         Tab::Model(_) => {
@@ -407,5 +421,32 @@ mod tests {
         assert_eq!(app.ui.doc_tabs.groups[0].tabs, ["doc:Document"]);
         by_kind(&mut app);
         assert_eq!(app.ui.doc_tabs.groups.len(), 2);
+    }
+
+    /// A layout of several pages is one tab, in its group whatever page is open, and comes back at
+    /// the page it was left at.
+    #[test]
+    fn a_layout_of_several_pages_is_one_tab() {
+        let mut app = RustGisApp::with_sample();
+        app.run("layout.new", serde_json::json!({"template": "blank", "name": "Sheet"})).unwrap();
+        let view = in_view(&app).unwrap();
+        assert_eq!(view.key(), "layout:Sheet");
+        new_group(&mut app, "layout:Sheet");
+        follow(&mut app);
+        app.run("layout.addPage", serde_json::json!({"count": 2})).unwrap();
+        follow(&mut app);
+        assert_eq!(in_view(&app), Some(view.clone()));
+        assert_eq!(all(&app).iter().filter(|t| matches!(t, Tab::Layout(..))).count(), 1);
+        assert_eq!(app.ui.doc_tabs.groups[0].tabs, ["layout:Sheet"]);
+        app.run("layout.splitPage", serde_json::json!({})).unwrap();
+        assert_eq!(all(&app).iter().filter(|t| matches!(t, Tab::Layout(..))).count(), 2);
+        let page = app.session.project.layouts.iter().position(|l| l.name == "Sheet, page 2").unwrap();
+        app.run("layout.activate", serde_json::json!({"layout": page})).unwrap();
+        let mut h = egui_kittest::Harness::builder().build_ui_state(|ui, app: &mut RustGisApp| crate::layoutview::show(app, ui), app);
+        h.run_steps(3);
+        let app = h.state_mut();
+        app.run("layout.close", serde_json::Value::Null).unwrap();
+        show(app, &view);
+        assert_eq!(app.session.active_layout, Some(page));
     }
 }

@@ -53,6 +53,8 @@ pub(crate) fn import(s: &mut Session, text: &str) -> CmdResult {
     if let Some(said) = unplaced_notice(&l.name, &unplaced) {
         s.notify(said, false);
     }
+    // A page saved by itself is a layout of its own here.
+    l.pages_of = None;
     let name = l.name.clone();
     s.project.layouts.push(l);
     let i = s.project.layouts.len() - 1;

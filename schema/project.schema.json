@@ -1334,7 +1334,8 @@
           "theme-styles",
           "glass-styles",
           "crafted-styles",
-          "layout-ornaments"
+          "layout-ornaments",
+          "layout-pages"
         ],
         "type": "string"
       },
@@ -1497,7 +1498,8 @@
     "theme-styles",
     "glass-styles",
     "crafted-styles",
-    "layout-ornaments"
+    "layout-ornaments",
+    "layout-pages"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

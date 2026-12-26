@@ -221,6 +221,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("glass-styles", command_sets_glass),
     ("crafted-styles", command_sets_crafted),
     ("layout-ornaments", command_sets_ornaments),
+    ("layout-pages", command_pages_layouts),
     ("blend-modes", command_sets_new_blend),
     ("raster-screen-shapes", command_sets_screen_shape),
     ("point-spikes", command_raises_points),
@@ -338,6 +339,24 @@ fn command_sets_glass(id: &str, params: &Value) -> bool {
         "layer.marker" => params.get("shape").and_then(Value::as_str).is_some_and(|s| s.trim().eq_ignore_ascii_case("orb")),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_glass)),
         _ => false,
+    }
+}
+
+/// A saved command of a layout's pages, which an older reader hasn't.
+fn command_pages_layouts(id: &str, params: &Value) -> bool {
+    const PAGED: [&str; 8] = [
+        "layout.addPage",
+        "layout.goToPage",
+        "layout.movePage",
+        "layout.removePage",
+        "layout.splitPage",
+        "layout.joinPages",
+        "layout.repeatElement",
+        "layout.pageNumbers",
+    ];
+    match id {
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_pages_layouts)),
+        _ => PAGED.contains(&id),
     }
 }
 
@@ -2003,6 +2022,7 @@ fn layout_capabilities(layouts: &[rustgis_map::layout::Layout]) -> Vec<&'static 
         (elements().any(|e| e.look.is_some() || newer_path(e)), "layout-look"),
         (elements().any(|e| e.look.as_ref().is_some_and(|l| l.is_newer())), "layout-look-design"),
         (elements().any(is_ornamented), "layout-ornaments"),
+        (layouts.iter().any(|l| l.pages_of.is_some()), "layout-pages"),
     ]
     .into_iter()
     .filter_map(|(used, name)| used.then_some(name))
@@ -2456,6 +2476,7 @@ mod tests {
             (&["glass-styles"], "layer.marker", json!({"shape": "Orb"})),
             (&[], "layer.marker", json!({"shape": "star"})),
             (&["glass-styles"], "layout.callout", json!({"style": "lens"})),
+            (&["layout-pages"], "layout.addPage", json!({"with": "map"})),
             (&["layout-ornaments"], "layout.update", json!({"element": 2, "style": "capsule"})),
             (&["layout-ornaments"], "layout.addElement", json!({"kind": "scaleBar", "units": "NM"})),
             (&["layout-ornaments", "layout-look", "layout-look-design"], "layout.look", json!({"element": 1, "border": "leaves"})),

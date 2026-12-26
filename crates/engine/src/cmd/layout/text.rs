@@ -221,12 +221,7 @@ pub(in crate::cmd::layout) fn say_text_statistics(s: &mut Session, li: usize, id
 pub(in crate::cmd::layout) fn text_fit_loss(s: &Session, li: usize, id: u32) -> Option<rustgis_render::layout::TextLoss> {
     let l = s.project.layouts.get(li)?;
     let page = l.series.as_ref().map_or(0, |sr| sr.page);
-    let series = series_info(s, li, page);
-    let info = rustgis_render::layout::PageInfo {
-        page: page + 1,
-        pages: series.as_ref().map_or(1, |i| i.0),
-        page_name: series.map(|i| i.1).unwrap_or_default(),
-    };
+    let info = page_info(s, li, page);
     rustgis_render::layout::text_loss(l, &s.project.maps, 300.0, &info, id)
 }
 

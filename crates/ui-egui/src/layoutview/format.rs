@@ -272,9 +272,9 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
     let current = PAGES.iter().find(|p| (p.2 - short).abs() < 0.5 && (p.3 - long).abs() < 0.5);
     egui::Grid::new(("layout_page", li)).num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         let input_label = ui.label(tl!("Name"));
-        if let Some(name) = text_field(app, ui, (li, u32::MAX, "page_name"), &layout.name, false, input_label.id)
+        if let Some(name) = text_field(app, ui, (li, u32::MAX, "page_name"), layout.title(), false, input_label.id)
             && !name.trim().is_empty()
-            && name != layout.name
+            && name != layout.title()
         {
             let _ = app.run("layout.rename", json!({"layout": li, "newName": name.trim()}));
         }

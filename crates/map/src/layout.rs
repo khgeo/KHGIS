@@ -369,6 +369,10 @@ pub struct Layout {
     /// map theme: none listed, the layers its map shows now.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub frame_layers: std::collections::BTreeMap<u32, FrameLayers>,
+    /// The layout of several pages this is one of, by its name (`layout.addPage`): the pages, each
+    /// a layout, share it, in the order the project holds them. None: a layout of one page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages_of: Option<String>,
     #[serde(default)]
     next_id: u32,
     /// Process-local identity, kept by undo snapshots but never stored in a project.
@@ -404,6 +408,11 @@ impl Layout {
         self.instance = Instance::default();
     }
 
+    /// The name its tab shows: of all its pages, where it is one of several.
+    pub fn title(&self) -> &str {
+        self.pages_of.as_deref().unwrap_or(&self.name)
+    }
+
     /// Resolves a series' index layer from its frame and the optional page-name column.
     pub fn series_index<'a>(&self, maps: &'a [Map]) -> Option<(&'a Layer, Option<usize>)> {
         let series = self.series.as_ref()?;
@@ -423,6 +432,7 @@ impl Layout {
             decimal_comma: false,
             paper: None,
             frame_layers: Default::default(),
+            pages_of: None,
             next_id: 1,
             instance: Instance::default(),
         }

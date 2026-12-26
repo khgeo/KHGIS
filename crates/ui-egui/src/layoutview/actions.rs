@@ -91,6 +91,15 @@ pub(super) fn element_menu(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, l
         duplicate_element(app, li, id);
         ui.close();
     }
+    if rustgis_engine::cmd::layout::pages_of(&app.session, li).len() > 1
+        && menu_row(ui, "", tl!("Repeat on All Pages"), "", true)
+            .on_hover_text(tl!("Put the selected items at the same place on every page; again after a change brings the pages up to date"))
+            .clicked()
+    {
+        let ids = app.layout.chosen();
+        super::pages::repeat(app, li, &ids);
+        ui.close();
+    }
     let delete = shortcut_text(ui.ctx(), app, "edit.delete");
     let chosen = app.layout.chosen();
     let can_delete = chosen.iter().all(|id| layout.locked_in_removal(*id).is_none());

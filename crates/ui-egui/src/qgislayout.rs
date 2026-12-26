@@ -85,7 +85,8 @@ pub(crate) const DRAW_TOOLS: &[(&str, &str, &str, &str)] = &[
 /// The menu bar while a layout is open.
 pub fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let name = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).map(|l| l.name.clone()).unwrap_or_default();
+    let name =
+        app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).map(|l| l.title().to_string()).unwrap_or_default();
     egui::Panel::top("qgis_layout_menu_bar")
         .exact_size(30.0)
         .show_separator_line(false)
@@ -125,6 +126,11 @@ pub fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
                     ui.menu_button(tl!("Layout"), |ui| layout_menu(app, ui));
                     ui.menu_button(tl!("Edit"), |ui| edit_menu(app, ui));
                     ui.menu_button(tl!("View"), |ui| view_menu(app, ui));
+                    ui.menu_button(tl!("Pages"), |ui| {
+                        if let Some(li) = app.session.active_layout {
+                            crate::layoutview::pages::menu(app, ui, li);
+                        }
+                    });
                     ui.menu_button(tl!("Add Item"), |ui| add_menu(app, ui));
                     ui.menu_button(tl!("Atlas"), |ui| atlas_menu(app, ui));
                 });
@@ -142,21 +148,7 @@ fn layout_menu(app: &mut RustGisApp, ui: &mut Ui) {
     }
     submenu_row(ui, "page_setup", tl!("Page Size"), |ui| {
         let Some(li) = app.session.active_layout else { return };
-        let landscape = app.session.project.layouts.get(li).is_some_and(|l| l.width > l.height);
-        for (id, label, _, _) in rustgis_engine::map::layout::PAGES {
-            if menu_row(ui, "", tl!(*label), "", true).clicked() {
-                let o = if landscape { "landscape" } else { "portrait" };
-                let _ = app.run_by_user("layout.page", json!({"layout": li, "page": id, "orientation": o}));
-                ui.close();
-            }
-        }
-        ui.separator();
-        for (o, label) in [("portrait", "Portrait"), ("landscape", "Landscape")] {
-            if menu_row(ui, "", tl!(label), "", true).clicked() {
-                let _ = app.run_by_user("layout.page", json!({"layout": li, "orientation": o}));
-                ui.close();
-            }
-        }
+        crate::layoutview::pages::sizes(app, ui, li);
     });
     ui.separator();
     menu_item(ui, app, "export_image", "Export as Image (PNG)…", "ui.exportLayout", json!({"format": "png"}));

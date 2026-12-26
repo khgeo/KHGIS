@@ -3704,6 +3704,9 @@ fn layout_groups(app: &mut RustGisApp, ui: &mut Ui) {
         }
     };
     group(ui, "Page", |ui| {
+        big_form_menu(ui, app, "page_setup", "Pages", "Add pages to this layout, move and number them.", |ui, app| {
+            crate::layoutview::pages::menu(app, ui, li);
+        });
         big_form_menu(ui, app, "new_layout", "Page\nSize", "Change the page size and orientation.", |ui, app| {
             for (id, label, w, h) in rustgis_engine::map::layout::PAGES {
                 let landscape = layout.width > layout.height;

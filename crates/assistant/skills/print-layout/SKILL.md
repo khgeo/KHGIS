@@ -37,7 +37,10 @@ description: Make a printable page layout — map frame, title, legend, north ar
    (`"style": "ticks"` for neatline ticks, `"format": "dms"`, `"edges"`).
 5. Adjust with `layout.update` (`{"element": id, "x", "y", "w", "h", "text", "size", "bold", "valign", "lineSpacing", "case", "path", "image"}`). The ids come from the
    results of the earlier calls.
-6. `layout.export` `{"path": "map.pdf"}`, or `.png` with a `dpi` (300 for print). Exporting writes a file, so the
+6. Another page in the same layout: `layout.addPage` (`{"with": "map"}`, `"copy"` or blank, with a `"page"` size and
+   `"orientation"` of its own); it opens, and the calls above then work on it. `layout.repeatElement` puts a title or
+   logo on every page, `layout.pageNumbers` numbers them, and a PDF export has them all.
+7. `layout.export` `{"path": "map.pdf"}`, or `.png` with a `dpi` (300 for print). Exporting writes a file, so the
    user is asked first. `layout.close` goes back to the map.
 
 Tell the user the page size and what's on it, and where the file is.

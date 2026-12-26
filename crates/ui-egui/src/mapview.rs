@@ -6010,6 +6010,14 @@ pub(crate) fn tab_drop(app: &mut RustGisApp, ui: &Ui, t: &Tokens, tabs: &[Rect],
     ui.painter().line_segment(mark, Stroke::new(2.0, t.accent));
     if ui.input(|i| i.pointer.primary_released()) {
         let cmd = if layout { "layout.move" } else { "map.move" };
+        // Where the tab there is among the layouts: a tab can stand for several pages.
+        let to = match names.get(to).filter(|_| layout) {
+            Some(n) => {
+                let mut at = app.session.project.layouts.iter().enumerate().filter(|(_, l)| l.title() == n).map(|(i, _)| i);
+                if slot > from { at.next_back() } else { at.next() }.unwrap_or(to)
+            }
+            None => to,
+        };
         let _ = app.run(cmd, json!({"name": dragged.name, "to": to}));
     }
 }
@@ -6038,7 +6046,10 @@ pub fn confirm_delete(app: &mut RustGisApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let title = match &d {
         Deletion::Map(n) => crate::i18n::fmt("Delete the map {name}?", &[("name", n)]),
-        Deletion::Layout(n) => crate::i18n::fmt("Delete the layout {name}?", &[("name", n)]),
+        Deletion::Layout(n) => match p.layouts.iter().filter(|l| l.title().eq_ignore_ascii_case(n)).count() {
+            0 | 1 => crate::i18n::fmt("Delete the layout {name}?", &[("name", n)]),
+            k => crate::i18n::fmt("Delete the layout {name} and its {n} pages?", &[("name", n), ("n", &k.to_string())]),
+        },
     };
     let undo = crate::widgets::shortcut_text(ctx, app, "edit.undo");
     let mut decision = None;

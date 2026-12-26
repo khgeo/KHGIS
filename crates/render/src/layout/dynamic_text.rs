@@ -30,7 +30,7 @@ pub fn expand(t: &str, layout: &Layout, info: &PageInfo, frame: Option<(&Map, ru
         .replace("{page}", &info.page.max(1).to_string())
         .replace("{pages}", &info.pages.max(1).to_string())
         .replace("{pageName}", &info.page_name)
-        .replace("{layout}", &layout.name);
+        .replace("{layout}", layout.title());
     let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let v = match frame {
         Some((m, cam)) => rustgis_map::graphics::TokenValues {

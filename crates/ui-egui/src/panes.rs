@@ -3306,7 +3306,12 @@ fn catalog(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     });
                 }
             });
-            let layouts: Vec<String> = app.session.project.layouts.iter().map(|l| l.name.clone()).collect();
+            let mut layouts: Vec<String> = Vec::new();
+            for l in &app.session.project.layouts {
+                if !layouts.iter().any(|n| n == l.title()) {
+                    layouts.push(l.title().to_string());
+                }
+            }
             if !layouts.is_empty() {
                 egui::CollapsingHeader::new(egui::RichText::new(tl!("Layouts")).font(semibold(12.5))).default_open(true).show(ui, |ui| {
                     let mut rows = Vec::with_capacity(layouts.len());
@@ -3322,13 +3327,13 @@ fn catalog(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                                         .project
                                         .layouts
                                         .get(app.session.active_layout.unwrap_or(usize::MAX))
-                                        .is_some_and(|l| l.name == *n),
+                                        .is_some_and(|l| l.title() == n),
                                     n,
                                 )
                                 .interact(crate::widgets::reorder_sense(ui, true));
                             let dragging = crate::mapview::drag_tab(ui, &resp, true, n);
                             if resp.clicked() {
-                                let _ = app.run("layout.activate", json!({"name": n}));
+                                crate::layoutview::pages::open(app, n);
                                 app.ui.tab = "Publish".into();
                             }
                             resp.context_menu(|ui| layout_menu(app, ui, n));

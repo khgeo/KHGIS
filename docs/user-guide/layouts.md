@@ -988,7 +988,7 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
 - **Snap** starts on: a dragged or resized element snaps to the guides, the page's edges and centre, and
   the other elements' edges and centres, and the line it snapped to is highlighted. Hold Alt to
   place an element freely, or turn **Snap** off in the Page group.
-- **Export** writes PDF (every map series page by default, up to 500), or PNG or SVG of the current page.
+- **Export** writes PDF (every page of the layout and of a map series by default, up to 500 a series), or PNG or SVG of the current page.
   The Layout menu and toolbar have **Export as Image (PNG)…**, **Export as SVG…** and **Export as
   PDF…**; the save dialog's **Format** list offers all three whichever is used, the one asked for
   first, and in the browser each downloads its own format.
@@ -1247,6 +1247,36 @@ on the page):
 layout.group={"elements":[3,4]}
 layout.combine={"elements":[3,4],"how":"subtract"}
 ```
+
+## Layouts of several pages
+
+A layout can have many pages in one tab, each with its own size, direction and items: a cover, a
+map a page, a last page of tables.
+
+- **＋ Page**, at the top right of the page, adds one after the page in view: **Blank Page**, **Page
+  with the Map** (the map in view, filling the page) or **Copy of This Page**.
+- With two pages or more a strip of small pictures opens beside the page. Click a page to open it,
+  drag it to move it, right-click it for everything else. **‹** folds the strip to a small pill with
+  the page's number, **‹** and **›**, as on a phone.
+- The pages before and after lie above and below the open one: click one, or move to it. **Page Up**
+  and **Page Down** turn the pages.
+- **Pages** (the menu bar, or **Publish › Page** on the ribbon) holds the rest: **Page Size** of this
+  page alone, **Move Page Up** and **Down**, **Page Numbers** (six places, or none), **Add Another
+  Layout as Pages**, **Move Page to Its Own Tab** and **Delete Page**.
+- **Repeat Selected on All Pages** puts the selected items (a logo, a heading, a legend) at the same
+  place on every page. After a change, repeat them again: they take the place of the ones there. What
+  belongs to a map frame goes with the frame of the same name on each page, or its first.
+
+**Export as PDF** and **Print** write every page, each at its own size, in one file; PNG and SVG write
+the page in view. `{page}` and `{pages}` in a text count the layout's pages, a map series counting one
+for each of its features. Renaming, duplicating, moving or deleting the tab does so with all its pages.
+**Save Layout File** saves the page in view.
+
+For scripts and the assistant each page is a layout, named after its place ("Sheet", "Sheet, page 2"):
+every `layout.*` command works on it. `layout.addPage`, `layout.goToPage`, `layout.movePage`,
+`layout.removePage`, `layout.splitPage`, `layout.joinPages`, `layout.repeatElement` and
+`layout.pageNumbers` work on the pages themselves. A project with such a layout needs this version of
+KHGIS or a later one.
 
 ## Map series
 
