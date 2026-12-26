@@ -19,7 +19,7 @@ pub fn commands() -> Vec<C> {
         C::new("layout.hoop", "Embroidery Hoop", "Publish › Layout", hoop).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"layout"?, "element"?: map frame id (default: the first; it is made round), "color"?: "#RRGGBB" (the wood; default #D9B27C), "width"?: mm (the ring's; default 4% of the frame)} → a wooden hoop with its screw round a map frame, as a group"##,
         ),
-        C::new("layer.lightShade", "Light and Shade", "Style › Drawing", light_shade).roles(&[]).effects(crate::policy::Effects::NONE).params(
+        C::new("layer.lightShade", "Light and Shade", "Style › Drawing", light_shade).roles(&[]).effects(crate::policy::Effects::NONE).when(super::need_feature_layer).params(
             r##"{"layer"?, "style": "gloss" (a sheen from the light's side and a soft shadow round the layer)|"scales" (a sheen, a dark foot and an inner shade, so neighbours lie over each other as scales; points become glossy hexagons)|"innerShadow"|"innerGlow"|"rim" (a dark edge with a glow inside it)|"none" (plain fills or circles again), "light"?: degrees clockwise from north the light comes from (default 0; polygons), "strength"?: 0..100 (default 55; polygons), "size"?: points (points: how large; default: as they are, small ones made 18)} (polygons keep their classes' colours; points take "scales" and "none")"##,
         ),
         C::new("map.terrainBlend", "Terrain Blend", "Home › Add", terrain_blend).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
