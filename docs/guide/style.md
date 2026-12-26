@@ -57,5 +57,11 @@ and **3D Models** places trees, houses and people.
 
 ![The World Atlas on a 3D globe](../assets/guide/en/globe.jpg)
 
+## Drawn and stitched maps
+
+**View › Drawn and Stitched Maps…** remakes the whole map as cross-stitch, a landscape sketch or a storybook map.
+
+![A world map in cross-stitch](../assets/guide/en/cross-stitch.jpg)
+
 [Cartography](../user-guide/cartography.md) and [Maps and basemaps](../user-guide/maps.md) have every
 option.

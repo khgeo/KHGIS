@@ -30,25 +30,9 @@
 One project file holds your maps, satellite imagery, tables, statistics, reports and even a whole atlas.
 KHGIS began as a GIS for Cambodia and now works for any place in the world.
 
-- **Map any place.** Shapefile, GeoPackage, GeoJSON, GeoTIFF, Excel and many more. Open boundaries,
-  OpenStreetMap and satellite imagery for any country.
-- **Familiar panels.** Menus, toolbars, Browser, Layers and Layer Styling laid out as in QGIS. Projects go
-  to and from QGIS.
-- **Analysis and statistics.** Overlay, proximity, zonal statistics, spatial statistics, and tests that
-  explain their result in plain words.
-- **Remote sensing.** Sentinel, Landsat and radar, indices, classification and accuracy, with no account.
-- **Publishing.** Print layouts, dashboards, research papers, and books of maps.
-- **Field work.** GPS, forms and photos on a phone, in the browser.
-
-## An atlas made with KHGIS
-
-<p align="center">
-  <img src="docs/assets/guide/atlas/samples.jpg" alt="Five pages of the Atlas of Cambodia: cover, chapter opening, land cover of Phnom Penh and a province page">
-</p>
-
-The *Atlas of Cambodia* by YAM Sarath has 106 pages in English and Khmer, all designed, laid out and exported in
-KHGIS. [See how it was made](https://khgeo.github.io/KHGIS/docs/guide/atlas/), and make one of your own
-country, province or city.
+**Contents:** [Map and design](#map-and-design) | [Analyse and report](#analyse-and-report) |
+[Remote sensing](#remote-sensing) | [Atlas](#an-atlas-made-with-khgis) | [Field work](#field-work) |
+[Cambodia](#cambodia-the-first-country-pack) | [Get KHGIS](#get-khgis)
 
 ## Demo video
 
@@ -57,115 +41,130 @@ country, province or city.
   <sub><b><a href="https://www.youtube.com/watch?v=t9KHClgGL4s">▶ KHGIS v0.1: one project, one file, one environment</a></b> (6 min 17 s, YouTube)</sub>
 </p>
 
-## Screenshots
+## Map and design
+
+Open Shapefile, GeoPackage, GeoJSON, GeoTIFF, Excel and many more, or find open boundaries,
+OpenStreetMap and imagery for any country. Menus and panels are laid out as in QGIS, and projects go to and from QGIS.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/globe.jpg" alt="KHGIS showing the Earth as a 3D globe with Google Hybrid imagery, among stars"><br><sub><b>Globe view.</b> Google Hybrid imagery on a 3D globe in a live night sky.</sub></td>
-    <td width="50%"><img src="docs/assets/screenshots/3d-trees.jpg" alt="Mango and cashew trees from Rupa 3D standing on Google Satellite imagery in a tilted view"><br><sub><b>3D models.</b> Mango and cashew trees made in Rupa 3D, placed on satellite imagery and seen from the side.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/globe.jpg" alt="The World Atlas on a 3D globe"><br><sub><b>Globe.</b> Any map turns into a globe with one button.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/3d-trees.jpg" alt="Mango and cashew trees standing on satellite imagery in a tilted view"><br><sub><b>3D models.</b> Trees, houses and people on imagery, with models from Rupa 3D.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/bivariate.jpg" alt="Cambodia's communes in bivariate colours by total and registered households, with the Layer Styling panel"><br><sub><b>Bivariate colours.</b> Census communes by two fields at once, with the legend made for you.</sub></td>
-    <td><img src="docs/assets/screenshots/geology.jpg" alt="Cambodia's geology in categorized colours with the Browser and Layer Styling panels"><br><sub><b>QGIS-style layout.</b> The Browser, Layers and Layer Styling panels, here with Cambodia's geology.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/bivariate.jpg" alt="Communes in bivariate colours by total and registered households"><br><sub><b>Bivariate colours.</b> Two fields at once, with the legend made for you.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/cross-stitch.jpg" alt="A world map worked in cross-stitch, with a choice of threads and cloth"><br><sub><b>Drawn and stitched maps.</b> Cross-stitch, landscape sketch and storybook styles.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/print-layout.jpg" alt="A print layout of a geologic map poster of Cambodia, with Khmer and English titles and a legend table"><br><sub><b>Print layout.</b> A Geologic Map of Cambodia poster with Khmer and English titles.</sub></td>
-    <td><img src="docs/assets/screenshots/ribbon.jpg" alt="KHGIS with the ribbon interface on a Google Terrain world map"><br><sub><b>Ribbon interface.</b> Settings › Interface switches between the QGIS layout and the ribbon.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/layout.jpg" alt="A print layout of the world map with a title, legend, north arrow and scale bar"><br><sub><b>Print layout.</b> A page with its legend, scale bar and north arrow, ready to export.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/print-layout.jpg" alt="A geologic map poster of Cambodia with Khmer and English titles"><br><sub><b>Posters.</b> A geologic map with Khmer and English titles.</sub></td>
   </tr>
 </table>
 
-### LEE RS Lab: land cover, from imagery to map
+## Analyse and report
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/lee-enhance.jpg" alt="A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with a histogram and a feature space plot"><br><sub><b>1–2 Data and Enhance.</b> A multi-season Sentinel-2 stack of Chheu Teal commune, Battambang, downloaded with no account, with a histogram and a feature space plot.</sub></td>
-    <td width="50%"><img src="docs/assets/screenshots/lee-classify.jpg" alt="K-means clusters of Kong Pisei district labelled as forest, rice and cropland, built-up and water, over Esri World Imagery"><br><sub><b>3 Classify: clusters.</b> K-means clusters of Kong Pisei district, Kampong Speu, each with its seasonal profile and a hint, named and merged into classes.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/buffer.jpg" alt="The Buffer tool after a run, with its result on the map"><br><sub><b>Geoprocessing.</b> Buffer, clip, overlay, zonal statistics and many more, each in the history.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/stats.jpg" alt="A statistical summary in words, with a histogram"><br><sub><b>Statistics.</b> Tests and spatial statistics that explain their result in plain words.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/lee-supervised.jpg" alt="A Random Forest land cover map of Kong Pisei district, with training classes drawn with the magic wand and the most important bands"><br><sub><b>3 Classify: Random Forest.</b> Training areas grown with the magic wand, the map, and the bands that mattered most (dry-season NDVI first).</sub></td>
-    <td><img src="docs/assets/screenshots/lee-accuracy.jpg" alt="Validation points over the land cover map, with an error matrix, kappa and area-adjusted estimates"><br><sub><b>Accuracy.</b> 250 validation points labelled one by one, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/chart.jpg" alt="The Chart Gallery beside the map"><br><sub><b>Chart Gallery.</b> Over 50 kinds of chart, with a style for journals.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/dash.jpg" alt="A dashboard of the world's countries with totals, charts and a map"><br><sub><b>Dashboard.</b> Made from a layer in one click. Click a bar to filter the rest.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/lee-scripts.jpg" alt="EVI, SAVI, NDMI, NDBI and BSI layers made by an Earth-Engine-style script in the 5 LEE tab"><br><sub><b>5 LEE.</b> Earth-Engine-style scripts run with no Python installed: here five indices from one dry-season composite.</sub></td>
-    <td><img src="docs/assets/screenshots/lee-map.jpg" alt="An A4 print layout titled LULC map of Kong Pisei district, with a locator inset, legend, scale bar and sources"><br><sub><b>6 Map.</b> The A4 layout, with a locator inset, legend, scale bar and sources, ready to print or save as PDF.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/sheet.jpg" alt="The Spreadsheet with the Cities layer loaded"><br><sub><b>Spreadsheet.</b> Excel and CSV files, formulas, joins to layers and points from coordinates.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/document.jpg" alt="A report with a summary, a chart and a map"><br><sub><b>Document.</b> Reports and research papers beside the map, saved as Word or PDF.</sub></td>
   </tr>
 </table>
 
-### Bomb–Soil Dot Map: a data story, after The Economist
+## Remote sensing
+
+**LEE RS Lab** goes from a satellite image to a checked land cover map, for any place in the world, with no
+account and no Python.
 
 <table>
   <tr>
-    <td width="64%"><img src="docs/assets/screenshots/bomb-soil-app.jpg" alt="KHGIS map view of Cambodia with dots sized by the tonnes of US bombs dropped in each 9 km cell and coloured by soil fertility, with the Layers and Layer Styling panels"><br><sub><b>Map view.</b> Cambodia › Maps › Bomb–Soil Dot Map bins the US Air Force bombing records of 1965–73 into 9 km cells, sizes each dot by its tonnes and colours it by the soil fertility under it: 1,482 cells, 2.64 million tonnes.</sub></td>
-    <td width="36%"><img src="docs/assets/screenshots/bomb-soil-map.jpg" alt="A portrait print layout titled Cambodia, soil fertility and American bombs dropped 1965-73, with a fertility key, a size key, the dot map and a locator inset"><br><sub><b>Print layout.</b> The portrait page made with it, after the Economist's original: fertility and size keys, the map and a locator inset, saved as PNG, SVG or PDF.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/lee-enhance.jpg" alt="A Sentinel-2 multi-season stack in colour infrared, with a histogram and a feature space plot"><br><sub><b>Get and enhance.</b> Sentinel, Landsat and radar, with indices, histograms and spectral profiles.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/lee-supervised.jpg" alt="A Random Forest land cover map with training areas and band importance"><br><sub><b>Classify.</b> K-means, ISODATA and seven supervised classifiers, such as Random Forest.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/lee-accuracy.jpg" alt="Validation points over a land cover map, with an error matrix and area estimates"><br><sub><b>Check the accuracy.</b> Validation points, error matrix, kappa and areas with 95% confidence intervals.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/lee-map.jpg" alt="An A4 land cover map with a locator inset, legend, scale bar and sources"><br><sub><b>Publish.</b> The A4 map and a PDF report.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/lee-scripts.jpg" alt="Index layers made by an Earth-Engine-style script"><br><sub><b>LEE scripts.</b> Short scripts in the style of Earth Engine, run in KHGIS itself.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/en/earth-engine-code.jpg" alt="The Earth Engine Code panel with a Sentinel-2 script beside the map"><br><sub><b>Earth Engine Code.</b> JavaScript for Google Earth Engine, with a console, charts and an inspector.</sub></td>
   </tr>
 </table>
 
-**Play the bombing.** Bomb–Soil Dot Map › Play the Bombing, Month by Month replays 1965–73 on the time slider: each cell's dot grows as the tonnes fall, each month's strikes send out a ring that fades, and the tonnes dropped so far count up in the corner. Pause, drag through the months, or save it as an animated GIF from the time slider.
+See [Remote sensing](https://khgeo.github.io/KHGIS/docs/guide/remote-sensing/) in the guide.
 
-## Special tools
+## An atlas made with KHGIS
 
-- **Khmer that reads correctly.** The interface, labels, layouts and PDF draw Khmer script properly, with
-  the Moul and Battambang fonts included.
-- **Data for Cambodia, built in.** 25 provinces, 209 districts and 1,702 communes (2024), the 2008 census,
-  geology and protected areas. It is the first country pack; for other countries, KHGIS finds open data online.
-- **One-click area loading (Cambodia).** `khgis.loadArea` takes a province or district and adds its boundary plus
-  roads, rivers, schools, health facilities and villages from OpenStreetMap, named in Khmer or English.
-- **Workflows (Cambodia).** `khgis.recipe` runs four chains end to end:
-  | id | what it answers |
-  |---|---|
-  | `floodExposure` | villages within a distance of rivers and water |
-  | `schoolAccess` | villages farther than a distance from any school |
-  | `healthAccess` | villages farther than a distance from any health facility |
-  | `districtSchools` | schools counted per district, as a choropleth |
-- **A4 maps in one step.** `khgis.autoLayout` produces a print-ready layout — title, legend,
-  scale bar, north arrow, regional inset, data sources and date — in Khmer or English.
-- **A QGIS-style interface.** Menu bar, toolbars, Browser and Layers docks, Processing Toolbox
-  and status bar laid out as in QGIS (Settings › Interface switches to the ribbon), on the
-  desktop and in the browser.
-- **QGIS plugins and algorithms.** Connect your own QGIS (Plugins › QGIS Plugins & Tools) and
-  its Processing algorithms — QGIS's and every installed QGIS plugin's — run on KHGIS layers from
-  the Processing Toolbox and the Vector and Raster menus; the web app uses a QGIS bridge service
-  (`packaging/qgis-bridge`). See [QGIS layout and QGIS plugins](docs/user-guide/qgis.md).
-- **LEE RS Lab, built in.** A remote sensing lab for any place in the world, after the LEE RS Lab QGIS plugin, docked beside
-  Layer Styling and in **Raster › LEE RS Lab**: a province, district, commune, the view or your
-  own polygon; Sentinel-2, Landsat 4–9, Sentinel-1, Copernicus DEM, WorldCover, Esri land cover or
-  JRC water, clouds masked, median composites and multi-season stacks; spectral profiles,
-  histograms and feature-space plots; band combinations, stretches, ten indices, band
-  math, filters, PCA and a feature stack with GLCM texture; K-means, ISODATA and seven supervised
-  classifiers (Random Forest, kNN, Maximum Likelihood, Mahalanobis, Minimum Distance, SAM,
-  Parallelepiped), trained from polygons (drawn, or grown with the magic wand) or a land cover
-  map; clean-up, accuracy assessment with
-  area-adjusted estimates; from → to change with a Sankey diagram; and an A4 map with a Khmer
-  title and a PDF report; and **LEE scripts**, Earth-Engine-style Python
-  (`lee.ImageCollection("sentinel-2").filterDate(…).median()`, `Map.addLayer`…) run in the app
-  — in the browser too, no QGIS, Python or login needed. Cambodia's 2024 provinces, districts and
-  1,702 communes, in English and Khmer, are bundled. See the
-  [LEE RS Lab guide](docs/user-guide/qgis.md#lee-rs-lab).
-- **GEE LULC Toolkit, built in.** The GEE LULC Toolkit QGIS plugin as a panel in
-  **Raster › GEE LULC Toolkit**, in the same numbered step cards as LEE RS Lab, its work done on
-  Google Earth Engine through the KHGIS GEE bridge (`packaging/gee-bridge`, which runs the
-  plugin's own Earth Engine code, on Cloud Run or this computer): Sentinel-2, Landsat 8/9,
-  Sentinel-1, fusion or Google Satellite Embedding stacks with 27 indices, LST and terrain;
-  WorldCover-stratified sample points sized by Cochran's formula; a point-by-point labeller;
-  Random Forest, Gradient Tree Boost, CART or SVM (or four compared), cleaning, the error matrix
-  and Olofsson's area-adjusted estimates; class signatures with Jeffries-Matusita separability;
-  automated hierarchical LULC and change from WorldCover; and the A4 map. Students need no Earth
-  Engine account. See the [guide](docs/user-guide/qgis.md#gee-lulc-toolkit).
-- **3D models.** The **3D Models** pane places trees, crops, street lights, cars and people on
-  the map with a click, all on one layer. Models made in
-  [Rupa 3D Studio](https://khgeo.github.io/rupa-3d/) come in with their textures. Tilt and
-  turn the map, or use Orbit, to see them from any side, on the flat map or the globe.
-- **Cambodia 3D.** **View › Open in Cambodia 3D** opens the middle of the map in
-  [Cambodia 3D](https://khgeo.github.io/cambodia-3d/): terrain, imagery, trees, houses and roads.
-- **An assistant that knows Cambodia.** The bundled `cambodia` skill understands province names in
-  Khmer, English and loose romanisations ("Kompong Cham", "Siemreap"), and replies in Khmer when
-  you write in Khmer.
+The *Atlas of Cambodia* by YAM Sarath has 106 pages in English and Khmer, all designed, laid out and exported in
+KHGIS. It is one project with three maps.
 
-## Khmer place names
+<p align="center">
+  <img src="docs/assets/guide/atlas/samples.jpg" alt="Five pages of the Atlas of Cambodia: cover, chapter opening, land cover of Phnom Penh and a province page">
+</p>
+<p align="center">
+  <img src="docs/assets/guide/atlas/maps.jpg" alt="Five map pages of the atlas: the region, geology, population change, literacy and electricity">
+</p>
 
-All 25 provinces are matched in either language, so ភ្នំពេញ, Phnom Penh and "Phnom Penh Capital"
-all resolve to the same area. `khgis.areas` lists them with both names, and a province's
-districts.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/guide/atlas/edit.jpg" alt="Two facing atlas pages open as a layout, with their items listed"><br><sub><b>Design a spread.</b> Text, figures, charts and a map frame that follows a map theme.</sub></td>
+    <td width="50%"><img src="docs/assets/guide/atlas/pages.jpg" alt="All pages of the atlas in the Map Book"><br><sub><b>Put the book together.</b> Chapters, contents and page numbers, saved as PDF, a booklet or a web page that turns.</sub></td>
+  </tr>
+</table>
+
+[See how it was made](https://khgeo.github.io/KHGIS/docs/guide/atlas/), and make one of your own country,
+province or city.
+
+## Field work
+
+<p align="center">
+  <img src="docs/assets/guide/en/phone.jpg" width="80%" alt="Three phone screens: adding data, choosing symbols and the GPS lab">
+</p>
+
+On a phone, KHGIS opens in the browser with large buttons and four labs: GIS, GPS, remote sensing and Google
+Earth Engine. Collect points, lines and areas with photos, fill in forms, and check land cover on the ground.
+[On a phone](https://khgeo.github.io/KHGIS/docs/guide/phone/)
+
+## Cambodia, the first country pack
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/guide/km/hero.jpg" alt="The KHGIS window in Khmer"><br><sub><b>Khmer throughout.</b> The interface, labels, layouts and PDF draw Khmer script correctly.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/geology.jpg" alt="Cambodia's geology in categorized colours"><br><sub><b>Data built in.</b> Boundaries (2024), the 2008 census, geology and protected areas.</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="64%"><img src="docs/assets/screenshots/bomb-soil-app.jpg" alt="Cambodia with dots sized by tonnes of US bombs and coloured by soil fertility"><br><sub><b>Bomb-Soil Dot Map.</b> US bombing of 1965 to 1973 and soil fertility, with a month-by-month replay.</sub></td>
+    <td width="36%"><img src="docs/assets/screenshots/bomb-soil-map.jpg" alt="A portrait print layout of soil fertility and American bombs dropped 1965-73"><br><sub><b>Its print layout.</b> After a map in The Economist, with fertility and size keys.</sub></td>
+  </tr>
+</table>
+
+- **Load an area in one click.** A province or district with its roads, rivers, schools, health facilities and
+  villages from OpenStreetMap, named in Khmer or English.
+- **Ready workflows.** Villages exposed to floods, access to schools and health facilities, and schools
+  counted by district.
+- **A4 maps in one step**, in Khmer or English, with title, legend, scale bar, inset, sources and date.
+- **[Cambodia 3D](https://khgeo.github.io/cambodia-3d/)** opens from the View menu: terrain, trees, houses and roads.
+- **An assistant that knows Cambodia.** It understands province names in Khmer, English and loose
+  spellings, and answers in Khmer when you write in Khmer.
+
+## Connect
+
+- **QGIS.** Connect your own QGIS, and its algorithms and plugins run on KHGIS layers.
+  [QGIS layout and plugins](docs/user-guide/qgis.md)
+- **GEE LULC Toolkit.** Land cover on Google Earth Engine through the KHGIS bridge. Students need no Earth
+  Engine account. [Guide](docs/user-guide/qgis.md#gee-lulc-toolkit)
+- **AI, command line and Python.** Every action is a command.
+  [How to use them](https://khgeo.github.io/KHGIS/docs/guide/connect/)
 
 ## Get KHGIS
 
@@ -208,7 +207,7 @@ KHGIS is made by YAM Sarath ([@khgeo](https://github.com/khgeo)) and licensed un
 Qiusheng Wu ([@giswqs](https://github.com/giswqs)) and its contributors, under the same licence;
 its copyright notice is kept in [LICENSE](LICENSE), as the licence asks.
 
-- Noto Sans Khmer — Google, [SIL Open Font License 1.1](third-party/NotoSansKhmer-OFL.txt)
-- Cambodian administrative boundaries, OpenStreetMap data via Overpass — see [ATTRIBUTION.md](ATTRIBUTION.md)
+- Noto Sans Khmer: Google, [SIL Open Font License 1.1](third-party/NotoSansKhmer-OFL.txt)
+- Cambodian administrative boundaries, OpenStreetMap data via Overpass: see [ATTRIBUTION.md](ATTRIBUTION.md)
 - Every other bundled asset and dependency licence: [ATTRIBUTION.md](ATTRIBUTION.md) and
   [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt)
