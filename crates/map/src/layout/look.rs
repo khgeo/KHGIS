@@ -29,6 +29,263 @@ pub struct Look {
     /// the neatline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pop_out: Option<LookMask>,
+    /// A border of lines round the element's box, outside it: a map's neatline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<LookBorder>,
+    /// The grain of paper or cloth over what it draws.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<Texture>,
+    /// Two colours laid over it, one giving way to the other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<Gradient2>,
+    /// A shadow inside its edges, as if cut out of the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner: Option<DropShadow>,
+    /// Its edges raised, lit from one side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bevel: Option<Bevel>,
+    /// Bent into an arc: −100 (down) to 100 (up, half a circle).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bend: f64,
+    /// Turned about its middle, degrees clockwise.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub turn: f64,
+    /// Shows only where the item under it does: a picture inside letters or a shape.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub clip: bool,
+    /// Light laid over its box: a planet's air, sparks, a flare, darkened corners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<Light>,
+    /// Stood in the map's ground, its hills in front of its foot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sink: Option<Sink>,
+}
+
+/// What light a look lays over an element's box, whether it draws anything there itself or not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LightKind {
+    /// The edge of the planet: its bright air, and space with stars past it.
+    #[default]
+    Atmosphere,
+    /// Small lights strewn about, as cities at night.
+    Sparks,
+    /// One star of light in the middle.
+    Flare,
+    /// Its corners darkened.
+    Vignette,
+}
+
+impl LightKind {
+    pub const ALL: [LightKind; 4] = [LightKind::Atmosphere, LightKind::Sparks, LightKind::Flare, LightKind::Vignette];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            LightKind::Atmosphere => "atmosphere",
+            LightKind::Sparks => "sparks",
+            LightKind::Flare => "flare",
+            LightKind::Vignette => "vignette",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LightKind::Atmosphere => "Planet's Edge",
+            LightKind::Sparks => "Sparks",
+            LightKind::Flare => "Flare",
+            LightKind::Vignette => "Dark Corners",
+        }
+    }
+
+    pub fn from_code(c: &str) -> Option<LightKind> {
+        LightKind::ALL.into_iter().find(|x| x.code().eq_ignore_ascii_case(c.trim()))
+    }
+}
+
+/// A light over an element's box.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Light {
+    pub kind: LightKind,
+    pub color: Rgba,
+    /// 0 to 100.
+    pub strength: f64,
+    /// 0 to 100: how far in the air or the dark comes, how large the sparks and the flare are.
+    pub size: f64,
+    /// Which side the planet's edge is on: degrees clockwise from the top.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angle: f64,
+}
+
+impl Light {
+    pub const USUAL: Light =
+        Light { kind: LightKind::Atmosphere, color: Rgba([0x35, 0xC4, 0xE8, 0xFF]), strength: 80.0, size: 50.0, angle: 290.0 };
+}
+
+/// How deep an element stands in the ground of the map frame under it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sink {
+    /// 0 (on it) to 100 (only its top shows over high ground).
+    pub depth: f64,
+}
+
+/// How a border's lines are set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BorderKind {
+    /// One solid band.
+    Band,
+    /// A thick line outside a thin one.
+    Double,
+    /// An atlas's: a heavy line at the map, a band for degrees, then fine lines and a heavy one.
+    #[default]
+    Atlas,
+    /// A chart's: black and white by turns, a degree step each.
+    Checker,
+    /// A thin line, set off from the map.
+    Fine,
+}
+
+impl BorderKind {
+    pub const ALL: [BorderKind; 5] = [BorderKind::Atlas, BorderKind::Checker, BorderKind::Double, BorderKind::Band, BorderKind::Fine];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            BorderKind::Band => "band",
+            BorderKind::Double => "double",
+            BorderKind::Atlas => "atlas",
+            BorderKind::Checker => "checker",
+            BorderKind::Fine => "fine",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BorderKind::Band => "Solid Band",
+            BorderKind::Double => "Double Line",
+            BorderKind::Atlas => "Atlas",
+            BorderKind::Checker => "Checkered",
+            BorderKind::Fine => "Fine Line",
+        }
+    }
+
+    pub fn from_code(c: &str) -> Option<BorderKind> {
+        BorderKind::ALL.into_iter().find(|x| x.code().eq_ignore_ascii_case(c.trim()))
+    }
+}
+
+/// Lines round an element, outside its box.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LookBorder {
+    #[serde(default)]
+    pub kind: BorderKind,
+    pub color: Rgba,
+    /// Between the lines; clear for the page to show.
+    pub paper: Rgba,
+    /// From the element's box to its outer edge (mm).
+    pub width: f64,
+    /// Degrees along it, where the element is a map frame.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub degrees: bool,
+}
+
+impl LookBorder {
+    pub const MAX_WIDTH: f64 = 40.0;
+    /// What a border starts as.
+    pub const USUAL: LookBorder = LookBorder {
+        kind: BorderKind::Atlas,
+        color: Rgba([0x14, 0x14, 0x14, 0xFF]),
+        paper: Rgba([0xFF, 0xFF, 0xFF, 0xFF]),
+        width: 6.0,
+        degrees: true,
+    };
+}
+
+/// What a texture is the grain of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextureKind {
+    #[default]
+    Paper,
+    /// A sheet that was folded, its creases straight.
+    Folded,
+    Crumpled,
+    Canvas,
+    /// Stained, and darker toward its edges.
+    Worn,
+}
+
+impl TextureKind {
+    pub const ALL: [TextureKind; 5] =
+        [TextureKind::Paper, TextureKind::Folded, TextureKind::Crumpled, TextureKind::Canvas, TextureKind::Worn];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            TextureKind::Paper => "paper",
+            TextureKind::Folded => "folded",
+            TextureKind::Crumpled => "crumpled",
+            TextureKind::Canvas => "canvas",
+            TextureKind::Worn => "worn",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TextureKind::Paper => "Paper",
+            TextureKind::Folded => "Folded Paper",
+            TextureKind::Crumpled => "Crumpled Paper",
+            TextureKind::Canvas => "Canvas",
+            TextureKind::Worn => "Old Paper",
+        }
+    }
+
+    pub fn from_code(c: &str) -> Option<TextureKind> {
+        TextureKind::ALL.into_iter().find(|x| x.code().eq_ignore_ascii_case(c.trim()))
+    }
+}
+
+/// A texture over what an element draws.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Texture {
+    pub kind: TextureKind,
+    /// 0 (none) to 100.
+    pub strength: f64,
+    /// How large its folds and stains are (mm).
+    pub size: f64,
+}
+
+impl Texture {
+    pub const USUAL: Texture = Texture { kind: TextureKind::Paper, strength: 50.0, size: 45.0 };
+    pub const SIZE: (f64, f64) = (5.0, 300.0);
+}
+
+/// Two colours over an element, each as strong as its alpha.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Gradient2 {
+    pub from: Rgba,
+    pub to: Rgba,
+    /// 0: from the left to the right; 90: from the top down.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angle: f64,
+}
+
+impl Gradient2 {
+    pub const USUAL: Gradient2 = Gradient2 { from: Rgba([0xF6, 0xB0, 0x3C, 0xFF]), to: Rgba([0xC2, 0x2E, 0x6A, 0xFF]), angle: 90.0 };
+}
+
+/// Edges raised and lit.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bevel {
+    /// How far in from the edge the slope runs (points).
+    pub depth: f64,
+    /// 0 to 100.
+    pub strength: f64,
+    /// Where the light comes from: degrees clockwise from the top.
+    pub angle: f64,
+}
+
+impl Bevel {
+    pub const USUAL: Bevel = Bevel { depth: 4.0, strength: 60.0, angle: 315.0 };
+    pub const MAX_DEPTH: f64 = 30.0;
 }
 
 fn solid() -> f32 {
@@ -54,6 +311,16 @@ impl Default for Look {
             adjust: Adjust::default(),
             mask: None,
             pop_out: None,
+            border: None,
+            texture: None,
+            gradient: None,
+            inner: None,
+            bevel: None,
+            bend: 0.0,
+            turn: 0.0,
+            clip: false,
+            light: None,
+            sink: None,
         }
     }
 }
@@ -282,6 +549,32 @@ impl Look {
         for m in [&mut self.mask, &mut self.pop_out].into_iter().flatten() {
             m.clamp();
         }
+        let within = |v: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { lo.max(0.0) };
+        self.border = self.border.filter(|b| b.width.is_finite() && b.width > 0.0);
+        if let Some(b) = &mut self.border {
+            b.width = b.width.min(LookBorder::MAX_WIDTH);
+        }
+        if let Some(t) = &mut self.texture {
+            t.strength = within(t.strength, 0.0, 100.0);
+            t.size = within(t.size, Texture::SIZE.0, Texture::SIZE.1);
+        }
+        if let Some(g) = &mut self.gradient {
+            g.angle = within(g.angle, -360.0, 360.0);
+        }
+        self.inner = self.inner.map(soft);
+        if let Some(b) = &mut self.bevel {
+            b.depth = within(b.depth, 0.5, Bevel::MAX_DEPTH);
+            b.strength = within(b.strength, 0.0, 100.0);
+            b.angle = within(b.angle, -360.0, 360.0);
+        }
+        if let Some(l) = &mut self.light {
+            l.strength = within(l.strength, 0.0, 100.0);
+            l.size = within(l.size, 0.0, 100.0);
+            l.angle = within(l.angle, -360.0, 360.0);
+        }
+        self.sink = self.sink.filter(|s| s.depth.is_finite() && s.depth > 0.0).map(|s| Sink { depth: s.depth.min(100.0) });
+        self.bend = within(self.bend, -100.0, 100.0);
+        self.turn = within(self.turn, -360.0, 360.0);
     }
 
     pub fn is_default(&self) -> bool {
@@ -290,7 +583,23 @@ impl Look {
 
     /// Whether its pixels are worked on: anything but how see-through it is and how it blends.
     pub fn works_pixels(&self) -> bool {
-        self.shadow.is_some() || self.glow.is_some() || self.outline.is_some() || self.mask.is_some() || !self.adjust.is_default()
+        let edges = self.shadow.is_some() || self.glow.is_some() || self.outline.is_some() || self.mask.is_some();
+        edges || !self.adjust.is_default() || self.paints_over() || self.bend != 0.0 || self.turn != 0.0 || self.clip
+    }
+
+    fn paints_over(&self) -> bool {
+        self.texture.is_some()
+            || self.gradient.is_some()
+            || self.inner.is_some()
+            || self.bevel.is_some()
+            || self.light.is_some()
+            || self.sink.is_some()
+    }
+
+    /// Whether it holds what came after looks did (borders, textures, gradients, inner shadows,
+    /// bevels, lights, sinking, bends, turns, clipping): an older reader would leave it out.
+    pub fn is_newer(&self) -> bool {
+        self.border.is_some() || self.paints_over() || self.bend != 0.0 || self.turn != 0.0 || self.clip
     }
 
     /// How far it draws past an element's box `w` × `h` mm (mm).
@@ -298,7 +607,10 @@ impl Look {
         let soft = |s: &DropShadow| f64::from(s.blur * 1.5 + s.offset_x.abs().max(s.offset_y.abs())) / PT_PER_MM;
         let round = [self.shadow.as_ref().map(soft), self.glow.as_ref().map(soft), self.outline.map(|o| o.width / PT_PER_MM)];
         let round = round.into_iter().flatten().fold(0.0, f64::max) + self.adjust.blur * 1.5 / PT_PER_MM;
-        round + self.pop_out.as_ref().map_or(0.0, |p| p.reach(w, h))
+        let past = self.pop_out.as_ref().map_or(0.0, |p| p.reach(w, h)).max(self.border.map_or(0.0, |b| b.width));
+        // Turned or bent, a corner gets as far as half the box's diagonal from its middle.
+        let swung = if self.turn != 0.0 || self.bend != 0.0 { (w.hypot(h) - w.min(h)) / 2.0 + w * 0.2 } else { 0.0 };
+        round + past + swung
     }
 }
 

@@ -1111,13 +1111,26 @@ layout.setPath={"element":4,"opacity":0.6,"blend":"multiply","shadow":{"x":2,"y"
 The layout's right panel has a **Design** tab that works as an image editor does. It is for any
 element on the page: a map, a picture, a text, a shape, a legend.
 
+- **Out of the Frame**: click a style (Atlas, Old Map, Sea Chart, Clean, Night or Bold) and the map
+  gets a border with its degrees, a paper under it, and land that runs out over the border with some
+  sea round it. Then choose which layer is the land, how much sea goes with it, and how large the
+  land is (**−** and **+**). It asks for a map frame on the page.
+- **Cover**: type a title, a subtitle and words for the corner, then click **From Space** (the
+  planet's edge, sparks and a title standing in the mountains), **Map in Letters** or **Mist**. Each
+  part is a layer of its own to move or change. Zoom the map to mountains first.
 - **Tools**, also at the left of the page: Mask Rectangle, Mask Ellipse, Lasso, Eraser, Restore
   Brush, Pop Out, Pop Out Brush, Pop In Brush and Magic Eraser.
 - **Blending and opacity** of the element picked, with thirteen blend modes (Multiply, Screen, Soft
   Light, Color Burn, Luminosity and others).
 - **Layers**: every element, the topmost first. Drag one to move it up or down; the eye hides it and
   the lock keeps it in place.
-- **Effects**: a drop shadow, a glow and an outline that follow what the element draws.
+- **Arrange**: align what is chosen, or space three or more evenly. One item is aligned to the page.
+- **Text, Color and Size**: the chosen item's own words, font, fill and size.
+- **Effects**: ready-made ones (Raised, Lifted, Neon, Sticker, Carved, Gold, Sunset, Printed), or a
+  drop shadow, inner shadow, glow, outline, bevel, gradient, light (a planet's edge, sparks, a flare
+  or dark corners), paper texture and map border of your own.
+- **Bend, Turn, Sink and Clip**: bend words into an arch, turn an item to any angle, stand it in the
+  map's ground so that hills hide its foot, or show it only inside the layer right under it.
 - **Adjust Colours**: vivid, soft, faded, mono, sepia, warm and cool, or brightness, contrast,
   saturation, warmth, hue, blur and a tint of your own.
 - **Mask**: what to keep, painted by hand or taken from a map layer's shapes, with a soft edge.
@@ -1132,6 +1145,9 @@ Copy Look and Paste Look put one element's look on others. PNG, PDF and SVG expo
 layout.look={"element":3,"blend":"multiply","opacity":0.8,"shadow":true}
 layout.look={"element":1,"popOut":{"layer":"Countries"}}
 layout.eraseColor={"element":5,"tolerance":15}
+layout.outOfFrame={"style":"atlas","layer":"Countries"}
+layout.cover={"style":"planet","title":"GIS for\nCambodia","subtitle":"Volume 1","note":"Phnom Penh"}
+layout.look={"element":5,"preset":"gold","bend":30,"sink":50}
 ```
 
 ### Tables and charts from the Spreadsheet

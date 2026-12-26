@@ -12,7 +12,7 @@ use crate::theme::{Tokens, regular, semibold};
 use crate::widgets::{enabled, menu_item, menu_row, submenu_row};
 
 /// Adds an element of kind `p` to the open layout, for the selected map frame (or the first).
-fn add(app: &mut RustGisApp, mut p: Value) {
+pub(crate) fn add(app: &mut RustGisApp, mut p: Value) {
     let Some(li) = app.session.active_layout else { return };
     take_up(app, PageTool::Select);
     p["layout"] = json!(li);
@@ -73,7 +73,7 @@ const ITEMS: &[(&str, &str, &str)] = &[
 ];
 
 /// The drawing tools: icon, name, tip and tool.
-const DRAW_TOOLS: &[(&str, &str, &str, &str)] = &[
+pub(crate) const DRAW_TOOLS: &[(&str, &str, &str, &str)] = &[
     ("g_pen", "Pen", "Pen (click for corners, drag for curves)", "pen"),
     ("g_freehand", "Pencil", "Pencil (draw freehand; it comes back smooth)", "pencil"),
     ("g_brush", "Brush", "Brush (paint a stroke, as ink, a nib or a dry brush)", "brush"),

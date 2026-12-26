@@ -364,6 +364,7 @@ layout.bivariateLegend layout? layer? x? y? size?
 layout.close
 layout.combine layout? elements how
 layout.copyStyle layout? from elements
+layout.cover layout? style? title? subtitle? note? color? sink?
 layout.declination layout? x? y? size? magnetic? year? change? convergence? lang?
 layout.duplicate name? layout? newName?
 layout.duplicateElement layout? element dx? dy?
@@ -376,10 +377,11 @@ layout.guides layout? x? y? clear?
 layout.import path? text?
 layout.legendItem layout? label symbol? x? y? w? size?
 layout.legendKit layout? rows? signs? headings? columns? x? y? w? size? lang?
-layout.look layout? element? elements? opacity? blend? shadow? glow? outline? adjust? mask? popOut? from? reset?
+layout.look layout? element? elements? opacity? blend? shadow? glow? outline? adjust? mask? popOut? border? texture? gradient? innerShadow? bevel? light? sink? preset? bend? turn? clip? from? reset?
 layout.move name? layout? to
 layout.moveElements layout? elements dx? dy?
 layout.new name? page? orientation? width? height? template?
+layout.outOfFrame layout? element? style? layer? buffer? zoom? room?
 layout.page layout? page? orientation? width? height? decimal? color?
 layout.parcelSheet layer? parcelField? title? fields? scale? lang? name?
 layout.publication profile? extent? crs? name? title? subtitle? sources? reference? note? author? headings? locator? decimal? colorbar? veil? contextInLegend? northArrow? grid? scaleBar? legend? legendBox? style? paper? kicker? figures? accent? arrangement? coverage?

@@ -56,6 +56,11 @@ mod text;
 mod tilings;
 mod value_mask;
 pub use pattern_fill::fills_picture;
+
+/// How wide `text` is in the built-in sans face at `size` points, in points.
+pub fn text_width(text: &str, size: f32, bold: bool) -> f32 {
+    text::measure(text, size, bold)
+}
 pub use text::CALLOUT_WIDTH;
 mod frame_cache;
 pub mod frame_times;

@@ -3,7 +3,10 @@
 //! `layout.eraseColor`, its magic eraser.
 
 use rustgis_map::effects::{Blend, DropShadow};
-use rustgis_map::layout::{Adjust, ElementKind, Look, LookMask, LookOutline, MaskLayer, MaskMark};
+use rustgis_map::layout::{
+    Adjust, Bevel, BorderKind, ElementKind, Gradient2, Light, LightKind, Look, LookBorder, LookMask, LookOutline, MaskLayer, MaskMark,
+    Sink, Texture, TextureKind,
+};
 use serde_json::{Value, json};
 
 use super::paths::soft_of;
@@ -161,9 +164,52 @@ fn mask_of(k: &str, v: &Value, base: Option<LookMask>, bx: (f64, f64, f64, f64))
     Ok((!m.marks.is_empty() || m.layer.is_some()).then_some(m))
 }
 
+/// Finished looks for letters and shapes: id, name, and what each sets.
+pub const PRESETS: [(&str, &str, &str); 8] = [
+    (
+        "raised",
+        "Raised",
+        r##"{"shadow": {"color": "#000000A0", "x": 3, "y": 4, "blur": 10}, "bevel": {"depth": 2.5, "strength": 65, "angle": 315}}"##,
+    ),
+    ("lifted", "Lifted", r##"{"shadow": {"color": "#00000078", "x": 7, "y": 12, "blur": 24}}"##),
+    ("neon", "Neon", r##"{"glow": {"color": "#19E3FF", "blur": 22}, "outline": {"color": "#FFFFFF", "width": 0.8}}"##),
+    (
+        "sticker",
+        "Sticker",
+        r##"{"outline": {"color": "#FFFFFF", "width": 5}, "shadow": {"color": "#00000080", "x": 2, "y": 3, "blur": 8}}"##,
+    ),
+    (
+        "carved",
+        "Carved",
+        r##"{"innerShadow": {"color": "#000000B4", "x": 2, "y": 2.5, "blur": 7}, "bevel": {"depth": 1.5, "strength": 40, "angle": 135}}"##,
+    ),
+    (
+        "gold",
+        "Gold",
+        r##"{"gradient": {"from": "#FFF0A8", "to": "#B7791F", "angle": 90}, "bevel": {"depth": 3, "strength": 80, "angle": 315}, "shadow": {"color": "#00000090", "x": 2, "y": 3, "blur": 7}}"##,
+    ),
+    (
+        "sunset",
+        "Sunset",
+        r##"{"gradient": {"from": "#FFD54A", "to": "#D6336C", "angle": 90}, "shadow": {"color": "#00000070", "x": 2, "y": 3, "blur": 8}}"##,
+    ),
+    ("printed", "Printed", r##"{"texture": {"kind": "worn", "strength": 55, "size": 18}, "opacity": 0.92, "blend": "multiply"}"##),
+];
+
 /// The look `p` gives over `base`, for an element in box `bx`.
 fn look_of(p: &Value, base: Look, bx: (f64, f64, f64, f64)) -> Result<Look, String> {
     let mut l = if b(p, "reset") == Some(true) { Look::default() } else { base };
+    if let Some(name) = ps(p, "preset") {
+        let (_, _, set) = PRESETS
+            .iter()
+            .find(|x| x.0.eq_ignore_ascii_case(name.trim()))
+            .ok_or_else(|| format!("unknown preset '{name}' ({})", PRESETS.map(|x| x.0).join(", ")))?;
+        // In place of the effects it had; its mask, colours adjusted and place stay.
+        let kept = Look { adjust: l.adjust, mask: l.mask.take(), pop_out: l.pop_out.take(), ..Look::default() };
+        let kept = Look { bend: l.bend, turn: l.turn, clip: l.clip, sink: l.sink, border: l.border, light: l.light, ..kept };
+        let set: Value = serde_json::from_str(set).map_err(|e| e.to_string())?;
+        l = look_of(&set, kept, bx)?;
+    }
     if let Some(v) = p.get("opacity").filter(|v| !v.is_null()) {
         l.opacity = within(v, "opacity", (0.0, 1.0))? as f32;
     }
@@ -200,6 +246,122 @@ fn look_of(p: &Value, base: Look, bx: (f64, f64, f64, f64)) -> Result<Look, Stri
     }
     if let Some(v) = p.get("popOut") {
         l.pop_out = mask_of("popOut", v, l.pop_out.take(), bx)?;
+    }
+    let num = |v: &Value, k: &str, was: f64, range: (f64, f64)| match v.get(k).filter(|v| !v.is_null()) {
+        None => Ok(was),
+        Some(n) => within(n, k, range),
+    };
+    // What each is given as: off, as usual, by its kind's name, or its settings.
+    let off = |v: &Value| matches!(v, Value::Null | Value::Bool(false));
+    let set = |k: &str, v: &Value| match v {
+        Value::Bool(true) | Value::Object(_) | Value::String(_) => Ok(()),
+        _ => Err(format!("{k} is true, its settings, or false")),
+    };
+    if let Some(v) = p.get("border") {
+        set("border", if off(v) { &Value::Bool(true) } else { v })?;
+        l.border = if off(v) {
+            None
+        } else {
+            let was = l.border.unwrap_or(LookBorder::USUAL);
+            Some(LookBorder {
+                kind: match v.as_str().or_else(|| ps(v, "kind")) {
+                    None => was.kind,
+                    Some(c) => BorderKind::from_code(c)
+                        .ok_or_else(|| format!("unknown border '{c}' ({})", BorderKind::ALL.map(BorderKind::code).join(", ")))?,
+                },
+                color: color(v, "color", was.color)?,
+                paper: color(v, "paper", was.paper)?,
+                width: num(v, "width", was.width, (0.2, LookBorder::MAX_WIDTH))?,
+                degrees: b(v, "degrees").unwrap_or(was.degrees),
+            })
+        };
+    }
+    if let Some(v) = p.get("texture") {
+        set("texture", if off(v) { &Value::Bool(true) } else { v })?;
+        l.texture = if off(v) {
+            None
+        } else {
+            let was = l.texture.unwrap_or(Texture::USUAL);
+            Some(Texture {
+                kind: match v.as_str().or_else(|| ps(v, "kind")) {
+                    None => was.kind,
+                    Some(c) => TextureKind::from_code(c)
+                        .ok_or_else(|| format!("unknown texture '{c}' ({})", TextureKind::ALL.map(TextureKind::code).join(", ")))?,
+                },
+                strength: num(v, "strength", was.strength, (0.0, 100.0))?,
+                size: num(v, "size", was.size, Texture::SIZE)?,
+            })
+        };
+    }
+    if let Some(v) = p.get("gradient") {
+        set("gradient", if off(v) { &Value::Bool(true) } else { v })?;
+        let was = l.gradient.unwrap_or(Gradient2::USUAL);
+        l.gradient = if off(v) {
+            None
+        } else {
+            Some(Gradient2 {
+                from: color(v, "from", was.from)?,
+                to: color(v, "to", was.to)?,
+                angle: num(v, "angle", was.angle, (-360.0, 360.0))?,
+            })
+        };
+    }
+    if let Some(v) = p.get("innerShadow") {
+        let usual = DropShadow { color: Rgba([0, 0, 0, 150]), offset_x: 1.5, offset_y: 1.5, blur: 6.0 };
+        l.inner = soft_of("innerShadow", v, l.inner.unwrap_or(usual))?;
+    }
+    if let Some(v) = p.get("bevel") {
+        set("bevel", if off(v) { &Value::Bool(true) } else { v })?;
+        let was = l.bevel.unwrap_or(Bevel::USUAL);
+        l.bevel = if off(v) {
+            None
+        } else {
+            Some(Bevel {
+                depth: num(v, "depth", was.depth, (0.5, Bevel::MAX_DEPTH))?,
+                strength: num(v, "strength", was.strength, (0.0, 100.0))?,
+                angle: num(v, "angle", was.angle, (-360.0, 360.0))?,
+            })
+        };
+    }
+    if let Some(v) = p.get("light") {
+        set("light", if off(v) { &Value::Bool(true) } else { v })?;
+        l.light = if off(v) {
+            None
+        } else {
+            let kind = match v.as_str().or_else(|| ps(v, "kind")) {
+                None => None,
+                Some(c) => Some(
+                    LightKind::from_code(c)
+                        .ok_or_else(|| format!("unknown light '{c}' ({})", LightKind::ALL.map(LightKind::code).join(", ")))?,
+                ),
+            };
+            let was = l.light.unwrap_or(Light::USUAL);
+            // Another kind starts in a colour of its own.
+            let own = match kind.filter(|k| *k != was.kind || l.light.is_none()) {
+                Some(LightKind::Sparks | LightKind::Flare) => Rgba::rgb(0xFF, 0xF3, 0xC4),
+                Some(LightKind::Vignette) => Rgba::rgb(0x0A, 0x10, 0x18),
+                Some(LightKind::Atmosphere) => Light::USUAL.color,
+                None => was.color,
+            };
+            Some(Light {
+                kind: kind.unwrap_or(was.kind),
+                color: color(v, "color", own)?,
+                strength: num(v, "strength", was.strength, (0.0, 100.0))?,
+                size: num(v, "size", was.size, (0.0, 100.0))?,
+                angle: num(v, "angle", was.angle, (-360.0, 360.0))?,
+            })
+        };
+    }
+    match p.get("sink") {
+        None => {}
+        Some(Value::Null | Value::Bool(false)) => l.sink = None,
+        Some(Value::Bool(true)) => l.sink = Some(Sink { depth: 50.0 }),
+        Some(v) => l.sink = Some(Sink { depth: within(v, "sink", (0.0, 100.0))? }),
+    }
+    l.bend = num(p, "bend", l.bend, (-100.0, 100.0))?;
+    l.turn = num(p, "turn", l.turn, (-360.0, 360.0))?;
+    if let Some(on) = p.get("clip").filter(|v| !v.is_null()) {
+        l.clip = on.as_bool().ok_or("clip is true or false")?;
     }
     l.clamp();
     Ok(l)
@@ -397,6 +559,30 @@ mod tests {
             p["element"] = json!(id);
             assert!(s.run("layout.look", &p).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn lights_bends_and_clips_are_drawn_and_told_to_older_apps() {
+        let (mut s, id) = page();
+        // Red above to blue below.
+        s.run("layout.look", &json!({"element": id, "gradient": {"from": "#FF0000", "to": "#0000FF", "angle": 0}})).unwrap();
+        let [a, b] = seen(&mut s, &[(40.0, 22.0), (40.0, 58.0)])[..] else { panic!() };
+        assert!((a[0] > a[2]) != (b[0] > b[2]), "{a:?} {b:?}");
+        let text = serde_json::to_value(&s.project).unwrap();
+        assert!(text["requires"].as_array().unwrap().contains(&json!("layout-look-design")), "{}", text["requires"]);
+        // Turned an eighth, its corners leave the box and its middle stays.
+        s.run("layout.look", &json!({"element": id, "gradient": false, "turn": 45})).unwrap();
+        assert_eq!(seen(&mut s, &[(21.0, 21.0), (40.0, 40.0), (40.0, 14.0)]), [[255; 3], [255, 0, 0], [255, 0, 0]]);
+        // Clipped to what is right under it.
+        s.run("layout.look", &json!({"element": id, "reset": true})).unwrap();
+        let v = s.run("layout.addElement", &json!({"kind": "rectangle", "x": 40, "y": 20, "w": 60, "h": 40, "fill": "#00FF00"})).unwrap();
+        s.run("layout.look", &json!({"element": v["element"], "clip": true})).unwrap();
+        assert_eq!(seen(&mut s, &[(50.0, 40.0), (80.0, 40.0)]), [[0, 255, 0], [255; 3]]);
+        for (preset, _, _) in super::PRESETS {
+            s.run("layout.look", &json!({"element": id, "preset": preset})).unwrap();
+        }
+        assert!(s.run("layout.look", &json!({"element": id, "preset": "x"})).is_err());
+        assert!(s.run("layout.look", &json!({"element": id, "light": {"kind": "x"}})).is_err());
     }
 
     #[test]

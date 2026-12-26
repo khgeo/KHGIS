@@ -212,6 +212,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("contour-colors", command_colours_contours),
     ("raster-mist", command_lays_mist),
     ("layout-look", command_sets_look),
+    ("layout-look-design", command_sets_design),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -251,6 +252,18 @@ fn command_sets_look(id: &str, params: &Value) -> bool {
     match id {
         "layout.look" => true,
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_look)),
+        _ => false,
+    }
+}
+
+/// A saved `layout.outOfFrame`, or a `layout.look` with a border, texture, gradient, inner shadow,
+/// bevel, bend, turn or clip: an older reader has none.
+fn command_sets_design(id: &str, params: &Value) -> bool {
+    const NEWER: [&str; 11] = ["light", "sink", "preset", "border", "texture", "gradient", "innerShadow", "bevel", "bend", "turn", "clip"];
+    match id {
+        "layout.outOfFrame" | "layout.cover" => true,
+        "layout.look" => NEWER.iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null())),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_design)),
         _ => false,
     }
 }
@@ -1884,6 +1897,7 @@ fn layout_capabilities(layouts: &[rustgis_map::layout::Layout]) -> Vec<&'static 
         (layouts.iter().any(|l| l.paper.is_some()), "layout-page-color"),
         (elements().any(text_statistics), "layout-text-statistics"),
         (elements().any(|e| e.look.is_some() || newer_path(e)), "layout-look"),
+        (elements().any(|e| e.look.as_ref().is_some_and(|l| l.is_newer())), "layout-look-design"),
     ]
     .into_iter()
     .filter_map(|(used, name)| used.then_some(name))
@@ -2281,6 +2295,7 @@ mod tests {
             (&["layout-publication-parts"], "layout.publication", json!({"grid": "none"})),
             (&["layout-publication-legend"], "layout.publication", json!({"legend": "none"})),
             (&["layout-look"], "layout.look", json!({"element": 1, "opacity": 0.5})),
+            (&["layout-look-design"], "layout.outOfFrame", json!({"style": "atlas"})),
             (&["layout-publication-crs"], "layout.publication", json!({"crs": "EPSG:3857"})),
             (&["shaded-relief-shadow-softness"], "raster.symbology", json!({"type": "shadedRelief", "shadowSoftness": 1.5})),
             // `null` is the default an older reader draws.

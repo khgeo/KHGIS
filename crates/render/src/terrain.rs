@@ -252,6 +252,11 @@ impl Ground {
         if asked { Ground::read(map, camera) } else { None }
     }
 
+    /// The heights a layout stands things in: `map`'s terrain, whatever its projection.
+    pub(crate) fn for_page(map: &Map, camera: &Camera) -> Option<Ground> {
+        Ground::read(map, camera)
+    }
+
     /// `map`'s terrain's heights, whatever its projection.
     fn read(map: &Map, camera: &Camera) -> Option<Ground> {
         let t = map.view.terrain.as_ref()?;

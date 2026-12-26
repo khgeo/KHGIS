@@ -1321,7 +1321,8 @@
           "point-pulse",
           "contour-colors",
           "raster-mist",
-          "layout-look"
+          "layout-look",
+          "layout-look-design"
         ],
         "type": "string"
       },
@@ -1478,7 +1479,8 @@
     "point-pulse",
     "contour-colors",
     "raster-mist",
-    "layout-look"
+    "layout-look",
+    "layout-look-design"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

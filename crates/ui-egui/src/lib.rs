@@ -10044,6 +10044,8 @@ mod record_tests {
         // Needs a layer read in place from its file, which the sample has none of; it acts on it.
         const NEEDS_A_STREAMED_LAYER: &[&str] = &["layer.loadAll"];
         const SOMETHING_ELSE: &[&str] = &[
+            // The land that runs out of a map frame, picked from the map when not named.
+            "layout.outOfFrame",
             // A layer whose extent or polygons a grid or random points cover, else an extent given.
             "analysis.grid",
             "analysis.randomPoints",

@@ -36,21 +36,45 @@ pub(super) fn own_canvas(page: &Canvas, look: &Look) -> Option<Canvas> {
     if look.works_pixels() { Canvas::new(page.width(), page.height()) } else { page.sub(page.width(), page.height()) }
 }
 
-/// Puts `own`, what `e` draws, on `page` as `look` says.
-pub(super) fn put(page: &mut Canvas, own: Canvas, e: &Element, look: &Look, at: Place, layout: &Layout, shapes: &mut Shapes) {
+/// Puts `own`, what `e` draws, on `page` as `look` says, only where `clip` (what the item under it
+/// draws) is, if given. Whether heights it stands in are still on their way.
+pub(super) fn put(
+    page: &mut Canvas,
+    own: Canvas,
+    e: &Element,
+    look: &Look,
+    at: Place,
+    layout: &Layout,
+    shapes: &mut Shapes,
+    clip: Option<Pixmap>,
+) -> bool {
+    let mut waits = false;
     let opacity = look.opacity.clamp(0.0, 1.0);
     if opacity <= 0.0 {
-        return;
+        return waits;
     }
     if !look.works_pixels() {
         page.place(own, Transform::identity(), opacity, look.blend, None);
-        return;
+        return waits;
     }
     let mut pm = own.into_pixmap();
     let ppp = (at.k / PT_PER_MM) as f32;
     adjust(&mut pm, &look.adjust, ppp);
+    look_fx::over(&mut pm, e, look, at, ppp);
     if let Some(m) = &look.mask {
         let share = shown(m, e, (pm.width(), pm.height()), at, layout, shapes);
+        cut(&mut pm, &share);
+    }
+    pm = look_fx::swung(pm, e, look, at);
+    if let Some(s) = &look.sink
+        && let Some((of, frame)) = under(e, layout, shapes)
+        && let Some(map) = shapes.maps.get(frame.1)
+    {
+        let view = View { width: frame.3, height: frame.4, pixels_per_point: 1.0, camera: frame.2, sky: false };
+        waits |= look_fx::sink(&mut pm, s, (of, map, view), at);
+    }
+    if let Some(under) = clip {
+        let share: Vec<f32> = under.pixels().iter().map(|p| f32::from(p.alpha()) / 255.0).collect();
         cut(&mut pm, &share);
     }
     let soft = PixmapPaint { opacity, ..PixmapPaint::default() };
@@ -66,6 +90,19 @@ pub(super) fn put(page: &mut Canvas, own: Canvas, e: &Element, look: &Look, at: 
         page.draw_pixmap(0, 0, p.as_ref(), &soft, Transform::identity(), None);
     }
     page.place(Canvas::from_pixmap(pm), Transform::identity(), opacity, look.blend, None);
+    waits
+}
+
+/// The map frame `e` stands over: the one about its middle, the topmost under it.
+fn under<'a, 'b>(
+    e: &Element,
+    layout: &'a Layout,
+    shapes: &Shapes<'b>,
+) -> Option<(&'a Element, &'b (u32, usize, rustgis_map::Camera, f64, f64))> {
+    let (x, y) = (e.x + e.w / 2.0, e.y + e.h / 2.0);
+    let below = layout.elements.iter().take_while(|o| o.id != e.id);
+    let on = below.filter(|o| o.visible && x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
+    on.filter_map(|o| Some((o, shapes.frames.iter().find(|f| f.0 == o.id)?))).last()
 }
 
 /// Adjusts the colours of `pm`, then softens it.
@@ -378,7 +415,14 @@ pub(super) fn pop_out(
     }
     let map = shapes.maps.get_mut(mi)?;
     let only = layout.frame_shown(e.id, map);
-    let over = FrameOver { grid: None, sections: &[] };
+    // Its grid runs on, where its step is its own and not picked from the frame's extent.
+    let grid = match &e.kind {
+        ElementKind::MapFrame { grid: Some(g), .. } if g.step > 0.0 && g.style.lines() => {
+            Some(Grid { labels: false, style: rustgis_map::layout::GridStyle::Lines, ..g.clone() })
+        }
+        _ => None,
+    };
+    let over = FrameOver { grid: grid.as_ref().map(|g| (g, layout.decimal_comma)), sections: &[] };
     let env = shapes.env;
     let big = map.with_shown(only.as_deref(), |map| frame_canvas(map, &view, false, pending, over, &mut None, env))?.into_pixmap();
     let mut out = Pixmap::new(size.0, size.1)?;

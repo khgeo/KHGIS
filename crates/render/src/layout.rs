@@ -29,6 +29,7 @@ mod frame;
 mod grid;
 mod legend;
 mod look;
+mod look_fx;
 mod losses;
 mod north;
 mod picture;
@@ -431,11 +432,24 @@ fn draw_page(
     // An element with a look is drawn on a canvas of its own, `pm` meanwhile, and put on the page
     // held here once it is whole.
     let mut held: Option<(Canvas, &rustgis_map::layout::Element, &rustgis_map::layout::Look)> = None;
+    // What the item under one that is clipped to it draws, alone.
+    let clipped = |of: &rustgis_map::layout::Element,
+                   how: &rustgis_map::layout::Look,
+                   maps: &mut [Map],
+                   pending: &mut PagePending,
+                   source_error: &mut Option<String>|
+     -> Option<Pixmap> {
+        let under = layout.elements.iter().take_while(|e| e.id != of.id).filter(|e| e.visible).last().filter(|_| how.clip)?;
+        let drawn = draw_page(layout, maps, (info, env), k, bounds, Some(under.id), None, (pending, wait_legends), source_error)?;
+        Some(drawn.into_pixmap())
+    };
     let place_on_page = look::Place { k, origin: (f64::from(bounds.x()), f64::from(bounds.y())) };
     for e in layout.elements.iter().filter(visible) {
         if let Some((page, of, how)) = held.take() {
             let own = std::mem::replace(&mut pm, page);
-            look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env });
+            let clip = clipped(of, how, maps, pending, source_error);
+            pending.frames |=
+                look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env }, clip);
         }
         // Each element is a layer of the recording, named after it (#1815) and identified by its
         // id: the same layer on every page of a series, whatever other elements draw there.
@@ -453,6 +467,13 @@ fn draw_page(
         let (x, y, ew, eh) =
             ((e.x * k - f64::from(bounds.x())) as f32, (e.y * k - f64::from(bounds.y())) as f32, (e.w * k) as f32, (e.h * k) as f32);
         let Some(r) = Rect::from_xywh(x, y, ew.max(1.0), eh.max(1.0)) else { continue };
+        if let Some(b) = e.look.as_ref().and_then(|l| l.border.as_ref()) {
+            let view = frame(e.id).and_then(|f| {
+                let view = View { width: f.3, height: f.4, pixels_per_point: 1.0, camera: f.2, sky: false };
+                Some((maps.get(f.1)?, view))
+            });
+            look_fx::border(&mut pm, e, b, place_on_page, view);
+        }
         match &e.kind {
             ElementKind::MapFrame { shape, grid, sections, extent_of, extent_color, extent_width, border_color, border_width, .. } => {
                 let Some(&(_, mi, cam, fw, fh)) = frame(e.id) else {
@@ -843,7 +864,8 @@ fn draw_page(
     }
     if let Some((page, of, how)) = held.take() {
         let own = std::mem::replace(&mut pm, page);
-        look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env });
+        let clip = clipped(of, how, maps, pending, source_error);
+        pending.frames |= look::put(&mut pm, own, of, how, place_on_page, layout, &mut look::Shapes { maps, frames: &frames, env }, clip);
     }
     pm.layer(None);
     Some(pm)

@@ -169,6 +169,7 @@ pub const CAPABILITIES: &[&str] = &[
     "contour-colors",
     "raster-mist",
     "layout-look",
+    "layout-look-design",
 ];
 /// An offline area keeping the versions that lost a sync or a Bring Back
 /// (`OfflineArea::conflicts`, #2468): an older reader would save it again without them.
