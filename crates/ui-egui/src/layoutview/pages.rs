@@ -233,7 +233,7 @@ pub(super) fn strip(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, t:
 
 /// The + of the strip and the pill: what the new page holds.
 fn add_button(app: &mut RustGisApp, ui: &mut Ui, li: usize, framed: bool) {
-    let text = egui::RichText::new(format!("＋ {}", tl!("Page"))).size(12.0);
+    let text = egui::RichText::new(format!("+ {}", tl!("Page"))).size(12.0);
     let button = egui::Button::new(text).frame(framed);
     egui::containers::menu::MenuButton::from_button(button)
         .ui(ui, |ui| add_rows(app, ui, li))

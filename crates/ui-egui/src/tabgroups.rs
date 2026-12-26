@@ -442,7 +442,18 @@ mod tests {
         assert_eq!(all(&app).iter().filter(|t| matches!(t, Tab::Layout(..))).count(), 2);
         let page = app.session.project.layouts.iter().position(|l| l.name == "Sheet, page 2").unwrap();
         app.run("layout.activate", serde_json::json!({"layout": page})).unwrap();
-        let mut h = egui_kittest::Harness::builder().build_ui_state(|ui, app: &mut RustGisApp| crate::layoutview::show(app, ui), app);
+        let mut fonts = false;
+        let mut h = egui_kittest::Harness::builder().build_ui_state(
+            move |ui, app: &mut RustGisApp| {
+                if fonts {
+                    crate::layoutview::show(app, ui);
+                } else {
+                    crate::theme::install_fonts(ui.ctx(), &[], None);
+                    fonts = true;
+                }
+            },
+            app,
+        );
         h.run_steps(3);
         let app = h.state_mut();
         app.run("layout.close", serde_json::Value::Null).unwrap();

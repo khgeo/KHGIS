@@ -1253,7 +1253,7 @@ layout.combine={"elements":[3,4],"how":"subtract"}
 A layout can have many pages in one tab, each with its own size, direction and items: a cover, a
 map a page, a last page of tables.
 
-- **＋ Page**, at the top right of the page, adds one after the page in view: **Blank Page**, **Page
+- **+ Page**, at the top right of the page, adds one after the page in view: **Blank Page**, **Page
   with the Map** (the map in view, filling the page) or **Copy of This Page**.
 - With two pages or more a strip of small pictures opens beside the page. Click a page to open it,
   drag it to move it, right-click it for everything else. **‹** folds the strip to a small pill with
