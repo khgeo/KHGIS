@@ -1330,7 +1330,8 @@
           "raster-mist",
           "layout-look",
           "layout-look-design",
-          "map-books"
+          "map-books",
+          "theme-styles"
         ],
         "type": "string"
       },
@@ -1489,7 +1490,8 @@
     "raster-mist",
     "layout-look",
     "layout-look-design",
-    "map-books"
+    "map-books",
+    "theme-styles"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2
