@@ -22,6 +22,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { join, resolve, normalize, extname, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateRawSync } from "node:zlib";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -336,7 +337,16 @@ const save = async () => {
   if (!finished.has(guid)) await event("Browser.downloadProgress", "finished download", (p) => p.guid === guid && p.state === "completed");
   const file = join(downloads, `save-${++saves}-${suggestedFilename.replace(/[^\w.-]/g, "_")}`);
   writeFileSync(file, readFileSync(join(downloads, guid)));
-  return { file, project: JSON.parse(readFileSync(file, "utf8")) };
+  // A .kgis file is a zip archive holding the project's JSON as its only entry.
+  let bytes = readFileSync(file);
+  if (bytes.toString("latin1", 0, 2) === "PK") {
+    const end = bytes.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));
+    const central = bytes.readUInt32LE(end + 16);
+    const start = 30 + bytes.readUInt16LE(26) + bytes.readUInt16LE(28);
+    const data = bytes.subarray(start, start + bytes.readUInt32LE(central + 20));
+    bytes = bytes.readUInt16LE(central + 10) === 8 ? inflateRawSync(data) : data;
+  }
+  return { file, project: JSON.parse(bytes.toString("utf8")) };
 };
 // Saves until the project passes `ready`: the app reads files and runs work between frames, so a
 // save shows when it has landed. Fails after the limit, saying what the last save held.
