@@ -233,12 +233,12 @@ fn callout(s: &mut Session, p: &Value) -> CmdResult {
         l.draw_extras.glow = look.as_ref().and_then(|(_, p)| p.2);
         if let Some((_, ((ink, width), ..))) = &look {
             let at = (l.dataset.field_index("outline"), l.dataset.field_index("width"));
-            for ft in &mut l.dataset.features {
-                if let Some(cell) = at.0.and_then(|i| ft.attrs.get_mut(i)) {
-                    *cell = rustgis_data::Value::Text(ink.hex8());
+            for row in 0..l.dataset.features.len() {
+                if let Some(i) = at.0 {
+                    l.dataset.features.set_value(row, i, rustgis_data::Value::Text(ink.hex8()));
                 }
-                if let Some(cell) = at.1.and_then(|i| ft.attrs.get_mut(i)) {
-                    *cell = rustgis_data::Value::Float(f64::from(*width));
+                if let Some(i) = at.1 {
+                    l.dataset.features.set_value(row, i, rustgis_data::Value::Float(f64::from(*width)));
                 }
             }
         }
