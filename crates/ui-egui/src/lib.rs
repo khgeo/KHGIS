@@ -111,6 +111,7 @@ mod tabgroups;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod bookview;
 mod console;
+mod crafts;
 mod explodeview;
 mod geecode;
 mod geelulc;
@@ -1413,6 +1414,7 @@ pub struct UiState {
     pub problem_report: Option<problemreport::Window>,
     /// Layer › Create Layer.
     pub new_layer: newlayer::State,
+    pub crafts: crafts::State,
     pub shortcuts: bool,
     /// The keyboard shortcuts.
     pub keymap: keymap::Keymap,
@@ -1762,6 +1764,7 @@ impl Default for UiState {
             about: false,
             problem_report: None,
             new_layer: Default::default(),
+            crafts: Default::default(),
             shortcuts: false,
             keymap: keymap::Keymap::default(),
             shortcut_editor: shortcutui::Editor::default(),
@@ -6671,6 +6674,7 @@ impl RustGisApp {
             "ui.statistics" => doctabs::open(self, doctabs::Doc::Statistics),
             "ui.projectContents" => doctabs::open(self, doctabs::Doc::Contents),
             "ui.projectPlan" => doctabs::open(self, doctabs::Doc::Plan),
+            "ui.mapCrafts" => crafts::open(self, p),
             "ui.metroMap" => doctabs::open(self, doctabs::Doc::Metro),
             "ui.mapBook" => doctabs::open(self, doctabs::Doc::Book),
             "ui.exportPresentation" => {
@@ -8910,6 +8914,7 @@ impl RustGisApp {
         shortcutui::show(self, &ctx);
         chrome::about(self, &ctx);
         newlayer::window(self, &ctx);
+        crafts::window(self, &ctx);
         problemreport::show(self, &ctx);
         #[cfg(not(target_arch = "wasm32"))]
         agentthreads::windows(self, &ctx);

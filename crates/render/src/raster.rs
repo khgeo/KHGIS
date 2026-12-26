@@ -11,8 +11,8 @@ use rustgis_geom::{Coord, Extent, extent_to_merc, lonlat_to_merc};
 use rustgis_map::Globe;
 use rustgis_map::projection::Flat;
 use rustgis_map::raster::{
-    Colorizer, Flats, IlluminatedContours, RasterMask, RasterRenderer, RasterStyle, ReliefTint, Resampling, Rock, Screen, ScreenKind,
-    ValleyMist, hillshade, relief_hillshade, slope,
+    ColorLights, Colorizer, Flats, IlluminatedContours, RasterMask, RasterRenderer, RasterStyle, ReliefTint, Resampling, Rock, Screen,
+    ScreenKind, ValleyMist, hillshade, relief_hillshade, slope,
 };
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
@@ -711,6 +711,17 @@ fn draw_with(
             (-view.camera.center.y / res - view.height / 2.0) * per + y0 as f64,
         )
     };
+    if let Some(l) = style.lights.as_ref().filter(|_| style.renderer.bands().len() == 1) {
+        // The ground a pixel is across: the cells between two points of the grid, and a cell's size.
+        let (cw, ch) = r.cell_size_m();
+        let across = grid.windows(2).skip(gw * (gh / 2)).find_map(|p| match p {
+            [Some(a), Some(b)] => Some(((b.0 - a.0) * cw).hypot((b.1 - a.1) * ch) / STEP as f64),
+            _ => None,
+        });
+        if let Some(m) = across.filter(|m| m.is_normal()) {
+            light_relief(&mut lay, vals, nb, bw, l, m, view.camera.bearing, threads);
+        }
+    }
     if let Some(m) = style.mist.filter(|_| style.renderer.bands().len() == 1) {
         let azimuth = relief.map_or(315.0, |(a, _, _)| a) - view.camera.bearing;
         lay_mist(&mut lay, vals, nb, &m, m.size.clamp(ValleyMist::SIZES.0, ValleyMist::SIZES.1) * per, azimuth, phase, threads);
@@ -756,6 +767,36 @@ fn tint_relief(lay: &mut Pixmap, shade: &[u8], tint: &ReliefTint, altitude: f64,
             let sh = f64::from(sh);
             let (to, t) = if sh >= flat { (light, (sh - flat) / (255.0 - flat)) } else { (dark, (flat - sh) / flat) };
             mix_premultiplied(px, to, t.clamp(0.0, 1.0) * strength);
+        }
+    });
+}
+
+/// Lights the heights drawn (`vals`, `nb` to a pixel, the first the band's) with `l`'s coloured
+/// lights, a pixel being `metres` across on the ground and the map turned `turn` degrees.
+#[expect(clippy::too_many_arguments, reason = "the picture, its values and how it is lit")]
+fn light_relief(lay: &mut Pixmap, vals: &[f32], nb: usize, bw: usize, l: &ColorLights, metres: f64, turn: f64, threads: usize) {
+    let bh = lay.height() as usize;
+    if bw < 3 || bh < 3 {
+        return;
+    }
+    // Seen from farther, slopes level out: they are made steeper to look as they are remembered.
+    let steep = l.steep.clamp(0.0, 20.0) * (1.0 + 0.024 * metres.powf(0.664)) / (8.0 * metres);
+    let amount = l.amount.clamp(0.0, 1.0);
+    let at = |x: usize, y: usize| vals.get((y * bw + x) * nb).copied().map(f64::from).filter(|v| v.is_finite());
+    let rows = bh.div_ceil(threads.max(1)).max(1);
+    each_chunk(threads.max(1), lay.data_mut().chunks_mut(rows * bw * 4).enumerate(), |(ci, out)| {
+        for (j, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (j % bw, ci * rows + j / bw);
+            if px[3] == 0 {
+                continue;
+            }
+            let Some(e) = at(x, y) else { continue };
+            let (l0, r0, u0, d0) = (x.saturating_sub(1), (x + 1).min(bw - 1), y.saturating_sub(1), (y + 1).min(bh - 1));
+            let v = |x: usize, y: usize| at(x, y).unwrap_or(e);
+            let (a, b, c, d, f, g, h, i) = (v(l0, u0), v(x, u0), v(r0, u0), v(l0, y), v(r0, y), v(l0, d0), v(x, d0), v(r0, d0));
+            let (east, south) = ((c + 2.0 * f + i - a - 2.0 * d - g) * steep, (g + 2.0 * h + i - a - 2.0 * b - c) * steep);
+            let to = l.on(east, south, turn).map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8);
+            mix_premultiplied(px, [to[0], to[1], to[2], 255], amount);
         }
     });
 }

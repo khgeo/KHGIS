@@ -67407,6 +67407,28 @@ fn khgis_cone_dem(s: &mut Session, name: &str) {
 }
 
 #[test]
+fn a_hill_is_drawn_as_an_ink_landscape_and_as_a_storybook_map() {
+    let mut s = Session::new(Project::default());
+    khgis_cone_dem(&mut s, "SRTM hill");
+    let out = s.run("raster.landscapeSketch", &json!({"layer": "SRTM hill", "extent": "layer", "detail": "bold"})).unwrap();
+    assert!(out["strokes"].as_u64().unwrap() > 200, "{out}");
+    let l = s.map().layer_by_name("SRTM hill sketch").unwrap();
+    assert_eq!(l.geometry_type(), rustgis_data::GeometryType::Polyline);
+    assert!(l.dataset.features.len() < 20 && l.reference_scale.is_some(), "a row a kind and weight");
+    assert!(!s.map().layer_by_name("SRTM hill").unwrap().visible && s.map().paper.is_some(), "on paper, its raster hidden");
+    let out = s.run("map.storybook", &json!({"dem": "SRTM hill", "extent": "layer", "paper": false})).unwrap();
+    assert!(out["strokes"].as_u64().unwrap() > 50, "{out}");
+    assert!(s.run("raster.landscapeSketch", &json!({"layer": "SRTM hill", "extent": [0, 0, 1, 1]})).unwrap_err().contains("zoom"));
+    assert!(s.run("map.storybook", &json!({"water": null})).unwrap_err().contains("needs"));
+    s.run("raster.reliefLook", &json!({"layer": "SRTM hill", "look": "rose-and-teal"})).unwrap();
+    let lit = s.map().layer_by_name("SRTM hill").unwrap().raster.as_ref().unwrap().style.lights.clone().unwrap();
+    assert_eq!(lit.lights.len(), 3);
+    // Lit from the north-west and the south, those slopes take those colours.
+    let (nw, south) = (lit.on(0.8, 0.8, 0.0), lit.on(0.0, -0.8, 0.0));
+    assert!(nw[0] > nw[2] && south[2] > south[0], "{nw:?} {south:?}");
+}
+
+#[test]
 fn khgis_contours_ring_a_hill_and_auto_style_draws_them() {
     let mut s = Session::new(Project::default());
     khgis_cone_dem(&mut s, "SRTM hill");

@@ -405,6 +405,7 @@ pub(crate) fn raster(app: &mut RustGisApp, ui: &mut Ui) {
         ui.close();
     }
     submenu_row(ui, "polygon_layer", tl!("Raster to Vector"), |ui| vectorize_menu(app, ui));
+    menu_item(ui, app, "relief", "Landscape Sketch…", "ui.mapCrafts", json!({"tab": "landscape"}));
     submenu_row(ui, "relief", tl!("Raster Analysis"), |ui| {
         menu_item(ui, app, "relief", "Raster Functions", "ui.pane.workflows", json!({"section": "rasterFunctions"}));
         menu_item(ui, app, "relief", "Suitability Modeler", "ui.pane.workflows", json!({"section": "suitability"}));

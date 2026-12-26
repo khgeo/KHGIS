@@ -21,6 +21,9 @@ pub enum Marker {
     /// A ball of coloured glass with its reflections and its shadow, in the symbol's fill (its
     /// outline isn't drawn), as large as its size.
     Orb,
+    /// A glossy hexagon, lit from above with a soft shadow round it that falls on those beside it, in
+    /// the symbol's fill (its outline isn't drawn).
+    Scale,
     /// A character of a font, as QGIS's font markers draw one: the size is the font's em.
     Char(Glyph),
     /// A PNG, JPEG or SVG image, as QGIS's raster image and SVG markers draw one: the size is its width,
@@ -29,11 +32,18 @@ pub enum Marker {
 }
 
 impl Marker {
-    /// The plain shapes, outlines filled in one colour (every marker but [`Marker::Orb`],
+    /// The plain shapes, outlines filled in one colour (every marker but [`Marker::Orb`], [`Marker::Scale`],
     /// [`Marker::Char`] and [`Marker::Picture`]).
     pub const ALL: [Marker; 5] = [Marker::Circle, Marker::Square, Marker::Triangle, Marker::Diamond, Marker::Star];
-    /// The markers known by their name alone: the plain shapes and the orb.
-    pub const NAMED: [Marker; 6] = [Marker::Circle, Marker::Square, Marker::Triangle, Marker::Diamond, Marker::Star, Marker::Orb];
+    /// The markers known by their name alone: the plain shapes, the orb and the glossy hexagon.
+    pub const NAMED: [Marker; 7] =
+        [Marker::Circle, Marker::Square, Marker::Triangle, Marker::Diamond, Marker::Star, Marker::Orb, Marker::Scale];
+
+    /// Whether it is drawn in light and shade of its own (an orb, a glossy hexagon), in many colours.
+    pub fn shaded(self) -> bool {
+        matches!(self, Marker::Orb | Marker::Scale)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Marker::Circle => "Circle",
@@ -42,6 +52,7 @@ impl Marker {
             Marker::Diamond => "Diamond",
             Marker::Star => "Star",
             Marker::Orb => "Orb",
+            Marker::Scale => "Glossy hexagon",
             Marker::Char(_) => "Character",
             Marker::Picture(_) => "Image",
         }
@@ -2733,7 +2744,16 @@ impl Renderer {
 
     /// Whether any symbol is an orb ([`Marker::Orb`]).
     pub fn has_orbs(&self) -> bool {
-        let orb = |s: &Symbol| s.marker == Marker::Orb;
+        self.has_marker(Marker::Orb)
+    }
+
+    /// Whether any symbol is a glossy hexagon ([`Marker::Scale`]).
+    pub fn has_scales(&self) -> bool {
+        self.has_marker(Marker::Scale)
+    }
+
+    fn has_marker(&self, m: Marker) -> bool {
+        let orb = |s: &Symbol| s.marker == m;
         match self {
             Renderer::Single(s) | Renderer::Proportional { base: s, .. } => orb(s),
             Renderer::Unique { classes, other, .. } => orb(other) || classes.iter().any(|c| orb(&c.1)),
@@ -2744,7 +2764,7 @@ impl Renderer {
     /// Whether any symbol is a character of a font ([`Marker::Char`]), an image
     /// ([`Marker::Picture`]) or an orb: markers the GPU has no template for.
     pub fn has_char_or_picture_markers(&self) -> bool {
-        let char = |s: &Symbol| matches!(s.marker, Marker::Char(_) | Marker::Picture(_) | Marker::Orb);
+        let char = |s: &Symbol| matches!(s.marker, Marker::Char(_) | Marker::Picture(_) | Marker::Orb | Marker::Scale);
         match self {
             Renderer::Single(s) | Renderer::Proportional { base: s, .. } => char(s),
             Renderer::Unique { classes, other, .. } => char(other) || classes.iter().any(|c| char(&c.1)),

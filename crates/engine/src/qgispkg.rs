@@ -115,7 +115,7 @@ fn opt(out: &mut String, name: &str, value: &str) {
 
 fn marker_name(m: Marker) -> &'static str {
     match m {
-        Marker::Circle | Marker::Orb | Marker::Char(_) | Marker::Picture(_) => "circle",
+        Marker::Circle | Marker::Orb | Marker::Scale | Marker::Char(_) | Marker::Picture(_) => "circle",
         Marker::Square => "square",
         Marker::Triangle => "triangle",
         Marker::Diamond => "diamond",

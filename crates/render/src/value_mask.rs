@@ -48,6 +48,7 @@ pub(crate) fn shares(rl: &RasterLayer, mask: &ValueMask, view: &View, place: Pla
             invert: false,
             rotation: rl.style.rotation,
             relief_tint: None,
+            lights: None,
             contours: None,
             mist: None,
             screen: None,

@@ -461,6 +461,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     submenu_row(ui, "graticule", tl!("Globe Options"), |ui| crate::globeopts::panel(app, ui));
     submenu_row(ui, "planet", tl!("Celestial Body"), |ui| crate::ribbon::body_menu(ui, app));
     submenu_row(ui, "pane_right", tl!("Map Views (2 to 4 Maps at Once)"), |ui| crate::mapviews::menu(ui, app));
+    menu_item(ui, app, "relief", "Drawn and Stitched Maps…", "ui.mapCrafts", json!({}));
     menu_item(ui, app, "models_3d", "3D Models (Place Trees, Crops and Rupa 3D Models)", "ui.pane.models3d", Value::Null);
     menu_item(ui, app, "explode_layers", "Layer Explorer (Layers Stacked Apart)", "ui.layerExplorer", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
@@ -932,6 +933,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let raster = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| l.is_raster()).map(|l| l.name.clone());
     if let Some(dem) = raster {
         menu_item(ui, app, "relief", "Contours From the Selected Raster", "raster.contours", json!({"layer": dem.clone()}));
+        menu_item(ui, app, "relief", "Landscape Sketch…", "ui.mapCrafts", json!({"tab": "landscape"}));
         menu_item(ui, app, "relief", "Spot Heights From the Selected Raster", "raster.spotHeights", json!({"layer": dem.clone()}));
         menu_item(ui, app, "relief", "Detect Roads in the Selected Image", "raster.detectRoads", json!({"layer": dem}));
     }

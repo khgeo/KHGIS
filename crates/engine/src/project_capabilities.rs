@@ -67,6 +67,9 @@ impl Project {
         if !required.contains(&"glass-styles") && self.styles.iter().any(|s| s.renderer.has_orbs()) {
             required.push("glass-styles");
         }
+        if !required.contains(&"crafted-styles") && self.styles.iter().any(|s| s.renderer.has_scales()) {
+            required.push("crafted-styles");
+        }
         // And its class order (#3319): an older reader would apply the style with the classes sorted.
         if !required.contains(&UNIQUE_KEEP_ORDER) && self.styles.iter().any(|s| keeps_class_order(&s.renderer)) {
             required.push(UNIQUE_KEEP_ORDER);
@@ -216,6 +219,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("fill-tiling", command_sets_tiling_fill),
     ("inner-glow", command_sets_inner_glow),
     ("glass-styles", command_sets_glass),
+    ("crafted-styles", command_sets_crafted),
     ("blend-modes", command_sets_new_blend),
     ("raster-screen-shapes", command_sets_screen_shape),
     ("point-spikes", command_raises_points),
@@ -332,6 +336,30 @@ fn command_sets_glass(id: &str, params: &Value) -> bool {
         "layer.orbs" | "layer.callout" | "graphics.callout" | "layout.callout" => true,
         "layer.marker" => params.get("shape").and_then(Value::as_str).is_some_and(|s| s.trim().eq_ignore_ascii_case("orb")),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_glass)),
+        _ => false,
+    }
+}
+
+/// Whether a layer's points are glossy hexagons, or its heights lit by coloured lights: an older
+/// reader refuses the marker, and saves the raster without its lights.
+fn is_crafted(layer: &Layer) -> bool {
+    layer.renderer.has_scales() || layer.raster.as_ref().is_some_and(|r| r.style.lights.is_some())
+}
+
+/// A saved command that makes a sampler, a drawn landscape or storybook map, light and shade on
+/// symbols, or coloured lights on heights.
+fn command_sets_crafted(id: &str, params: &Value) -> bool {
+    match id {
+        "map.sampler" | "map.storybook" | "map.terrainBlend" | "layout.hoop" | "layer.lightShade" | "raster.landscapeSketch" => true,
+        "layer.marker" => params.get("shape").and_then(Value::as_str).is_some_and(|s| s.trim().eq_ignore_ascii_case("glossy hexagon")),
+        "raster.reliefStyle" => params.get("lights").is_some_and(Value::is_object),
+        "raster.reliefLook" => {
+            let want = params.get("look").and_then(Value::as_str).unwrap_or("").trim();
+            crate::cmd::raster::RELIEF_LOOKS
+                .iter()
+                .any(|(i, n, recipe)| (i.eq_ignore_ascii_case(want) || n.eq_ignore_ascii_case(want)) && recipe.contains("\"lights\""))
+        }
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_crafted)),
         _ => false,
     }
 }
@@ -1636,6 +1664,7 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         // Points as glassy orbs, and a graphics layer's callouts: an older reader refuses the
         // marker, or draws the callouts without their band.
         (is_glass(layer), "glass-styles"),
+        (is_crafted(layer), "crafted-styles"),
         (layer.blend.is_newer(), "blend-modes"),
         (sets_screen_shape(layer), "raster-screen-shapes"),
         // Points raised in 3D, or breathing with a glow: an older reader would draw them flat
@@ -1686,7 +1715,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
     let (mut neutral, mut tiling, mut screens, mut glows, mut blends) = (false, false, false, false, false);
-    let mut glass = false;
+    let (mut glass, mut crafted) = (false, false);
     let (mut spikes, mut pulse, mut contour_colors, mut mist) = (false, false, false, false);
     for map in maps {
         spikes |= map.layers.iter().any(|l| l.spikes.is_some());
@@ -1696,6 +1725,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         tiling |= map.layers.iter().any(Layer::has_tiling_fills);
         glows |= map.layers.iter().any(Layer::has_inner_glow);
         glass |= map.layers.iter().any(is_glass);
+        crafted |= map.view.effects.sampler.is_some() || map.layers.iter().any(is_crafted);
         blends |= map.layers.iter().any(|l| l.blend.is_newer()) || map.tiles.iter().any(|t| t.blend.is_newer());
         screens |= map.layers.iter().any(sets_screen_shape);
         offline_area_id |= map.offline_area_id.is_some();
@@ -1771,6 +1801,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (tiling, "fill-tiling"),
         (glows, "inner-glow"),
         (glass, "glass-styles"),
+        (crafted, "crafted-styles"),
         (blends, "blend-modes"),
         (screens, "raster-screen-shapes"),
         (spikes, "point-spikes"),
@@ -2393,6 +2424,10 @@ mod tests {
             (&["glass-styles"], "layer.marker", json!({"shape": "Orb"})),
             (&[], "layer.marker", json!({"shape": "star"})),
             (&["glass-styles"], "layout.callout", json!({"style": "lens"})),
+            (&["crafted-styles"], "map.sampler", json!({"size": 6})),
+            (&["crafted-styles"], "layer.marker", json!({"shape": "Glossy hexagon"})),
+            (&["crafted-styles"], "raster.reliefLook", json!({"look": "rose-and-teal"})),
+            (&[], "raster.reliefStyle", json!({"lights": false})),
             (&["inner-glow"], "layer.fillLayers", json!({"fills": [{"color": "#ff0000", "fade": 12}]})),
             (&["fill-tiling"], "layer.fillLayers", json!({"fills": [{"pattern": "tiling", "tiling": "cubes"}]})),
             (&[], "layer.fillLayers", json!({"fills": [{"pattern": "hatch"}]})),

@@ -1999,6 +1999,10 @@ pub struct RasterStyle {
     /// Relief), from the values as drawn. None, the default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contours: Option<IlluminatedContours>,
+    /// Several coloured lights on the heights of a one-band style in place of one sun, from the
+    /// values as drawn. None, the default: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lights: Option<ColorLights>,
     /// Pale mist in the valleys of a one-band style, and light and shade on whole ridges (Imhof's
     /// relief paintings), from the values as drawn. None, the default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2112,6 +2116,58 @@ impl ValleyMist {
 impl Default for ValleyMist {
     fn default() -> ValleyMist {
         ValleyMist { color: Rgba::rgb(234, 241, 228), amount: 0.88, size: 30.0, broad: 0.5 }
+    }
+}
+
+/// Several coloured lights on the ground at once: where one light's slopes are dark another's
+/// shine, and their colours mix between, so each side of a valley has a hue of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ColorLights {
+    pub lights: Vec<ColorLight>,
+    /// What no light reaches.
+    pub shade: Rgba,
+    /// How far the picture moves to the lights' colours (0 to 1); the rest is as it was drawn.
+    pub amount: f64,
+    /// How steep the ground is made, times what it is.
+    pub steep: f64,
+}
+
+/// One of [`ColorLights`]: where it shines from (degrees clockwise from the north, and above the
+/// horizon), its colour, and how strongly.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ColorLight {
+    pub azimuth: f64,
+    pub altitude: f64,
+    pub color: Rgba,
+    pub strength: f64,
+}
+
+impl ColorLights {
+    /// The most lights.
+    pub const MOST: usize = 6;
+
+    /// The colour of ground whose slope is `east` and `south` (rise over run), its strongest
+    /// channel kept from burning out so bright slopes keep their hue. `turn` is the map's.
+    pub fn on(&self, east: f64, south: f64, turn: f64) -> [f64; 3] {
+        let long = (east * east + south * south + 1.0).sqrt();
+        let mut sum = [0.0; 3];
+        for l in &self.lights {
+            let ((sa, ca), (sh, ch)) = ((l.azimuth - turn).to_radians().sin_cos(), l.altitude.to_radians().sin_cos());
+            // Toward the light: east, south and up; the ground's normal is (−east, −south, 1).
+            let lit = ((-east * sa * ch + south * ca * ch + sh) / long).max(0.0) * l.strength;
+            for (s, c) in sum.iter_mut().zip([l.color.r(), l.color.g(), l.color.b()]) {
+                *s += lit * f64::from(c) / 255.0;
+            }
+        }
+        let shade = [self.shade.r(), self.shade.g(), self.shade.b()].map(|c| f64::from(c) / 255.0);
+        let mut out = [0, 1, 2].map(|k| shade[k] + (1.0 - shade[k]) * sum[k]);
+        let most = out.iter().copied().fold(0.0, f64::max);
+        if most > 0.8 {
+            // Past here, ever less brighter: 1 is never passed.
+            let to = 0.8 + 0.2 * (1.0 - (-(most - 0.8) / 0.2).exp());
+            out.iter_mut().for_each(|v| *v *= to / most);
+        }
+        out
     }
 }
 
@@ -2417,6 +2473,7 @@ impl RasterStyle {
             rotation: 0.0,
             mask: RasterMask::default(),
             relief_tint: None,
+            lights: None,
             contours: None,
             mist: None,
             screen: None,
@@ -2462,6 +2519,7 @@ impl RasterStyle {
             rotation: 0.0,
             mask: RasterMask::default(),
             relief_tint: None,
+            lights: None,
             contours: None,
             mist: None,
             screen: None,

@@ -1509,6 +1509,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.projectPlan", "Project Plan", "Project › Project Plan"),
     ("ui.metroMap", "Metro Map", "Project › Metro Map"),
     ("ui.mapBook", "Map Book", "Project › Map Book"),
+    ("ui.mapCrafts", "Drawn and Stitched Maps", "View › Drawn and Stitched Maps"),
     ("ui.pane.charts", "Chart Gallery", "Vector › Chart Gallery"),
     ("ui.pane.pointClouds", "Point Cloud Studio", "Analyze › Point Clouds"),
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),

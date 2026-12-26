@@ -317,6 +317,7 @@ layer.indent layer?
 layer.innerGlow layer? style? color? width? outline?
 layer.invertRamp layer?
 layer.inverted layer? on
+layer.lightShade layer? style light? strength? size?
 layer.lightShadow layer? lighting? shadows?
 layer.lineStrokes layer? strokes value? index? other?
 layer.loadAll layer?
@@ -390,6 +391,7 @@ layout.frameLayers layout? element lock? theme?
 layout.frameZoom layout? element? frame? to? layer?
 layout.group layout? elements
 layout.guides layout? x? y? clear?
+layout.hoop layout? element? color? width?
 layout.import path? text?
 layout.legendItem layout? label symbol? x? y? w? size?
 layout.legendKit layout? rows? signs? headings? columns? x? y? w? size? lang?
@@ -466,6 +468,7 @@ map.rename name map?
 map.repairTiles name? index? id? path
 map.resetNorth
 map.route from to via? mode? avoid? imperial? language? url? addLayer? zoom? answer? route?
+map.sampler on? size? cloth? threads?
 map.save path map?
 map.search query limit? go?
 map.selectTiles name? index? id?
@@ -473,8 +476,10 @@ map.setBearing bearing by
 map.setPitch pitch by
 map.setScale scale
 map.setTiles name? index? id? visible? opacity? blend? resampling? brightness? contrast? saturation? hue? grayscale? invert? move? to? rename? bands? range? dequantize? legend? hiddenLayers? singleImage? tileSize?
+map.storybook dem? mountains? forests? land? water? rivers? borders? extent? size? detail? ink? sea? paper? name?
 map.styleBasemap style? light? lang? replace?
 map.terrain layer? tiles? encoding? exaggeration? block? water? off?
+map.terrainBlend style strength?
 map.themeAdd name names?
 map.themeApply name
 map.themeRemove name
@@ -627,6 +632,7 @@ raster.georeference layer points? extent? transform? pointsCrs? crs? resampling?
 raster.imageGrid layer?
 raster.index layer index red? green? blue? nir? swir? name? ran?
 raster.info layer?
+raster.landscapeSketch layer extent? detail? height? light? ink? sea? water? borders? paper? name?
 raster.magicWand layer lon lat tolerance? maxPixels? bands? addTo? class? classField?
 raster.mask layer? values? min? max? inside? clear?
 raster.measure layer? kind points base?
@@ -642,7 +648,7 @@ raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path
 raster.rasterize layer field? value? nodata? crs? cellSize? origin? extent? grid? name? path? ran?
 raster.recode layer map names? colors? name?
 raster.reliefLook layer? look?
-raster.reliefStyle layer? preset? light? shadow? strength? contours? screen? mist?
+raster.reliefStyle layer? preset? light? shadow? strength? contours? screen? mist? lights?
 raster.resampling layer? type
 raster.retouch layer method size? angle? iterations? radius? amount? percentile? band? name? ran?
 raster.rotation layer? angle

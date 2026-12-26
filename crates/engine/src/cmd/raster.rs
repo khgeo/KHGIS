@@ -42,10 +42,10 @@ pub fn commands() -> Vec<C> {
             r#"{"layer"?, "type": "stretch"|"rgb"|"classify"|"unique"|"colormap"|"shadedRelief", "band"?: 1.., "ramp"?, "invert"?: bool, "classes"?: 1..32, "method"?, "azimuth"?, "altitude"?, "zFactor"?, "shadow"?: 0..1 (shadedRelief: how dark the shadows the terrain casts are; left out, kept; 0 casts none), "sky"?: 0..1 (shadedRelief: how much the share of the sky each cell sees dims its ambient light; left out, kept; 0 leaves it whole), "fill"?: 0..1 (shadedRelief: a fill light from the side opposite the sun that lightens the slopes turned toward it; left out, kept; 0 has none), "ambient"?: 0..1|null (shadedRelief: the share of the colour a slope turned fully from the sun keeps; left out, kept; null, the default: 0.25, or 0.5 balanced), "balanced"?: bool (shadedRelief: flat ground keeps the ramp's colour and slopes facing the sun brighten, up to 1.3; left out, kept; false, the default, lights as before), "shadowSoftness"?: 0.5..15|null (shadedRelief: how soft the edges of its cast shadows are, as half the sun's apparent size in degrees; left out, kept; outside 0.5 to 15, refused; null, the default: 5), "aerial"?: 0..1|null (shadedRelief: aerial perspective, low ground on the layer's stretch lit with less contrast and hazed toward #ECECEC, the more the lower; left out, kept; outside 0 to 1, refused; null or 0, the default: none), "terrain"?: -1..1|null (shadedRelief: terrain type, each cell's gradient g reshaped for the sun's light only as tan 30° × (g / tan 30°)^(1 − 0.5 × terrain), steepened at most 8 times: above 0 gentle relief shows, below 0 steep ground stands out; cast shadows, sky, fill light and rock keep the ground's slope; left out, kept; outside -1 to 1, refused; null or 0, the default: lit as before), "flats"?: {"amount"?: 0..1, "size"?: 1..32} | false (shadedRelief: flat ground's detail, each cell's direct light moved by its height above the mean within size cells around it, 40 per unit of height (a metre on most DEMs) within 80, times amount, fading out by 4° of slope; best on a terrain model, as a surface model's trees and roads show too; left out, kept; an object's missing keys keep the current one's, or 1 and 6; amount 0, false or null: none, the default; outside, refused), "rock"?: {"from"?: 0..90, "to"?: 0..90, "color"?: #RRGGBB} | false (shadedRelief: steep slopes tinted toward a rock colour before the light, from the ground's own slope in degrees, without the Z factor: the ramp below from, the colour above to, blended between; left out, kept; an object's missing keys keep the current rock's, or 25, 40 and #B2ACA4; false or null removes it), "grey"?: bool (shadedRelief without its colour ramp), "neutral"?: bool (shadedRelief grey: flat ground mid grey, slopes from the sun darker and toward it lighter, lit as balanced, for an Overlay blend over another layer, as 3D Relief uses it; left out, kept; false, the default: on white)}"#,
         ),
         C::new("raster.reliefLook", "Relief Look", "Style › Rendering", relief_look).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "look"?: a look's id or name (imhof-mist: Imhof's painted mountains, warm light, blue-grey shade and mist in the valleys; the 30 of the classic relief styles and 5 hexagon and cell screens: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots, honeycomb, hex-halftone, hex-lines, cube-lines, stained-glass, and for dark maps neon-gold, hologram, lidar-turbo, paper-cut, night-vision, cyber-cyan; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
+            r#"{"layer"?, "look"?: a look's id or name (imhof-mist: Imhof's painted mountains, warm light, blue-grey shade and mist in the valleys; the 30 of the classic relief styles and 5 hexagon and cell screens: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots, honeycomb, hex-halftone, hex-lines, cube-lines, stained-glass, coloured lights from several sides at once: ember-and-ice, rose-and-teal, moss-and-violet, copper-night, spring-frost, and for dark maps neon-gold, hologram, lidar-turbo, paper-cut, night-vision, cyber-cyan; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
         ),
         C::new("raster.reliefStyle", "Relief Style", "Style › Rendering", relief_style).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "colors"?: [#RRGGBB] (up to 16, low to high: each contour coloured by its height in place of light), "glow"?: bool (a soft glow round each line, as neon), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons"|"hexDots"|"hexLines"|"hexTiles"|"cubeLines"|"cells", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots, lines, hexagons, a honeycomb or cubes in line in ink on paper, larger where it is darker; hexagon cubes or a hexagon mosaic of its colours; or stained-glass cells of its colours with lead lines in ink; keeps to the map; false or null: none), "mist"?: true|{"color"?: #RRGGBB, "amount"?: 0..1 (how thick), "size"?: 4..200 (about the width of the valleys to fill, points), "broad"?: 0..1 (light and shade on whole ridges)}|false (pale mist where the ground is low for its surroundings, however high above the sea, over a one-band style, as in Imhof's relief paintings; missing keys keep the current mist's, or #EAF1E4, 0.88, 30 and 0.5; false or null: none)}"#,
+            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "colors"?: [#RRGGBB] (up to 16, low to high: each contour coloured by its height in place of light), "glow"?: bool (a soft glow round each line, as neon), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons"|"hexDots"|"hexLines"|"hexTiles"|"cubeLines"|"cells", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots, lines, hexagons, a honeycomb or cubes in line in ink on paper, larger where it is darker; hexagon cubes or a hexagon mosaic of its colours; or stained-glass cells of its colours with lead lines in ink; keeps to the map; false or null: none), "mist"?: true|{"color"?: #RRGGBB, "amount"?: 0..1 (how thick), "size"?: 4..200 (about the width of the valleys to fill, points), "broad"?: 0..1 (light and shade on whole ridges)}|false (pale mist where the ground is low for its surroundings, however high above the sea, over a one-band style, as in Imhof's relief paintings; missing keys keep the current mist's, or #EAF1E4, 0.88, 30 and 0.5; false or null: none), "lights"?: {"from"?: [{"azimuth"?: degrees clockwise from north, "altitude"?: 0..90, "color": #RRGGBB, "strength"?: 0..3}] (1 to 6), "shade"?: #RRGGBB (what no light reaches), "amount"?: 0..1 (how far the picture moves to the lights' colours), "steep"?: 0..20 (times the ground's own slope)}|false (several coloured lights at once on a one-band style, each side of a valley taking a hue of its own; false or null: none)}"#,
         ),
         C::new("raster.stretch", "Stretch Type", "Style › Rendering", stretch).inputs(stretch_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_raster)
@@ -1026,14 +1026,39 @@ const SCREEN_TYPES: &str = "halftone, hatch, hexagons, hexDots, hexLines, hexTil
 /// The relief looks (the 30 of "Styling shaded relief", Cartography., p. 455, in its order, row by
 /// row, then hexagon and cell screens of KHGIS's own, then six geospatial-intelligence looks for
 /// dark maps (before the last screen, stained glass): neon contours, a hologram, LiDAR heights, paper cut, night vision and cyber cyan): an id, a name, and a recipe of an elevation
-/// layer's style. `type` is the renderer, `ramp`
+/// layer's style. After the first come five lit by several coloured lights. `type` is the renderer, `ramp`
 /// its colours low to high (or "grey", a Shaded Relief without a ramp), `light` a Shaded Relief's
 /// lighting (raster.symbology's keys), and `tint`, `contours` and `screen` raster.reliefStyle's.
-pub const RELIEF_LOOKS: [(&str, &str, &str); 42] = [
+pub const RELIEF_LOOKS: [(&str, &str, &str); 47] = [
     (
         "imhof-mist",
         "Imhof Valley Mist",
         r##"{"type":"shadedRelief","ramp":["#CFE0B4","#D9DC93@0.14","#EFCB6C@0.28","#E8A452@0.42","#CC7743@0.58","#AE6650@0.75","#D2B2A6@0.88","#FFFFFF"],"light":{"zFactor":1.6,"ambient":0.62,"balanced":true},"tint":{"light":"#FFF3C8","shadow":"#3B3A5E","strength":0.72},"mist":{}}"##,
+    ),
+    (
+        "ember-and-ice",
+        "Ember and Ice",
+        r##"{"type":"stretch","ramp":["#8E8A84","#EDE8DD"],"lights":{"from":[{"azimuth":300,"altitude":30,"color":"#FFB36B","strength":1.0},{"azimuth":120,"altitude":25,"color":"#3E6FC9","strength":0.95},{"azimuth":20,"altitude":55,"color":"#FFF1D6","strength":0.35}],"shade":"#1A1626","amount":0.94,"steep":0.55}}"##,
+    ),
+    (
+        "rose-and-teal",
+        "Rose and Teal",
+        r##"{"type":"stretch","ramp":["#8E8A84","#EDE8DD"],"lights":{"from":[{"azimuth":315,"altitude":30,"color":"#F6A6B2","strength":1.0},{"azimuth":200,"altitude":28,"color":"#1F8C95","strength":0.95},{"azimuth":80,"altitude":40,"color":"#FFE3B8","strength":0.35}],"shade":"#1D1F33","amount":0.94,"steep":0.55}}"##,
+    ),
+    (
+        "moss-and-violet",
+        "Moss and Violet",
+        r##"{"type":"stretch","ramp":["#8E8A84","#EDE8DD"],"lights":{"from":[{"azimuth":290,"altitude":32,"color":"#D9DE86","strength":1.0},{"azimuth":150,"altitude":28,"color":"#6A4BA8","strength":1.0},{"azimuth":30,"altitude":50,"color":"#BFE5D0","strength":0.3}],"shade":"#1B1730","amount":0.94,"steep":0.55}}"##,
+    ),
+    (
+        "copper-night",
+        "Copper Night",
+        r##"{"type":"stretch","ramp":["#8E8A84","#EDE8DD"],"lights":{"from":[{"azimuth":325,"altitude":22,"color":"#E58A4E","strength":1.1},{"azimuth":110,"altitude":20,"color":"#1E3F73","strength":0.9},{"azimuth":230,"altitude":30,"color":"#5B2B5E","strength":0.6}],"shade":"#0B1020","amount":0.96,"steep":0.55}}"##,
+    ),
+    (
+        "spring-frost",
+        "Spring Frost",
+        r##"{"type":"stretch","ramp":["#8E8A84","#EDE8DD"],"lights":{"from":[{"azimuth":320,"altitude":38,"color":"#FFF6DA","strength":0.8},{"azimuth":190,"altitude":30,"color":"#A9C6E8","strength":0.5},{"azimuth":70,"altitude":35,"color":"#D8EBC4","strength":0.4}],"shade":"#6E7FA6","amount":0.94,"steep":0.55}}"##,
     ),
     (
         "lilac-contours",
@@ -1287,7 +1312,7 @@ fn relief_look(s: &mut Session, p: &Value) -> CmdResult {
             Ok(())
         })?;
     }
-    let mut style = json!({"layer": layer, "contours": false, "screen": false, "mist": false});
+    let mut style = json!({"layer": layer, "contours": false, "screen": false, "mist": false, "lights": false});
     match &recipe["tint"] {
         Value::String(preset) => style["preset"] = json!(preset),
         Value::Object(t) => {
@@ -1297,7 +1322,7 @@ fn relief_look(s: &mut Session, p: &Value) -> CmdResult {
         }
         _ => style["preset"] = json!("none"),
     }
-    for k in ["contours", "screen", "mist"] {
+    for k in ["contours", "screen", "mist", "lights"] {
         if !recipe[k].is_null() {
             style[k] = recipe[k].clone();
         }
@@ -1471,8 +1496,51 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
         }
         Some(_) => return Err("mist is true, an object ({\"amount\", \"size\", \"broad\", \"color\"}) or false".into()),
     };
-    if tint.is_none() && contours.is_none() && screen.is_none() && mist.is_none() {
-        return Err("give a preset, light, shadow, strength, contours, screen or mist".into());
+    let lights = match p.get("lights") {
+        None => None,
+        Some(Value::Null | Value::Bool(false)) => Some(None),
+        Some(v @ Value::Object(_)) => {
+            use rustgis_map::raster::{ColorLight, ColorLights};
+            if current.renderer.bands().len() != 1 {
+                return Err("coloured lights need one band of heights drawn (a stretch or a shaded relief)".into());
+            }
+            let number = |v: &Value, k: &str, now: f64, (lo, hi): (f64, f64)| match v.get(k) {
+                None | Some(Value::Null) => Ok(now),
+                Some(_) => f(v, k).filter(|x| (lo..=hi).contains(x)).ok_or_else(|| format!("lights' {k} is {lo} to {hi}")),
+            };
+            let from = match v.get("from") {
+                None | Some(Value::Null) => current.lights.as_ref().map(|l| l.lights.clone()).unwrap_or_default(),
+                Some(from) => {
+                    let all = from.as_array().ok_or("lights' from is a list of lights")?;
+                    all.iter()
+                        .map(|l| {
+                            Ok(ColorLight {
+                                azimuth: number(l, "azimuth", 315.0, (-360.0, 360.0))?,
+                                altitude: number(l, "altitude", 35.0, (0.0, 90.0))?,
+                                color: s.get_color(l, "color")?.ok_or("each of lights' from needs its color")?,
+                                strength: number(l, "strength", 1.0, (0.0, 3.0))?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, String>>()?
+                }
+            };
+            if from.is_empty() || from.len() > ColorLights::MOST {
+                return Err(format!("lights need \"from\": 1 to {} lights", ColorLights::MOST));
+            }
+            let base = current.lights.as_ref();
+            Some(Some(ColorLights {
+                lights: from,
+                shade: s.get_color(v, "shade")?.or(base.map(|l| l.shade)).unwrap_or(rustgis_map::Rgba::rgb(22, 20, 34)),
+                amount: number(v, "amount", base.map_or(0.9, |l| l.amount), (0.0, 1.0))?,
+                steep: number(v, "steep", base.map_or(1.0, |l| l.steep), (0.0, 20.0))?,
+            }))
+        }
+        Some(_) => {
+            return Err("lights is an object ({\"from\": [{\"azimuth\", \"altitude\", \"color\", \"strength\"}], …}) or false".into());
+        }
+    };
+    if tint.is_none() && contours.is_none() && screen.is_none() && mist.is_none() && lights.is_none() {
+        return Err("give a preset, light, shadow, strength, lights, contours, screen or mist".into());
     }
     // Light and shade in colour belong to a Shaded Relief: another style becomes one.
     if matches!(tint, Some(Some(_))) && !matches!(current.renderer, RasterRenderer::ShadedRelief { .. }) {
@@ -1493,6 +1561,9 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
         if let Some(m) = mist {
             rl.style.mist = m;
         }
+        if let Some(l) = lights {
+            rl.style.lights = l;
+        }
         Ok(())
     })?;
     let st = s.map().layer(id).and_then(|l| l.raster.as_ref()).map(|rl| rl.style.clone()).ok_or("no such layer")?;
@@ -1501,6 +1572,7 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
         "contours": st.contours.map(|c| json!({"interval": c.interval, "width": c.width, "light": c.light.hex(), "shadow": c.shadow.hex(), "uniform": c.uniform, "index": c.index})),
         "screen": st.screen.map(|c| json!({"type": c.kind.code(), "size": c.size, "angle": c.angle, "ink": c.ink.hex(), "paper": c.paper.hex()})),
         "mist": st.mist.map(|m| json!({"color": m.color.hex(), "amount": m.amount, "size": m.size, "broad": m.broad})),
+        "lights": st.lights.map(|l| json!({"from": l.lights.iter().map(|l| json!({"azimuth": l.azimuth, "altitude": l.altitude, "color": l.color.hex(), "strength": l.strength})).collect::<Vec<_>>(), "shade": l.shade.hex(), "amount": l.amount, "steep": l.steep})),
     }))
 }
 
