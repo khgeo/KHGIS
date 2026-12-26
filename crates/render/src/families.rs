@@ -67,17 +67,48 @@ pub fn heavier(face: &InstalledFace, bold: bool) -> bool {
 }
 
 static FAMILIES: OnceLock<Vec<Family>> = OnceLock::new();
+/// The path a face the app brings is kept by: its number in [`BUILT_IN`] behind this.
+const BUILT_IN_PREFIX: &str = "built-in-font:";
+/// The Khmer families the app brings (SIL Open Font License), for the browser, a phone and a
+/// computer without them: Moul, the round letters of titles, and Battambang for reading.
+const BUILT_IN: [(&str, u16, &[u8]); 3] = [
+    ("Moul", 400, include_bytes!("../fonts/Moul-Regular.ttf")),
+    ("Battambang", 400, include_bytes!("../fonts/Battambang-Regular.ttf")),
+    ("Battambang", 700, include_bytes!("../fonts/Battambang-Bold.ttf")),
+];
+
+/// `families` with those the app brings that aren't among them, by name.
+fn with_built_in(mut families: Vec<Family>) -> Vec<Family> {
+    let own = families.len();
+    for (i, (name, weight, _)) in BUILT_IN.iter().enumerate() {
+        let face = InstalledFace { path: PathBuf::from(format!("{BUILT_IN_PREFIX}{i}")), index: 0, weight: *weight, italic: false };
+        match families.iter().position(|f| f.name.eq_ignore_ascii_case(name)) {
+            Some(at) if at < own => {}
+            Some(at) => families.get_mut(at).into_iter().for_each(|f| f.faces.push(face.clone())),
+            None => families.push(Family { name: (*name).to_string(), listed: true, faces: vec![face], serif: false }),
+        }
+    }
+    families.sort_by(|a, b| cmp_names(&a.name, &b.name));
+    families
+}
+
+/// The bytes of a face the app brings.
+fn built_in_bytes(face: &InstalledFace) -> Option<&'static [u8]> {
+    let i: usize = face.path.to_str()?.strip_prefix(BUILT_IN_PREFIX)?.parse().ok()?;
+    BUILT_IN.get(i).map(|b| b.2)
+}
 /// Whether [`warm_up`] has started indexing them.
 static WARMING: AtomicBool = AtomicBool::new(false);
 
 /// The installed families, indexed once, by name (in any case). The first call walks the font
 /// folders; the UI starts that early with [`warm_up`] and reads [`installed_now`].
 pub fn installed() -> &'static [Family] {
-    // The browser's are listed later, when the user allows it (`set_local`); none until then.
+    // The browser's are listed later, when the user allows it (`set_local`); those the app brings until then.
     if cfg!(target_arch = "wasm32") {
-        return FAMILIES.get().map_or(&[], Vec::as_slice);
+        static BROUGHT: OnceLock<Vec<Family>> = OnceLock::new();
+        return FAMILIES.get().unwrap_or_else(|| BROUGHT.get_or_init(|| with_built_in(Vec::new())));
     }
-    FAMILIES.get_or_init(|| if std::env::var_os("RUSTGIS_BUILTIN_FONTS").is_some() { Vec::new() } else { index(&font_dirs()) })
+    FAMILIES.get_or_init(|| if std::env::var_os("RUSTGIS_BUILTIN_FONTS").is_some() { Vec::new() } else { with_built_in(index(&font_dirs())) })
 }
 
 /// The installed families if they are indexed, without waiting: `None` while [`warm_up`]'s
@@ -168,6 +199,9 @@ pub fn bytes(face: &InstalledFace) -> Option<&'static [u8]> {
     if let Some(name) = local_name(face) {
         return local_bytes(name);
     }
+    if let Some(b) = built_in_bytes(face) {
+        return Some(b);
+    }
     static LOADED: OnceLock<Mutex<(HashMap<PathBuf, Option<&'static [u8]>>, usize)>> = OnceLock::new();
     let parses = |b: &[u8], index: u32| ab_glyph::FontRef::try_from_slice_and_index(b, index).is_ok();
     let lock = LOADED.get_or_init(|| Mutex::new((HashMap::new(), 0)));
@@ -257,7 +291,7 @@ pub fn set_local(faces: Vec<LocalFace>) -> Option<usize> {
     }
     let families = local_families(faces);
     let n = families.iter().filter(|f| f.listed).count();
-    FAMILIES.set(families).ok()?;
+    FAMILIES.set(with_built_in(families)).ok()?;
     crate::fonts::bump_font_generation();
     Some(n)
 }
@@ -643,6 +677,18 @@ fn u32_at(b: &[u8], i: usize) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Khmer families the app brings are there with none installed, and give way to installed ones.
+    #[test]
+    fn brings_khmer_families() {
+        let none = with_built_in(Vec::new());
+        assert_eq!(none.iter().map(|f| (f.name.as_str(), f.faces.len())).collect::<Vec<_>>(), [("Battambang", 2), ("Moul", 1)]);
+        for f in none.iter().flat_map(|f| &f.faces) {
+            assert!(bytes(f).is_some_and(|b| b.len() > 50_000), "{f:?}");
+        }
+        let own = Family { name: "Moul".into(), listed: true, faces: Vec::new(), serif: false };
+        assert_eq!(with_built_in(vec![own.clone()]).iter().find(|f| f.name == "Moul"), Some(&own));
+    }
 
     /// The browser's faces: grouped into families by name, weight and slope read from the style.
     #[test]

@@ -96,7 +96,7 @@ pub fn commands() -> Vec<C> {
                 Ok(super::exports::Made::new(bytes, answer))
             })
         }).inputs(map_inputs).roles(&[]).effects(none.with(crate::policy::Effect::Files)).view().when(need_book)
-        .params(r#"{"book"?, "path": "*.pdf|*.html" (HTML: a book to turn page by page in any browser), "arrange"?: "pages" (default: one a sheet)|"spreads" (facing pages side by side)|"booklet" (two a side, in the order that folds into a book: print on both sides, turned over the short edge, fold, staple), "section"?: pages in each folded section, a multiple of 4 (0, the default: one booklet), "dpi"?: 48 to 300}"#),
+        .params(r#"{"book"?, "path": "*.pdf|*.html" (HTML: a book to turn page by page in any browser), "arrange"?: "pages" (default: one a sheet)|"spreads" (facing pages side by side)|"booklet" (two a side, in the order that folds into a book: print on both sides, turned over the short edge, fold, staple), "section"?: pages in each folded section, a multiple of 4 (0, the default: one booklet), "dpi"?: 48 to 300, "lossless"?: bool (PDF: reliefs, images and photographs exactly as they are, the file many times larger; default false: as fine JPEG)}"#),
     ]
 }
 
@@ -1189,7 +1189,8 @@ fn printed(s: &mut Session, i: usize, p: &Value, dpi: f64, out: super::exports::
                 .collect(),
         })
         .collect();
-    let bytes = out.held_to(|limit| pdf::write_sheets_within(&pages, &sheets, &book.name, limit))?;
+    let jpeg = if b(p, "lossless") == Some(true) { None } else { Some(90) };
+    let bytes = out.held_to(|limit| pdf::write_sheets_within(&pages, &sheets, &book.name, jpeg, limit))?;
     Ok((bytes, sheets.len()))
 }
 

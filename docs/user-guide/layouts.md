@@ -1336,6 +1336,13 @@ book.addPage={"kind":"spread","title":"Rivers"}
 book.export={"path":"atlas.pdf","arrange":"booklet"}
 ```
 
+A PDF's reliefs, images and photographs are written as fine JPEG, so a large atlas stays small
+enough to send; `"lossless": true` keeps them exactly as they are, for a printer who asks for it.
+
+For Khmer titles and text, two families come with KHGIS and draw the same everywhere, in the
+browser and on a phone too: **Moul**, the round letters of titles, and **Battambang** for reading
+(regular and bold). Choose them where a text's font is chosen.
+
 ## Reports
 
 **Publish › New Report** lists the selected layer's records page after page; the **Report** pane

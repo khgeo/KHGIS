@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use rustgis_map::effects::Blend;
-use tiny_skia::{Color, FillRule, LineCap, LineJoin, Path, PathSegment, Transform};
+use tiny_skia::{Rect, Color, FillRule, LineCap, LineJoin, Path, PathSegment, Transform};
 
 use super::fonts::Fonts;
 use super::{Doc, Layers};
@@ -76,7 +76,11 @@ pub(super) fn sheet(
             super::Content::Vector { width, height, items, .. } => {
                 let (sx, sy) = (pw / f64::from(*width), ph / f64::from(*height));
                 let _ = writeln!(out, "{} 0 0 {} {} {} cm", fnum(sx), fnum(-sy), fnum(px), fnum(high - py));
-                w.items(&mut out, &mut State::default(), items);
+                // What lies wholly beside the part shown (the other half of a spread's map) is left out.
+                let seen = Rect::from_xywh(((x - px) / sx) as f32, ((y - py) / sy) as f32, (cw / sx) as f32, (ch / sy) as f32);
+                for run in items.split(|i| seen.is_some_and(|seen| beside(i, Transform::identity(), seen))) {
+                    w.items(&mut out, &mut State::default(), run);
+                }
             }
         }
         let _ = writeln!(out, "Q");
@@ -85,6 +89,31 @@ pub(super) fn sheet(
     let dict = w.res.dict();
     w.doc.put(resources, dict.as_bytes());
     (contents, resources)
+}
+
+/// Whether nothing `item` draws, its space taken to the page's by `t`, comes within a small
+/// margin of `seen`.
+fn beside(item: &Item, t: Transform, seen: Rect) -> bool {
+    let away = |r: Option<Rect>, t: Transform, grow: f32| {
+        r.and_then(|r| r.transform(t)).is_some_and(|r| {
+            r.right() + grow < seen.left() || r.left() - grow > seen.right() || r.bottom() + grow < seen.top() || r.top() - grow > seen.bottom()
+        })
+    };
+    match item {
+        Item::Fill { path, transform, .. } => away(Some(path.bounds()), t.pre_concat(*transform), 1.0),
+        Item::Stroke { path, stroke, transform, .. } => {
+            let at = t.pre_concat(*transform);
+            let (across, down) = at.get_scale();
+            away(Some(path.bounds()), at, 1.0 + stroke.width * across.max(down) * stroke.miter_limit.max(1.0))
+        }
+        Item::Image(i) => away(Rect::from_xywh(0.0, 0.0, i.pixels.width as f32, i.pixels.height as f32), t.pre_concat(i.transform), 1.0),
+        Item::Glyphs(r) => r.outline().is_none_or(|p| away(Some(p.bounds()), t.pre_concat(r.transform), 2.0 + r.halo.unwrap_or(0.0))),
+        Item::Group(g) => {
+            // What a clip lets through may reach the edge of the part shown, not past it.
+            g.clip.as_ref().is_some_and(|c| away(Some(c.path.bounds()), t.pre_concat(c.transform), -1.0))
+                || g.items.iter().all(|i| beside(i, t.pre_concat(g.transform), seen))
+        }
+    }
 }
 
 /// What a page (and the groups on it) refers to by name.
@@ -452,7 +481,10 @@ impl Writer<'_, '_> {
             );
             let _ = write!(dict, " /SMask {mask} 0 R");
         }
-        self.doc.stream(id, &dict, &px.rgb_z, true);
+        match self.doc.jpeg.and_then(|q| photo(px, q)) {
+            Some(jpeg) => self.doc.encoded(id, &dict, " /Filter /DCTDecode", &jpeg),
+            None => self.doc.stream(id, &dict, &px.rgb_z, true),
+        }
         id
     }
 
@@ -656,6 +688,20 @@ fn set_color(out: &mut Vec<u8>, known: &mut Option<[u16; 3]>, c: Color, op: &str
         out.push(b'\n');
         *known = Some(key);
     }
+}
+
+/// `px`'s colours as a JPEG of `quality`, when that takes at most two thirds of what they take
+/// exactly: a relief or a photograph, not a flat drawing, which it would blur for nothing.
+fn photo(px: &Pixels, quality: u8) -> Option<Vec<u8>> {
+    if px.rgb_z.len() < 20_000 {
+        return None;
+    }
+    let size = (px.width as usize).checked_mul(px.height as usize)?.checked_mul(3)?;
+    let rgb = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&px.rgb_z, size).ok()?;
+    let rgb = image::RgbImage::from_raw(px.width, px.height, rgb)?;
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100)).encode_image(&rgb).ok()?;
+    (out.len() < px.rgb_z.len() / 3 * 2).then_some(out)
 }
 
 /// `p`'s segments as path operators; quadratic curves as the cubics they equal.

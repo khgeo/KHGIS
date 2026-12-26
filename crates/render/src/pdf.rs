@@ -186,6 +186,8 @@ pub(crate) struct Doc<'a> {
     /// [`crate::vector::Image::shared`]): written once, placed wherever drawn. The pixels are
     /// held, so their address isn't reused by others while it is a key.
     pub(crate) images: std::collections::HashMap<(usize, bool), (std::sync::Arc<crate::vector::Pixels>, usize)>,
+    /// The JPEG quality of its pictures ([`Options::jpeg`]).
+    pub(crate) jpeg: Option<u8>,
 }
 
 impl<'a> Doc<'a> {
@@ -197,7 +199,7 @@ impl<'a> Doc<'a> {
 
     /// A document of PDF version `version` with only its header written to `out`.
     fn of_version(out: &'a mut dyn Write, version: &str) -> Doc<'a> {
-        let mut doc = Doc { out, at: 0, failed: None, offsets: Vec::new(), images: std::collections::HashMap::new() };
+        let mut doc = Doc { out, at: 0, failed: None, offsets: Vec::new(), images: std::collections::HashMap::new(), jpeg: None };
         doc.write(format!("%PDF-{version}\n").as_bytes());
         doc.write(b"%\xE2\xE3\xCF\xD3\n");
         doc
@@ -256,6 +258,11 @@ impl<'a> Doc<'a> {
         } else {
             (data, "")
         };
+        self.encoded(id, dict, filter, data);
+    }
+
+    /// Writes object `id` as a stream of `data`, already encoded as `filter` says.
+    pub(crate) fn encoded(&mut self, id: usize, dict: &str, filter: &str, data: &[u8]) {
         // The data is written from where it is, not copied into a body first.
         let head = format!("<< {dict}{filter} /Length {} >>\nstream\n", data.len());
         self.object(id, &[head.as_bytes(), data, b"\nendstream"]);
@@ -306,11 +313,14 @@ pub struct Options {
     pub layers: bool,
     /// How its vector text is written: in its faces, or in outlines ([`Text`]).
     pub text: Text,
+    /// Its pictures and rasters as JPEG at this quality (1 to 100) where that makes them much
+    /// smaller; none: exactly as they are.
+    pub jpeg: Option<u8>,
 }
 
 impl Default for Options {
     fn default() -> Options {
-        Options { layers: true, text: Text::Fonts }
+        Options { layers: true, text: Text::Fonts, jpeg: None }
     }
 }
 
@@ -389,7 +399,7 @@ pub fn write_within(pages: &[Page], title: &str, limit: &Limit) -> rustgis_data:
 }
 
 /// How [`write`] writes a document.
-const OUTLINED: Options = Options { layers: true, text: Text::Outlines };
+const OUTLINED: Options = Options { layers: true, text: Text::Outlines, jpeg: None };
 
 /// Writes the pages as a PDF document, as `options` say, and the faces set in outlines though
 /// fonts were asked for. Each face is subset in one step; between faces it looks at Cancel
@@ -415,9 +425,9 @@ pub fn write_with_within(pages: &[Page], title: &str, options: Options, limit: &
 
 /// [`write_within`] with the pages laid on `sheets`, one or more to each: facing pages side by
 /// side, or a booklet's folded sheets.
-pub fn write_sheets_within(pages: &[Page], sheets: &[Sheet], title: &str, limit: &Limit) -> rustgis_data::Result<Vec<u8>> {
+pub fn write_sheets_within(pages: &[Page], sheets: &[Sheet], title: &str, jpeg: Option<u8>, limit: &Limit) -> rustgis_data::Result<Vec<u8>> {
     limit.file(|out| {
-        write_on(out, pages, Some(sheets), title, OUTLINED)?;
+        write_on(out, pages, Some(sheets), title, Options { jpeg, ..OUTLINED })?;
         Ok(())
     })
 }
@@ -475,6 +485,7 @@ fn write_on(
         "1.4"
     };
     let mut doc = Doc::of_version(out, version);
+    doc.jpeg = options.jpeg;
     let (catalog, tree, info) = (doc.reserve(), doc.reserve(), doc.reserve());
     let ids: Vec<usize> = (0..sheets.map_or(pages.len(), <[Sheet]>::len)).map(|_| doc.reserve()).collect();
     let mut fonts = fonts::Fonts::with_real(&mut doc, real);
@@ -645,6 +656,52 @@ pub(crate) mod tests {
         let all: String = objects(&out).iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>().join("\n");
         assert!(all.contains("/Count 1") && all.contains("/MediaBox [0 0 283.46 226.77]"), "{all}");
         assert_eq!(all.matches("/Subtype /Image").count(), 1);
+    }
+
+    /// A spread's half has what is drawn on it, not what is only on the other.
+    #[test]
+    fn a_half_leaves_out_the_other() {
+        let mut c = crate::Canvas::recording(200, 100).unwrap();
+        for (x, blue) in [(10.0, 0), (150.0, 255)] {
+            let mut paint = tiny_skia::Paint::default();
+            paint.set_color_rgba8(255, 0, blue, 255);
+            c.fill_rect(tiny_skia::Rect::from_xywh(x, 10.0, 30.0, 30.0).unwrap(), &paint, tiny_skia::Transform::identity(), None);
+        }
+        let pages = [Page::drawing(c.into_drawing().unwrap(), 200.0, 100.0)];
+        let half = |left: f64| {
+            let sheets =
+                [Sheet { width_mm: 100.0, height_mm: 100.0, parts: vec![Placed { page: 0, at: [-left, 0.0], clip: [0.0, 0.0, 100.0, 100.0] }] }];
+            let mut out = Vec::new();
+            write_on(&mut out, &pages, Some(&sheets), "Book", OUTLINED).unwrap();
+            let drawn: String = objects(&out).iter().map(|(_, d)| String::from_utf8_lossy(d).into_owned()).collect();
+            (drawn.contains("1 0 0 rg"), drawn.contains("1 0 1 rg"))
+        };
+        assert_eq!((half(0.0), half(100.0)), ((true, false), (false, true)));
+    }
+
+    /// A relief goes in as a JPEG, a flat picture as it is, and both as they are when asked.
+    #[test]
+    fn photographs_are_jpegs() {
+        let mut relief = Pixmap::new(200, 200).unwrap();
+        let mut grain = 7u32;
+        for (i, p) in relief.pixels_mut().iter_mut().enumerate() {
+            grain = grain.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let v = 60 + (i % 200 / 3 + i / 800) as u8 + (grain >> 24) as u8 % 6;
+            *p = tiny_skia::PremultipliedColorU8::from_rgba(v, v / 2 + 40, 90, 255).unwrap();
+        }
+        let mut flat = Pixmap::new(200, 200).unwrap();
+        flat.fill(tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+        let page = |img: &Pixmap| {
+            let mut c = crate::Canvas::recording(200, 200).unwrap();
+            c.draw_pixmap(0, 0, img.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+            Page::drawing(c.into_drawing().unwrap(), 50.0, 50.0)
+        };
+        let jpegs = |img: &Pixmap, jpeg| {
+            let mut out = Vec::new();
+            write_on(&mut out, &[page(img)], None, "Relief", Options { jpeg, ..OUTLINED }).unwrap();
+            objects(&out).iter().filter(|(d, data)| d.contains("/DCTDecode") && data.starts_with(&[0xFF, 0xD8])).count()
+        };
+        assert_eq!((jpegs(&relief, Some(90)), jpegs(&relief, None), jpegs(&flat, Some(90))), (1, 0, 0));
     }
 
     #[test]
@@ -826,7 +883,7 @@ pub(crate) mod tests {
         let page = objs.iter().find(|o| o.0.contains("/Properties <<")).map(|o| &o.0).unwrap();
         assert!(page.contains(&format!("/OC{title} {title} 0 R")), "{page}");
         // Without layers: no groups, no marks, and the same drawing.
-        let plain = write_with(&[layered_page()], "Layers", Options { layers: false, text: Text::Outlines }).0;
+        let plain = write_with(&[layered_page()], "Layers", Options { layers: false, text: Text::Outlines, jpeg: None }).0;
         let plain_text = String::from_utf8_lossy(&plain);
         assert!(plain_text.starts_with("%PDF-1.4") && !plain_text.contains("/OCProperties") && !plain_text.contains("/Type /OCG"));
         let plain_content =
