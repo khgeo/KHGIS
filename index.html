@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>KHGIS</title>
+  <link rel="icon" href="khgis-logo.svg?v=4">
+  <!-- Installable as an app (docs/installation.md › Install the web app). -->
+  
+  
+  
+  
+  
+  
+  
+  
+  <!-- The large built-in datasets, fetched by the app beside it (src/bundles.rs) instead of compiled in. -->
+  
+  
+  
+  
+  
+  <!-- The interface's other languages, fetched when one is chosen (src/bundles.rs); Khmer is built in. -->
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#e4e8ee">
+  <link rel="apple-touch-icon" href="khgis-logo.svg?v=4">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="KHGIS">
+  
+<script type="module">
+import init, * as bindings from '/KHGIS/rustgis-web-be86d98cc46e943c.js';
+const wasm = await init({ module_or_path: '/KHGIS/rustgis-web-be86d98cc46e943c_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #e4e8ee; }
+    /* Clear of the notch, rounded corners and home indicator (viewport-fit=cover). */
+    #rustgis_canvas { position: absolute; top: env(safe-area-inset-top, 0px); left: env(safe-area-inset-left, 0px);
+      width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: block; }
+    #rustgis_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; color: #4a5563; font: 14px system-ui, sans-serif; pointer-events: none; }
+    /* The emblem turns its own ring and peaks, and its globe brightens and darkens (in the SVG). */
+    #rustgis_loading img { width: 128px; height: 128px; }
+    #rustgis_loading_bar { width: 220px; height: 6px; border-radius: 3px; background: #cfd5de; overflow: hidden; }
+    #rustgis_loading_bar[hidden] { display: none; }
+    #rustgis_loading_bar span { display: block; height: 100%; width: 0; background: #2f7fa3; transition: width 0.3s; }
+    #rustgis_loading_hint { max-width: 300px; text-align: center; font-size: 12px; color: #6b7482; padding: 0 16px; }
+    #rustgis_loading button { pointer-events: auto; font: inherit; padding: 6px 16px; border: 0; border-radius: 6px; background: #2f7fa3; color: #fff; }
+    #rustgis_local { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+      box-sizing: border-box; color: #2b313b; font: 14px/1.5 system-ui, sans-serif; }
+    #rustgis_local[hidden] { display: none; }
+    #rustgis_local div { max-width: 560px; }
+    #rustgis_local h1 { margin: 0 0 8px; font-size: 20px; }
+    #rustgis_local code { display: block; margin: 8px 0; padding: 8px 12px; border-radius: 6px; background: #2b313b; color: #f2f4f7; }
+    #rustgis_update { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+      display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 8px; z-index: 10;
+      background: #2b313b; color: #f2f4f7; font: 13px system-ui, sans-serif; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); white-space: nowrap; }
+    #rustgis_update[hidden] { display: none; }
+    #rustgis_update button { font: inherit; padding: 4px 12px; border: 0; border-radius: 6px; background: #e4783d; color: #fff; cursor: pointer; }
+    #rustgis_update button.dismiss { background: transparent; color: #aab2bf; padding: 4px 6px; }
+  </style>
+<link rel="modulepreload" href="/KHGIS/rustgis-web-be86d98cc46e943c.js" crossorigin="anonymous" integrity="sha384-XUHeBlWkDA6ozWDbAq12/91dsSbYe1Yr4fqaixRL20hHAKDZF/9DJapfoHm7DU89"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline0.js" crossorigin="anonymous" integrity="sha384-Pv1UYnKPsUXRKZ/l5lRczgoKp5EXjvXJiGcVsTAYdrfsTYaQbpaIvQziuevWfkk9"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline6.js" crossorigin="anonymous" integrity="sha384-VifvRfEjH2gO3DyJk7zsQgD2AM37VfyFwNi4HGzV1sA4OIym7l968HnIZOBq8uVw"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline4.js" crossorigin="anonymous" integrity="sha384-09hYIK7KpVx10uYiwsRZ8NVAvwp1UR3oFTY/H08cQ4lLq98EMpINk3tSIWyH7oF1"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline5.js" crossorigin="anonymous" integrity="sha384-Pg050JVswsWyzaUaJaa5Dn8ZN14956HV8paW4FBIQiFhIdpCKTBebC8LEwRa6si+"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline3.js" crossorigin="anonymous" integrity="sha384-fPLcuOEKjNcJOKNOO97xwmSX58B8misrc4KU06Y7AhxFolNV8uzbW0POHsUXC40P"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline1.js" crossorigin="anonymous" integrity="sha384-R/hyno9smAAxvbUPXXHNI8qdoS7eGgLy+bg+8Q29gTSGSqJ0Qikkp+8XtVmUissf"><link rel="modulepreload" href="/KHGIS/snippets/rustgis-web-14444fab85521e9e/inline2.js" crossorigin="anonymous" integrity="sha384-/FqWUYvfVJJhuk32XWhDfBDdqebE0c9IOoa0/zjCjgho3wbjF39vpci+bjTKh2Kb"><link rel="preload" href="/KHGIS/rustgis-web-be86d98cc46e943c_bg.wasm" crossorigin="anonymous" integrity="sha384-eoBkZ0wNO9KnDaME9lPH4ex7sPO11kvwwV6AcIXwuFpnXoT//TunqbpXQ/wWRol0" as="fetch" type="application/wasm"></head>
+<body>
+  <canvas id="rustgis_canvas"></canvas>
+  <div id="rustgis_loading" data-wasm-bytes="65561010"><img src="khgis-loading.svg" alt=""><div id="rustgis_loading_text">Loading KHGIS&hellip;</div>
+    <div id="rustgis_loading_bar" hidden><span></span></div><div id="rustgis_loading_hint"></div></div>
+  <div id="rustgis_local" role="alert" hidden><div>
+    <h1>KHGIS needs a web server</h1>
+    <p>Browsers do not let a page opened as a local file start the app. In this folder, run:</p>
+    <code>python3 -m http.server 8080</code>
+    <p>Then open <a href="http://localhost:8080/">http://localhost:8080/</a>. Or use KHGIS at <a href="https://khgeo.github.io/KHGIS/">khgeo.github.io/KHGIS</a>.</p>
+  </div></div>
+  <div id="rustgis_update" role="status" hidden>
+    <span>A new version of KHGIS is available.</span>
+    <button type="button" class="reload">Reload</button>
+    <button type="button" class="dismiss" aria-label="Dismiss">&times;</button>
+  </div>
+  <script>
+    // The loading screen says how far the app's download has come (the WebAssembly is large: a
+    // phone on a slow connection takes a while the first time, then opens from its cache), says
+    // when it is being started, and says so, with Reload, when starting fails or seems stuck,
+    // instead of turning forever. `cargo xtask web-pwa` writes the WebAssembly's size into
+    // data-wasm-bytes.
+    (function () {
+      var box = document.getElementById("rustgis_loading");
+      if (!box || !window.fetch || !window.ReadableStream) return;
+      var text = document.getElementById("rustgis_loading_text");
+      var bar = document.getElementById("rustgis_loading_bar");
+      var hint = document.getElementById("rustgis_loading_hint");
+      var total = Number(box.getAttribute("data-wasm-bytes")) || 0;
+      var mb = function (n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0); };
+      var say = function (line, small) {
+        if (!document.body.contains(box)) return;
+        text.textContent = line;
+        if (small !== undefined) hint.textContent = small;
+      };
+      var last = Date.now();
+      var stuck = function () {
+        if (!document.body.contains(box)) return;
+        if (box.querySelector("button")) return;
+        var b = document.createElement("button");
+        b.textContent = "Reload";
+        b.onclick = function () { location.reload(); };
+        box.appendChild(b);
+      };
+      // Nothing new for a long while: offer Reload.
+      var watch = setInterval(function () {
+        if (!document.body.contains(box)) { clearInterval(watch); return; }
+        if (Date.now() - last > 120000) {
+          say("KHGIS is taking long to start.", "The connection may have dropped. Reload to try again; what has downloaded is kept.");
+          stuck();
+          clearInterval(watch);
+        }
+      }, 5000);
+      window.addEventListener("error", function (e) {
+        if (!document.body.contains(box)) return;
+        say("KHGIS could not start.", String((e && e.message) || "") + " Close other tabs and apps to free memory, then Reload.");
+        stuck();
+      });
+      window.addEventListener("unhandledrejection", function (e) {
+        if (!document.body.contains(box)) return;
+        say("KHGIS could not start.", String((e && e.reason && (e.reason.message || e.reason)) || "") + " Close other tabs and apps to free memory, then Reload.");
+        stuck();
+      });
+      var plain = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        var url = String((input && input.url) || input);
+        if (!/_bg\.wasm(\?|$)/.test(url)) return plain(input, init);
+        return plain(input, init).then(function (resp) {
+          if (!resp.ok || !resp.body) return resp;
+          var length = Number(resp.headers.get("content-length")) || 0;
+          if (!total && !resp.headers.get("content-encoding")) total = length;
+          var got = 0;
+          if (total) bar.hidden = false;
+          say("Downloading KHGIS…", "The first time takes a while on a phone; after that KHGIS opens from the phone itself.");
+          var reader = resp.body.getReader();
+          var counted = new ReadableStream({
+            pull: function (ctl) {
+              return reader.read().then(function (r) {
+                if (r.done) {
+                  bar.firstElementChild.style.width = "100%";
+                  say("Starting KHGIS…", "Preparing the app: this can take up to a minute on a phone.");
+                  last = Date.now();
+                  ctl.close();
+                  return;
+                }
+                got += r.value.byteLength;
+                last = Date.now();
+                if (total) {
+                  var pc = Math.min(99, Math.floor((got / total) * 100));
+                  bar.firstElementChild.style.width = pc + "%";
+                  say("Downloading KHGIS… " + pc + "% (" + mb(got) + " of " + mb(total) + " MB)");
+                } else {
+                  say("Downloading KHGIS… " + mb(got) + " MB");
+                }
+                ctl.enqueue(r.value);
+              });
+            },
+            cancel: function (why) { return reader.cancel(why); },
+          });
+          var headers = new Headers(resp.headers);
+          headers.delete("content-length");
+          headers.delete("content-encoding");
+          if (!headers.get("content-type")) headers.set("content-type", "application/wasm");
+          return new Response(counted, { status: resp.status, statusText: resp.statusText, headers: headers });
+        });
+      };
+    })();
+    // Browsers block the app's module and WebAssembly from file:// pages, which would leave the
+    // loading spinner turning forever, with the reason only in the developer console.
+    if (location.protocol === "file:") {
+      document.getElementById("rustgis_loading").remove();
+      document.getElementById("rustgis_local").hidden = false;
+    }
+    // The service worker (sw.js, written by `cargo xtask web-pwa` for deployed builds) lets the app
+    // start offline. A new deploy waits until the user reloads from the notice, so the page never
+    // changes under them. The notebook widget (?embed) runs without one.
+    //
+    // A pull request preview (marked by the workflow that publishes it) shares its origin with
+    // every other preview, whose pages are unreviewed code that can read and replace anything kept
+    // there. It installs no worker and removes, for the whole origin, the workers, caches and saved
+    // settings that earlier previews left (an AI provider key among them), so nothing kept there
+    // runs or is read; the app then keeps its settings in memory. A worker left from an earlier
+    // build still answers this page's requests after it is unregistered, so a page it serves is
+    // loaded again, once, without it.
+    (function () {
+      if (document.querySelector('meta[name="rustgis-preview"]')) {
+        try { localStorage.clear(); } catch (e) {}
+        // A browser with site storage blocked can throw here rather than reject: there is then
+        // nothing of the origin's to remove.
+        try { forget(); } catch (e) {}
+        return;
+      }
+      function forget() {
+        var sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+        var removed = Promise.all([
+          sw ? sw.getRegistrations().then(function (all) {
+            return Promise.all(all.map(function (reg) { return reg.unregister(); }));
+          }) : null,
+          window.caches ? caches.keys().then(function (names) {
+            return Promise.all(names.map(function (name) { return caches.delete(name); }));
+          }) : null,
+        ]).catch(function () {});
+        // The flag stops a loop when the worker can't be removed; a page loaded without one clears it.
+        var again = "rustgis-preview-reloaded";
+        if (sw && sw.controller) {
+          var tried = false;
+          try { tried = sessionStorage.getItem(again) === "1"; sessionStorage.setItem(again, "1"); } catch (e) { tried = true; }
+          if (!tried) removed.then(function () { location.reload(); });
+        } else {
+          try { sessionStorage.removeItem(again); } catch (e) {}
+        }
+      }
+      if (!("serviceWorker" in navigator) || location.protocol === "file:" || new URLSearchParams(location.search).has("embed")) return;
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("sw.js").then(function (reg) {
+          var note = document.getElementById("rustgis_update");
+          var updating = false;
+          function offer(worker) {
+            // No controller means this is the first install, not an update.
+            if (!worker || !navigator.serviceWorker.controller) return;
+            note.querySelector(".reload").onclick = function () {
+              updating = true;
+              // KHGIS's worker takes over as soon as it installs (sw.js), so by the time the notice
+              // is pressed the new version usually controls the page already: reload it now. A
+              // worker still waiting is asked to take over, and the page reloads when it has
+              // (controllerchange), or after a few seconds whatever happens, so Reload always
+              // reloads.
+              if (worker.state === "activating" || worker.state === "activated" || worker.state === "redundant" ||
+                  navigator.serviceWorker.controller === worker) {
+                location.reload();
+                return;
+              }
+              try { worker.postMessage({ type: "rustgis-update" }); } catch (e) {}
+              setTimeout(function () { location.reload(); }, 3000);
+            };
+            note.querySelector(".dismiss").onclick = function () { note.hidden = true; };
+            note.hidden = false;
+          }
+          offer(reg.waiting);
+          reg.addEventListener("updatefound", function () {
+            var worker = reg.installing;
+            if (worker) worker.addEventListener("statechange", function () { if (worker.state === "installed") offer(worker); });
+          });
+          navigator.serviceWorker.addEventListener("controllerchange", function () {
+            if (updating) location.reload();
+          });
+          // An installed app can stay open for days: look for a new deploy when it comes back into view.
+          document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState === "visible") reg.update().catch(function () {});
+          });
+        }).catch(function () {});
+      });
+    })();
+  </script>
+</body>
+</html>
