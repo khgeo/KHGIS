@@ -196,8 +196,20 @@ pub fn commands() -> Vec<C> {
             let name = super::within("newName", "a layout's name", name, super::MAX_NAME)?;
             // Unique among the other layouts, so names keep finding one layout.
             let unique = numbered(&name, |n| s.project.layouts.iter().enumerate().any(|(j, l)| j != i && l.name.eq_ignore_ascii_case(n)));
-            if let Some(l) = s.project.layouts.get_mut(i) {
-                l.name = unique.clone();
+            let old = s.project.layouts.get_mut(i).map(|l| std::mem::replace(&mut l.name, unique.clone())).unwrap_or_default();
+            // The presentations' pages that show it still do.
+            use rustgis_map::presentation::{PageKind, Show};
+            for page in s.project.presentations.iter_mut().flat_map(|x| &mut x.pages) {
+                if let Some(Show::Layout { layout }) = &mut page.show
+                    && layout.eq_ignore_ascii_case(&old)
+                {
+                    layout.clone_from(&unique);
+                    if let PageKind::Blank { text, .. } = &mut page.kind
+                        && text.eq_ignore_ascii_case(&old)
+                    {
+                        text.clone_from(&unique);
+                    }
+                }
             }
             super::say_name_cut(s, "Rename Layout", "the name given", &name, &unique);
             Ok(json!({"name": unique}))

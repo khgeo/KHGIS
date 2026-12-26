@@ -2633,6 +2633,73 @@ fn tiling_fills_are_kept_and_say_the_project_needs_them() {
     assert!(!requires(&s).as_array().is_some_and(|r| r.contains(&json!("fill-tiling"))));
 }
 
+/// `presentation.designPage` lays a slide out as a layout the page shows: its items worked on as any
+/// layout's, its title following the page's, its name following a rename, and the page as it was
+/// where the layout goes. One that moves is refused.
+#[test]
+fn a_slide_is_designed_as_a_layout() {
+    let mut s = world();
+    s.run("presentation.new", &json!({"name": "Talk"})).unwrap();
+    s.run("presentation.blankPage", &json!({"title": "Floods", "text": "What we saw"})).unwrap();
+    let k = s.project.presentations[0].pages.len() - 1;
+    let before = slide_as_drawn(&s, k);
+    let r = s.run("presentation.designPage", &json!({"page": k})).unwrap();
+    assert_eq!((r["made"].as_bool(), r["layout"].as_u64()), (Some(true), Some(s.project.layouts.len() as u64 - 1)));
+    let li = s.project.layouts.len() - 1;
+    let l = s.project.layouts[li].clone();
+    assert_eq!((l.width, l.height), (s.project.presentations[0].width, s.project.presentations[0].height));
+    assert_eq!(l.elements, before.elements);
+    // Asked again, it is the same one.
+    let again = s.run("presentation.designPage", &json!({"page": k})).unwrap();
+    assert_eq!((again["made"].as_bool(), again["layout"].as_u64()), (Some(false), Some(li as u64)));
+    let title = l.elements.iter().find(|e| e.name == "Title").unwrap().id;
+    s.run("layout.look", &json!({"layout": li, "element": title, "opacity": 0.5})).unwrap();
+    s.run("presentation.updatePage", &json!({"page": k, "title": "Floods, 2026"})).unwrap();
+    s.run("layout.rename", &json!({"layout": li, "newName": "Opening"})).unwrap();
+    let shown = slide_as_drawn(&s, k);
+    assert!(
+        shown
+            .elements
+            .iter()
+            .any(|e| e.look.is_some() && matches!(&e.kind, rustgis_map::layout::ElementKind::Text { text, .. } if text == "Floods, 2026"))
+    );
+    assert!(crate::cmd::presentation::draw_page(&mut s, 0, k, 40.0).is_ok());
+    // A presentation's file has its slides' designs with it.
+    let file = String::from_utf8(crate::cmd::presentation::presentation_file(&mut s, 0).unwrap()).unwrap();
+    let mut other = world();
+    let kept = other.active_layout;
+    other.run("layout.new", &json!({"name": "Opening", "template": "blank"})).unwrap();
+    let kept = other.active_layout.or(kept);
+    other.run("presentation.import", &json!({"text": file})).unwrap();
+    assert_eq!(other.active_layout, kept);
+    assert!(other.project.layouts.len() > 1);
+    assert_eq!(slide_as_drawn(&other, k).elements, shown.elements);
+    s.run("layout.remove", &json!({"layout": "Opening"})).unwrap();
+    assert!(slide_as_drawn(&s, k).elements.iter().any(|e| e.name == "Text"), "the page as it was");
+    s.run("presentation.videoPage", &json!({"source": "https://example.com/a.mp4"})).unwrap();
+    let e = s.run("presentation.designPage", &json!({"page": k + 1})).unwrap_err();
+    assert!(e.contains("moves"), "{e}");
+}
+
+/// A cover designed as a layout still gives the slides after it its colours.
+#[test]
+fn a_designed_cover_still_dresses_the_slides() {
+    let mut s = world();
+    s.run("presentation.new", &json!({"name": "Talk"})).unwrap();
+    s.run("presentation.coverPage", &json!({"title": "Rivers", "text": "All of them"})).unwrap();
+    s.run("presentation.mapPage", &json!({"title": "Where"})).unwrap();
+    let k = s.project.presentations[0].pages.len() - 1;
+    let before = slide_as_drawn(&s, k);
+    assert!(before.elements.iter().any(|e| e.name == "Accent"));
+    s.run("presentation.designPage", &json!({"page": 0})).unwrap();
+    assert_eq!(slide_as_drawn(&s, k).elements, before.elements);
+}
+
+fn slide_as_drawn(s: &Session, k: usize) -> rustgis_map::layout::Layout {
+    let p = &s.project.presentations[0];
+    crate::cmd::presentation::page_layout(s, p, &p.pages[k])
+}
+
 /// `layer.innerGlow` fills each polygon from its edge inwards in a ready-made style, in a colour or
 /// each class's own, with its outline; the project says it is needed, keeps it, and `none` takes it
 /// away.

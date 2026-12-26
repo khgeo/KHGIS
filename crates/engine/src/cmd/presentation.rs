@@ -60,6 +60,7 @@ pub fn commands() -> Vec<C> {
             if s.project.presentations.len() >= crate::project::MAX_ITEMS {
                 return Err(format!("a project holds at most {} presentations", crate::project::MAX_ITEMS));
             }
+            bring_layouts(s, &text, &mut pres)?;
             s.project.presentations.push(pres);
             let i = s.project.presentations.len() - 1;
             s.active_presentation = Some(i);
@@ -205,6 +206,9 @@ pub fn commands() -> Vec<C> {
         }).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_presentation)
         .params(r#"{"presentation"?, "layout": a map layout's name (drawn as it is when the page shows), "title"?, "at"?}"#),
+        C::new("presentation.designPage", "Design Slide", "Presentation", design_page).inputs(page_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+        .when(need_presentation)
+        .params(r#"{"presentation"?, "page": index (its title, texts, map and picture become the items of a map layout, which the page then shows: move, mask, blend and draw on them as on any layout. A page that is one already gives its layout)}"#),
         C::new("presentation.blankPage", "Blank Page", "Publish › Page", |s, p| {
             let background = super::layout::color(p, "background", Rgba::rgb(0xFF, 0xFF, 0xFF))?;
             let text = super::within("text", "a page's text", ps(p, "text").unwrap_or(""), MAX_TEXT)?;
@@ -404,6 +408,75 @@ fn add_page(s: &mut Session, p: &Value, title: String, kind: PageKind) -> CmdRes
     Ok(json!({"presentation": i, "page": at, "pages": pres.pages.len()}))
 }
 
+/// The layouts a presentation's file has for its pages, added to the project, and its pages turned to
+/// the names they took.
+fn bring_layouts(s: &mut Session, text: &str, pres: &mut Presentation) -> Result<(), String> {
+    #[derive(serde::Deserialize)]
+    struct Held {
+        #[serde(default)]
+        layouts: Vec<Value>,
+    }
+    let held: Held = serde_json::from_str(text).map_err(|e| format!("not a KHGIS presentation: {e}"))?;
+    let open = s.active_layout;
+    let mut names = Vec::new();
+    for l in held.layouts {
+        let old = l["name"].as_str().unwrap_or_default().to_string();
+        let made = super::layout::import(s, &l.to_string())?;
+        names.push((old, made["name"].as_str().unwrap_or_default().to_string()));
+    }
+    s.active_layout = open;
+    for p in &mut pres.pages {
+        if let Some(Show::Layout { layout }) = &mut p.show
+            && let Some((old, new)) = names.iter().find(|(old, _)| old.eq_ignore_ascii_case(layout))
+        {
+            if let PageKind::Blank { text, .. } = &mut p.kind
+                && text.eq_ignore_ascii_case(old)
+            {
+                text.clone_from(new);
+            }
+            layout.clone_from(new);
+        }
+    }
+    Ok(())
+}
+
+/// Whether a page moves as it shows (steps, a turning chart, a video): laid out as items it would
+/// stand still.
+pub fn moves(page: &Page) -> bool {
+    let shown = page.show.as_ref().is_some_and(|w| w.steps() > 1 || matches!(w, Show::Turning { .. } | Show::Frames { .. }));
+    shown || matches!(page.kind, PageKind::Video { .. })
+}
+
+/// `presentation.designPage`: the page's items as a map layout of its own, which it shows from
+/// then on. What the page was stays under it, for a reader without the layout.
+fn design_page(s: &mut Session, p: &Value) -> CmdResult {
+    let (i, k) = page_of(s, p)?;
+    let pres = s.project.presentations.get(i).ok_or("no presentation")?;
+    let page = pres.pages.get(k).ok_or("no page")?;
+    if let Some(Show::Layout { layout }) = &page.show
+        && let Some(li) = s.project.layouts.iter().position(|l| l.name.eq_ignore_ascii_case(layout))
+    {
+        return Ok(json!({"presentation": i, "page": k, "layout": li, "name": s.project.layouts.get(li).map(|l| &l.name), "made": false}));
+    }
+    if moves(page) {
+        return Err("this page moves as it shows (steps, a turning chart or a video); laid out as items it would stand still".into());
+    }
+    if s.project.layouts.len() >= crate::project::MAX_LAYOUTS {
+        return Err(format!("a project holds at most {} layouts; remove one first", crate::project::MAX_LAYOUTS));
+    }
+    let mut layout = page_layout(s, pres, page);
+    let title = page.title.trim();
+    let base = if title.is_empty() { format!("Slide {}", k + 1) } else { format!("Slide {}: {title}", k + 1) };
+    // Short enough that a number still tells it from another.
+    let base: String = base.chars().take(super::MAX_NAME.min(80)).collect();
+    layout.name = super::numbered(base.trim(), |n| s.project.layouts.iter().any(|l| l.name.eq_ignore_ascii_case(n)));
+    let name = layout.name.clone();
+    s.project.layouts.push(layout);
+    let page = s.project.presentations.get_mut(i).and_then(|x| x.pages.get_mut(k)).ok_or("no page")?;
+    page.show = Some(Show::Layout { layout: name.clone() });
+    Ok(json!({"presentation": i, "page": k, "layout": s.project.layouts.len() - 1, "name": name, "made": true}))
+}
+
 fn update_page(s: &mut Session, p: &Value) -> CmdResult {
     let (i, k) = page_of(s, p)?;
     let background = match ps(p, "background") {
@@ -428,6 +501,18 @@ fn update_page(s: &mut Session, p: &Value) -> CmdResult {
     let n = pres.pages.len();
     let page = pres.pages.get_mut(k).ok_or("no page")?;
     if let Some(t) = new_title {
+        // A designed page's own title follows, where it still says what the page's did.
+        if let Some(Show::Layout { layout }) = &page.show
+            && let Some(l) = s.project.layouts.iter_mut().find(|l| l.name.eq_ignore_ascii_case(layout))
+        {
+            let old = page.title.trim();
+            let titled = |e: &&mut rustgis_map::layout::Element| {
+                e.name == "Title" && matches!(&e.kind, ElementKind::Text { text, .. } if text.trim() == old)
+            };
+            if let Some(ElementKind::Text { text, .. }) = l.elements.iter_mut().find(titled).map(|e| &mut e.kind) {
+                text.clone_from(&t);
+            }
+        }
         page.title = t;
     }
     if let Some(t) = new_notes {
@@ -515,7 +600,21 @@ pub(super) fn presentation_within(s: &mut Session, i: usize, out: super::exports
     let pres = s.project.presentations.get_mut(i).ok_or("no presentation")?;
     let (bytes, report) = crate::durable::output(pres, None, |p| out.json_pretty(p))?;
     crate::durable::notify(s, &report);
-    Ok(bytes)
+    // The layouts its pages show go with it, each as a layout file.
+    let shown = |p: &Page| if let Some(Show::Layout { layout }) = &p.show { Some(layout.to_lowercase()) } else { None };
+    let names: std::collections::HashSet<String> =
+        s.project.presentations.get(i).into_iter().flat_map(|p| &p.pages).filter_map(shown).collect();
+    let mut layouts = Vec::new();
+    for l in s.project.layouts.iter().filter(|l| names.contains(&l.name.to_lowercase())) {
+        let file = crate::project::layout_file_within(l, out)?;
+        layouts.push(serde_json::from_slice::<Value>(&file).map_err(|e| e.to_string())?);
+    }
+    if layouts.is_empty() {
+        return Ok(bytes);
+    }
+    let mut whole: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    whole["layouts"] = Value::Array(layouts);
+    out.json_pretty(&whole)
 }
 
 /// A page drawn as a page layout: its title across the top and its content below.
@@ -531,10 +630,28 @@ fn step_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> La
     let mut l = plain_layout(s, pres, page, step);
     // The cover's colours on the pages after it.
     let first = pres.pages.first().filter(|p| !matches!(page.show, Some(Show::Layout { .. })) && !std::ptr::eq(*p, page));
-    if let Some((name, Show::Cover { background, accent, .. })) = first.and_then(|p| Some((&p.title, p.show.as_ref()?))) {
-        dressed(&mut l, page, name, (*background, *accent));
+    if let Some((first, colors)) = first.and_then(|p| Some((p, cover_colors(s, p)?))) {
+        dressed(&mut l, page, &first.title, colors);
     }
     l
+}
+
+/// A cover's ground and accent; of one designed as a layout, those of its items made from them.
+fn cover_colors(s: &Session, page: &Page) -> Option<(Rgba, Rgba)> {
+    match page.show.as_ref()? {
+        Show::Cover { background, accent, .. } => Some((*background, *accent)),
+        Show::Layout { layout } => {
+            let l = s.project.layouts.iter().find(|l| l.name.eq_ignore_ascii_case(layout))?;
+            let fill = |names: &[&str]| {
+                l.elements.iter().find(|e| names.contains(&e.name.as_str())).and_then(|e| match &e.kind {
+                    ElementKind::Rectangle { fill, .. } => Some(*fill),
+                    _ => None,
+                })
+            };
+            Some((fill(&["Background"])?, fill(&["Accent", "Rule"])?))
+        }
+        _ => None,
+    }
 }
 
 fn block(l: &mut Layout, name: &str, at: (f64, f64, f64, f64), fill: Rgba, radius: f64) {
@@ -691,6 +808,10 @@ fn plain_layout(s: &Session, pres: &Presentation, page: &Page, step: usize) -> L
         Some(Show::Layout { layout }) => {
             if let Some(l) = s.project.layouts.iter().find(|l| l.name.eq_ignore_ascii_case(layout)) {
                 return l.clone();
+            }
+            // A page designed as a layout that went: as it was before.
+            if !matches!(&page.kind, PageKind::Blank { text, .. } if text.eq_ignore_ascii_case(layout)) {
+                return plain_layout(s, pres, &Page { show: None, ..page.clone() }, step);
             }
             let mut l = Layout::new(page.title.clone(), w, h);
             let gone = format!("The layout '{layout}' is no longer in the project");

@@ -197,10 +197,11 @@ pub fn format(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let on_screen = app.session.active_layout.filter(|_| !app.mb.shown());
     let layout = on_screen.and_then(|li| Some((li, shown_layout(app, li)?)));
     let selected = layout.as_ref().and_then(|(li, l)| Some((*li, app.layout.selected.filter(|id| l.element(*id).is_some())?)));
-    // The QGIS layout: the Items list above the properties, as QGIS docks its Items panel.
-    if app.ui.qgis_layout
-        && let Some((li, l)) = layout.as_ref()
-    {
+    // The QGIS layout has the Items list above the properties, as QGIS docks its Items panel.
+    if let Some((li, _)) = layout.as_ref() {
+        super::design::slide_bar(app, ui, *li, t);
+    }
+    if let Some((li, l)) = layout.as_ref() {
         // Its tabs: Items, Design's layers and effects, and Auto Layout's gallery of finished layouts in several styles.
         match super::auto::tabs(app, ui) {
             super::auto::Tab::Items => {}
@@ -213,10 +214,12 @@ pub fn format(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 return;
             }
         }
-        super::items::items_list(app, ui, l, *li, t);
-        ui.add_space(6.0);
-        ui.label(egui::RichText::new(tl!("Item Properties")).font(semibold(13.0)));
-        ui.separator();
+        if app.ui.qgis_layout {
+            super::items::items_list(app, ui, l, *li, t);
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(tl!("Item Properties")).font(semibold(13.0)));
+            ui.separator();
+        }
     }
     match (layout, selected) {
         (Some((li, layout)), Some(drawn)) => {

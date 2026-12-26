@@ -143,7 +143,8 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     }
     if n > 0 {
         preview(app, ui, i, t);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             if ui.add_enabled(app.docs.page > 0, egui::Button::new("◀")).clicked() {
                 app.docs.page -= 1;
                 app.docs.step = 0;
@@ -163,6 +164,22 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
             if ui.button(if playing { tl!("Stop") } else { tl!("Play") }).clicked() {
                 app.docs.playing = if playing { None } else { Some(ui.input(|i| i.time)) };
+            }
+            let still = app
+                .session
+                .project
+                .presentations
+                .get(i)
+                .and_then(|p| p.pages.get(app.docs.page))
+                .is_some_and(|p| !rustgis_engine::cmd::presentation::moves(p));
+            if ui
+                .add_enabled(still, egui::Button::new(tl!("Design")))
+                .on_hover_text(tl!("Move, mask, blend and draw on this slide, as in an image editor"))
+                .on_disabled_hover_text(tl!("This page moves as it shows: laid out to design, it would stand still"))
+                .clicked()
+                && let Err(e) = crate::layoutview::design::open_slide(app, i, app.docs.page)
+            {
+                app.docs.message = Some((e, true));
             }
         });
         changes(app, ui, i);
@@ -230,7 +247,8 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         if let Some(fresh) = field(app, resp, "notes", v, &page.notes) {
             app.docs.notes = fresh;
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             let input_label = ui.label(tl!("Seconds"));
             let resp = ui
                 .add(egui::DragValue::new(&mut app.docs.seconds).update_while_editing(false).range(0.5..=3600.0).speed(0.5))
@@ -279,6 +297,12 @@ pub fn presentation(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             && run(app, "presentation.blankPage", json!({"presentation": i, "at": at, "title": "Title"})).is_some()
         {
             app.docs.page = at;
+        }
+        if ui.button(tl!("Design")).on_hover_text(tl!("An empty page to draw and place things on freely")).clicked()
+            && run(app, "presentation.blankPage", json!({"presentation": i, "at": at, "title": tl!("Title")})).is_some()
+            && let Err(e) = crate::layoutview::design::open_slide(app, i, at)
+        {
+            app.docs.message = Some((e, true));
         }
         if ui.button(tl!("Image…")).clicked() {
             let _ = app.run("ui.presentationPicture", Value::Null);
@@ -439,6 +463,7 @@ fn more_pages(app: &mut RustGisApp, ui: &mut Ui, i: usize, at: usize) {
     .on_hover_text(tl!("The Dashboard, one of its cards, or a sheet: the page follows the data"));
     let layouts: Vec<String> = app.session.project.layouts.iter().map(|l| l.name.clone()).collect();
     ui.add_enabled_ui(!layouts.is_empty(), |ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.menu_button(tl!("Map Layout ▾"), |ui| {
             for l in layouts {
                 if ui.button(&l).clicked() {

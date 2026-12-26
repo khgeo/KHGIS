@@ -540,6 +540,7 @@ presentation.activate presentation
 presentation.blankPage presentation? title? text? background? at?
 presentation.cardsPage presentation? cards steps? link? title? at?
 presentation.coverPage presentation? title? text? style? map? lon? lat? widthM? path? image? data? background? accent? at?
+presentation.designPage presentation? page
 presentation.export presentation? path dpi?
 presentation.framesPage presentation? map? layers? series? style? legend? seconds? lon? lat? widthM? title? at?
 presentation.imagePage presentation? path? image? data? title? caption? turning? at?

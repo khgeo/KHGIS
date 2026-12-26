@@ -1324,6 +1324,12 @@ previews, edits and plays it.
   year column, year by year, its bars growing and changing places. The page is linked: it is read again
   when the sheet, the layer or the Dashboard's data changes. **To Slide ▾** on the Dashboard does the same.
 - **Map Layout ▾** shows a layout as a page, as it is at that moment.
+- **Design** opens a slide on the Design tab: its title, texts, map and picture become items to move,
+  mask, blend, adjust and draw on, with every layout tool. The bar over the tabs goes back to the
+  **Slides**, to the slides before and after, adds a new one (**+**) and presents. **Design** under
+  **Add a page** starts from an empty slide. A page that moves (Change over Time, a turning chart, a
+  video) can't be designed, as it would stand still. The design is a layout of the project; delete
+  that layout and the slide is as it was.
 - **▶ Present** shows the pages full screen: `←` `→` or a tap turns them, `↑` `↓` step through a change,
   `P` lets the pages turn by themselves, `N` shows the notes and `Esc` ends.
 - **Publish › Output › Presentation › Export Presentation** writes an HTML slideshow (its changes play in it; arrow

@@ -210,6 +210,82 @@ pub(super) fn hint(tool: &str) -> Option<&'static str> {
     })
 }
 
+/// Opens page `k` of presentation `i` on the Design tab, its items laid out if they aren't yet.
+pub(crate) fn open_slide(app: &mut RustGisApp, i: usize, k: usize) -> Result<(), String> {
+    let made = app.run_by_user("presentation.designPage", json!({"presentation": i, "page": k}))?;
+    app.run("layout.activate", json!({"layout": made["layout"]}))?;
+    app.docs.page = k;
+    app.docs.playing = None;
+    crate::doctabs::leave(app);
+    app.layout.choose(Vec::new());
+    open(app);
+    Ok(())
+}
+
+/// The presentation's page that shows the layout: it, and the page.
+fn slide_of(app: &RustGisApp, li: usize) -> Option<(usize, usize)> {
+    use rustgis_engine::map::presentation::Show;
+    let name = &app.session.project.layouts.get(li)?.name;
+    let all = &app.session.project.presentations;
+    // The one open first: a layout can be a page of several.
+    let first = app.session.active_presentation;
+    let order = first.into_iter().chain((0..all.len()).filter(|i| Some(*i) != first));
+    order.into_iter().find_map(|i| {
+        let shows = |p: &rustgis_engine::map::presentation::Page| matches!(&p.show, Some(Show::Layout { layout }) if layout.eq_ignore_ascii_case(name));
+        let pages = &all.get(i)?.pages;
+        // The page it was opened from, where it still shows it.
+        let here = Some(app.docs.page).filter(|k| pages.get(*k).is_some_and(shows));
+        here.or_else(|| pages.iter().position(shows)).map(|k| (i, k))
+    })
+}
+
+/// Over the tabs of a layout that is a slide: back to the slides, the slides before and after, a
+/// new one, and the show.
+pub(super) fn slide_bar(app: &mut RustGisApp, ui: &mut Ui, li: usize, t: &Tokens) {
+    let Some((i, k)) = slide_of(app, li) else { return };
+    let pages = app.session.project.presentations.get(i).map_or(&[][..], |p| &p.pages);
+    let n = pages.len();
+    // One that moves can't be laid out as items.
+    let still = |k: Option<usize>| k.filter(|k| pages.get(*k).is_some_and(|p| !rustgis_engine::cmd::presentation::moves(p)));
+    let (before, after) = (still(k.checked_sub(1)), still(Some(k + 1)));
+    let mut go = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        if ui.small_button(tl!("Slides")).on_hover_text(tl!("Back to the presentation")).clicked() {
+            let _ = app.run("presentation.activate", json!({"presentation": i}));
+            app.docs.page = k;
+            crate::doctabs::open(app, crate::doctabs::Doc::Presentation);
+        }
+        for (icon, to, tip) in [("◀", before, tl!("Design the slide before")), ("▶", after, tl!("Design the slide after"))] {
+            if ui.add_enabled(to.is_some(), egui::Button::new(icon).small()).on_hover_text(tip).clicked() {
+                go = to;
+            }
+        }
+        let at = [("n", (k + 1).to_string()), ("total", n.to_string())];
+        ui.label(
+            egui::RichText::new(crate::i18n::fmt("Slide {n} of {total}", &[(at[0].0, &at[0].1), (at[1].0, &at[1].1)]))
+                .small()
+                .color(t.text_dim),
+        );
+        if ui.small_button("+").on_hover_text(tl!("New slide after this one")).clicked() {
+            match app.run_by_user("presentation.blankPage", json!({"presentation": i, "at": k + 1, "title": tl!("Title")})) {
+                Ok(_) => go = Some(k + 1),
+                Err(e) => app.session.notify(e, true),
+            }
+        }
+        if ui.small_button(tl!("Present")).clicked() {
+            let r = app.run("ui.present", json!({"presentation": i, "page": k}));
+            say(app, r);
+        }
+    });
+    ui.separator();
+    if let Some(k) = go
+        && let Err(e) = open_slide(app, i, k)
+    {
+        app.session.notify(e, true);
+    }
+}
+
 /// The Design tab.
 pub(super) fn panel(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize, t: &Tokens) {
     tools(app, ui, t);
