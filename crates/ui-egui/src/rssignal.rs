@@ -218,7 +218,7 @@ fn days(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// The day number of "YYYY-MM-DD…".
-fn day_of(date: &str) -> Option<i64> {
+pub(crate) fn day_of(date: &str) -> Option<i64> {
     let y = date.get(..4)?.parse().ok()?;
     let m = date.get(5..7)?.parse().ok()?;
     let d = date.get(8..10)?.parse().ok()?;
@@ -241,7 +241,7 @@ fn window(year: i32, month: u32) -> ((String, String), (i64, i64)) {
 }
 
 /// The civil date of a day number.
-fn civil(z: i64) -> String {
+pub(crate) fn civil(z: i64) -> String {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -254,11 +254,11 @@ fn civil(z: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+pub(crate) const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // ---------------------------------------------------------------------------- the targets
 
-fn inside(rings: &[Vec<[f64; 2]>], x: f64, y: f64) -> bool {
+pub(crate) fn inside(rings: &[Vec<[f64; 2]>], x: f64, y: f64) -> bool {
     let mut odd = false;
     for ring in rings {
         let n = ring.len();
@@ -1720,7 +1720,7 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
 
 /// The first day of each month from `d0` (the month it falls in) to before `d1`, with its year
 /// and month.
-fn month_starts(d0: i64, d1: i64) -> Vec<(i64, (i32, u32))> {
+pub(crate) fn month_starts(d0: i64, d1: i64) -> Vec<(i64, (i32, u32))> {
     let date = civil(d0);
     let (mut y, mut m) = (date.get(..4).and_then(|v| v.parse::<i32>().ok()).unwrap_or(2025), month_of(&date).unwrap_or(1) as u32);
     let mut out = Vec::new();

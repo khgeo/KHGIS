@@ -360,6 +360,7 @@ fn project_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "calendar", "Project Plan", "ui.projectPlan", Value::Null);
     menu_item(ui, app, "atlas", "Map Book", "ui.mapBook", Value::Null);
     menu_item(ui, app, "metro_map", "Metro Map", "ui.metroMap", Value::Null);
+    menu_item(ui, app, "crop_monitor", "Crop Monitor", "ui.cropMonitor", Value::Null);
     menu_item(ui, app, "package", "Save As GeoPackage for QGIS…", "ui.saveGpkgQgis", Value::Null);
     ui.separator();
     submenu_row(ui, "export", tl!("Import/Export"), |ui| {

@@ -1510,6 +1510,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.projectPlan", "Project Plan", "Project › Project Plan"),
     ("ui.layerFilter", "Filter…", "Data › Definition Query"),
     ("ui.metroMap", "Metro Map", "Project › Metro Map"),
+    ("ui.cropMonitor", "Crop Monitor", "Project › Crop Monitor"),
     ("ui.mapBook", "Map Book", "Project › Map Book"),
     ("ui.lifelike", "Lifelike Styles", "Style › Lifelike Styles"),
     ("ui.mapCrafts", "Drawn and Stitched Maps", "View › Drawn and Stitched Maps"),

@@ -105,6 +105,13 @@ pub fn add_file(app: &mut RustGisApp, path: &str) -> Result<Value, String> {
     if path.trim().to_ascii_lowercase().ends_with(".sde") {
         return app.run("ui.connection", json!({"kind": "sqlserver", "form": true, "sdeFile": path}));
     }
+    // A backup of the Srae Monitor web app.
+    if path.trim().to_ascii_lowercase().ends_with(".json")
+        && let Ok(bytes) = std::fs::read(path.trim())
+        && crate::cropmonitor::is_backup(path, &bytes)
+    {
+        return crate::cropmonitor::open_backup(app, &bytes);
+    }
     // A drawing asks for its coordinate system and whether its blocks are drawn first.
     if rustgis_engine::data::dxf::is_dxf_name(path) {
         return crate::dialogs::open_dxf_path(app, path);

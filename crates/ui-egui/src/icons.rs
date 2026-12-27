@@ -663,6 +663,15 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.line(&[(12.5, 7.0), (12.5, 12.0), (16.0, 14.0)], 1.6, ink);
             p.fill(&[(1.5, 9.5), (6.0, 9.5), (3.5, 13.5)], ink);
         }
+        "crop_monitor" => {
+            // An ear of rice over the bunds of a field.
+            p.line(&[(2.0, 20.5), (22.0, 20.5)], 1.6, ink);
+            p.line(&[(5.0, 16.5), (19.0, 16.5)], 1.4, ink);
+            p.line(&[(12.0, 16.5), (12.0, 7.0), (16.5, 2.5)], 1.6, p.acc);
+            for (x, y) in [(9.3, 12.0), (14.7, 12.0), (9.3, 8.0), (14.9, 7.6), (18.0, 4.0)] {
+                p.circle(x, y, 1.9, Some(p.acc), None);
+            }
+        }
         "metro_map" => {
             // Two lines meeting at an interchange, with their stops.
             p.line(&[(2.0, 7.0), (9.0, 7.0), (15.0, 13.0), (22.0, 13.0)], 2.6, ink);

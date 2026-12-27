@@ -7227,3 +7227,107 @@ The first quartile of x: a quarter of the features are below it	ក្វាទ�
 The third quartile of x: a quarter of the features are above it	ក្វាទីលទីបីនៃ x៖ មួយភាគបួននៃធាតុនៅលើវា
 The value of x most features have	តម្លៃ x ដែលធាតុភាគច្រើនមាន
 The feature's place by x, 1 for the largest	លំដាប់ធាតុតាម x 1 សម្រាប់ធំបំផុត
+Field {n}	ស្រែទី {n}
+Click the field's corners on the map; double-click the last one.	ចុចតាមជ្រុងស្រែលើផែនទី ហើយចុចពីរដងលើជ្រុងចុងក្រោយ។
+This isn't a Srae Monitor backup file.	នេះមិនមែនជាឯកសារបម្រុងទុករបស់ Srae Monitor ទេ។
+Scouting	ការពិនិត្យស្រែ
+{n} fields and {k} scouting notes opened.	បានបើកស្រែ {n} និងកំណត់ត្រាពិនិត្យ {k}។
+Example field	ស្រែគំរូ
+Rice, dry season	ស្រូវប្រាំង
+Some images could not be read: {error}	រូបភាពខ្លះអានមិនបាន៖ {error}
+{name} is up to date.	{name} ទាន់សម័យហើយ។
+{n} fields are up to date.	ស្រែ {n} ទាន់សម័យហើយ។
++ Draw a Field	+ គូរស្រែ
+On the map beside this tab	លើផែនទីក្បែរផ្ទាំងនេះ
+Choose a polygon layer	ជ្រើសស្រទាប់ពហុកោណ
+The layer of the fields: one polygon a field	ស្រទាប់ស្រែ៖ ពហុកោណមួយជាស្រែមួយ
+Fields layer	ស្រទាប់ស្រែ
+Crop Fields	ស្រែចម្ការ
+Check All	ពិនិត្យទាំងអស់
+The last two clear Sentinel-2 images of every field	រូបភាព Sentinel-2 ច្បាស់ពីរចុងក្រោយនៃស្រែនីមួយៗ
+Index	សន្ទស្សន៍
+Open a Srae Monitor Backup…	បើកឯកសារបម្រុងទុក Srae Monitor…
+The fields and notes of the web app	ស្រែ និងកំណត់ត្រាពីកម្មវិធីគេហទំព័រ
+Add the Example Field	បន្ថែមស្រែគំរូ
+Forget the Readings	លុបតម្លៃដែលបានអាន
+The fields stay; their images are read anew	ស្រែនៅដដែល រូបភាពនឹងអានឡើងវិញ
+Looking for images…	កំពុងស្វែងរករូបភាព…
+{name}: {n} of {all} images	{name}៖ រូបភាព {n} ក្នុងចំណោម {all}
+Checked {n} of {all}: {name}	បានពិនិត្យ {n} ក្នុងចំណោម {all}៖ {name}
+No fields yet	មិនទាន់មានស្រែនៅឡើយ
+Draw one, choose a polygon layer, or open a Srae Monitor backup.	គូរស្រែ ជ្រើសស្រទាប់ពហុកោណ ឬបើកឯកសារបម្រុងទុក Srae Monitor។
+Sort	តម្រៀប
+{n} ha	{n} ហិកតា
+NDVI fell by 0.05 or more since the clear image before	NDVI ធ្លាក់ចុះ 0.05 ឬច្រើនជាងនេះ ធៀបនឹងរូបភាពច្បាស់មុន
+{n} fields, {ha} ha	ស្រែ {n}, {ha} ហិកតា
+{n} need a look	{n} ត្រូវទៅមើល
+Read the Season	អានពេញរដូវ
+Every clear Sentinel-2 image from before sowing until now, or of the past year	រូបភាព Sentinel-2 ច្បាស់ទាំងអស់ពីមុនសាបព្រោះដល់ឥឡូវ ឬក្នុងមួយឆ្នាំកន្លងមក
+Means over the field from Sentinel-2 images, clouds left out.	មធ្យមពេញស្រែពីរូបភាព Sentinel-2 ដោយដកពពកចេញ។
+Not read yet: Check All, or Read the Season.	មិនទាន់អានទេ៖ ចុច ពិនិត្យទាំងអស់ ឬ អានពេញរដូវ។
+⚠ It fell since the image before: go and look.	⚠ បានធ្លាក់ចុះពីរូបភាពមុន៖ សូមទៅមើលស្រែ។
+Give the crop and its sowing date under Details to see the growth stage.	បញ្ចូលដំណាំ និងថ្ងៃសាបព្រោះក្នុង ព័ត៌មានលម្អិត ដើម្បីមើលដំណាក់កាលលូតលាស់។
+day {n} after sowing	ថ្ងៃទី {n} ក្រោយសាបព្រោះ
+Sowing in {n} days	សាបព្រោះក្នុងរយៈ {n} ថ្ងៃទៀត
+The season is over	ចប់រដូវហើយ
+Harvest about {day}	ប្រមូលផលប្រហែល {day}
+{stage}: day {a} to {b}	{stage}៖ ថ្ងៃទី {a} ដល់ {b}
+{index} through the season	{index} ពេញរដូវ
+Last year	ឆ្នាំមុន
+The same days a year before, dashed	ថ្ងៃដដែលក្នុងឆ្នាំមុន ជាបន្ទាត់ដាច់ៗ
+Season chart	ក្រាហ្វរដូវ
+Read the Season to draw its curve	ចុច អានពេញរដូវ ដើម្បីគូរខ្សែកោង
+The clear image before	រូបភាពច្បាស់មុន
+The next clear image	រូបភាពច្បាស់បន្ទាប់
+As the eye sees it, instead of the index	ដូចភ្នែកមើលឃើញ ជំនួសសន្ទស្សន៍
+Loading the image…	កំពុងទាញយករូបភាព…
+Cloud, or no data	ពពក ឬគ្មានទិន្នន័យ
+Add to the Map	បន្ថែមលើផែនទី
+This image of the field as a raster layer	រូបភាពស្រែនេះជាស្រទាប់រ៉ាស្ទ័រ
+{n} pixels, {k} of them whole	{n} ភីកសែល, ពេញ {k}
+A small field has few 10 m pixels of its own; those on its edge mix with the bunds and neighbours.	ស្រែតូចមានភីកសែល 10 ម៉ែត្រតិច; ភីកសែលនៅគែមលាយជាមួយភ្លឺ និងស្រែជិតខាង។
+Rice, wet season	ស្រូវវស្សា
+Maize	ពោត
+Soybean	សណ្តែកសៀង
+Mung bean	សណ្តែកបាយ
+Sugarcane	អំពៅ
+Vegetables	បន្លែ
+Other crop	ដំណាំផ្សេង
+How green and dense the crop is	កម្រិតបៃតង និងភាពក្រាស់នៃដំណាំ
+Greenness that still tells dense crops apart	កម្រិតបៃតងដែលនៅតែបែងចែកដំណាំក្រាស់
+Greenness of a young crop, with bare soil between the plants	កម្រិតបៃតងនៃដំណាំតូច ដែលមានដីទទេរវាងដើម
+Chlorophyll, by the red edge: nitrogen in a grown crop	ក្លរ៉ូហ្វីលតាម red edge៖ អាសូតក្នុងដំណាំធំ
+Chlorophyll in the leaves	ក្លរ៉ូហ្វីលក្នុងស្លឹក
+Water in the leaves	ទឹកក្នុងស្លឹក
+Standing water	ទឹកដក់
+Emergence	ដុះពន្លក
+Seedling	កូនសំណាប
+Panicle initiation	ផ្ដើមផ្ទៃពោះ
+Heading and flowering	ចេញកួរ និងចេញផ្កា
+Grain filling	ពេញគ្រាប់
+Maturity	ទុំ
+Vegetative growth	លូតលាស់ដើមស្លឹក
+Pod filling	ពេញសំបក
+Establishment	ចាក់ឫស
+Canopy growth	លូតលាស់ស្លឹក
+Root bulking	ធំមើម
+Grand growth	លូតលាស់ខ្លាំង
+Ripening	ចាប់ផ្ដើមទុំ
+Lowest NDVI	NDVI ទាបមុន
+Biggest drop	ធ្លាក់ខ្លាំងមុន
+Largest	ធំមុន
+Very dense: peak growth.	ក្រាស់ខ្លាំង៖ លូតលាស់ខ្ពស់បំផុត។
+Dense, healthy vegetation.	ក្រាស់ និងមានសុខភាពល្អ។
+Moderate: the crop is developing.	មធ្យម៖ ដំណាំកំពុងលូតលាស់។
+Sparse: early growth, or a stressed crop.	ស្រើប៖ ទើបដុះ ឬដំណាំរងផលប៉ះពាល់។
+Bare soil, water or a very young crop.	ដីទទេ ទឹក ឬដំណាំទើបដុះ។
+Uneven: look at the low parts in the picture.	មិនស្មើគ្នា៖ មើលកន្លែងទាបក្នុងរូប។
+Some parts differ.	ផ្នែកខ្លះខុសគ្នា។
+Even over the field.	ស្មើគ្នាពេញស្រែ។
+Crop	ដំណាំ
+Variety	ពូជ
+Sowing	សាបព្រោះ
+Harvest	ប្រមូលផល
+Crop Monitor	តាមដានដំណាំ
+Project › Crop Monitor	គម្រោង › តាមដានដំណាំ
+Crops watched field by field from Sentinel-2: health, growth stage and the season's curve	តាមដានដំណាំតាមស្រែនីមួយៗពី Sentinel-2៖ សុខភាព ដំណាក់កាលលូតលាស់ និងខ្សែកោងរដូវ

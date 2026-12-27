@@ -2697,3 +2697,26 @@ elsewhere it keeps to a few seconds of work (see the limits above). Trained mode
 Share As › Deep Learning** saves one as a package to apply in other projects. **Imagery › Create
 Hosted Imagery** cuts a raster into XYZ web map tiles (PNG, transparent outside the raster) with
 a TileJSON file and a viewer page.
+
+## Crop Monitor
+
+**Project › Crop Monitor** (also under **+**, beside the map's tabs) watches crops from space, field by field,
+as the Srae Monitor web app does. The fields are a polygon layer of the map, one polygon a field, with the
+columns `name`, `crop`, `sowing` and `harvest`: draw them with **+ Draw a Field**, choose a layer of your own, or
+open a backup of the web app (`…`, or drop its `.json` file on the window).
+
+- **Check All** reads the last two clear Sentinel-2 images of every field. A field whose NDVI fell by 0.05 or more
+  is marked, unless its crop is ripening.
+- **Read the Season** reads every clear image from a month before sowing until now (the past year without a sowing
+  date) and draws the curve, with the range the middle 80 % of the field falls in; **Last year** adds the same days
+  a year before. Click a date for its picture.
+- The growth stage and expected harvest come from the crop's usual length in Cambodia, from the sowing date; a
+  harvest date stretches or shrinks the stages.
+- **Send to** puts the chart and table in the Document, a layout, a slide or a sheet; **Add to the Map** makes a
+  picture a raster layer.
+
+Clouds and their shadows are left out by Sentinel-2's scene classes, and dates with less than half of the field
+clear are not used. Pixels on a field's edge mix with the bunds and the neighbours, so when three or more clear
+pixels lie at least 75 % inside the field, only those count; a field too small for that takes every pixel it
+touches, each by its share. The images come from the Microsoft Planetary Computer; the readings are kept with the
+project.

@@ -191,6 +191,7 @@ mod scriptcolor;
 mod scriptcomplete;
 mod scriptfind;
 pub use scriptfind::FindChords;
+mod cropmonitor;
 mod pulse;
 mod searchbox;
 mod serviceui;
@@ -1306,6 +1307,7 @@ pub struct UiState {
     pub(crate) hub: projecthub::State,
     pub(crate) plan: plan::State,
     pub(crate) metro: metro::State,
+    pub(crate) crops: cropmonitor::State,
     /// The Map Book tab.
     pub(crate) book: bookview::State,
     /// The Statistics tab, and the sheets read for charts.
@@ -1712,6 +1714,7 @@ impl Default for UiState {
             hub: projecthub::State::default(),
             plan: plan::State::default(),
             metro: metro::State::default(),
+            crops: cropmonitor::State::default(),
             book: bookview::State::default(),
             stats: statistics::State::default(),
             plots: plotsend::State::default(),
@@ -3432,6 +3435,15 @@ impl RustGisApp {
             }
             return result;
         }
+        // A backup of the Srae Monitor web app.
+        if cropmonitor::is_backup(name, bytes) {
+            self.ui.pending_open = None;
+            let r = cropmonitor::open_backup(self, bytes);
+            if let Err(e) = &r {
+                self.session.notify(e.clone(), true);
+            }
+            return r;
+        }
         // A plugin package: ask before installing it.
         if lower.ends_with(".rgplugin") {
             pluginsui::received(self, bytes.to_vec(), None);
@@ -4334,6 +4346,7 @@ impl RustGisApp {
         projecthub::follow_project(self);
         plan::follow_project(self);
         metro::follow_project(self);
+        cropmonitor::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4409,6 +4422,7 @@ impl RustGisApp {
             projecthub::keep_in_project(self);
             plan::keep_in_project(self);
             metro::keep_in_project(self);
+            cropmonitor::keep_in_project(self);
             self.ui.doc_tabs.forget_unsaved();
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -6704,6 +6718,7 @@ impl RustGisApp {
             "ui.projectPlan" => doctabs::open(self, doctabs::Doc::Plan),
             "ui.mapCrafts" => crafts::open(self, p),
             "ui.lifelike" => lifelike::open(self, p),
+            "ui.cropMonitor" => doctabs::open(self, doctabs::Doc::CropMonitor),
             "ui.metroMap" => doctabs::open(self, doctabs::Doc::Metro),
             "ui.mapBook" => doctabs::open(self, doctabs::Doc::Book),
             "ui.exportPresentation" => {
@@ -8533,6 +8548,7 @@ impl RustGisApp {
         khdata::poll(self, ctx);
         bombsoilui::poll(self, ctx);
         rslab::poll(self, ctx);
+        cropmonitor::poll(self, ctx);
         geelulc::poll(self, ctx);
         geecode::poll(self, ctx);
         phonegee::poll(self, ctx);

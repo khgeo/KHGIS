@@ -32,10 +32,12 @@ pub enum Doc {
     Metro,
     /// An atlas of layouts, turned page by page.
     Book,
+    /// Crops watched field by field from Sentinel-2.
+    CropMonitor,
 }
 
 impl Doc {
-    pub const ALL: [Doc; 14] = [
+    pub const ALL: [Doc; 15] = [
         Doc::Contents,
         Doc::Plan,
         Doc::Table,
@@ -49,6 +51,7 @@ impl Doc {
         Doc::Presentation,
         Doc::Book,
         Doc::Metro,
+        Doc::CropMonitor,
         Doc::Notebook,
     ];
 
@@ -68,6 +71,7 @@ impl Doc {
             Doc::Plan => "Project Plan",
             Doc::Metro => "Metro Map",
             Doc::Book => "Map Book",
+            Doc::CropMonitor => "Crop Monitor",
         }
     }
 
@@ -85,6 +89,7 @@ impl Doc {
             Doc::Plan => "calendar",
             Doc::Metro => "metro_map",
             Doc::Book => "atlas",
+            Doc::CropMonitor => "crop_monitor",
             Doc::Report | Doc::Presentation => "pane",
         }
     }
@@ -104,6 +109,7 @@ impl Doc {
             Doc::Contents => "All the project keeps: maps, data, results, papers and files, and whether it can be shared",
             Doc::Plan => "Phases, tasks and milestones on a timeline: who does what by when, and how far it is",
             Doc::Book => "An atlas of layouts, turned page by page like a real book and printed as one",
+            Doc::CropMonitor => "Crops watched field by field from Sentinel-2: health, growth stage and the season's curve",
             Doc::Metro => "A network, a course, a workflow or a timeline drawn as a metro map",
         }
     }
@@ -120,6 +126,7 @@ impl Doc {
             | Doc::Contents
             | Doc::Plan
             | Doc::Metro
+            | Doc::CropMonitor
             | Doc::Book => None,
             Doc::Charts => Some(RightPane::Charts),
             Doc::Report => Some(RightPane::Report),
@@ -299,6 +306,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
         Doc::Plan => crate::plan::show(app, ui),
         Doc::Metro => crate::metro::show(app, ui),
         Doc::Book => crate::bookview::show(app, ui),
+        Doc::CropMonitor => crate::cropmonitor::show(app, ui),
         Doc::Table => {
             if app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
                 egui::Frame::NONE.inner_margin(egui::Margin::same(24)).show(ui, |ui| {
@@ -335,6 +343,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
                             | Doc::Contents
                             | Doc::Plan
                             | Doc::Metro
+                            | Doc::CropMonitor
                             | Doc::Book => {}
                         }
                     });
@@ -364,7 +373,7 @@ pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// What the Spreadsheet, Dashboard and Document hold, as the project keeps them, with their keys.
-fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 7] {
+fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 8] {
     [
         (crate::sheetview::KEY, crate::sheetview::kept(app)),
         (crate::dashboard::KEY, crate::dashboard::kept(app)),
@@ -373,6 +382,7 @@ fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 7] {
         (crate::statistics::KEY, crate::statistics::kept(app)),
         (crate::plan::KEY, crate::plan::kept(app)),
         (crate::metro::KEY, crate::metro::kept(app)),
+        (crate::cropmonitor::KEY, crate::cropmonitor::kept(app)),
     ]
 }
 

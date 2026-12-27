@@ -33,7 +33,7 @@ pub(crate) type Answer = Slot<Result<Vec<u8>, String>>;
 
 /// The Planetary Computer's STAC search and data API.
 const STAC: &str = "https://planetarycomputer.microsoft.com/api/stac/v1/search";
-const DATA: &str = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox";
+pub(crate) const DATA: &str = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox";
 /// The longest side of an image downloaded, in cells: past it the cells are made larger.
 pub(crate) const MAX_SIDE: u32 = 2500;
 /// The most cells downloaded for one image (each tile over its part of the area, every date):
