@@ -47,7 +47,6 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
         ui.set_min_size(ui.available_size());
         ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
         bar(app, ui, &t);
-        progress(app, ui, &t);
         ui.separator();
         let fields = app.ui.crops.fields.clone();
         if fields.is_empty() {
@@ -133,7 +132,10 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         })
         .response
         .on_hover_text(tl!("More"));
-        if let Some((ok, line)) = app.ui.crops.said.clone() {
+        // In the message's place, so nothing under it moves as the images come.
+        if !app.ui.crops.job.tasks.is_empty() {
+            progress(app, ui, t);
+        } else if let Some((ok, line)) = app.ui.crops.said.clone() {
             ui.label(RichText::new(line).small().color(if ok { t.text_dim } else { t.red }));
         }
     });
@@ -141,9 +143,6 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 
 fn progress(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let job = &app.ui.crops.job;
-    if job.tasks.is_empty() {
-        return;
-    }
     let line = match job.tasks.iter().find(|t| t.ready) {
         None => tl_raw!("Looking for images…").to_string(),
         Some(t) if t.enough.is_none() => {
@@ -155,13 +154,9 @@ fn progress(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             fmt("Checked {n} of {all}: {name}", &[("n", &done.to_string()), ("all", &job.all.to_string()), ("name", &t.name)])
         }
     };
-    let mut stop = false;
-    ui.horizontal(|ui| {
-        ui.add(egui::Spinner::new().size(12.0));
-        ui.label(RichText::new(line).small().color(t.text_dim));
-        stop = ui.small_button(tl!("Stop")).clicked();
-    });
-    if stop {
+    ui.add(egui::Spinner::new().size(12.0));
+    ui.label(RichText::new(line).small().color(t.text_dim));
+    if ui.small_button(tl!("Stop")).clicked() {
         app.ui.crops.job = super::Job::default();
     }
 }
@@ -261,7 +256,7 @@ fn list(app: &mut RustGisApp, ui: &mut Ui, fields: &Arc<Vec<Field>>, t: &Tokens)
             }
         },
     );
-    let mut foot = fmt("{n} fields, {ha} ha", &[("n", &fields.len().to_string()), ("ha", &hectares(total))]);
+    let mut foot = fmt("Fields: {n}, {ha} ha", &[("n", &fields.len().to_string()), ("ha", &hectares(total))]);
     if look > 0 {
         foot = format!("{foot}, {}", fmt("{n} need a look", &[("n", &look.to_string())]));
     }
@@ -430,7 +425,9 @@ fn head(app: &mut RustGisApp, ui: &mut Ui, f: &Field, t: &Tokens) {
             ui.label(RichText::new(tl!(words)).color(t.text_dim));
         }
         if warn {
-            ui.label(RichText::new(tl!("⚠ It fell since the image before: go and look.")).color(t.amber));
+            ui.label(
+                RichText::new(tl!("⚠ It fell since the image before: look at the photo for thin cloud, then at the field.")).color(t.amber),
+            );
         }
     });
 }

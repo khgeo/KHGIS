@@ -7426,7 +7426,7 @@ mod tests {
         // Pan only moves the map: a click with it leaves the selection, and opens nothing.
         h.state_mut().run("tool.set", json!({"tool": "explore"})).unwrap();
         h.state_mut().run("select.rows", json!({"layer": "Points", "rows": [1]})).unwrap();
-        selection_click(&mut h, [3.5, 1.5]);
+        selection_click(&mut h, [0.6, 2.6]);
         assert_eq!(selection_rows(&h).len(), 1);
         assert!(h.state().map.popup.is_none());
         h.state_mut().run("select.clear", Value::Null).unwrap();

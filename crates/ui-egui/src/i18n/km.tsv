@@ -7259,13 +7259,13 @@ Draw one, choose a polygon layer, or open a Srae Monitor backup.	គូរស្
 Sort	តម្រៀប
 {n} ha	{n} ហិកតា
 NDVI fell by 0.05 or more since the clear image before	NDVI ធ្លាក់ចុះ 0.05 ឬច្រើនជាងនេះ ធៀបនឹងរូបភាពច្បាស់មុន
-{n} fields, {ha} ha	ស្រែ {n}, {ha} ហិកតា
+Fields: {n}, {ha} ha	ស្រែ {n}, {ha} ហិកតា
 {n} need a look	{n} ត្រូវទៅមើល
 Read the Season	អានពេញរដូវ
 Every clear Sentinel-2 image from before sowing until now, or of the past year	រូបភាព Sentinel-2 ច្បាស់ទាំងអស់ពីមុនសាបព្រោះដល់ឥឡូវ ឬក្នុងមួយឆ្នាំកន្លងមក
 Means over the field from Sentinel-2 images, clouds left out.	មធ្យមពេញស្រែពីរូបភាព Sentinel-2 ដោយដកពពកចេញ។
 Not read yet: Check All, or Read the Season.	មិនទាន់អានទេ៖ ចុច ពិនិត្យទាំងអស់ ឬ អានពេញរដូវ។
-⚠ It fell since the image before: go and look.	⚠ បានធ្លាក់ចុះពីរូបភាពមុន៖ សូមទៅមើលស្រែ។
+⚠ It fell since the image before: look at the photo for thin cloud, then at the field.	⚠ បានធ្លាក់ចុះពីរូបភាពមុន៖ មើលរូបថតក្រែងមានពពកស្ដើង រួចទៅមើលស្រែ។
 Give the crop and its sowing date under Details to see the growth stage.	បញ្ចូលដំណាំ និងថ្ងៃសាបព្រោះក្នុង ព័ត៌មានលម្អិត ដើម្បីមើលដំណាក់កាលលូតលាស់។
 day {n} after sowing	ថ្ងៃទី {n} ក្រោយសាបព្រោះ
 Sowing in {n} days	សាបព្រោះក្នុងរយៈ {n} ថ្ងៃទៀត
