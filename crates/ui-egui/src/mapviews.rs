@@ -301,7 +301,12 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
     }
     let k = av;
     let mut main = ui.new_child(egui::UiBuilder::new().max_rect(rects[k]));
+    let looked = app.session.map().camera;
     crate::mapview::main_view(app, &mut main, t);
+    // The views beside it were drawn before it moved: they follow in the next frame.
+    if app.session.map().camera != looked {
+        ui.ctx().request_repaint();
+    }
     let r = rects[k];
     // Another view's pointer, on the active map.
     if app.ws.link_cursors
@@ -536,7 +541,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layers: Op
     let view = View { width: w, height: h, pixels_per_point: ppp as f64, camera: m.camera, sky: true };
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, c32(m.palette().0));
-    let key = [
+    let mut key = [
         other as f64,
         revision as f64,
         m.camera.center.x,
@@ -554,7 +559,28 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layers: Op
             l.hash(&mut hs);
             (hs.finish() % (1 << 50)) as f64
         }),
+        // Tiles, and data read in place, that came since: drawn as they come, a few times a second.
+        if crate::mapview::fetches_tiles(m) || layers.is_some_and(|_| !m.tiles.is_empty()) {
+            rustgis_engine::render::rustgis_tiles::cache::generation() as f64
+        } else {
+            0.0
+        },
+        rustgis_engine::map::source::generation() as f64,
     ];
+    const GAP: f64 = 0.3;
+    let time = ui.input(|i| i.time);
+    let drawn = app.map.split_gpu[slot].as_ref().map(|s| s.0).or(app.map.split[slot].as_ref().map(|s| s.0));
+    if let Some(k) = drawn
+        && k != key
+        && k[..11] == key[..11]
+        && time - app.map.split_at[slot] < GAP
+    {
+        key = k;
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(GAP));
+    }
+    if drawn != Some(key) {
+        app.map.split_at[slot] = time;
+    }
     let gpu_ok = app.map.gpu_enabled
         && !m.projection.is_globe()
         && m.camera.bearing == 0.0

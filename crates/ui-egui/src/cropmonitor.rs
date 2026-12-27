@@ -6,9 +6,14 @@
 //! anew.
 
 mod crop;
+mod edges;
+mod soil;
 #[cfg(test)]
 mod tests;
+pub(crate) mod trace;
 mod view;
+mod weather;
+mod weatherview;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -99,6 +104,9 @@ pub(crate) struct Kept {
     /// Each field's readings by date.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     readings: BTreeMap<String, Dates>,
+    /// Each field's soil.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    soils: BTreeMap<String, soil::Soil>,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -173,6 +181,16 @@ pub struct State {
     /// The layer and its rows last seen, so what is drawn next is known.
     rows: Option<(u64, usize)>,
     view: view::View,
+    pub(crate) trace: trace::State,
+    weather: Vec<weather::Asked>,
+    soil: soil::Sources,
+}
+
+impl State {
+    /// Whether clicks on the map trace a field.
+    pub(crate) fn tracing(&self) -> bool {
+        self.trace.on
+    }
 }
 
 // ------------------------------------------------------------------------- with the project
@@ -627,6 +645,22 @@ fn season(f: &Field, today: i64) -> (i64, i64) {
     }
 }
 
+/// The weather of a field since its season began, asked for the first time it is looked at.
+fn weather_of<'a>(st: &'a mut State, f: &Field, today: i64) -> &'a weather::Asked {
+    let from = f.sowing.filter(|s| *s <= today && *s > today - 700).unwrap_or(today - 90);
+    let key = (f.key.clone(), from);
+    let at = st.weather.iter().position(|w| w.key == key).unwrap_or_else(|| {
+        // The last few fields looked at are remembered.
+        if st.weather.len() >= 40 {
+            st.weather.remove(0);
+        }
+        let middle = [(f.bbox[0] + f.bbox[2]) / 2.0, (f.bbox[1] + f.bbox[3]) / 2.0];
+        st.weather.push(weather::ask(key.0, middle, from, today));
+        st.weather.len() - 1
+    });
+    &st.weather[at]
+}
+
 fn read_season(app: &mut RustGisApp, f: &Field) {
     let (a, b) = season(f, crate::plan::today());
     let back = if app.ui.crops.kept.last_year { 365 } else { 0 };
@@ -670,6 +704,18 @@ fn take(a: &Answer) -> Option<Result<Vec<u8>, String>> {
 
 /// Lands what came and asks for the next: called every frame.
 pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
+    trace::poll(app, ctx);
+    let st = &mut app.ui.crops;
+    for w in st.weather.iter_mut().filter(|w| w.waiting()) {
+        w.poll();
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
+    if let Some((key, s)) = st.soil.poll() {
+        st.kept.soils.insert(key, s);
+    }
+    if st.soil.waiting() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
     let st = &mut app.ui.crops;
     if let Some(a) = &st.shown.waiting
         && let Some(r) = take(a)

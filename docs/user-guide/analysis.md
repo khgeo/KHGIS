@@ -2705,6 +2705,12 @@ as the Srae Monitor web app does. The fields are a polygon layer of the map, one
 columns `name`, `crop`, `sowing` and `harvest`: draw them with **+ Draw a Field**, choose a layer of your own, or
 open a backup of the web app (`…`, or drop its `.json` file on the window).
 
+**Trace a Field** finds a field's edge for you: zoom in, click inside a field on the map, and its outline is drawn
+from Esri's World Imagery (about 0.6 m a pixel). **Keep Field** (or Enter) adds it; then click the next. **Add a
+Part**, or Shift-click, joins a part it missed, and **Tolerance** takes in more or less of a mixed field. It does not
+run into fields already there. The map's own picture may lie a metre or two from Esri's: check the outline, and
+move its corners with Edit Vertices where it matters.
+
 - **Check All** reads the last two clear Sentinel-2 images of every field. A field whose NDVI fell by 0.05 or more
   is marked, unless its crop is ripening.
 - **Read the Season** reads every clear image from a month before sowing until now (the past year without a sowing
@@ -2712,6 +2718,12 @@ open a backup of the web app (`…`, or drop its `.json` file on the window).
   a year before. Click a date for its picture.
 - The growth stage and expected harvest come from the crop's usual length in Cambodia, from the sowing date; a
   harvest date stretches or shrinks the stages.
+- **Weather** shows today, the week past and to come, warnings (heavy rain, heat, a dry spell) and dry days for
+  spraying, then rain and warmth since sowing with two weeks of forecast, from Open-Meteo. Degree days count each
+  day's mean above 10 °C, with days over 30 °C counted as 30.
+- **Soil** looks up the field's texture, acidity, carbon, nitrogen and nutrient holding (SoilGrids 2.0, 250 m), its
+  type on Crocker's 1962 map of Cambodia, what to do about it and which crops suit it. It is kept with the project.
+  These are modelled figures: test the field's own soil before choosing fertilizer.
 - **Send to** puts the chart and table in the Document, a layout, a slide or a sheet; **Add to the Map** makes a
   picture a raster layer.
 

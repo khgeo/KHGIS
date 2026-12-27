@@ -1,3 +1,5 @@
+use egui_kittest::kittest::Queryable;
+
 use super::*;
 
 const SQUARE: [[f64; 2]; 5] = [[104.9, 11.5], [104.902, 11.5], [104.902, 11.502], [104.9, 11.502], [104.9, 11.5]];
@@ -97,6 +99,32 @@ fn the_tab_draws_wide_and_narrow() {
             app,
         );
         h.run_steps(4);
-        assert!(h.state().ui.crops.picked.is_some());
+        let f = {
+            let c = &h.state().ui.crops;
+            c.fields.iter().find(|f| Some(&f.key) == c.picked.as_ref()).expect("a field").clone()
+        };
+        let today = crate::plan::today();
+        let from = f.sowing.filter(|s| *s <= today && *s > today - 700).unwrap_or(today - 90);
+        let days = (from..today + 14).map(|d| weather::Day {
+            day: d,
+            high: Some(31.0 + (d % 5) as f64),
+            low: Some(22.0 + (d % 3) as f64),
+            rain: Some(if d % 6 == 0 { 24.0 } else { (d % 4) as f64 * 0.4 }),
+            thirst: Some(4.2),
+        });
+        let weather = weather::Weather { days: days.collect(), moisture: vec![(today, 0.31)] };
+        let top = soil::Ground { clay: 33.0, sand: 38.0, ph: Some(4.9), carbon: Some(9.0), nitrogen: Some(1.1), holding: Some(12.0) };
+        let s = soil::Soil { top, under: Some(soil::Ground { clay: 41.0, ..top }), kind: "Grey hydromorphics".to_string() };
+        let c = &mut h.state_mut().ui.crops;
+        c.weather.push(weather::Asked::come((f.key.clone(), from), weather));
+        c.kept.soils.insert(f.key.clone(), s);
+        for (page, says) in [("Weather", "Rain, next 7 days"), ("Soil", "What to do")] {
+            h.get_by_label(page).click();
+            h.run_steps(3);
+            assert!(h.query_all_by_label(says).next().is_some(), "{page}");
+            if let Ok(dir) = std::env::var("CROP_SHOTS") {
+                h.render().unwrap().save(format!("{dir}/{page}{w}.png")).unwrap();
+            }
+        }
     }
 }

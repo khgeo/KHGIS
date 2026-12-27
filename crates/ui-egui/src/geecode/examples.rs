@@ -195,7 +195,7 @@ function map(year) {
   m.addLayer(season(year), {bands: ['B4', 'B3', 'B2'], min: 400, max: 2800}, 'Sentinel-2 ' + year);
   return m;
 }
-var left = map(2017), right = map(2025);
+var left = map(2019), right = map(2025);
 ui.Map.Linker([left, right]);
 left.centerObject(aoi, 12);
 

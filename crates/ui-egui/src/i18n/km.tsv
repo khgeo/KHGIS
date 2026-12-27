@@ -7339,3 +7339,123 @@ Wipe	បន្ទាត់ប្រៀបធៀប
 The views of this map move and zoom together	ទិដ្ឋភាពនៃផែនទីនេះផ្លាស់ទី និងពង្រីកជាមួយគ្នា
 Two years, wiped by a line	ពីរឆ្នាំ ប្រៀបធៀបដោយអូសបន្ទាត់
 Four maps that move together	ផែនទីបួនផ្លាស់ទីជាមួយគ្នា
+Trace a Field	គូសព្រំស្រែស្វ័យប្រវត្តិ
+Click inside a field on the map: its edge is found for you	ចុចខាងក្នុងស្រែលើផែនទី៖ ព្រំរបស់វាត្រូវបានរកឱ្យ
+Zoom in closer to the field to trace it.	សូមពង្រីកផែនទីឱ្យជិតស្រែ ដើម្បីគូសព្រំ។
+This spot is already in one of your fields.	ចំណុចនេះស្ថិតនៅក្នុងស្រែមួយរបស់អ្នករួចហើយ។
+No clear field edge here: try a higher tolerance, or draw the field.	រកមិនឃើញព្រំស្រែច្បាស់នៅទីនេះទេ៖ សាកល្បងបង្កើនភាពធូរ ឬគូសស្រែដោយដៃ។
+The edge is unclear here and the shape spread too far: lower the tolerance, or draw the field.	ព្រំនៅទីនេះមិនច្បាស់ ហើយរាងលាតឆ្ងាយពេក៖ បន្ថយភាពធូរ ឬគូសស្រែដោយដៃ។
+That part doesn't touch the outline: click inside the same field.	ផ្នែកនោះមិនជាប់នឹងរាងទេ៖ សូមចុចខាងក្នុងស្រែតែមួយ។
+Field kept. Click the next one, or press Done.	បានរក្សាទុកស្រែ។ ចុចស្រែបន្ទាប់ ឬចុច រួចរាល់។
+The satellite picture could not be read here: look at the connection, or draw the field.	មិនអាចអានរូបភាពផ្កាយរណបនៅទីនេះបានទេ៖ ពិនិត្យអ៊ីនធឺណិត ឬគូសស្រែដោយដៃ។
+Higher takes in more of a mixed field; lower keeps to its edge	ខ្ពស់៖ យកស្រែចម្រុះបានច្រើន ទាប៖ នៅតាមព្រំ
+Keep Field	រក្សាទុកស្រែ
+Or press Enter	ឬចុច Enter
+Add a Part	បន្ថែមផ្នែក
+The next click adds a part it missed, as Shift-click does	ការចុចបន្ទាប់បន្ថែមផ្នែកដែលខ្វះ ដូច Shift+ចុច
+Or press Escape	ឬចុច Escape
+Reading the satellite picture…	កំពុងអានរូបភាពផ្កាយរណប…
+Click inside a field on the map.	ចុចខាងក្នុងស្រែលើផែនទី។
+Soil	ដី
+No soil figures here: water, or a town.	គ្មានទិន្នន័យដីនៅទីនេះទេ៖ ជាទឹក ឬទីក្រុង។
+Looking up the soil…	កំពុងស្វែងរកទិន្នន័យដី…
+Look Up the Soil	ស្វែងរកទិន្នន័យដី
+Look Up Again	ស្វែងរកម្តងទៀត
+Downloads 11 MB, for every field at once.	ទាញយក 11 MB សម្រាប់ស្រែទាំងអស់តែម្តង។
+Soil type	ប្រភេទដី
+0 to 30 cm	ជម្រៅ 0 ដល់ 30 សម
+30 to 60 cm	ជម្រៅ 30 ដល់ 60 សម
+Clay, silt, sand	ដីឥដ្ឋ ល្បាប់ ខ្សាច់
+Acidity (pH)	ភាពជូរ (pH)
+Organic carbon	កាបូនសរីរាង្គ
+Nitrogen	អាសូត
+Nutrient holding (CEC)	ការរក្សាជី (CEC)
+Very low	ទាបណាស់
+Low	ទាប
+High	ខ្ពស់
+Very strongly acid	ជូរខ្លាំងណាស់
+Strongly acid	ជូរខ្លាំង
+Slightly acid	ជូរបន្តិច
+Neutral	អព្យាក្រឹត
+Alkaline	បាស (អាល់កាឡាំង)
+What to do	អ្វីដែលគួរធ្វើ
+Which crops suit it	ដំណាំណាខ្លះសមនឹងដីនេះ
+Suitable	សមស្រប
+Fairly suitable	សមស្របមធ្យម
+Marginal	សមស្របតិចតួច
+texture	វាយនភាព
+too acid	ជូរពេក
+too alkaline	បាសពេក
+low fertility	ជីជាតិទាប
+Loamy sand	ដីខ្សាច់ល្បាយ (Loamy sand)
+Sandy loam	ដីល្បាយខ្សាច់ (Sandy loam)
+Loam	ដីល្បាយ (Loam)
+Silt loam	ដីល្បាយល្បាប់ (Silt loam)
+Silt	ដីល្បាប់ (Silt)
+Sandy clay loam	ដីល្បាយឥដ្ឋខ្សាច់ (Sandy clay loam)
+Clay loam	ដីល្បាយឥដ្ឋ (Clay loam)
+Silty clay loam	ដីល្បាយឥដ្ឋល្បាប់ (Silty clay loam)
+Sandy clay	ដីឥដ្ឋខ្សាច់ (Sandy clay)
+Silty clay	ដីឥដ្ឋល្បាប់ (Silty clay)
+Clay	ដីឥដ្ឋ (Clay)
+Rubber	កៅស៊ូ
+Soil figures from SoilGrids 2.0 (ISRIC); soil type from Crocker, 1962.	ទិន្នន័យដីពី SoilGrids 2.0 (ISRIC) ប្រភេទដីពី Crocker ឆ្នាំ 1962។
+Modelled at 250 m by SoilGrids 2.0 (ISRIC); type by Crocker, 1962. Test the field's own soil before choosing fertilizer.	ជាការប៉ាន់ស្មានពីគំរូ 250 ម៉ែត្រ របស់ SoilGrids 2.0 (ISRIC) ប្រភេទដីដោយ Crocker ឆ្នាំ 1962។ សូមវិភាគដីស្រែរបស់អ្នក មុនជ្រើសរើសជី។
+Texture triangle	ត្រីកោណវាយនភាពដី
+Very acid: consider lime (dolomite) after a soil test, and varieties that stand acid soil.	ដីជូរខ្លាំង៖ គួរពិចារណាដាក់កំបោរ (dolomite) ក្រោយវិភាគដី និងប្រើពូជធន់នឹងដីជូរ។
+Alkaline: zinc and iron may be hard for the crop to take up.	ដីបាស៖ ដំណាំអាចស្រូបយកស័ង្កសី និងដែកបានតិច។
+Little organic matter: add manure or compost, and keep the straw on the field instead of burning it.	សារធាតុសរីរាង្គទាប៖ ដាក់ជីលាមកសត្វ ឬជីកំប៉ុស និងទុកចំបើងក្នុងស្រែ កុំដុត។
+Little nitrogen: plan enough nitrogen fertilizer, or grow beans in turn.	អាសូតទាប៖ គ្រោងដាក់ជីអាសូតឱ្យគ្រប់គ្រាន់ ឬដាំសណ្ដែកឆ្លាស់។
+Sandy rice soil: water sinks away quickly, so keep the bunds sound and the field level.	ដីស្រែខ្សាច់៖ ទឹកជ្រាបលឿន ដូច្នេះថែភ្លឺឱ្យល្អ និងពង្រាបស្រែឱ្យស្មើ។
+Light, sandy soil: it holds little water, so mulch, and split the fertilizer in small doses.	ដីស្រាល ខ្សាច់៖ រក្សាទឹកបានតិច ដូច្នេះគ្របដី និងបំបែកការដាក់ជីជាដងតូចៗ។
+Nutrients wash out easily: give fertilizer little and often.	ជីងាយហូរបាត់៖ ដាក់ជីតិចៗ តែញឹកញាប់។
+Heavy clay: drain it well for upland crops, with ridges or raised beds.	ដីឥដ្ឋធ្ងន់៖ ត្រូវបង្ហូរទឹកឱ្យល្អសម្រាប់ដំណាំចម្ការ ដោយលើករង ឬថ្នាលខ្ពស់។
+black cracking clay	ដីឥដ្ឋខ្មៅប្រេះ
+Heavy dark clay that swells when wet and cracks when dry. Fertile: good for maize, beans and dry-season crops; hard to work, and water can stand on it.	ដីឥដ្ឋធ្ងន់ពណ៌ខ្មៅ ហើមពេលសើម និងប្រេះពេលស្ងួត។ មានជីជាតិ ល្អសម្រាប់ពោត សណ្ដែក និងដំណាំរដូវប្រាំង ប៉ុន្តែពិបាកភ្ជួររាស់ និងអាចដក់ទឹក។
+deep red or brown soil	ដីក្រហម ឬត្នោតជ្រៅ
+Deep, well-drained red or brown soil, often on basalt. Suits rubber, cashew, pepper, fruit trees and upland crops; acid, and needs its nutrients kept up.	ដីក្រហម ឬត្នោតជ្រៅ បង្ហូរទឹកល្អ ច្រើនលើថ្មបាសាល់។ សមសម្រាប់កៅស៊ូ ស្វាយចន្ទី ម្រេច ដើមឈើហូបផ្លែ និងដំណាំចម្ការ ប៉ុន្តែជូរ និងត្រូវថែជីជាតិ។
+soil over ironstone	ដីមានស្រទាប់ថ្មបាយក្រៀម
+A hard ironstone (laterite) layer near the surface limits roots and drainage. Often poor: best for rice or crops that stand it.	មានស្រទាប់ថ្មបាយក្រៀមរឹងនៅជម្រៅរាក់ រារាំងឫស និងការបង្ហូរទឹក។ ជាទូទៅខ្សោយ សមសម្រាប់ស្រូវ ឬដំណាំធន់។
+sandy, acid, poor	ខ្សាច់ ជូរ ជីជាតិទាប
+Sandy, acid, washed-out soil that holds little water and few nutrients. Needs organic matter and split fertilizer; cassava and cashew stand it.	ដីខ្សាច់ ជូរ និងបាត់ជីច្រើន រក្សាទឹក និងជីបានតិច។ ត្រូវការសារធាតុសរីរាង្គ និងបំបែកការដាក់ជី។ ដំឡូងមី និងស្វាយចន្ទីអាចធន់បាន។
+hard layer below, wet in season	មានស្រទាប់រឹង ដក់ទឹកតាមរដូវ
+Light soil over a dense layer water passes slowly: wet in the rains and dry afterwards. Mostly used for rice.	ដីស្រាលលើស្រទាប់ណែនដែលទឹកជ្រាបយឺត៖ ដក់ទឹកនៅរដូវវស្សា និងស្ងួតនៅពេលក្រោយ។ ភាគច្រើនប្រើធ្វើស្រែ។
+poorly drained rice soil	ដីស្រែ បង្ហូរទឹកខ្សោយ
+Grey, poorly drained lowland soil, flooded part of the year: Cambodia's main rice soil, from poor to fairly fertile.	ដីពណ៌ប្រផេះនៅតំបន់ទំនាប បង្ហូរទឹកខ្សោយ លិចទឹកមួយផ្នែកនៃឆ្នាំ៖ ជាដីស្រែសំខាន់របស់កម្ពុជា ជីជាតិពីទាបដល់មធ្យម។
+coastal soil, may be salty	ដីឆ្នេរ អាចប្រៃ
+Soil of the coast and river mouths, which can be salty or turn very acid. Test it for both before planting.	ដីតំបន់ឆ្នេរ និងមាត់ទន្លេ អាចប្រៃ ឬប្រែជាជូរខ្លាំង។ សូមពិនិត្យទាំងពីរមុនដាំដុះ។
+river soil, fertile	ដីល្បាប់ទន្លេ មានជីជាតិ
+Young soil left by rivers and lakes (the Mekong, the Tonle Sap). Fertile: suits rice, vegetables, maize and riverbank crops; it can flood.	ដីថ្មីដែលទន្លេ និងបឹងបន្សល់ទុក (មេគង្គ ទន្លេសាប)។ មានជីជាតិ៖ សមសម្រាប់ស្រូវ បន្លែ ពោត និងដំណាំមាត់ទន្លេ អាចលិចទឹក។
+shallow and stony	ដីរាក់ មានថ្ម
+Shallow, stony soil of hills and mountains. Not for yearly crops: it washes away, so keep it under forest or trees.	ដីរាក់ មានថ្មច្រើន នៅលើភ្នំ។ មិនសមសម្រាប់ដំណាំប្រចាំឆ្នាំ៖ ងាយសំណឹក គួររក្សាព្រៃ ឬដើមឈើ។
+The weather could not be read: {error}	មិនអាចអានអាកាសធាតុបានទេ៖ {error}
+Try Again	ព្យាយាមម្តងទៀត
+Reading the weather…	កំពុងអានអាកាសធាតុ…
+Since sowing, {date}	តាំងពីសាបព្រោះ {date}
+Since {date}	តាំងពី {date}
+{rain} mm of rain, {thirst} mm used by a reference crop, {growth} degree days over {base} °C	ភ្លៀង {rain} mm ការហួតយោង {thirst} mm និង {growth} ដឺក្រេ-ថ្ងៃលូតលាស់ លើស {base} °C
+Degree days add up each day's warmth: a crop's stages follow them more closely than the calendar	ដឺក្រេ-ថ្ងៃបូកកំដៅប្រចាំថ្ងៃ៖ ដំណាក់ដំណាំលូតលាស់តាមវា ជិតជាងតាមប្រតិទិន
+Daily weather from Open-Meteo; the days from {date} are a forecast.	អាកាសធាតុប្រចាំថ្ងៃពី Open-Meteo ថ្ងៃចាប់ពី {date} ជាការព្យាករណ៍។
+Weather by Open-Meteo, from weather models and ERA5, for about 10 km around.	អាកាសធាតុពី Open-Meteo ដោយគំរូព្យាករណ៍ និង ERA5 សម្រាប់ប្រហែល 10 គីឡូម៉ែត្រជុំវិញ។
+Rain, last 7 days	ភ្លៀង 7 ថ្ងៃមុន
+Rain, next 7 days	ភ្លៀង 7 ថ្ងៃខាងមុខ
+Water use, next 7 days	ទឹកហួត 7 ថ្ងៃខាងមុខ
+Soil moisture	សំណើមដី
+What a well-watered reference crop would use; more than the rain means drying ground	ទឹកដែលដំណាំយោងប្រើ បើច្រើនជាងភ្លៀង ដីកំពុងស្ងួត
+Water by volume, 3 to 9 cm down, modelled	ទឹកតាមមាឌ ជម្រៅ 3 ដល់ 9 សម តាមគំរូ
+⚠ Heavy rain on {date}, about {mm} mm: clear the drains and hold back fertilizer.	⚠ ភ្លៀងខ្លាំងថ្ងៃ {date} ប្រហែល {mm} mm៖ ពិនិត្យប្រព័ន្ធបង្ហូរទឹក និងពន្យារការដាក់ជី។
+⚠ Hot days in the week to come: {n}, up to {most} °C. Heat harms rice most at flowering.	⚠ ថ្ងៃក្តៅខ្លាំងក្នុងសប្តាហ៍ខាងមុខ៖ {n} ថ្ងៃ រហូតដល់ {most} °C។ កំដៅបំផ្លាញស្រូវខ្លាំងបំផុតពេលចេញផ្កា។
+⚠ Dry spell: almost no rain for ten days and none coming. Think of irrigation.	⚠ រាំងស្ងួត៖ ស្ទើរតែគ្មានភ្លៀងដប់ថ្ងៃ ហើយគ្មានភ្លៀងខាងមុខ។ គួរពិចារណាស្រោចស្រព។
+Dry days for spraying or fertilizer: {dates}	ថ្ងៃស្ងួតសម្រាប់បាញ់ថ្នាំ ឬដាក់ជី៖ {dates}
+Nothing to watch for in the week to come.	គ្មានអ្វីត្រូវប្រយ័ត្នក្នុងសប្តាហ៍ខាងមុខទេ។
+The week to come	សប្តាហ៍ខាងមុខ
+Weather chart	ក្រាហ្វអាកាសធាតុ
+Warmest °C	ក្តៅបំផុត °C
+Coolest °C	ត្រជាក់បំផុត °C
+Rain mm	ភ្លៀង mm
+Shaded: forecast	ផ្ទៃប្រផេះ៖ ការព្យាករណ៍
+From sowing to harvest, {date} to {end}	ពីសាបព្រោះដល់ច្រូត {date} ដល់ {end}
+lake bed	បាតបឹង
+The Great Lake's own bed, under water for much of the year.	បាតបឹងទន្លេសាប ដែលនៅក្រោមទឹកស្ទើរពេញឆ្នាំ។
+long-farmed rice soil	ដីស្រែដាំដុះយូរមកហើយ
+Lowland soil changed by many years of rice growing: puddled above, dense below. Mostly rice; its fertility depends on how it is kept.	ដីទំនាបដែលប្រែប្រួលដោយការធ្វើស្រែជាច្រើនឆ្នាំ៖ ខាងលើទន់ ខាងក្រោមណែន។ ភាគច្រើនសម្រាប់ស្រូវ ជីជាតិអាស្រ័យលើការថែទាំ។

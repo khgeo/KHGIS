@@ -361,6 +361,10 @@ pub struct MapView {
     pub flash: Option<Coord>,
     flash_since: Option<f64>,
     pub popup: Option<Popup>,
+    /// The pop-up came of a click with the Identify tool: it closes when the tool is changed.
+    pub identified: bool,
+    /// When each side map view was last drawn (`crate::mapviews`).
+    pub split_at: [f64; crate::mapviews::MAX_VIEWS],
     /// The pop-up's values being changed in it: the feature's layer and id, and each field's text.
     pub popup_edit: Option<(u32, u64, Vec<(String, String)>)>,
     /// The session revision the popup was last checked against the map at ([`follow_popup`]).
@@ -394,7 +398,7 @@ pub struct MapView {
     snap: Option<([f64; 5], Option<Coord>)>,
     /// The side-by-side map's last render (texture and labels) and what it was drawn for, so it
     /// redraws only when that map, the project or the view changes.
-    pub(crate) split: [Option<([f64; 11], egui::TextureHandle, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
+    pub(crate) split: [Option<([f64; 13], egui::TextureHandle, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
     /// The picture an identified feature carries (a photo's thumbnail, a `data:image/…` value):
     /// a hash of the value, and its texture (or why it couldn't be read).
     picture: Option<(u64, Result<egui::TextureHandle, String>)>,
@@ -444,7 +448,7 @@ pub struct MapView {
     pub(crate) gpu_target: std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>,
     /// The last side-by-side map's GPU scene (its key, buffers and labels), when the second
     /// map rendered on the GPU.
-    pub(crate) split_gpu: [Option<([f64; 11], std::sync::Arc<crate::mapgpu::SceneBuffers>, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
+    pub(crate) split_gpu: [Option<([f64; 13], std::sync::Arc<crate::mapgpu::SceneBuffers>, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
     /// Each other view's offscreen MSAA target (their own — the views differ in size).
     pub(crate) gpu_target_split: [std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>; crate::mapviews::MAX_VIEWS],
     /// The active map's camera as the linked views last followed it (its index, centre and
@@ -529,6 +533,8 @@ impl Default for MapView {
             camera_moved: false,
             snap: None,
             split: Default::default(),
+            split_at: Default::default(),
+            identified: false,
             picture: None,
             pictures: Default::default(),
             attribution: Vec::new(),
@@ -1929,10 +1935,20 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     }
     overlays(app, ui, &painter, rect, &t);
     crate::rasterpaint::overlay(app, ui, &painter, rect);
+    crate::cropmonitor::trace::paint(app, ui, &painter, rect);
     // Ripples from a pulsing time layer's features as the slider reaches them.
     crate::pulse::paint(app, ui, &painter, rect);
     crate::pulse::paint_glow(app, ui, &painter, rect);
     popup(app, ui, rect);
+}
+
+/// The ground metres a point of the map takes about `p`; none on the sky.
+fn metres_a_point(app: &RustGisApp, rect: Rect, p: Pos2) -> f64 {
+    let at = |d: f32| screen_to_lonlat(app, rect, p + vec2(d, 0.0));
+    match (at(-20.0), at(20.0)) {
+        (Some(a), Some(b)) => rustgis_engine::geom::wgs84_distance_m(a, b) / 40.0,
+        _ => f64::INFINITY,
+    }
 }
 
 /// The grid's numbers and the names of the Earth's circles, placed for this frame's camera.
@@ -1962,7 +1978,7 @@ fn drape_state(app: &RustGisApp) -> (crate::globe_drape::DrapeKey, u64) {
 /// Whether the map draws from web tiles (its tile layers, or elevation tiles for its terrain), or
 /// draws cast shadows worked out off the frame: tiles or shadows arriving (both move the tile
 /// cache's generation) draw it again.
-fn fetches_tiles(m: &rustgis_engine::map::Map) -> bool {
+pub(crate) fn fetches_tiles(m: &rustgis_engine::map::Map) -> bool {
     !m.tiles.is_empty()
         || m.view.terrain.as_ref().is_some_and(|t| matches!(t.source, rustgis_engine::map::view::TerrainSource::Tiles { .. }))
         || reads_in_place(m)
@@ -3191,6 +3207,17 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     // Identify is Pan whose clicks show what is there; so do a phone's taps and those in a map shown
     // in a page, which have no tools to pick.
     let picked = app.session.tool;
+    // Left for another tool, Identify takes its pop-up with it, and for Pan the feature it selected
+    // too (an editing tool works on that one).
+    if app.map.identified && picked != Tool::Identify {
+        app.map.identified = false;
+        if app.map.popup.take().is_some() {
+            app.map.popup_edit = None;
+            if picked == Tool::Explore {
+                clear_selection_quietly(app);
+            }
+        }
+    }
     let identifies = picked == Tool::Identify || (picked == Tool::Explore && (app.chrome.is_some() || app.embedded));
     let tool = if picked == Tool::Identify { Tool::Explore } else { picked };
     if resp.secondary_clicked()
@@ -3250,6 +3277,9 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     // A finished measurement keeps its points on show but waits for a new one.
     if hover.is_some() && picked == Tool::Identify {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Help);
+    }
+    if hover.is_some() && app.ui.crops.tracing() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
     if hover.is_some() && tool != Tool::Explore && (app.map.sketch_len() == 0 || app.map.sketch_done) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
@@ -3804,6 +3834,12 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         if crate::pluginpanel::map_click(app, c) {
             return;
         }
+        // Crop Monitor's Trace a Field.
+        if app.ui.crops.tracing() {
+            let near = metres_a_point(app, rect, p);
+            crate::cropmonitor::trace::click(app, c, near, ui.input(|i| i.modifiers.shift));
+            return;
+        }
         // Earth Engine Code's Inspector, or a script following clicks.
         let view = crate::mapviews::view_at(app, rect, p);
         if crate::geecode::map_click(app, c, view) {
@@ -3872,9 +3908,10 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             Tool::Explore => {
                 if identifies {
                     identify_at(app, c);
+                    app.map.identified = picked == Tool::Identify;
                 }
             }
-            Tool::Identify => identify_at(app, c),
+            Tool::Identify => {}
             Tool::Select => {
                 let mode = ui.input(|i| {
                     if i.modifiers.shift {
@@ -7442,6 +7479,24 @@ mod tests {
         assert!(selection_rows(&h).is_empty(), "an empty click clears the selection");
         let errors: Vec<_> = h.state().session.notices_since(mark).iter().filter(|n| n.error).map(|n| n.text.clone()).collect();
         assert!(errors.is_empty(), "no error notice: {errors:?}");
+    }
+
+    /// Changing from Identify to Pan closes its pop-up and lets go the feature it selected; an
+    /// editing tool keeps that feature selected.
+    #[test]
+    fn pan_lets_go_what_identify_selected() {
+        let mut h = selection_harness();
+        // Two places: a second click on the same one would be a double-click.
+        for (tool, kept, at) in [("explore", 0, [2.0, 2.0]), ("select", 1, [4.0, 4.0])] {
+            h.state_mut().run("tool.set", json!({"tool": "identify"})).unwrap();
+            selection_click(&mut h, at);
+            assert!(h.state().map.popup.is_some(), "{tool}");
+            assert_eq!(selection_rows(&h).len(), 1);
+            h.state_mut().run("tool.set", json!({"tool": tool})).unwrap();
+            h.step();
+            assert!(h.state().map.popup.is_none(), "{tool}");
+            assert_eq!(selection_rows(&h).len(), kept, "{tool}");
+        }
     }
 
     /// An Identify click on empty map that only asks a WMS layer clears a selection too, and with

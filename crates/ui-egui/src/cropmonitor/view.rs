@@ -22,6 +22,18 @@ const LIST: f32 = 236.0;
 pub struct View {
     drawn: Option<((String, String, usize, bool), egui::TextureHandle)>,
     typed: Option<(String, Vec<String>)>,
+    pub(super) page: Page,
+    /// The soil's figures shown are those from 30 to 60 cm.
+    under: bool,
+}
+
+/// What is shown of a field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Page {
+    #[default]
+    Season,
+    Weather,
+    Soil,
 }
 
 fn ink([r, g, b]: [u8; 3]) -> Color32 {
@@ -29,7 +41,7 @@ fn ink([r, g, b]: [u8; 3]) -> Color32 {
 }
 
 /// A date as it is read: 5 Dec 2026.
-fn said(d: i64) -> String {
+pub(super) fn said(d: i64) -> String {
     let c = civil(d);
     let month = c.get(5..7).and_then(|m| m.parse::<usize>().ok()).and_then(|m| MONTHS.get(m.wrapping_sub(1)));
     let day = c.get(8..10).unwrap_or("").trim_start_matches('0');
@@ -74,6 +86,13 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.horizontal_wrapped(|ui| {
         if ui.button(tl!("+ Draw a Field")).on_hover_text(tl!("On the map beside this tab")).clicked() {
             super::draw_field(app);
+        }
+        if app.ui.crops.trace.on {
+            tracing(app, ui, t);
+            return;
+        }
+        if ui.button(tl!("Trace a Field")).on_hover_text(tl!("Click inside a field on the map: its edge is found for you")).clicked() {
+            super::trace::start(app);
         }
         let layers = crate::rslab::vectors(app, true);
         let layer = app.ui.crops.kept.layer.clone();
@@ -139,6 +158,44 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             ui.label(RichText::new(line).small().color(if ok { t.text_dim } else { t.red }));
         }
     });
+}
+
+/// The bar while fields are traced.
+fn tracing(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let (has, ha) = (app.ui.crops.trace.has(), app.ui.crops.trace.hectares());
+    let r = ui
+        .add(egui::Slider::new(&mut app.ui.crops.trace.ease, 1.0..=10.0).step_by(1.0).text(tl!("Tolerance")))
+        .on_hover_text(tl!("Higher takes in more of a mixed field; lower keeps to its edge"));
+    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+        super::trace::again(app);
+    }
+    if has {
+        ui.label(RichText::new(fmt("{n} ha", &[("n", &hectares(ha))])).strong());
+    }
+    if ui.add_enabled(has, egui::Button::new(tl!("Keep Field"))).on_hover_text(tl!("Or press Enter")).clicked() {
+        super::trace::keep(app);
+    }
+    let adding = app.ui.crops.trace.adding;
+    if ui
+        .add_enabled(has, egui::Button::selectable(adding, tl!("Add a Part")))
+        .on_hover_text(tl!("The next click adds a part it missed, as Shift-click does"))
+        .clicked()
+    {
+        app.ui.crops.trace.adding = !adding;
+    }
+    if ui.add_enabled(has, egui::Button::new(tl!("Clear"))).clicked() {
+        app.ui.crops.trace.clear();
+    }
+    if ui.button(tl!("Done")).on_hover_text(tl!("Or press Escape")).clicked() {
+        super::trace::stop(app);
+    }
+    let (ok, line) = match &app.ui.crops.said {
+        _ if app.ui.crops.trace.busy() => (true, tl!("Reading the satellite picture…").to_string()),
+        Some((ok, line)) => (*ok, line.clone()),
+        None if has => return,
+        None => (true, tl!("Click inside a field on the map.").to_string()),
+    };
+    ui.label(RichText::new(line).small().color(if ok { t.text_dim } else { t.red }));
 }
 
 fn progress(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
@@ -290,7 +347,7 @@ fn outline(p: &egui::Painter, f: &Field, r: Rect, fill: Option<Color32>, t: &Tok
 }
 
 /// A polygon of any shape filled: cut in triangles by its ears.
-fn epaint_mesh(pts: &[egui::Pos2], c: Color32) -> egui::Shape {
+pub(super) fn epaint_mesh(pts: &[egui::Pos2], c: Color32) -> egui::Shape {
     let mut m = egui::Mesh::default();
     let mut left: Vec<usize> = (0..pts.len()).collect();
     if left.len() > 1 && pts.first() == pts.last() {
@@ -330,6 +387,17 @@ fn detail(app: &mut RustGisApp, ui: &mut Ui, fields: &Arc<Vec<Field>>, t: &Token
         ui.set_max_width(ui.available_width() - 8.0);
         head(app, ui, f, t);
         stage_bar(ui, f, t);
+        ui.horizontal(|ui| {
+            let page = &mut app.ui.crops.view.page;
+            for (p, name) in [(Page::Season, "Season"), (Page::Weather, "Weather"), (Page::Soil, "Soil")] {
+                ui.selectable_value(page, p, tl!(name));
+            }
+        });
+        match app.ui.crops.view.page {
+            Page::Season => {}
+            Page::Weather => return super::weatherview::show(app, ui, f, t),
+            Page::Soil => return soil(app, ui, f, t),
+        }
         let wide = ui.available_width() >= 560.0;
         if wide {
             ui.horizontal_top(|ui| {
@@ -713,6 +781,177 @@ fn legend(ui: &mut Ui, i: usize, t: &Tokens) {
     for (s, side) in [(0.0, Align2::LEFT_TOP), (0.5, Align2::CENTER_TOP), (1.0, Align2::RIGHT_TOP)] {
         let v = x.range.0 + (x.range.1 - x.range.0) * f64::from(s);
         p.text(pos2(bar.left() + bar.width() * s, bar.bottom() + 1.0), side, format!("{v:.2}"), FontId::proportional(9.0), t.text_dim);
+    }
+}
+
+// --------------------------------------------------------------------------------- the soil
+
+fn soil(app: &mut RustGisApp, ui: &mut Ui, f: &Field, t: &Tokens) {
+    use super::soil::{self as s, HOW};
+    let Some(k) = app.ui.crops.kept.soils.get(&f.key).cloned() else {
+        if app.ui.crops.soil.busy(&f.key) {
+            ui.horizontal(|ui| {
+                ui.add(egui::Spinner::new().size(12.0));
+                ui.label(RichText::new(tl!("Looking up the soil…")).color(t.text_dim));
+            });
+            return;
+        }
+        if let Some(e) = &app.ui.crops.soil.failed {
+            ui.label(RichText::new(e).color(t.red));
+        }
+        let much = app.ui.crops.soil.downloads(f);
+        ui.horizontal(|ui| {
+            if ui.button(tl!("Look Up the Soil")).clicked() {
+                app.ui.crops.soil.ask(f);
+            }
+            if much {
+                ui.label(RichText::new(tl!("Downloads 11 MB, for every field at once.")).small().color(t.text_dim));
+            }
+        });
+        return;
+    };
+    let crop = f.kind.map_or("", |c| s::crop_name(c.id));
+    let dim = |text: &str| RichText::new(tl!(text)).color(t.text_dim);
+    if !k.kind.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(dim("Soil type"));
+            ui.label(RichText::new(&k.kind).strong());
+            if let Some((short, long)) = s::kind_means(&k.kind) {
+                ui.label(tl!(short)).on_hover_text(tl!(long));
+            }
+        });
+    }
+    let wide = ui.available_width() >= 520.0;
+    let under = app.ui.crops.view.under && k.under.is_some();
+    let g = if under { k.under.unwrap_or(k.top) } else { k.top };
+    let figures = |app: &mut RustGisApp, ui: &mut Ui| {
+        ui.horizontal(|ui| {
+            let u = &mut app.ui.crops.view.under;
+            ui.selectable_value(u, false, tl!("0 to 30 cm"));
+            if k.under.is_some() {
+                ui.selectable_value(u, true, tl!("30 to 60 cm"));
+            }
+        });
+        let one = |v: Option<f64>, d: usize, unit: &str| v.map_or_else(|| "?".to_string(), |v| format!("{v:.d$} {unit}"));
+        let rows: [(&str, String, &str); 7] = [
+            ("Texture", tl!(s::texture(&g)).to_string(), ""),
+            ("Clay, silt, sand", format!("{:.0}, {:.0}, {:.0} %", g.clay, g.silt(), g.sand), ""),
+            ("Acidity (pH)", one(g.ph, 1, ""), g.ph.map_or("", s::acidity)),
+            ("Organic carbon", one(g.carbon, 1, "g/kg"), g.carbon.map_or("", s::carbon)),
+            ("Nitrogen", one(g.nitrogen, 2, "g/kg"), g.nitrogen.map_or("", s::nitrogen)),
+            ("Nutrient holding (CEC)", one(g.holding, 1, "cmol/kg"), g.holding.map_or("", s::holding)),
+            ("", String::new(), ""),
+        ];
+        egui::Grid::new("crops_soil").num_columns(3).spacing(vec2(12.0, 4.0)).show(ui, |ui| {
+            for (name, v, word) in rows.iter().filter(|r| !r.0.is_empty()) {
+                ui.label(dim(name));
+                ui.label(RichText::new(v).strong());
+                let c = match *word {
+                    "Very low" | "Very strongly acid" => t.red,
+                    "Low" | "Strongly acid" | "Alkaline" => t.amber,
+                    _ => t.text_dim,
+                };
+                ui.label(RichText::new(if word.is_empty() { "" } else { tl!(*word) }).color(c));
+                ui.end_row();
+            }
+        });
+    };
+    if wide {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| figures(app, ui));
+            ui.add_space(16.0);
+            triangle(ui, &k, under, t);
+        });
+    } else {
+        figures(app, ui);
+        triangle(ui, &k, under, t);
+    }
+    let advice = s::advice(&k.top, crop);
+    if !advice.is_empty() {
+        ui.add_space(4.0);
+        ui.label(RichText::new(tl!("What to do")).strong());
+        for a in advice {
+            ui.label(format!("• {}", tl!(a)));
+        }
+    }
+    ui.add_space(4.0);
+    ui.label(RichText::new(tl!("Which crops suit it")).strong());
+    let all = s::suits(&k.top);
+    egui::Grid::new("crops_suits").num_columns(3).spacing(vec2(12.0, 3.0)).show(ui, |ui| {
+        for x in &all {
+            let name = RichText::new(tl!(x.name));
+            ui.label(if x.crop == crop { name.strong() } else { name });
+            ui.label(RichText::new(tl!(HOW[x.how])).color([t.green, t.amber, t.red][x.how]));
+            let why: Vec<&str> = x.against.iter().map(|w| tl!(*w)).collect();
+            ui.label(RichText::new(why.join(", ")).small().color(t.text_dim));
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    let mut again = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.menu_button(tl!("Send to ▾"), |ui| {
+            let mut rows = vec![
+                ["Depth", "Texture", "Clay %", "Silt %", "Sand %", "pH", "Carbon g/kg", "Nitrogen g/kg", "CEC cmol/kg"]
+                    .map(str::to_string)
+                    .to_vec(),
+            ];
+            for (depth, g) in [("0-30 cm", Some(k.top)), ("30-60 cm", k.under)] {
+                let Some(g) = g else { continue };
+                let one = |v: Option<f64>, d: usize| v.map_or_else(String::new, |v| format!("{v:.d$}"));
+                let texts = [g.clay, g.silt(), g.sand].map(|v| format!("{v:.0}"));
+                let mut row = vec![depth.to_string(), s::texture(&g).to_string()];
+                row.extend(texts);
+                row.extend([one(g.ph, 1), one(g.carbon, 1), one(g.nitrogen, 2), one(g.holding, 1)]);
+                rows.push(row);
+            }
+            let piece = crate::plotsend::Piece {
+                from: crate::tablemap::From::Sheet(String::new()),
+                title: format!("{}, {}", tl!("Soil"), f.name),
+                caption: tl!("Soil figures from SoilGrids 2.0 (ISRIC); soil type from Crocker, 1962.").to_string(),
+                chart: None,
+                tables: vec![(f.name.clone(), rows)],
+            };
+            crate::plotsend::buttons(app, ui, &|| piece.clone());
+        });
+        again = ui.button(tl!("Look Up Again")).clicked();
+    });
+    ui.label(
+        RichText::new(tl!(
+            "Modelled at 250 m by SoilGrids 2.0 (ISRIC); type by Crocker, 1962. Test the field's own soil before choosing fertilizer."
+        ))
+        .small()
+        .color(t.text_dim),
+    );
+    if again {
+        app.ui.crops.kept.soils.remove(&f.key);
+        app.ui.crops.soil.ask(f);
+    }
+}
+
+/// The two layers in the texture triangle: clay up, sand to the left, silt to the right.
+fn triangle(ui: &mut Ui, k: &super::soil::Soil, under: bool, t: &Tokens) {
+    let (r, resp) = ui.allocate_exact_size(vec2(190.0, 156.0), Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tl!("Texture triangle")));
+    let p = ui.painter_at(r);
+    let (left, right, foot) = (r.left() + 24.0, r.right() - 24.0, r.bottom() - 16.0);
+    let tall = foot - r.top() - 14.0;
+    let at = |clay: f64, silt: f64| pos2(left + (right - left) * ((silt + clay / 2.0) / 100.0) as f32, foot - tall * (clay / 100.0) as f32);
+    p.add(egui::Shape::convex_polygon(vec![at(0.0, 0.0), at(0.0, 100.0), at(100.0, 0.0)], t.input, Stroke::new(1.2, t.text_dim)));
+    for v in [20.0, 40.0, 60.0, 80.0] {
+        let s = Stroke::new(0.5, t.border);
+        p.line_segment([at(v, 0.0), at(v, 100.0 - v)], s);
+        p.line_segment([at(0.0, v), at(100.0 - v, v)], s);
+        p.line_segment([at(0.0, v), at(v, 0.0)], s);
+    }
+    let small = FontId::proportional(10.0);
+    p.text(at(100.0, 0.0) - vec2(0.0, 2.0), Align2::CENTER_BOTTOM, tl!("Clay"), small.clone(), t.text_dim);
+    p.text(at(0.0, 0.0) + vec2(0.0, 3.0), Align2::CENTER_TOP, tl!("Sand"), small.clone(), t.text_dim);
+    p.text(at(0.0, 100.0) + vec2(0.0, 3.0), Align2::CENTER_TOP, tl!("Silt"), small, t.text_dim);
+    for (g, on) in [(k.under.as_ref(), under), (Some(&k.top), !under)] {
+        let Some(g) = g else { continue };
+        let c = if on { t.accent } else { t.text_dim.gamma_multiply(0.6) };
+        p.circle(at(g.clay, g.silt()), if on { 5.0 } else { 3.5 }, c, Stroke::new(1.0, t.text));
     }
 }
 
