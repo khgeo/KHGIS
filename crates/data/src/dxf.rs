@@ -399,12 +399,15 @@ struct Ent {
     layer: String,
     /// The layer's name lower-cased (the table's key), once.
     layer_key: String,
-    /// The colour index (256 BYLAYER, 0 BYBLOCK).
+    /// The colour index (256 BYLAYER, 0 BYBLOCK), with its true colour when it has one
+    /// ([`with_true_color`]).
     color: i64,
     linetype: Option<String>,
     text: Option<String>,
     height: Option<f64>,
     rotation: Option<f64>,
+    /// Where a text lies from its point: which of its places the point is ([`text_align`]).
+    align: Option<&'static str>,
     /// In paper space (a layout), not the model (group 67).
     paper: bool,
     shape: Shape,
@@ -1176,6 +1179,73 @@ fn color_magnitude(color: i64) -> Result<i64> {
 }
 
 /// Reads the records of each section.
+/// A direction in degrees as a block's placing turns it.
+fn turned(xf: &Xf, degrees: f64) -> f64 {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (o, p) = (xf.apply([0.0; 3]), xf.apply([cos, sin, 0.0]));
+    let turn = (p[1] - o[1]).atan2(p[0] - o[0]).to_degrees();
+    // As it was, but for rounding, where the block isn't turned.
+    if (turn - degrees).rem_euclid(360.0).min((degrees - turn).rem_euclid(360.0)) < 1e-9 { degrees } else { turn.rem_euclid(360.0) }
+}
+
+/// Which place of a text its point is: "left", "center" or "right" of its baseline, or of its top
+/// ("top left") or middle ("middle left").
+fn text_align(kind: &str, g: &G) -> Option<&'static str> {
+    const PLACES: [[&str; 3]; 3] =
+        [["top left", "top center", "top right"], ["middle left", "middle center", "middle right"], ["left", "center", "right"]];
+    let (row, column) = match kind {
+        "MTEXT" => {
+            let n = usize::try_from(g.i(71).unwrap_or(1)).ok().filter(|n| (1..=9).contains(n)).unwrap_or(1) - 1;
+            (n / 3, n % 3)
+        }
+        "TEXT" | "ATTRIB" | "ATTDEF" => {
+            let (across, up) = (g.i(72).unwrap_or(0), if kind == "TEXT" { g.i(73) } else { g.i(74) });
+            let row = match up {
+                Some(3) => 0,
+                Some(2) => 1,
+                _ => 2,
+            };
+            match across {
+                1 => (row, 1),
+                2 => (row, 2),
+                // In the middle both ways.
+                4 => (1, 1),
+                _ => (row, 0),
+            }
+        }
+        _ => return None,
+    };
+    PLACES.get(row)?.get(column).copied()
+}
+
+/// A text's turn in degrees; an MTEXT may give it as a direction.
+fn text_turn(kind: &str, g: &G) -> Option<f64> {
+    match kind {
+        "MTEXT" => g.f(50).or_else(|| g.pt(11).map(|d| d[1].atan2(d[0]).to_degrees())),
+        "TEXT" | "ATTRIB" | "ATTDEF" => g.f(50),
+        _ => None,
+    }
+}
+
+/// A colour index with a true colour (group 420) kept above its 16 bits, one more than its value.
+fn with_true_color(index: i64, rgb: Option<i64>) -> i64 {
+    match rgb {
+        Some(c) if (0..=0xFFFF).contains(&index) => (((c & 0xFF_FFFF) + 1) << 16) | (if index == 256 { 7 } else { index }),
+        _ => index,
+    }
+}
+
+/// A colour as `#rrggbb`: its true one, else its index's.
+fn hex(color: i64) -> String {
+    let (index, rgb) = (color & 0xFFFF, color >> 16);
+    if rgb > 0 {
+        return format!("#{:06x}", (rgb - 1) & 0xFF_FFFF);
+    }
+    let of = i16::try_from(index).ok().and_then(|i| acadrust::types::Color::from_index(i).rgb());
+    let (r, g, b) = of.unwrap_or((255, 255, 255));
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
 fn drawing(records: &[Record]) -> Result<Drawing> {
     let mut d =
         Drawing { layers: HashMap::new(), blocks: HashMap::new(), entities: Vec::new(), lost: BTreeMap::new(), block_lost: HashMap::new() };
@@ -1204,7 +1274,7 @@ fn drawing(records: &[Record]) -> Result<Drawing> {
         match section {
             "TABLES" if r.kind == "LAYER" => {
                 if let Some(name) = g.s(2).map(str::trim) {
-                    let color = g.i(62).map(color_magnitude).transpose()?.unwrap_or(7);
+                    let color = with_true_color(g.i(62).map(color_magnitude).transpose()?.unwrap_or(7), g.i(420));
                     d.layers.insert(name.to_ascii_lowercase(), (name.to_string(), color, g.s(6).map(str::trim).unwrap_or("").to_string()));
                 }
             }
@@ -1289,12 +1359,13 @@ fn drawing(records: &[Record]) -> Result<Drawing> {
                     kind,
                     layer: g.s(8).map(str::trim).unwrap_or("0").to_string(),
                     layer_key: g.s(8).map(str::trim).unwrap_or("0").to_ascii_lowercase(),
-                    color: g.i(62).unwrap_or(256),
+                    color: with_true_color(g.i(62).unwrap_or(256), g.i(420)),
                     linetype: g.s(6).map(|s| s.trim().to_string()),
                     text,
                     paper: g.i(67) == Some(1),
                     height: if matches!(kind, "TEXT" | "MTEXT" | "ATTRIB" | "ATTDEF") { g.f(40) } else { None },
-                    rotation: if matches!(kind, "TEXT" | "MTEXT" | "ATTRIB" | "ATTDEF") { g.f(50) } else { None },
+                    rotation: text_turn(kind, &g),
+                    align: text_align(kind, &g),
                     shape,
                     loss,
                 };
@@ -1364,6 +1435,8 @@ fn fields() -> Vec<Field> {
         Field::new("block", FieldType::Text),
         Field::new("elevation", FieldType::Double),
         Field::new("paperspace", FieldType::Boolean),
+        Field::new("rgb", FieldType::Text),
+        Field::new("align", FieldType::Text),
     ]
 }
 
@@ -1499,6 +1572,7 @@ fn emit(
                             text: matches!(s, Shape::Point(_)).then(|| ins.fallback_text.clone()).flatten(),
                             height: None,
                             rotation: None,
+                            align: None,
                             paper: e.paper,
                             shape: s.clone(),
                             loss: PathLoss::default(),
@@ -1631,14 +1705,17 @@ fn emit(
         let attrs = vec![
             Value::Text(layer.to_string()),
             Value::Text(e.kind.to_string()),
-            Value::Int(color),
+            Value::Int(color & 0xFFFF),
             linetype().map(|l| Value::Text(l.to_string())).unwrap_or_default(),
             e.text.clone().map(Value::Text).unwrap_or_default(),
             e.height.map(Value::Float).unwrap_or_default(),
-            e.rotation.map(Value::Float).unwrap_or_default(),
+            // Turned with the block it is in.
+            e.rotation.map(|r| if from.block.is_some() { turned(xf, r) } else { r }).map(Value::Float).unwrap_or_default(),
             from.block.map(|b| Value::Text(b.to_string())).unwrap_or_default(),
             first.map(|p| p[2]).filter(|z| z.is_finite()).map(Value::Float).unwrap_or_default(),
             Value::Bool(e.paper || from.paper),
+            Value::Text(hex(color)),
+            e.align.map(|a| Value::Text(a.to_string())).unwrap_or_default(),
         ];
         let ds = match target {
             0 => &mut out.points,

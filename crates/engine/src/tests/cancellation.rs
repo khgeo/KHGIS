@@ -165,6 +165,7 @@ pub(super) fn long_commands(boundaries: bool) {
             "share.exportTable",
             json!({"table": "ranks", "path": out("ranks.csv"), "sort": [{"field": "score", "descending": true}], "limit": 1}),
         ),
+        ("share.exportCad", json!({"layers": ["Cities"], "path": out("cities.dxf")})),
         ("share.exportRaster", json!({"layer": dem, "path": out("dem.tif")})),
         ("share.exportMap", json!({"path": out("map.png"), "width": 64, "height": 48})),
         ("map.exportOrbit", json!({"path": out("orbit.zip"), "frames": 3, "width": 64, "height": 64, "dpi": 48})),

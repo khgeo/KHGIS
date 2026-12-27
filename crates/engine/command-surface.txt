@@ -104,7 +104,7 @@ edit.addFeature layer? table? geometry attributes? template?
 edit.addField layer? table? name type
 edit.addPoint x y crs? layer? name?
 edit.applyShapeConversion preview confirm
-edit.array rows? columns? dx? dy? turn?
+edit.array rows? columns? dx? dy? turn? count? center? sweep? rotate?
 edit.boxInfo layer? row
 edit.calculateField layer? table? field expression
 edit.calculateGeometry layer? field create overwrite property unit epsg? scope

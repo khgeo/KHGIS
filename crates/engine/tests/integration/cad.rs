@@ -112,3 +112,53 @@ fn a_map_is_saved_as_a_drawing_that_opens_again() {
     assert_eq!(out["features"], 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_drawing_opens_in_its_own_colours_with_its_texts() {
+    // A red line on a layer in a true colour, and a text to the right of its point.
+    let pairs = [
+        (0, "SECTION"),
+        (2, "TABLES"),
+        (0, "LAYER"),
+        (2, "Canal"),
+        (62, "5"),
+        (420, "255"),
+        (0, "ENDSEC"),
+        (0, "SECTION"),
+        (2, "ENTITIES"),
+        (0, "LINE"),
+        (8, "Canal"),
+        (10, "489100"),
+        (20, "1276700"),
+        (11, "489200"),
+        (21, "1276700"),
+        (0, "LINE"),
+        (8, "0"),
+        (62, "1"),
+        (10, "489100"),
+        (20, "1276710"),
+        (11, "489200"),
+        (21, "1276710"),
+        (0, "TEXT"),
+        (8, "0"),
+        (10, "489100"),
+        (20, "1276720"),
+        (40, "2.5"),
+        (50, "30"),
+        (1, "Pump"),
+        (0, "ENDSEC"),
+        (0, "EOF"),
+    ];
+    let text: String = pairs.iter().map(|(c, v)| format!("{c}\n{v}\n")).collect();
+    let mut s = Session::new(Project::new("cad"));
+    s.run("layer.addDataText", &json!({"fileName": "c.dxf", "text": text, "crs": "EPSG:32648"})).unwrap();
+    let lines = s.map().layer_by_name("c lines").unwrap();
+    let styler = lines.styler(None);
+    let of = |r: usize| (styler.symbol(r).stroke.r(), styler.symbol(r).stroke.g(), styler.symbol(r).stroke.b());
+    assert_eq!((of(0), of(1)), ((0, 0, 255), (255, 0, 0)));
+    let points = s.map().layer_by_name("c points").unwrap();
+    assert!(points.labels.enabled && points.labels.classes.iter().any(|c| c.name == "left"));
+    // 2.5 m is 2.54 mm of capitals at about 1:984.
+    assert!((points.reference_scale.unwrap() - 984.25).abs() < 0.1);
+    assert!(points.styler(None).symbol(0).size == 0.0, "a text isn't a dot too");
+}

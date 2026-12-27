@@ -2430,7 +2430,9 @@ pub(crate) fn add_data(s: &mut Session, p: &Value) -> CmdResult {
         if let Some(crs) = ps(p, "crs").map(str::trim).filter(|c| !c.is_empty()) {
             super::say_crs_note(s, crs);
         }
-        return add_reads(s, p, &full, reads, Vec::new(), None);
+        let added = add_reads(s, p, &full, reads, Vec::new(), None)?;
+        super::cad::dress(s, &added);
+        return Ok(added);
     }
     if rustgis_data::io::is_multi_layer_name(path) {
         // A file read ahead on the desktop ([`read_ahead_whole`]): add the prepared layers without
@@ -3081,7 +3083,9 @@ pub(crate) fn add_layers(s: &mut Session, p: &Value, file_name: &str, bytes: &[u
         },
     };
     if dxf {
-        return add_reads(s, p, file_name, reads, overlays, zoom);
+        let added = add_reads(s, p, file_name, reads, overlays, zoom)?;
+        super::cad::dress(s, &added);
+        return Ok(added);
     }
     let whole = rustgis_data::io::is_city_model(file_name, bytes) || rustgis_data::osm::looks_like_osm_pbf(bytes);
     add_picked(s, p, file_name, reads, whole, overlays, zoom)

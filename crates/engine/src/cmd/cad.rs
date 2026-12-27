@@ -42,7 +42,7 @@ pub fn commands() -> Vec<C> {
     vec![
         C::new("share.exportCad", "Export CAD Drawing", "Publish › Output", |s, p| super::exports::write_here(s, p, "share.exportCad")).roles(&[]).effects(none.with(crate::policy::Effect::Files))
             .view()
-            .params(r#"{"path": "*.dxf|*.dwg", "layers"?: [name|id] (default: every feature layer shown), "crs"?: "the drawing's coordinate system, EPSG:… (default: the map's when it is in metres, else the UTM zone of the features)", "labels"?: "bool: labels as text, on layers of their own (default true)", "fills"?: "bool: polygons filled as on the map (default false: outlines)", "textHeight"?: "in the drawing's units (default: as large as on the map now)"} → {"path", "layers", "features", "crs"}. A field named z, elevation, elev, alt or contour gives each feature its height"#),
+            .params(r#"{"path": "*.dxf|*.dwg", "layers"?: [name|id] (default: every feature layer shown), "crs"?: "the drawing's coordinate system, EPSG:… (default: the map's when it is in metres, else the UTM zone of the features)", "labels"?: "bool: labels as text, on layers of their own (default true)", "fills"?: "bool: polygons filled as on the map (default false: outlines)", "textHeight"?: "in the drawing's units (default: as large as on the map now)"} A field named z, elevation, elev, alt or contour gives each feature its height"#),
         C::new("edit.offset", "Offset", "Edit › CAD", offset).roles(&[]).effects(none)
             .when(need_editable_selection)
             .params(r#"{"distance": number, "side"?: "left"|"right" (of a line's direction)|"out"|"in" (of a polygon)|"both", "towards"?: [lon, lat] (the side that place is on), "copies"?: number (each a distance further; default 1), "keep"?: "bool (default true); false moves the feature there instead of copying it", "units"?: "Meters"|"Feet"|"Kilometers"|"Miles"}"#),
@@ -51,7 +51,7 @@ pub fn commands() -> Vec<C> {
             .params(r#"{"from": [lon, lat], "to": [lon, lat] (the line they are mirrored over), "keep"?: "bool: the originals stay (default true)"}"#),
         C::new("edit.array", "Array", "Edit › CAD", array).roles(&[]).effects(none)
             .when(need_editable_selection)
-            .params(r#"{"rows"?: number, "columns"?: number, "dx"?: metres between columns (east), "dy"?: metres between rows (north), "turn"?: degrees the grid is turned, anticlockwise} or {"count": number, "center": [lon, lat], "sweep"?: degrees the copies go round (default 360), "rotate"?: "bool: each turned with it (default true)"}; the originals are the first"#),
+            .params(r#"{"rows"?: number, "columns"?: number, "dx"?: metres between columns (east), "dy"?: metres between rows (north), "turn"?: degrees the grid is turned, anticlockwise, "count"?: how many go round a place instead, "center"?: [lon, lat] (that place), "sweep"?: degrees the copies go round (default 360), "rotate"?: "bool: each turned with it (default true)"}; the originals are the first"#),
         C::new("edit.fillet", "Fillet", "Edit › CAD", |s, p| corner(s, p, true)).roles(&[]).effects(none)
             .when(need_editable)
             .params(r#"{"radius": number (0: a sharp corner), "at"?: [lon, lat] (the corner nearest it, of the layer's line or polygon there; default: every corner of those selected), "layer"?, "units"?}; two lines selected are made one, met at that corner"#),
@@ -65,7 +65,7 @@ pub fn commands() -> Vec<C> {
             .when(need_editable)
             .params(r#"{"at": [lon, lat] (by the end of the line to carry on), "layer"?} carries it on to the first line or outline shown ahead of it"#),
         C::new("edit.dimension", "Dimension", "Edit › CAD", dimension).roles(&[]).effects(none)
-            .params(r#"{"from": [lon, lat], "to": [lon, lat], "through"?: [lon, lat] (where its line goes), "kind"?: "aligned" (default)|"horizontal"|"vertical", "tick"?: metres} draws it in the layer Dimensions, made when there is none → {"layer", "row", "length"}"#),
+            .params(r#"{"from": [lon, lat], "to": [lon, lat], "through"?: [lon, lat] (where its line goes), "kind"?: "aligned" (default)|"horizontal"|"vertical", "tick"?: metres} draws it in the layer Dimensions, made when there is none"#),
     ]
 }
 
@@ -191,21 +191,20 @@ fn make(s: &mut Session, id: u32, plane: &Plane, mut e: Edit) -> Result<Vec<usiz
     e.gone.dedup();
     let after = |row: usize| row - e.gone.iter().filter(|g| **g < row).count();
     for (row, g) in put {
-        let feature = l.dataset.features.get_mut(row).ok_or("no such row")?;
-        let before = feature.clone();
-        feature.geometry = Some(g);
+        let before = l.dataset.features.row(row).ok_or("no such row")?.to_feature();
+        l.dataset.features.set_geometry(row, Some(g));
         changes.push(Change { before: Some(before), row: Some(after(row)) });
         rows.push(after(row));
     }
     for (from, g) in add {
-        let attrs = l.dataset.features.get(from).ok_or("no such row")?.attrs.clone();
+        let attrs = l.dataset.features.row(from).ok_or("no such row")?.values().cloned().collect();
         l.dataset.push(Some(g), attrs);
         let row = after(l.dataset.features.len() - 1);
         changes.push(Change { before: None, row: Some(row) });
         rows.push(row);
     }
     for r in e.gone.iter().rev() {
-        changes.push(Change { before: Some(l.dataset.features.remove(*r)), row: None });
+        changes.push(Change { before: l.dataset.features.remove_row(*r), row: None });
     }
     l.selection.clone_from(&rows);
     l.touch_geometry();
@@ -808,7 +807,7 @@ fn drawing_work(s: &Session, p: &Value, layers: Vec<rustgis_map::Layer>) -> Resu
                 format!("{path}: {lost} feature(s) have a place {} can't hold, so were left out", crs.label()),
             ));
         }
-        notes.push(format!("Exported {path} in {}", crs.label()));
+        notes.push(format!("Exported {path}"));
         Ok(Wrote {
             answer: json!({"path": path, "layers": made.len(), "features": features, "crs": crs.label()}),
             diagnostics: Vec::new(),
@@ -867,6 +866,79 @@ fn label_place(g: &Geometry, high: f64) -> Option<(Coord, f64)> {
         _ => {
             let c = g.label_point()?;
             Some((Coord::new(c.x, c.y + high * 1.1), 0.0))
+        }
+    }
+}
+
+/// Draws a drawing's layers as it does: in its own colours (its white, for a black screen, in
+/// black), its texts written out as tall as they are on the ground, at their angle.
+pub(super) fn dress(s: &mut Session, added: &Value) {
+    let ids: Vec<u32> = added["layers"].as_array().into_iter().flatten().filter_map(|v| u32::try_from(v.as_u64()?).ok()).collect();
+    for id in ids {
+        let Some(l) = s.map_mut().layer_mut(id) else { continue };
+        if l.dataset.field_index("rgb").is_none() {
+            continue;
+        }
+        let ink = "CASE WHEN rgb = '#ffffff' THEN '#202020' ELSE rgb END".to_string();
+        l.symbol_by.stroke = Some(ink.clone());
+        match l.geometry_type() {
+            GeometryType::Point => {
+                l.symbol_by.fill = Some(ink.clone());
+                // A text is its words, not a dot where it begins.
+                l.symbol_by.size = Some("CASE WHEN text IS NULL THEN 4 ELSE 0 END".into());
+                let mut heights: Vec<f64> = l
+                    .dataset
+                    .field_index("height")
+                    .map(|f| (0..l.dataset.features.len()).filter_map(|r| l.dataset.value(r, f).as_f64()).filter(|h| *h > 0.0).collect())
+                    .unwrap_or_default();
+                heights.sort_by(f64::total_cmp);
+                l.labels.enabled = true;
+                let c = &mut l.labels.default;
+                (c.field, c.placement, c.halo) = ("text".into(), rustgis_map::LabelPlacement::Center, false);
+                c.show_all = true;
+                c.by.color = Some(ink);
+                c.by.angle = Some("CASE WHEN rotation IS NULL THEN 0 ELSE 0 - rotation END".into());
+                if let Some(mid) = heights.get(heights.len() / 2).copied()
+                    && rustgis_analysis::works_in(l.dataset.coord_crs())
+                {
+                    // Ten points, 2.54 mm of capitals, for the middling text at the scale it has them.
+                    let unit = l.dataset.coord_crs().unit_and_axes().0;
+                    l.reference_scale = Some((mid * unit / 0.002_54).clamp(1.0, 1e8));
+                    c.by.size = Some(format!("CASE WHEN height IS NULL THEN 10 ELSE height * {} END", 10.0 / mid));
+                }
+                // Each text from the place of it its point is, as far as the drawing has them.
+                let used: std::collections::BTreeSet<String> = l
+                    .dataset
+                    .field_index("align")
+                    .map(|f| (0..l.dataset.features.len()).map(|r| l.dataset.value(r, f).to_string()).collect())
+                    .unwrap_or_default();
+                use rustgis_map::LabelPlacement as At;
+                let places = [
+                    ("left", At::AboveRight),
+                    ("center", At::Above),
+                    ("right", At::AboveLeft),
+                    ("middle left", At::Right),
+                    ("middle right", At::Left),
+                    ("top left", At::BelowRight),
+                    ("top center", At::Below),
+                    ("top right", At::BelowLeft),
+                ];
+                let classes = places.into_iter().filter(|(a, _)| used.contains(*a)).map(|(a, placement)| rustgis_map::LabelClass {
+                    name: a.to_string(),
+                    where_: Some(format!("align = '{a}'")),
+                    placement,
+                    ..l.labels.default.clone()
+                });
+                l.labels.classes = classes.collect();
+                l.labels.default.where_ = Some("align IS NULL OR align = 'middle center'".into());
+            }
+            GeometryType::Polyline => {
+                l.renderer = rustgis_map::Renderer::Single(rustgis_map::Symbol { stroke_width: 1.0, ..l.renderer.base_symbol() });
+            }
+            GeometryType::Polygon => {
+                l.symbol_by.fill = Some("CASE WHEN rgb = '#ffffff' THEN '#20202030' ELSE rgb || '99' END".into());
+            }
+            GeometryType::None => {}
         }
     }
 }

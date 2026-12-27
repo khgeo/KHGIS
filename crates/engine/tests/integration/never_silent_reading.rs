@@ -815,12 +815,12 @@ fn check_workbook(ds: &rustgis_engine::data::Dataset, short_cells: bool) -> std:
     Ok(())
 }
 
-/// The height pair keeps the same XY and all ten DXF attributes; only the second Z is lost.
+/// The height pair keeps the same XY and all its DXF attributes; only the second Z is lost.
 fn check_dxf_height(ds: &rustgis_engine::data::Dataset) -> std::io::Result<()> {
     use rustgis_engine::data::{Geometry, Value};
     use rustgis_engine::geom::Coord;
     let names: Vec<&str> = ds.fields.iter().map(|f| f.name.as_str()).collect();
-    if names != ["layer", "entity", "color", "linetype", "text", "height", "rotation", "block", "elevation", "paperspace"]
+    if names != ["layer", "entity", "color", "linetype", "text", "height", "rotation", "block", "elevation", "paperspace", "rgb", "align"]
         || ds.features.len() != 1
         || ds.features[0].geometry != Some(Geometry::Line(vec![vec![Coord::new(0.0, 0.0), Coord::new(1.0, 1.0)]]))
         || ds.features[0].attrs
@@ -835,6 +835,8 @@ fn check_dxf_height(ds: &rustgis_engine::data::Dataset) -> std::io::Result<()> {
                 Value::Null,
                 Value::Float(5.0),
                 Value::Bool(false),
+                Value::Text("#ffffff".into()),
+                Value::Null,
             ]
     {
         return Err(std::io::Error::other(format!("DXF height fixture retained unexpected data: {ds:?}")));
@@ -853,7 +855,7 @@ fn check_dxf_vertex(ds: &rustgis_engine::data::Dataset, lossy: bool) -> std::io:
     }
     points.push(Coord::new(2.0, 2.0));
     let names: Vec<&str> = ds.fields.iter().map(|f| f.name.as_str()).collect();
-    if names != ["layer", "entity", "color", "linetype", "text", "height", "rotation", "block", "elevation", "paperspace"]
+    if names != ["layer", "entity", "color", "linetype", "text", "height", "rotation", "block", "elevation", "paperspace", "rgb", "align"]
         || ds.features.len() != 1
         || ds.held_in != Crs::LonLat
         || ds.zm_dropped
@@ -870,6 +872,8 @@ fn check_dxf_vertex(ds: &rustgis_engine::data::Dataset, lossy: bool) -> std::io:
                 Value::Null,
                 Value::Float(0.0),
                 Value::Bool(false),
+                Value::Text("#ffffff".into()),
+                Value::Null,
             ]
     {
         return Err(std::io::Error::other(format!("DXF vertex fixture retained unexpected data: {ds:?}")));
