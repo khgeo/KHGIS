@@ -302,41 +302,4 @@ mod tests {
         let taken: Vec<bool> = p.fields.iter().map(|k| *k == of(40.0)).collect();
         assert_eq!(p.all(&taken, 0.6).len(), 2);
     }
-
-    /// Reads a picture of one's own (`FIELD_PICTURE`), and draws what is found over it beside it.
-    #[test]
-    fn a_picture_given_is_cut_into_fields() {
-        let Ok(path) = std::env::var("FIELD_PICTURE") else { return };
-        let mut im = image::open(&path).unwrap().to_rgb8();
-        let rgb: Vec<[u8; 3]> = im.pixels().map(|p| p.0).collect();
-        let (w, h) = (im.width() as usize, im.height() as usize);
-        let clock = web_time::Instant::now();
-        let net = super::super::net::model().unwrap().unwrap();
-        let mut r = super::super::net::Reading::start(net, std::sync::Arc::new(rgb), w, None).unwrap();
-        let seen = loop {
-            if let Some(s) = r.poll() {
-                break s.unwrap();
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        };
-        eprintln!("read {} pieces: {:?}", r.all(), clock.elapsed());
-        let clock = web_time::Instant::now();
-        let p = Parcels::new(&seen, 0.25);
-        eprintln!("cut: {:?}", clock.elapsed());
-        let clock = web_time::Instant::now();
-        let all = p.all(&vec![false; w * h], 0.58);
-        eprintln!("{} of {} fields outlined: {:?}", all.len(), p.boxes().len(), clock.elapsed());
-        for s in all.iter().flat_map(|r| r.windows(2)) {
-            let n = (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]).ceil().max(1.0);
-            for k in 0..=(2.0 * n) as usize {
-                let q = [0, 1].map(|c| s[0][c] + (s[1][c] - s[0][c]) * k as f64 / (2.0 * n));
-                if let Some(p) = im.get_pixel_mut_checked(q[0] as u32, q[1] as u32) {
-                    p.0 = [255, 220, 0];
-                }
-            }
-        }
-        im.save(format!("{path}.fields.png")).unwrap();
-        std::fs::write(format!("{path}.labels"), p.fields.iter().flat_map(|k| k.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
-        std::fs::write(format!("{path}.edge"), seen.edge.iter().flat_map(|k| k.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
-    }
 }
