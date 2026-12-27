@@ -1,7 +1,8 @@
-//! The map's right-click menu: the clicked coordinate (a click copies it), quick actions on the
-//! place, Quick Analysis tools run there, and the place in Google Maps or Google Earth.
+//! The map's right-click menu: the clicked coordinate (a click copies it), what can be made
+//! there, quick actions on the place, Quick Analysis tools run there, and the place in Google Maps or Google Earth.
 
 use egui::Ui;
+use rustgis_engine::data::GeometryType;
 use rustgis_engine::geom::Coord;
 use serde_json::json;
 
@@ -163,7 +164,19 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
         }
         ui.separator();
     }
-    ui.label(egui::RichText::new(tl!("Quick actions")).small().weak());
+    submenu_row(ui, "point_tool", tl!("Create Here"), |ui| create_here(app, ui, c));
+    if menu_row(ui, "identify", tl!("What's Here"), "", true).on_hover_text(tl!("What the layers hold at this place")).clicked() {
+        crate::mapview::identify_at(app, c);
+        if app.map.popup.is_none() {
+            app.session.notify(tl!("No layer has anything here"), false);
+        }
+        ui.close();
+    }
+    if menu_row(ui, "measure", tl!("Measure From Here"), "", true).clicked() {
+        draw_from(app, "measure", c);
+        ui.close();
+    }
+    ui.separator();
     if menu_row(ui, "copy", tl!("Copy As GeoJSON"), "", true).clicked() {
         ui.ctx().copy_text(point_geojson(c));
         ui.close();
@@ -177,16 +190,27 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
         run(app, "map.goToXY", json!({"lon": c.x, "lat": c.y, "scale": scale}));
         ui.close();
     }
-    if menu_row(ui, "directions", tl!("Directions To Here"), "", true).clicked() {
-        crate::navui::seed(app, None, c);
-        ui.close();
-    }
-    if menu_row(ui, "directions", tl!("Directions From Here"), "", true).clicked() {
-        crate::navui::seed(app, Some(0), c);
-        ui.close();
-    }
+    submenu_row(ui, "directions", tl!("Directions"), |ui| {
+        for (label, at) in [("Directions To Here", None), ("Directions From Here", Some(0))] {
+            if menu_row(ui, "directions", tl!(label), "", true).clicked() {
+                crate::navui::seed(app, at, c);
+                ui.close();
+            }
+        }
+    });
     ui.separator();
     submenu_row(ui, "tools", tl!("Quick Analysis"), |ui| quick_analysis(app, ui, c));
+    ui.separator();
+    if menu_row(ui, "add_data", tl!("Add Data…"), "", true).clicked() {
+        run(app, "ui.addData", serde_json::Value::Null);
+        ui.close();
+    }
+    submenu_row(ui, "basemap", tl!("Basemap"), |ui| {
+        egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+            let now = crate::panes::basemap_name(app);
+            crate::panes::basemap_menu(app, ui, &now);
+        });
+    });
     ui.separator();
     let zoom = web_zoom(app.session.map().ground_res(), app.session.map().center_lonlat().y);
     if menu_row(ui, "map", tl!("View In Google Maps"), "", true).clicked() {
@@ -211,6 +235,137 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
     }
     if menu_row(ui, "globe_view", tl!("View In Google Earth"), "", true).clicked() {
         app.ui.open_url = Some(google_earth_url(c, zoom));
+        ui.close();
+    }
+}
+
+/// The plots of a field survey: a side's length, metres.
+const PLOTS: [f64; 5] = [10.0, 20.0, 30.0, 50.0, 100.0];
+/// The layer the plots are kept in.
+const PLOT_LAYER: &str = "Sample Plots";
+
+/// The active layer, when a new shape of kind `of` can be drawn in it.
+fn drawn_in(app: &RustGisApp, of: GeometryType) -> Option<(u32, String)> {
+    let l = app.session.active_layer.and_then(|id| app.session.map().layer(id))?;
+    rustgis_engine::cmd::edit::accepts_drawing(l, of).then(|| (l.id, l.name.clone()))
+}
+
+/// Turns editing on, which adding a shape needs.
+fn editing(app: &mut RustGisApp) {
+    if !app.session.map().editing.settings.enabled {
+        run(app, "edit.enable", json!({"on": true}));
+    }
+}
+
+/// Takes a drawing tool up with its first point at `c`.
+fn draw_from(app: &mut RustGisApp, tool: &str, c: Coord) {
+    if let Err(e) = app.run("tool.set", json!({"tool": tool})) {
+        app.session.notify(e, true);
+        return;
+    }
+    app.map.start_sketch(c);
+}
+
+/// A line or an area drawn from `c` on: in the active layer where it is one, else in a new one.
+fn draw_feature(app: &mut RustGisApp, of: GeometryType, c: Coord) {
+    let (template, tool) = if of == GeometryType::Polyline { ("lines", "createLine") } else { ("polygons", "createPolygon") };
+    if drawn_in(app, of).is_none()
+        && let Err(e) = app.run("layer.template", json!({"template": template}))
+    {
+        app.session.notify(e, true);
+        return;
+    }
+    editing(app);
+    draw_from(app, tool, c);
+}
+
+/// The corners of a square `side` metres across about `c`, its sides north and east.
+fn square(c: Coord, side: f64) -> Vec<[f64; 2]> {
+    // Metres to a degree at this latitude (WGS 84).
+    let lat = c.y.to_radians();
+    let north = 111_132.92 - 559.82 * (2.0 * lat).cos() + 1.175 * (4.0 * lat).cos();
+    let east = (111_412.84 * lat.cos() - 93.5 * (3.0 * lat).cos()).max(1.0);
+    let (x, y) = (side / 2.0 / east, side / 2.0 / north);
+    [(-x, -y), (x, -y), (x, y), (-x, y), (-x, -y)].iter().map(|d| [c.x + d.0, c.y + d.1]).collect()
+}
+
+/// A square plot about `c`, numbered on in the Sample Plots layer.
+fn plot(app: &mut RustGisApp, c: Coord, side: f64) -> Result<(), String> {
+    let layer = match app.session.map().layer_by_name(PLOT_LAYER) {
+        Some(l) if rustgis_engine::cmd::edit::accepts_drawing(l, GeometryType::Polygon) => json!(l.id),
+        _ => {
+            let fields = json!([
+                {"name": "plot", "type": "integer", "alias": "Plot"},
+                {"name": "side_m", "type": "double", "alias": "Side (m)"},
+                {"name": "area_m2", "type": "double", "alias": "Area (m²)"},
+                {"name": "notes", "type": "text", "alias": "Notes"}
+            ]);
+            app.run("layer.create", json!({"name": PLOT_LAYER, "geometry": "polygon", "fields": fields}))?["layer"].clone()
+        }
+    };
+    editing(app);
+    let n = layer.as_u64().and_then(|id| app.session.map().layer(u32::try_from(id).ok()?)).map_or(0, |l| l.dataset.features.len());
+    let shape = json!({"type": "Polygon", "coordinates": [square(c, side)]});
+    let attributes = json!({"plot": n + 1, "side_m": side, "area_m2": side * side});
+    app.run("edit.addFeature", json!({"layer": layer, "geometry": shape, "attributes": attributes})).map(|_| ())
+}
+
+/// Create Here: a point, a line or an area from this place on, a sample plot, a text, a new layer,
+/// the copied features and a bookmark.
+fn create_here(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
+    ui.set_min_width(210.0);
+    for (icon, of, new, into) in [
+        ("point_tool", GeometryType::Point, "Point", "Point in {layer}"),
+        ("line_tool", GeometryType::Polyline, "Line From Here", "Line in {layer}"),
+        ("polygon_tool", GeometryType::Polygon, "Polygon From Here", "Polygon in {layer}"),
+    ] {
+        let layer = drawn_in(app, of);
+        let label = layer.as_ref().map_or_else(|| tl!(new).to_string(), |l| i18n::fmt(into, &[("layer", &l.1)]));
+        let r = menu_row(ui, icon, &label, "", true);
+        let r = if layer.is_none() { r.on_hover_text(tl!("In a new layer; choose a layer in Layers to draw in that one")) } else { r };
+        if r.clicked() {
+            if of == GeometryType::Point {
+                editing(app);
+                run(app, "edit.addPoint", json!({"x": c.x, "y": c.y}));
+            } else {
+                draw_feature(app, of, c);
+            }
+            ui.close();
+        }
+    }
+    submenu_row(ui, "g_rect", tl!("Sample Plot"), |ui| {
+        ui.set_min_width(130.0);
+        for side in PLOTS {
+            let label = if side == 100.0 { "100 × 100 m (1 ha)".to_string() } else { format!("{side} × {side} m") };
+            if menu_row(ui, "", &label, "", true).clicked() {
+                if let Err(e) = plot(app, c, side) {
+                    app.session.notify(e, true);
+                }
+                ui.close();
+            }
+        }
+    });
+    if menu_row(ui, "g_text", tl!("Text"), "", true).clicked() {
+        let text = app.ui.dynamic_text;
+        if let Err(e) = crate::graphicformat::place(app, c.x, c.y, text) {
+            app.session.notify(e, true);
+        }
+        ui.close();
+    }
+    ui.separator();
+    if menu_row(ui, "polygon_layer", tl!("New Layer…"), "", true)
+        .on_hover_text(tl!("Choose its shapes, fields, coordinate system and file"))
+        .clicked()
+    {
+        crate::newlayer::open(app, "");
+        ui.close();
+    }
+    if menu_row(ui, "paste", tl!("Paste Features"), "", app.session.clipboard.is_some()).clicked() {
+        run(app, "edit.paste", serde_json::Value::Null);
+        ui.close();
+    }
+    if menu_row(ui, "bookmark_new", tl!("Bookmark This View"), "", true).clicked() {
+        run(app, "bookmark.add", json!({}));
         ui.close();
     }
 }
@@ -277,6 +432,29 @@ fn quick_analysis(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Create Here makes a layer when the active one isn't of the shape, and draws in it after.
+    #[test]
+    fn shapes_are_made_where_clicked() {
+        let mut app = RustGisApp::with_sample();
+        app.run("project.new", serde_json::Value::Null).unwrap();
+        let c = Coord::new(104.9, 11.56);
+        assert_eq!(drawn_in(&app, GeometryType::Polyline), None);
+        draw_feature(&mut app, GeometryType::Polyline, c);
+        assert_eq!(app.session.tool, rustgis_engine::Tool::CreateLine);
+        assert_eq!(app.map.sketch_len(), 1);
+        assert_eq!(drawn_in(&app, GeometryType::Polyline).map(|l| l.1), Some("Lines".to_string()));
+        draw_feature(&mut app, GeometryType::Polyline, c);
+        assert_eq!((app.session.map().layers.len(), app.map.sketch_len()), (1, 1));
+        // Plots are numbered in one layer, and as large as they say.
+        plot(&mut app, c, 100.0).unwrap();
+        plot(&mut app, Coord::new(104.91, 11.56), 20.0).unwrap();
+        let l = app.session.map().layer_by_name(PLOT_LAYER).unwrap();
+        assert_eq!(l.dataset.features.len(), 2);
+        let q = square(c, 100.0);
+        let across = rustgis_engine::geom::wgs84_distance_m(Coord::new(q[0][0], q[0][1]), Coord::new(q[1][0], q[1][1]));
+        assert!((across - 100.0).abs() < 0.1, "{across}");
+    }
 
     /// Viewshed N km Here reads the ground between cells when the Workflows pane, where its
     /// progress shows, is set to.

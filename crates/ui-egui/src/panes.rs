@@ -1120,7 +1120,7 @@ pub(crate) fn auto_arrange_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// The basemap's name: the web basemap at the bottom of the map's tile layers, else the drawn one.
-fn basemap_name(app: &RustGisApp) -> String {
+pub(crate) fn basemap_name(app: &RustGisApp) -> String {
     let m = app.session.map();
     match m.tiles.iter().rev().find(|x| !x.overlay) {
         Some(x) => x.name.clone(),

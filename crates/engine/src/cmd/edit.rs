@@ -65,7 +65,12 @@ pub fn commands() -> Vec<C> {
 
 /// Whether this layer can receive a coordinate point without loading a streamed source.
 pub fn accepts_coordinate_point(l: &rustgis_map::Layer) -> bool {
-    !l.is_raster() && !l.graphics && !l.dataset.windowed && l.geometry_type() == GeometryType::Point
+    accepts_drawing(l, GeometryType::Point)
+}
+
+/// Whether a new shape of kind `of` can be drawn in this layer, without loading a streamed source.
+pub fn accepts_drawing(l: &rustgis_map::Layer, of: GeometryType) -> bool {
+    !l.is_raster() && !l.graphics && !l.dataset.windowed && l.geometry_type() == of
 }
 
 /// A loaded point layer can accept a single point without reading or materializing a source.

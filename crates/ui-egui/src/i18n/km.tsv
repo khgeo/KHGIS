@@ -6982,3 +6982,18 @@ Road, kerbs, sidewalks, markings and trees as layers at their real size, along t
 Streets built: {km} km, {n} junctions, {area} m² of road	បានសង់ផ្លូវ៖ {km} គ.ម ផ្លូវប្រសព្វ {n} ផ្ទៃផ្លូវ {area} ម²
 Road Middle	ពុះចែកទ្រូងផ្លូវ
 Street Trees	ដើមឈើតាមផ្លូវ
+Create Here	បង្កើតនៅទីនេះ
+What's Here	មានអ្វីនៅទីនេះ
+What the layers hold at this place	ព័ត៌មានដែលស្រទាប់នានាមាននៅទីតាំងនេះ
+Measure From Here	វាស់ចាប់ពីទីនេះ
+No layer has anything here	គ្មានស្រទាប់ណាមានអ្វីនៅទីនេះទេ
+Point in {layer}	ចំណុចក្នុង {layer}
+Line From Here	បន្ទាត់ចាប់ពីទីនេះ
+Line in {layer}	បន្ទាត់ក្នុង {layer}
+Polygon From Here	ពហុកោណចាប់ពីទីនេះ
+Polygon in {layer}	ពហុកោណក្នុង {layer}
+In a new layer; choose a layer in Layers to draw in that one	ក្នុងស្រទាប់ថ្មី។ ជ្រើសស្រទាប់ក្នុងបញ្ជីស្រទាប់ ដើម្បីគូរក្នុងស្រទាប់នោះ
+Sample Plot	ឡូត៍គំរូ
+New Layer…	ស្រទាប់ថ្មី…
+Choose its shapes, fields, coordinate system and file	ជ្រើសរាង វាលទិន្នន័យ ប្រព័ន្ធកូអរដោនេ និងឯកសារ
+Bookmark This View	ចំណាំទិដ្ឋភាពនេះ

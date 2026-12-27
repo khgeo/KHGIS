@@ -790,6 +790,12 @@ impl MapView {
         }
     }
 
+    /// A new sketch from `c` on (the map menu's Create Here).
+    pub(crate) fn start_sketch(&mut self, c: Coord) {
+        self.cancel_sketch();
+        self.sketch.push(c);
+    }
+
     /// A point added to the sketch at `c` (typed in as coordinates); a finished measurement kept
     /// first. `area`: the measurement is an area.
     pub fn push_sketch_point(&mut self, c: Coord, area: bool) {
@@ -3854,17 +3860,7 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                 }
             }
             Tool::Explore => {
-                let r = app.session.run("identify", &json!({"lon": c.x, "lat": c.y, "tolerancePx": 5}));
-                app.map.popup = match r {
-                    Ok(v) if !v.is_null() => {
-                        select_first_found(app, &v);
-                        Some(Popup::new(v, c, app.session.project.active_map, app.session.opened))
-                    }
-                    _ => {
-                        clear_selection_quietly(app);
-                        None
-                    }
-                };
+                identify_at(app, c);
             }
             Tool::Select => {
                 let mode = ui.input(|i| {
@@ -5474,6 +5470,21 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
         pp.index = i;
         select_shown(app);
     }
+}
+
+/// Shows what the layers hold at `c`, the first found selected.
+pub(crate) fn identify_at(app: &mut RustGisApp, c: Coord) {
+    let r = app.session.run("identify", &json!({"lon": c.x, "lat": c.y, "tolerancePx": 5}));
+    app.map.popup = match r {
+        Ok(v) if !v.is_null() => {
+            select_first_found(app, &v);
+            Some(Popup::new(v, c, app.session.project.active_map, app.session.opened))
+        }
+        _ => {
+            clear_selection_quietly(app);
+            None
+        }
+    };
 }
 
 /// Selects the feature a click's identify shows first. One that isn't a map layer's row (a

@@ -52,6 +52,19 @@ row to redo those changes. On a narrow window, Undo History may be under **More 
 commands**. For longer jumps, **Cancel** in the status bar stops at the state reached so far.
 Making a new edit after going back discards the redo steps.
 
+### From the map's right-click menu
+
+Right-click a place on the map for **Create Here**:
+
+- **Point**, **Line From Here** and **Polygon From Here** start at that place. They go in the layer
+  chosen in Layers when it holds that kind of shape (the row then names it), else in a new layer.
+- **Sample Plot** makes a square of 10, 20, 30, 50 or 100 m a side about the place, numbered on in a
+  **Sample Plots** layer with its side and area.
+- **Text**, **New Layer…**, **Paste Features** and **Bookmark This View**.
+
+The menu also has **What's Here** (what the layers hold there), **Measure From Here**, **Add Data…** and
+**Basemap**.
+
 ### Shapes, Pen and Pencil
 
 With editing on and a polygon or line layer selected, the shape button of the Digitizing toolbar (**▾** beside it, or
