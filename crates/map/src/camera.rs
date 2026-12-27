@@ -172,6 +172,14 @@ impl Camera {
         (z > t.d * NEAR).then_some((w / 2.0 + u * t.d / z, h / 2.0 + (v * t.c - up * t.s) * t.d / z))
     }
 
+    /// How near the eye a point raised `up` px stands at ground offset `v` (see
+    /// [`Camera::ground_px`]) in a `h` px tall view: larger is nearer, and even across the screen
+    /// (one over its distance), so a surface between three points keeps it in proportion.
+    pub fn nearness(&self, v: f64, up: f64, h: f64) -> f64 {
+        let t = self.tilt_or_flat(h);
+        t.d / (t.d - v * t.s - up * t.c).max(t.d * NEAR)
+    }
+
     /// How far down the view (ground offset v, see [`Camera::ground_px`]) a point raised `up` px
     /// can be and still stand safely in front of the eye of a `h` px tall view: geometry nearer
     /// than this is clipped away. Unbounded in a flat view.

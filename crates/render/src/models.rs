@@ -346,41 +346,175 @@ pub(crate) fn meshes(
     out
 }
 
-/// Draws the triangles of `instances` on `pm`, far to near: each corner put on screen (device
-/// pixels) by `project` (a point of the map, metres up) and each triangle's depth by `depth`
-/// (larger is nearer). A model's pictures are painted on its triangles, the clear parts of a
-/// leaf's card left out; the rest are filled in their colours.
+/// The depth of what the models of a view have drawn so far, so a tree of one layer and a house
+/// of another hide each other as they stand, whichever layer is drawn first.
+#[derive(Clone, Default)]
+pub(crate) struct ModelDepth {
+    /// How near the eye each pixel is (0: nothing drawn), at [`ModelDepth::finer`] times the
+    /// view's pixels a side.
+    near: Vec<f32>,
+    size: (usize, usize),
+}
+
+impl ModelDepth {
+    /// The most pixels drawn at twice the view's, a side, for smooth edges: past it, at its own.
+    const MOST_FINE: usize = 12_000_000;
+
+    fn finer(w: u32, h: u32) -> usize {
+        if (w as usize).saturating_mul(h as usize).saturating_mul(4) <= Self::MOST_FINE { 2 } else { 1 }
+    }
+
+    /// Made ready for a view `w` × `h`.
+    fn ready(&mut self, w: usize, h: usize) {
+        if self.size != (w, h) || self.near.len() != w * h {
+            self.near.clear();
+            self.near.resize(w * h, 0.0);
+            self.size = (w, h);
+        }
+    }
+}
+
+/// Draws the triangles of `instances` on `pm`, each pixel the nearest one's: each corner put on
+/// screen (device pixels) by `project` (a point of the map, metres up) and how near it is by
+/// `near` (larger is nearer, 0 or less nowhere, even across the screen; `perspective` when it is
+/// one over the distance, for pictures to recede rightly). A model's pictures are painted on its
+/// triangles, the clear parts of a leaf's card left out; the rest are filled in their colours.
+/// `depth` keeps what the view's models drew before.
 pub(crate) fn draw_meshes(
     pm: &mut tiny_skia::Pixmap,
     instances: &[MeshInstance],
     project: impl Fn(Coord, f64) -> Option<(f32, f32)>,
-    depth: impl Fn(Coord) -> f64,
+    near: impl Fn(Coord, f64) -> f64,
+    perspective: bool,
+    depth: &mut ModelDepth,
 ) {
+    if instances.is_empty() {
+        return;
+    }
     let (w, h) = (pm.width() as f32, pm.height() as f32);
-    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba, Option<(usize, usize)>)> = Vec::new();
+    let finer = ModelDepth::finer(pm.width(), pm.height());
+    let k = finer as f32;
+    let (fw, fh) = (pm.width() as usize * finer, pm.height() as usize * finer);
+    depth.ready(fw, fh);
+    let mut tris: Vec<([f32; 3], [(f32, f32); 3], Rgba, Option<(usize, usize)>)> = Vec::new();
     for (mi, m) in instances.iter().enumerate() {
         for (ti, (t, colour)) in m.tris.iter().enumerate() {
-            let corner = |q: &[f64; 3]| project(Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
-            let (Some(a), Some(b), Some(c)) = (corner(&t[0]), corner(&t[1]), corner(&t[2])) else { continue };
+            let place = |q: &[f64; 3]| (Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
+            let on = t.each_ref().map(place);
+            let [Some(a), Some(b), Some(c)] = on.map(|(p, z)| project(p, z)) else { continue };
             // Off the view (a tree behind the camera's edge): neither drawn nor counted.
             if too_big([a, b, c], w, h) || off_view([a, b, c], w, h) {
                 continue;
             }
-            let mid = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
-            let d = depth(Coord::new(m.at.x + mid[0] / m.m_per_unit, m.at.y + mid[1] / m.m_per_unit));
-            tris.push((d, [a, b, c], *colour, m.skin.as_ref().map(|_| (mi, ti))));
+            tris.push((on.map(|(p, z)| near(p, z) as f32), [a, b, c], *colour, m.skin.as_ref().map(|_| (mi, ti))));
         }
     }
-    tris.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let middle = |n: &[f32; 3]| n[0] + n[1] + n[2];
+    tris.sort_by(|a, b| middle(&a.0).total_cmp(&middle(&b.0)));
     nearest_within(&mut tris, |t| (t.1, if t.3.is_some() { PAINTED_COVER } else { 1.0 }), w * h);
-    for (_, pts, colour, skinned) in tris {
+    // The nearest first: most of what they hide is then passed over unpainted.
+    let mut sheet = vec![[0u8; 4]; fw * fh];
+    for (n, pts, colour, skinned) in tris.into_iter().rev() {
         let painted = skinned.and_then(|(mi, ti)| {
             let sp = instances.get(mi)?.skin.as_ref()?;
             Some((sp.skin()?, *sp.uvs.get(ti)?))
         });
-        match painted {
-            Some((skin, (uv, tint))) => fill_textured(pm, pts, uv, skin, tint),
-            None => fill_triangle(pm, pts, colour),
+        fill_nearest(&mut sheet, &mut depth.near, (fw, fh), pts.map(|(x, y)| (x * k, y * k)), n, perspective, colour, painted);
+    }
+    lay_over(pm, &sheet, finer);
+}
+
+/// `sheet` (`finer` times `pm`'s pixels a side, each opaque or clear) laid over `pm`, its edges
+/// smooth from the finer pixels.
+fn lay_over(pm: &mut tiny_skia::Pixmap, sheet: &[[u8; 4]], finer: usize) {
+    let (w, n) = (pm.width() as usize, (finer * finer) as u32);
+    for (i, out) in pm.data_mut().chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i % w * finer, i / w * finer);
+        let mut sum = [0u32; 4];
+        for yy in y..y + finer {
+            for q in sheet.get(yy * w * finer + x..yy * w * finer + x + finer).unwrap_or_default() {
+                for (s, v) in sum.iter_mut().zip(q) {
+                    *s += u32::from(*v);
+                }
+            }
+        }
+        if sum[3] == 0 {
+            continue;
+        }
+        let under = 255 - sum[3] / n;
+        for (o, s) in out.iter_mut().zip(sum) {
+            *o = (s / n + (u32::from(*o) * under + 127) / 255).min(255) as u8;
+        }
+    }
+}
+
+/// A triangle (pixels `p`, each corner's nearness `near`) on `sheet` where it is nearer than what
+/// `depth` holds: `painted` with its part of its model's pictures (the holes left out), or filled
+/// in `colour`.
+#[expect(clippy::too_many_arguments, reason = "one triangle, drawn")]
+fn fill_nearest(
+    sheet: &mut [[u8; 4]],
+    depth: &mut [f32],
+    (w, h): (usize, usize),
+    p: [(f32, f32); 3],
+    near: [f32; 3],
+    perspective: bool,
+    colour: Rgba,
+    painted: Option<(&rustgis_data::mesh3d::Skin, Painted)>,
+) {
+    if p.iter().any(|q| !(q.0.is_finite() && q.1.is_finite())) || near.iter().any(|n| !(*n > 0.0 && n.is_finite())) {
+        return;
+    }
+    let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (p[1].1 - p[0].1);
+    if area.abs() < 1e-6 {
+        return;
+    }
+    let (top, foot) = p.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+    let rows = (top.floor().max(0.0) as usize, (foot.ceil().max(0.0) as usize).min(h));
+    let (y0, y1) = rows;
+    // How each corner's share changes along a row and from row to row.
+    let step = |a: (f32, f32), b: (f32, f32)| (-(b.1 - a.1) / area, (b.0 - a.0) / area);
+    let (s0, s1) = (step(p[1], p[2]), step(p[2], p[0]));
+    let share = |a: (f32, f32), s: (f32, f32), x: f32, y: f32| (x - a.0) * s.0 + (y - a.1) * s.1;
+    for y in y0..y1 {
+        let py = y as f32 + 0.5;
+        // Only the pixels of this row inside the triangle: where the row crosses its edges.
+        let (mut l, mut r) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+            if (a.1 <= py && py < b.1) || (b.1 <= py && py < a.1) {
+                let x = a.0 + (py - a.1) / (b.1 - a.1) * (b.0 - a.0);
+                l = l.min(x);
+                r = r.max(x);
+            }
+        }
+        if l > r {
+            continue;
+        }
+        let (x0, x1) = ((l - 0.5).ceil().max(0.0) as usize, ((r - 0.5).ceil().max(0.0) as usize).min(w));
+        for x in x0..x1 {
+            let px = x as f32 + 0.5;
+            let (w0, w1) = (share(p[1], s0, px, py), share(p[2], s1, px, py));
+            let w2 = 1.0 - w0 - w1;
+            let n = w0 * near[0] + w1 * near[1] + w2 * near[2];
+            let i = y * w + x;
+            let Some(held) = depth.get_mut(i).filter(|d| n > **d) else { continue };
+            let c = match &painted {
+                None => [colour.r(), colour.g(), colour.b(), 255],
+                Some((skin, (uv, tint))) => {
+                    let k = if perspective { [w0 * near[0] / n, w1 * near[1] / n, w2 * near[2] / n] } else { [w0, w1, w2] };
+                    let c = skin
+                        .sample(k[0] * uv[0][0] + k[1] * uv[1][0] + k[2] * uv[2][0], k[0] * uv[0][1] + k[1] * uv[1][1] + k[2] * uv[2][1]);
+                    if c[3] < rustgis_data::mesh3d::Skin::CUT {
+                        continue;
+                    }
+                    let by = |v: u8, t: u8| (u32::from(v) * u32::from(t) / 255) as u8;
+                    [by(c[0], tint.r()), by(c[1], tint.g()), by(c[2], tint.b()), 255]
+                }
+            };
+            *held = n;
+            if let Some(out) = sheet.get_mut(i) {
+                *out = c;
+            }
         }
     }
 }
@@ -388,7 +522,7 @@ pub(crate) fn draw_meshes(
 /// How many times over the triangles drawn may cover the view: past it (the camera among a
 /// tree's leaves), the farthest are left out, hidden behind the nearer ones anyway, so a frame
 /// stays quick.
-const MOST_COVER: f32 = 12.0;
+const MOST_COVER: f32 = 40.0;
 
 /// The share of a painted triangle that covers what is behind it: a leaf card is mostly the clear
 /// background its twig was cut out of.
@@ -814,5 +948,45 @@ mod tests {
         // Below the view: not drawn, so not counted against the ones in it.
         assert!(off_view([(10.0, 700.0), (20.0, 650.0), (30.0, 900.0)], 800.0, 600.0));
         assert!(!off_view([(10.0, 500.0), (20.0, 650.0), (30.0, 900.0)], 800.0, 600.0));
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::*;
+
+    /// A square 40 m a side, flat at `z`, of one colour.
+    fn slab(z: f64, colour: Rgba) -> MeshInstance {
+        let (a, b, c, d) = ([-20.0, -20.0, z], [20.0, -20.0, z], [20.0, 20.0, z], [-20.0, 20.0, z]);
+        MeshInstance {
+            at: Coord::new(50.0, 50.0),
+            m_per_unit: 1.0,
+            tris: std::sync::Arc::new(vec![([a, b, c], colour), ([a, c, d], colour)]),
+            lift: 0.0,
+            skin: None,
+        }
+    }
+
+    #[test]
+    fn what_stands_higher_hides_what_is_under_it_whichever_is_drawn_first() {
+        let (roof, floor) = (Rgba::new(200, 40, 40, 255), Rgba::new(40, 40, 200, 255));
+        let project = |c: Coord, _: f64| Some((c.x as f32, c.y as f32));
+        let near = |_: Coord, z: f64| 10.0 + z;
+        for order in [[5.0, 1.0], [1.0, 5.0]] {
+            // In one layer, and as two layers of one view.
+            for together in [true, false] {
+                let mut pm = tiny_skia::Pixmap::new(100, 100).expect("a pixmap");
+                let mut depth = ModelDepth::default();
+                let slabs = order.map(|z| slab(z, if z > 2.0 { roof } else { floor }));
+                if together {
+                    draw_meshes(&mut pm, &slabs, project, near, true, &mut depth);
+                } else {
+                    slabs.chunks(1).for_each(|s| draw_meshes(&mut pm, s, project, near, true, &mut depth));
+                }
+                let p = pm.pixel(50, 50).expect("the middle");
+                assert_eq!((p.red(), p.blue(), p.alpha()), (200, 40, 255), "{order:?}, together: {together}");
+                assert_eq!(pm.pixel(5, 5).map(|p| p.alpha()), Some(0), "nothing beside them");
+            }
+        }
     }
 }

@@ -4808,6 +4808,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
     // Heights are metres on the map's body.
     let body = map.body().ratio();
     let (_, fog) = tilt_sky(map);
+    let mut depth = models::ModelDepth::default();
     let mut order: Vec<usize> = (0..map.layers.len()).rev().collect();
     order.sort_by_key(|i| map.layers.get(*i).map_or(0, |l| l.priority));
     for li in order {
@@ -4834,7 +4835,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
             let base = layer.symbol(0);
             let cam = view.camera;
             let ppp = view.pixels_per_point as f32;
-            let draw = |target: &mut Pixmap| {
+            let draw = |target: &mut Pixmap, depth: &mut models::ModelDepth| {
                 if let Some(scene) = &scene {
                     let parts = scene.geoms();
                     let all = vec![true; parts.len()];
@@ -4846,15 +4847,19 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
                     let (x, y) = cam.project_raised(u, v, up, view.width, view.height).filter(|p| p.0.is_finite() && p.1.is_finite())?;
                     Some((x as f32 * ppp, y as f32 * ppp))
                 };
-                models::draw_meshes(target, &instances, project, |c| cam.ground_px(c).1);
+                let near = |c: Coord, z: f64| {
+                    let up = z / mpu(c).max(1e-9) / cam.res.max(1e-9);
+                    cam.nearness(cam.ground_px(c).1, up, view.height)
+                };
+                models::draw_meshes(target, &instances, project, near, true, depth);
             };
             if opacity < 1.0 {
                 let mut own = Pixmap::new(pm.width(), pm.height())?;
-                draw(&mut own);
+                draw(&mut own, &mut depth.clone());
                 let over = PixmapPaint { opacity, ..PixmapPaint::default() };
                 pm.draw_pixmap(0, 0, own.as_ref(), &over, Transform::identity(), None);
             } else {
-                draw(pm);
+                draw(pm, &mut depth);
             }
             continue;
         }
@@ -4877,7 +4882,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
         let mpu = |c: Coord| flat.ground_per_unit(c) * body;
         let (city, rows) = models::city_meshes(&layer.dataset, &x, &geoms, &rows, mpu);
         let (cam, ppp) = (view.camera, view.pixels_per_point as f32);
-        let draw = |target: &mut Pixmap| {
+        let draw = |target: &mut Pixmap, depth: &mut models::ModelDepth| {
             effects::extrude_tilted(target, view, &layer.dataset, &geoms, &rows, &x, mpu, fog, |r| styler.symbol(r));
             let project = |c: Coord, z: f64| {
                 let (u, v) = cam.ground_px(c);
@@ -4885,17 +4890,21 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
                 let (x, y) = cam.project_raised(u, v, up, view.width, view.height).filter(|p| p.0.is_finite() && p.1.is_finite())?;
                 Some((x as f32 * ppp, y as f32 * ppp))
             };
-            models::draw_meshes(target, &city, project, |c| cam.ground_px(c).1);
+            let near = |c: Coord, z: f64| {
+                let up = z / mpu(c).max(1e-9) / cam.res.max(1e-9);
+                cam.nearness(cam.ground_px(c).1, up, view.height)
+            };
+            models::draw_meshes(target, &city, project, near, true, depth);
         };
         // Below 1, on a pixmap of its own laid over the map once, so the layer's back walls don't
         // show through its roofs.
         if opacity < 1.0 {
             let mut own = Pixmap::new(pm.width(), pm.height())?;
-            draw(&mut own);
+            draw(&mut own, &mut depth.clone());
             let over = PixmapPaint { opacity, ..PixmapPaint::default() };
             pm.draw_pixmap(0, 0, own.as_ref(), &over, Transform::identity(), None);
         } else {
-            draw(pm);
+            draw(pm, &mut depth);
         }
     }
     Some(())
@@ -6516,7 +6525,9 @@ fn render_frame(
                             let (x, y) = ctx.px(c);
                             Some((x, y - (z * px_per_m) as f32))
                         };
-                        models::draw_meshes(dest.pixels(), &instances, project, |c| f64::from(ctx.px(c).1));
+                        // Seen from above and the south: nearer the lower and the higher it stands.
+                        let near = |c: Coord, z: f64| 1e5 + f64::from(ctx.px(c).1) + z * px_per_m;
+                        models::draw_meshes(dest.pixels(), &instances, project, near, false, &mut models::ModelDepth::default());
                     }
                 } else if let Some(a) = aggregate {
                     bins.add((w, h), ctx, &geoms, &rows, a);
@@ -6538,7 +6549,9 @@ fn render_frame(
                             let (x, y) = ctx.px(c);
                             Some((x, y - (z * px_per_m) as f32))
                         };
-                        models::draw_meshes(dest.pixels(), &city, project, |c| f64::from(ctx.px(c).1));
+                        // Seen from above and the south: nearer the lower and the higher it stands.
+                        let near = |c: Coord, z: f64| 1e5 + f64::from(ctx.px(c).1) + z * px_per_m;
+                        models::draw_meshes(dest.pixels(), &city, project, near, false, &mut models::ModelDepth::default());
                     }
                     // The diagrams go over the extruded polygons (#1596): after the spool draws them
                     // all, or straight after these.
