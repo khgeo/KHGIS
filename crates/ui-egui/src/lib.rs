@@ -192,6 +192,10 @@ mod scriptcomplete;
 mod scriptfind;
 pub use scriptfind::FindChords;
 mod cropmonitor;
+/// Crop Monitor's field model, for the app that runs it elsewhere ([`Services::field_net`]).
+pub mod field_net {
+    pub use crate::cropmonitor::net::{Job, Net, Runner, Shape, Step};
+}
 mod pulse;
 mod searchbox;
 mod serviceui;
@@ -745,6 +749,9 @@ pub struct Services {
     pub local_folders: Option<LocalFolders>,
     /// Runs Earth Engine Code's scripts (the browser's worker); `None` where there is none.
     pub gee: Option<GeeRunner>,
+    /// Runs Crop Monitor's field model over the pieces of a picture (the browser's workers); `None`
+    /// where it runs in threads here.
+    pub field_net: Option<cropmonitor::net::Runner>,
     /// The 3D models Rupa 3D Studio sent to this browser (khgeo.github.io shares its storage
     /// between Rupa, Cambodia 3D and KHGIS), for the 3D Models pane; `None` on the desktop.
     pub shared_models: Option<SharedModels>,

@@ -2706,10 +2706,19 @@ columns `name`, `crop`, `sowing` and `harvest`: draw them with **+ Draw a Field*
 open a backup of the web app (`…`, or drop its `.json` file on the window).
 
 **Trace a Field** finds a field's edge for you: zoom in, click inside a field on the map, and its outline is drawn
-from Esri's World Imagery (about 0.6 m a pixel). **Keep Field** (or Enter) adds it; then click the next. **Add a
-Part**, or Shift-click, joins a part it missed, and **Tolerance** takes in more or less of a mixed field. It does not
-run into fields already there. The map's own picture may lie a metre or two from Esri's: check the outline, and
-move its corners with Edit Vertices where it matters.
+from Esri's World Imagery (about 0.6 m a pixel). The edges are found by AgriMapper's field boundary model (YAM
+Sarath), taught on Cambodian fields, which runs on your own device: the picture is not sent anywhere. In the browser
+the model (3.7 MB) is downloaded the first time.
+
+- **Keep Field** (or Enter) adds the field; then click the next. It does not run into fields already there.
+- **Find All Fields** outlines every whole field in the map's view, up to about a kilometre across. Click one to
+  leave it out, then **Keep N Fields** adds the rest in one step.
+- **Add a Part**, or Shift-click, joins a part it missed. **Tolerance** higher joins more into one field; lower keeps
+  to fainter edges.
+- **By Colour** follows the colour of the spot clicked instead, for a pond or a crop the model does not see.
+
+These are outlines from a picture, not a land survey, and the map's own picture may lie a metre or two from Esri's:
+check them, and move their corners with Edit Vertices where it matters.
 
 - **Check All** reads the last two clear Sentinel-2 images of every field. A field whose NDVI fell by 0.05 or more
   is marked, unless its crop is ripening.

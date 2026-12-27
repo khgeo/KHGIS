@@ -163,36 +163,68 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 /// The bar while fields are traced.
 fn tracing(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let (has, ha) = (app.ui.crops.trace.has(), app.ui.crops.trace.hectares());
+    let (found, chosen, busy) = (app.ui.crops.trace.found.len(), app.ui.crops.trace.chosen(), app.ui.crops.trace.busy());
+    if ui
+        .add_enabled(!busy, egui::Button::new(tl!("Find All Fields")))
+        .on_hover_text(tl!("Outlines every field in the map's view, by the field model on this device"))
+        .clicked()
+    {
+        super::trace::find_all(app);
+        return;
+    }
+    let by_colour = app.ui.crops.trace.by_colour;
+    if found == 0
+        && ui
+            .add_enabled(!busy, egui::Button::selectable(by_colour, tl!("By Colour")))
+            .on_hover_text(tl!("Follows the colour of the spot clicked, for what the field model doesn't see"))
+            .clicked()
+    {
+        app.ui.crops.trace.by_colour = !by_colour;
+        super::trace::again(app);
+    }
     let r = ui
         .add(egui::Slider::new(&mut app.ui.crops.trace.ease, 1.0..=10.0).step_by(1.0).text(tl!("Tolerance")))
-        .on_hover_text(tl!("Higher takes in more of a mixed field; lower keeps to its edge"));
+        .on_hover_text(tl!("Higher joins more into one field; lower keeps to fainter edges"));
     if r.drag_stopped() || (r.changed() && !r.dragged()) {
         super::trace::again(app);
     }
     if has {
         ui.label(RichText::new(fmt("{n} ha", &[("n", &hectares(ha))])).strong());
     }
-    if ui.add_enabled(has, egui::Button::new(tl!("Keep Field"))).on_hover_text(tl!("Or press Enter")).clicked() {
+    if found > 0 {
+        let keep = fmt("Keep {n} Fields", &[("n", &chosen.to_string())]);
+        if ui.add_enabled(chosen > 0, egui::Button::new(keep)).on_hover_text(tl!("Or press Enter")).clicked() {
+            super::trace::keep_all(app);
+        }
+    } else if ui.add_enabled(has, egui::Button::new(tl!("Keep Field"))).on_hover_text(tl!("Or press Enter")).clicked() {
         super::trace::keep(app);
     }
     let adding = app.ui.crops.trace.adding;
-    if ui
-        .add_enabled(has, egui::Button::selectable(adding, tl!("Add a Part")))
-        .on_hover_text(tl!("The next click adds a part it missed, as Shift-click does"))
-        .clicked()
+    if found == 0
+        && ui
+            .add_enabled(has, egui::Button::selectable(adding, tl!("Add a Part")))
+            .on_hover_text(tl!("The next click adds a part it missed, as Shift-click does"))
+            .clicked()
     {
         app.ui.crops.trace.adding = !adding;
     }
-    if ui.add_enabled(has, egui::Button::new(tl!("Clear"))).clicked() {
+    if ui.add_enabled(has || found > 0, egui::Button::new(tl!("Clear"))).clicked() {
         app.ui.crops.trace.clear();
     }
     if ui.button(tl!("Done")).on_hover_text(tl!("Or press Escape")).clicked() {
         super::trace::stop(app);
     }
     let (ok, line) = match &app.ui.crops.said {
-        _ if app.ui.crops.trace.busy() => (true, tl!("Reading the satellite picture…").to_string()),
+        _ if busy => (
+            true,
+            match app.ui.crops.trace.read() {
+                Some((n, all)) => fmt("Finding the edges: {n} of {all}", &[("n", &n.to_string()), ("all", &all.to_string())]),
+                None => tl!("Reading the satellite picture…").to_string(),
+            },
+        ),
         Some((ok, line)) => (*ok, line.clone()),
         None if has => return,
+        None if found > 0 => (true, tl!("Click a field on the map to leave it out.").to_string()),
         None => (true, tl!("Click inside a field on the map.").to_string()),
     };
     ui.label(RichText::new(line).small().color(if ok { t.text_dim } else { t.red }));

@@ -7,6 +7,8 @@
 
 mod crop;
 mod edges;
+pub(crate) mod net;
+mod parcels;
 mod soil;
 #[cfg(test)]
 mod tests;

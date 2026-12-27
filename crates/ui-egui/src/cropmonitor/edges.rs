@@ -184,18 +184,18 @@ fn distance(mask: &[bool], w: usize, h: usize) -> Vec<u32> {
     d
 }
 
-fn erode(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+pub(super) fn erode(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
     distance(mask, w, h).iter().map(|d| *d > 3 * r as u32).collect()
 }
 
-fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
+pub(super) fn dilate(mask: &[bool], w: usize, h: usize, r: usize) -> Vec<bool> {
     let not: Vec<bool> = mask.iter().map(|m| !m).collect();
     distance(&not, w, h).iter().map(|d| *d <= 3 * r as u32).collect()
 }
 
 /// The set pixels joined to `seed` by their sides, or to the nearest set one within `reach`; and
 /// how many.
-fn joined(mask: &[bool], w: usize, h: usize, seed: usize, reach: usize) -> (Vec<bool>, usize) {
+pub(super) fn joined(mask: &[bool], w: usize, h: usize, seed: usize, reach: usize) -> (Vec<bool>, usize) {
     let mut out = vec![false; w * h];
     let (sx, sy) = (seed % w, seed / w);
     let near = (sy.saturating_sub(reach)..(sy + reach + 1).min(h))
@@ -232,7 +232,7 @@ fn joined(mask: &[bool], w: usize, h: usize, seed: usize, reach: usize) -> (Vec<
 }
 
 /// What is not set, and is closed off from the picture's edge, is set.
-fn fill_holes(mask: &[bool], w: usize, h: usize) -> Vec<bool> {
+pub(super) fn fill_holes(mask: &[bool], w: usize, h: usize) -> Vec<bool> {
     // A border round the picture joins all that reaches its edge.
     let (bw, bh) = (w + 2, h + 2);
     let mut open = vec![true; bw * bh];
@@ -246,7 +246,7 @@ fn fill_holes(mask: &[bool], w: usize, h: usize) -> Vec<bool> {
 }
 
 /// The outer edge of the shape set, along its pixels' sides, closed.
-fn outline(mask: &[bool], w: usize, h: usize) -> Vec<Px> {
+pub(super) fn outline(mask: &[bool], w: usize, h: usize) -> Vec<Px> {
     let at = |x: i64, y: i64| x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && mask[y as usize * w + x as usize];
     let Some(s) = mask.iter().position(|m| *m) else { return Vec::new() };
     let start = ((s % w) as i64, (s / w) as i64);
@@ -310,7 +310,7 @@ fn simplify(ring: &[Px], by: f64) -> Vec<Px> {
 
 /// The ring with straight sides and sharp corners: each side is the line that best fits the edge
 /// along it, sides meet where their lines cross, and a short side that only cuts a corner goes.
-fn straighten(edge: &[Px], by: f64, side: f64) -> Vec<Px> {
+pub(super) fn straighten(edge: &[Px], by: f64, side: f64) -> Vec<Px> {
     let rough = simplify(edge, by);
     // The edge a pixel at a time.
     let dots: Vec<Px> = edge
@@ -402,7 +402,7 @@ pub(crate) fn area(ring: &[Px]) -> f64 {
 }
 
 /// How much of its convex hull a ring fills: 1 for a plain field, less for a ragged leak.
-fn solid(ring: &[Px]) -> f64 {
+pub(super) fn solid(ring: &[Px]) -> f64 {
     let mut p = ring.to_vec();
     p.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     p.dedup();

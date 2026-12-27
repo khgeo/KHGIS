@@ -7348,7 +7348,7 @@ The edge is unclear here and the shape spread too far: lower the tolerance, or d
 That part doesn't touch the outline: click inside the same field.	ផ្នែកនោះមិនជាប់នឹងរាងទេ៖ សូមចុចខាងក្នុងស្រែតែមួយ។
 Field kept. Click the next one, or press Done.	បានរក្សាទុកស្រែ។ ចុចស្រែបន្ទាប់ ឬចុច រួចរាល់។
 The satellite picture could not be read here: look at the connection, or draw the field.	មិនអាចអានរូបភាពផ្កាយរណបនៅទីនេះបានទេ៖ ពិនិត្យអ៊ីនធឺណិត ឬគូសស្រែដោយដៃ។
-Higher takes in more of a mixed field; lower keeps to its edge	ខ្ពស់៖ យកស្រែចម្រុះបានច្រើន ទាប៖ នៅតាមព្រំ
+Higher joins more into one field; lower keeps to fainter edges	ខ្ពស់៖ បញ្ចូលបានច្រើនជាស្រែតែមួយ ទាប៖ បំបែកតាមព្រំស្រាលៗ
 Keep Field	រក្សាទុកស្រែ
 Or press Enter	ឬចុច Enter
 Add a Part	បន្ថែមផ្នែក
@@ -7459,3 +7459,15 @@ lake bed	បាតបឹង
 The Great Lake's own bed, under water for much of the year.	បាតបឹងទន្លេសាប ដែលនៅក្រោមទឹកស្ទើរពេញឆ្នាំ។
 long-farmed rice soil	ដីស្រែដាំដុះយូរមកហើយ
 Lowland soil changed by many years of rice growing: puddled above, dense below. Mostly rice; its fertility depends on how it is kept.	ដីទំនាបដែលប្រែប្រួលដោយការធ្វើស្រែជាច្រើនឆ្នាំ៖ ខាងលើទន់ ខាងក្រោមណែន។ ភាគច្រើនសម្រាប់ស្រូវ ជីជាតិអាស្រ័យលើការថែទាំ។
+Find All Fields	រកស្រែទាំងអស់
+Outlines every field in the map's view, by the field model on this device	គូសព្រំស្រែទាំងអស់ដែលឃើញលើផែនទី ដោយម៉ូដែលព្រំស្រែក្នុងឧបករណ៍នេះ
+By Colour	តាមពណ៌
+Follows the colour of the spot clicked, for what the field model doesn't see	តាមពណ៌កន្លែងដែលចុច សម្រាប់អ្វីដែលម៉ូដែលមើលមិនឃើញ
+Keep {n} Fields	រក្សាទុកស្រែ {n}
+{n} fields kept.	បានរក្សាទុកស្រែ {n}។
+Finding the edges: {n} of {all}	កំពុងរកព្រំ៖ {n} ក្នុងចំណោម {all}
+Click a field on the map to leave it out.	ចុចលើស្រែណាដែលមិនចង់យក។
+Zoom in until the map shows about one kilometre, then find its fields.	ពង្រីកផែនទីរហូតឃើញប្រហែលមួយគីឡូម៉ែត្រ រួចរកស្រែ។
+No new fields were found in this view.	រកមិនឃើញស្រែថ្មីក្នុងទិដ្ឋភាពនេះទេ។
+The field model sees no field here: try By Colour, or draw the field.	ម៉ូដែលរកមិនឃើញស្រែនៅទីនេះទេ៖ សាកល្បង តាមពណ៌ ឬគូសស្រែដោយដៃ។
+The field model couldn't run here: fields are traced by their colour.	ម៉ូដែលព្រំស្រែដំណើរការមិនបាននៅទីនេះទេ៖ គូសព្រំតាមពណ៌វិញ។

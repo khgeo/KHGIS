@@ -1506,6 +1506,7 @@ fn services(
             }
         }),
         gee: Some(crate::gee::runner(ctx.clone())),
+        field_net: Some(crate::fieldnet::runner(ctx.clone())),
         shared_models: Some({
             let (c1, c2) = (ctx.clone(), ctx.clone());
             rustgis_ui_egui::SharedModels {

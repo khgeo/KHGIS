@@ -22,16 +22,25 @@ pub enum Bundle {
     /// The census of 2008's 14,073 villages, zlib-compressed GeoJSON. Fetched in the browser only
     /// when first asked for.
     CambodiaVillages,
+    /// AgriMapper's model of Cambodian field boundaries (ONNX), which the interface runs for Crop
+    /// Monitor. Fetched in the browser only when first asked for.
+    FieldModel,
 }
 
 impl Bundle {
-    pub const ALL: [Bundle; 5] =
-        [Bundle::CambodiaGeology, Bundle::CambodiaCommunes, Bundle::WorldCountries, Bundle::CambodiaCensus, Bundle::CambodiaVillages];
+    pub const ALL: [Bundle; 6] = [
+        Bundle::CambodiaGeology,
+        Bundle::CambodiaCommunes,
+        Bundle::WorldCountries,
+        Bundle::CambodiaCensus,
+        Bundle::CambodiaVillages,
+        Bundle::FieldModel,
+    ];
 
     /// Fetched only once something asks for it ([`not_ready`] asks), not as the app starts: data a
     /// phone shouldn't download until it is used.
     pub fn on_demand(self) -> bool {
-        matches!(self, Bundle::CambodiaCensus | Bundle::CambodiaVillages)
+        matches!(self, Bundle::CambodiaCensus | Bundle::CambodiaVillages | Bundle::FieldModel)
     }
 
     /// Its file, in the app's `data/` folder.
@@ -42,6 +51,7 @@ impl Bundle {
             Bundle::WorldCountries => "ne_10m_admin_0_countries.geojson.zz",
             Bundle::CambodiaCensus => "cambodia_census_2008.json.zz",
             Bundle::CambodiaVillages => "cambodia_villages_2008.geojson.zz",
+            Bundle::FieldModel => "cambodia_field_boundary.onnx",
         }
     }
 
@@ -53,6 +63,7 @@ impl Bundle {
             Bundle::WorldCountries => "the detailed world outline",
             Bundle::CambodiaCensus => "the built-in census of 2008",
             Bundle::CambodiaVillages => "the built-in villages of the 2008 census",
+            Bundle::FieldModel => "the field boundary model",
         }
     }
 
@@ -63,15 +74,16 @@ impl Bundle {
             Bundle::WorldCountries => 2,
             Bundle::CambodiaCensus => 3,
             Bundle::CambodiaVillages => 4,
+            Bundle::FieldModel => 5,
         }
     }
 }
 
-static READY: [OnceLock<Vec<u8>>; 5] = [OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new()];
-static FAILED: Mutex<[Option<String>; 5]> = Mutex::new([None, None, None, None, None]);
+static READY: [OnceLock<Vec<u8>>; 6] = [const { OnceLock::new() }; 6];
+static FAILED: Mutex<[Option<String>; 6]> = Mutex::new([const { None }; 6]);
 /// The on-demand datasets asked for and not yet being fetched, and those being fetched.
-static WANTED: Mutex<[bool; 5]> = Mutex::new([false; 5]);
-static FETCHING: Mutex<[bool; 5]> = Mutex::new([false; 5]);
+static WANTED: Mutex<[bool; 6]> = Mutex::new([false; 6]);
+static FETCHING: Mutex<[bool; 6]> = Mutex::new([false; 6]);
 
 /// The on-demand datasets asked for since the last call, now marked as being fetched: the
 /// browser app fetches each and hands it over with [`provide`] or [`fail`].
@@ -117,6 +129,11 @@ pub fn fail(b: Bundle, why: impl Into<String>) {
         *slot = Some(why.into());
     }
     done_fetching(b);
+}
+
+/// Why the dataset couldn't be fetched, if so: told once, so asking again tries again.
+pub fn failure(b: Bundle) -> Option<String> {
+    FAILED.lock().ok().and_then(|mut f| f.get_mut(b.index()).and_then(Option::take))
 }
 
 /// The dataset's bytes, once they have come.
@@ -167,7 +184,7 @@ mod tests {
         provide(b, vec![1, 2, 3]);
         assert_eq!(get(b), Some(&[1u8, 2, 3][..]));
         assert_eq!(not_ready(b), None);
-        assert_eq!(Bundle::ALL.iter().map(|b| b.file()).collect::<std::collections::BTreeSet<_>>().len(), 5);
+        assert_eq!(Bundle::ALL.iter().map(|b| b.file()).collect::<std::collections::BTreeSet<_>>().len(), Bundle::ALL.len());
     }
 
     #[test]
