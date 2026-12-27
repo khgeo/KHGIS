@@ -308,6 +308,95 @@ fn simplify(ring: &[Px], by: f64) -> Vec<Px> {
     if out.len() >= 4 { out } else { ring.to_vec() }
 }
 
+/// The ring with straight sides and sharp corners: each side is the line that best fits the edge
+/// along it, sides meet where their lines cross, and a short side that only cuts a corner goes.
+fn straighten(edge: &[Px], by: f64, side: f64) -> Vec<Px> {
+    let rough = simplify(edge, by);
+    // The edge a pixel at a time.
+    let dots: Vec<Px> = edge
+        .windows(2)
+        .flat_map(|s| {
+            let n = (s[1][0] - s[0][0]).abs().max((s[1][1] - s[0][1]).abs()).max(1.0) as usize;
+            let (a, b) = (s[0], s[1]);
+            (0..n).map(move |k| [0, 1].map(|c| a[c] + (b[c] - a[c]) * k as f64 / n as f64))
+        })
+        .collect();
+    let mut at = 0;
+    let corners: Vec<usize> = rough[..rough.len() - 1]
+        .iter()
+        .map(|q| {
+            at = (at..dots.len()).find(|i| dots[*i] == *q).unwrap_or(at);
+            at
+        })
+        .collect();
+    // Each side: a point on it, its direction, and its length.
+    let mut sides: Vec<(Px, Px, f64)> = Vec::new();
+    for (k, a) in corners.iter().enumerate() {
+        let b = corners.get(k + 1).copied().unwrap_or(dots.len());
+        let trim = (b - a) / 8;
+        let part = &dots[a + trim..(b - trim).max(a + trim + 1).min(dots.len())];
+        let n = part.len() as f64;
+        let mid = [0, 1].map(|c| part.iter().map(|q| q[c]).sum::<f64>() / n);
+        let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
+        for q in part {
+            let (x, y) = (q[0] - mid[0], q[1] - mid[1]);
+            (xx, xy, yy) = (xx + x * x, xy + x * y, yy + y * y);
+        }
+        let turn = 0.5 * (2.0 * xy).atan2(xx - yy);
+        sides.push((mid, [turn.cos(), turn.sin()], (b - a) as f64));
+    }
+    let cross = |a: &(Px, Px, f64), b: &(Px, Px, f64)| {
+        let d = a.1[0] * b.1[1] - a.1[1] * b.1[0];
+        // Nearly one line: no corner to find.
+        (d.abs() > 0.3).then(|| {
+            let t = ((b.0[0] - a.0[0]) * b.1[1] - (b.0[1] - a.0[1]) * b.1[0]) / d;
+            [a.0[0] + t * a.1[0], a.0[1] + t * a.1[1]]
+        })
+    };
+    let far = |a: Px, b: Px| (a[0] - b[0]).hypot(a[1] - b[1]);
+    // The shortest first.
+    while sides.len() > 4 {
+        let n = sides.len();
+        let cut = (0..n)
+            .filter(|k| sides[*k].2 < side)
+            .filter(|k| cross(&sides[(k + n - 1) % n], &sides[(k + 1) % n]).is_some_and(|c| far(c, sides[*k].0) < side))
+            .min_by(|a, b| sides[*a].2.total_cmp(&sides[*b].2));
+        match cut {
+            Some(k) => sides.remove(k),
+            None => break,
+        };
+    }
+    let n = sides.len();
+    let mut out: Vec<Px> = Vec::new();
+    for k in 0..n {
+        let (a, b) = (&sides[k], &sides[(k + 1) % n]);
+        let ends = |s: &(Px, Px, f64)| [-0.5, 0.5].map(|h| [0, 1].map(|c| s.0[c] + s.1[c] * s.2 * h));
+        match cross(a, b).filter(|c| ends(a).iter().chain(&ends(b)).any(|e| far(*e, *c) < side * 1.5)) {
+            Some(c) => out.push(c),
+            // Nearly in line: half way between their nearest ends.
+            None => {
+                let pairs = ends(a).into_iter().flat_map(|p| ends(b).map(|q| (p, q)));
+                if let Some((p, q)) = pairs.min_by(|x, y| far(x.0, x.1).total_cmp(&far(y.0, y.1))) {
+                    out.push([0, 1].map(|c| (p[c] + q[c]) / 2.0));
+                }
+            }
+        }
+    }
+    out.extend(out.first().copied());
+    let out = simplify(&out, by * 0.3);
+    // Only if it is still the same field, and no side crosses another.
+    let (was, now) = (area(edge), area(&out));
+    let turn = |a: Px, b: Px, c: Px| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    let n = out.len() - 1;
+    let knots = (0..n).any(|i| {
+        (i + 2..n).filter(|j| i > 0 || j + 1 < n).any(|j| {
+            let (a, b, c, d) = (out[i], out[i + 1], out[j], out[j + 1]);
+            turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
+        })
+    });
+    if out.len() >= 4 && !knots && (now / was - 1.0).abs() < 0.1 { out } else { simplify(edge, by * 0.45) }
+}
+
 pub(crate) fn area(ring: &[Px]) -> f64 {
     ring.windows(2).map(|p| p[0][0] * p[1][1] - p[1][0] * p[0][1]).sum::<f64>().abs() / 2.0
 }
@@ -434,16 +523,24 @@ fn trace_once(p: &Ready, at: Px, ease: f32, gap: usize, taken: &[bool], full: (u
         rim = next;
     }
     // And one more pixel, to about the middle of the smoothed edge.
-    let mut m = fill_holes(&dilate(&erode(&m, w, h, 1), w, h, 2), w, h);
+    let m = dilate(&erode(&m, w, h, 1), w, h, 2);
+    // Notches up to four gaps wide (a wheel's track, a bush) are closed, and spurs cut.
+    let m = erode(&dilate(&m, w, h, 2 * gap), w, h, 2 * gap);
+    let mut m = fill_holes(&dilate(&erode(&m, w, h, gap), w, h, gap), w, h);
     for (i, on) in m.iter_mut().enumerate() {
         *on = *on && !other(i);
     }
-    let (m, _) = joined(&m, w, h, seed, 4 * gap);
+    let (m, n) = joined(&m, w, h, seed, 4 * gap);
+    if n == 0 {
+        return Traced::Nothing;
+    }
     let edge = |i: usize| i < w || i >= w * (h - 1) || i.is_multiple_of(w) || i % w == w - 1;
     if m.iter().enumerate().any(|(i, on)| *on && edge(i)) {
         return Traced::TooFar;
     }
-    let ring = simplify(&outline(&m, w, h), if k == 1 { 1.6 } else { 1.2 });
+    // Bunds run straight: corners that stand out by less than a small share of the field go.
+    let across = (n as f64).sqrt();
+    let ring = straighten(&outline(&m, w, h), (across * 0.075).clamp(1.2, 14.0 / k as f64), across * 0.28);
     Traced::Field(ring.iter().map(|q| [q[0] * k as f64, q[1] * k as f64]).collect())
 }
 
@@ -514,7 +611,7 @@ mod tests {
         let mut taken = vec![false; px.len()];
         let Traced::Field(a) = trace(&fine, &coarse, [90.0, 110.0], 5.0, &taken) else { panic!("no field") };
         assert!((area(&a) / 6000.0 - 1.0).abs() < 0.12, "{} {a:?}", area(&a));
-        assert!(a.len() < 16 && a.first() == a.last());
+        assert!((5..8).contains(&a.len()) && a.first() == a.last(), "plain sides: {a:?}");
         // The one beside it, and the two as one.
         let Traced::Field(b) = trace(&fine, &coarse, [170.0, 100.0], 5.0, &taken) else { panic!("no field") };
         assert!((area(&b) / 3600.0 - 1.0).abs() < 0.12, "{}", area(&b));

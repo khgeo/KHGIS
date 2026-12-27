@@ -131,7 +131,7 @@ pub(crate) fn start(app: &mut RustGisApp) {
 pub(crate) fn stop(app: &mut RustGisApp) {
     let st = &mut app.ui.crops;
     st.trace.clear();
-    (st.trace.on, st.trace.picture) = (false, None);
+    (st.trace.on, st.trace.picture, st.said) = (false, None, None);
 }
 
 fn say(app: &mut RustGisApp, line: &str) {

@@ -395,8 +395,14 @@ fn detail(app: &mut RustGisApp, ui: &mut Ui, fields: &Arc<Vec<Field>>, t: &Token
         });
         match app.ui.crops.view.page {
             Page::Season => {}
-            Page::Weather => return super::weatherview::show(app, ui, f, t),
-            Page::Soil => return soil(app, ui, f, t),
+            Page::Weather => {
+                super::weatherview::show(app, ui, f, t);
+                return details(app, ui, f, t);
+            }
+            Page::Soil => {
+                soil(app, ui, f, t);
+                return details(app, ui, f, t);
+            }
         }
         let wide = ui.available_width() >= 560.0;
         if wide {
@@ -435,7 +441,9 @@ fn head(app: &mut RustGisApp, ui: &mut Ui, f: &Field, t: &Tokens) {
             act = 2;
         }
         let any = app.ui.crops.kept.readings.contains_key(&f.key);
-        ui.add_enabled_ui(any, |ui| {
+        if !any {
+            ui.add_enabled(false, egui::Button::new(tl!("Send to ▾")));
+        } else {
             ui.menu_button(tl!("Send to ▾"), |ui| {
                 let name = INDICES[app.ui.crops.kept.index].name;
                 let (heads, rows) = super::table(&app.ui.crops.kept, f);
@@ -455,7 +463,7 @@ fn head(app: &mut RustGisApp, ui: &mut Ui, f: &Field, t: &Tokens) {
                 };
                 crate::plotsend::buttons(app, ui, &|| piece.clone());
             });
-        });
+        }
     });
     match act {
         1 => super::read_season(app, f),
