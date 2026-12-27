@@ -104,9 +104,11 @@ edit.addFeature layer? table? geometry attributes? template?
 edit.addField layer? table? name type
 edit.addPoint x y crs? layer? name?
 edit.applyShapeConversion preview confirm
+edit.array rows? columns? dx? dy? turn?
 edit.boxInfo layer? row
 edit.calculateField layer? table? field expression
 edit.calculateGeometry layer? field create overwrite property unit epsg? scope
+edit.chamfer distance at? layer? units?
 edit.circleInfo layer? row
 edit.combine how
 edit.combineShape layer? geometry how
@@ -118,14 +120,19 @@ edit.delete
 edit.deleteBox layer? row featureId?
 edit.deleteCircle layer? row featureId?
 edit.deleteField layer? table? field
+edit.dimension from to through? kind? tick?
 edit.elevation mode z? units? surface?
 edit.enable on?
 edit.explode
+edit.extend at layer?
+edit.fillet radius at? layer? units?
 edit.flip
 edit.groundToGrid on? scale? rotation?
 edit.merge
+edit.mirror from to keep?
 edit.move dx dy units?
 edit.moveSharedVertex layer? row part? ring? index lon? lat? x? y?
+edit.offset distance side? towards? copies? keep? units?
 edit.paste layer? text?
 edit.pasteSpecial name? text?
 edit.previewShapeConversion layer? row featureId? kind request? image? frame?
@@ -144,6 +151,7 @@ edit.template layer? name defaults? description? remove?
 edit.tools
 edit.trace from to layer? row? tolerancePx?
 edit.traverse layer? start units? legs
+edit.trim at layer?
 edit.undo
 edit.updateBox layer? row featureId? box
 edit.updateCircle layer? row featureId? circle
@@ -729,6 +737,7 @@ service.layers url type? text? documents? connection? filter? anonymous?
 service.refresh group? layer? text? documents? responses? connection? anonymous?
 share.dataStore name? path? remove?
 share.export3d layer? path heightField? height? zScale?
+share.exportCad path layers? crs? labels? fills? textHeight?
 share.exportLayer layer? path crs? mode? tableName?
 share.exportMap path width? height? dpi? fit? cog?
 share.exportRaster layer? path band? cog? tiles? bbox? zoom?

@@ -1107,7 +1107,7 @@ pub(super) fn layer_template(s: &mut Session, p: &Value) -> CmdResult {
 /// Most fields of a new layer.
 const MAX_FIELDS: usize = 500;
 
-fn create_layer(s: &mut Session, p: &Value) -> CmdResult {
+pub(super) fn create_layer(s: &mut Session, p: &Value) -> CmdResult {
     let name = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).ok_or("name is required")?;
     let name = super::within("name", "a layer's name", name, 200)?;
     let gt = match ps(p, "geometry").unwrap_or("point").to_ascii_lowercase().as_str() {

@@ -33833,7 +33833,7 @@ fn layers_export_to_geopackage_geoparquet_shapefile_and_kmz() {
     s.run("project.open", &json!({"path": project})).unwrap();
     s.run("share.exportMap", &json!({"path": dir.join("m.png").display().to_string()})).unwrap();
     // Not a format it writes.
-    assert!(s.run("share.exportLayer", &json!({"layer": "Countries", "path": dir.join("x.dwg").display().to_string()})).is_err());
+    assert!(s.run("share.exportLayer", &json!({"layer": "Countries", "path": dir.join("x.dgn").display().to_string()})).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

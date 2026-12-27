@@ -6,6 +6,7 @@ pub mod bivariate;
 pub(crate) mod block_model;
 pub mod bombsoil;
 pub mod book;
+pub mod cad;
 pub mod callout;
 pub mod catalogs;
 pub mod census;
@@ -159,6 +160,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(items::commands());
     v.extend(design::commands());
     v.extend(shapes::commands());
+    v.extend(cad::commands());
     v.extend(statistics::commands());
     v.extend(workflows::commands());
     v.extend(effects::commands());

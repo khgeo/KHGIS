@@ -24,6 +24,7 @@ mod bivariateui;
 mod bombsoilui;
 mod bookmarkpane;
 mod brush;
+mod cadtools;
 mod catalogsui;
 mod chartpane;
 mod chrome;
@@ -2056,6 +2057,8 @@ pub struct RustGisApp {
     pub docs: docpanes::DocState,
     /// Digitizing with shapes.
     pub(crate) digitize: digitize::State,
+    /// The CAD drawing tools.
+    pub(crate) cad: cadtools::State,
     pub(crate) globe: globeopts::State,
     /// The AI Assistant's conversation and settings.
     pub assistant: assistant::AssistantState,
@@ -2423,6 +2426,7 @@ impl RustGisApp {
             reports: reportpane::ReportState::default(),
             docs: docpanes::DocState::default(),
             digitize: Default::default(),
+            cad: Default::default(),
             globe: Default::default(),
             assistant: assistant::AssistantState::default(),
             fonts_frames: 0,
@@ -5875,7 +5879,7 @@ impl RustGisApp {
                         snapshot(&self.ui);
                     }
                     open(&format!("dxf:{id}"));
-                } else if let Some(path) = dialogs::pick_open(&["dxf"], tl!("DXF drawing")) {
+                } else if let Some(path) = dialogs::pick_open(&["dwg", "dxf"], tl!("CAD drawing")) {
                     return match opts {
                         Some(mut q) => {
                             q["path"] = json!(path);
@@ -6880,6 +6884,30 @@ impl RustGisApp {
                     target => target?,
                 };
                 self.dialogs.open_on_table("exportTable", &self.session, id)?;
+            }
+            // The layers shown, or the one named, as an AutoCAD drawing.
+            "ui.exportCad" => {
+                let ext = p.get("format").and_then(Value::as_str).unwrap_or("dwg").to_ascii_lowercase();
+                if !rustgis_engine::data::cad::is_written(&ext) {
+                    return Err(format!("format is dwg or dxf, not '{ext}'"));
+                }
+                let mut args = json!({"labels": self.cad.labels, "fills": self.cad.fills});
+                for key in ["layers", "crs", "labels", "fills", "textHeight"] {
+                    if let Some(v) = p.get(key) {
+                        args[key] = v.clone();
+                    }
+                }
+                let name = format!("{}.{ext}", self.session.map().name);
+                if self.services.download.is_some() {
+                    return self.run_offering("share.exportCad", &name, args, None);
+                }
+                if let Some(path) = dialogs::pick_save(&name, &[ext.as_str()], tl!("CAD drawing")) {
+                    args["path"] = json!(path);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    return exportjob::start(self, "share.exportCad", args);
+                    #[cfg(target_arch = "wasm32")]
+                    return self.run("share.exportCad", args);
+                }
             }
             "ui.exportLayer" | "ui.annotationExport" | "ui.exportTable" if self.services.download.is_some() => {
                 let annotation_export = id == "ui.annotationExport";

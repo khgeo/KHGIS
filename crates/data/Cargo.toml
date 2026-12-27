@@ -47,6 +47,8 @@ image = { workspace = true, features = ["jpeg"] }
 base64 = { workspace = true }
 lz4_flex = { workspace = true }
 ruzstd = { workspace = true }
+# AutoCAD drawings (DWG, binary DXF), read and written.
+acadrust = { version = "0.6.9", default-features = false }
 lerc-reader = { workspace = true }
 lerc-core = { workspace = true }
 

@@ -762,7 +762,7 @@ pub fn commands() -> Vec<C> {
 }
 
 /// Distance inputs use the Buffer tool's unit names; existing editing scripts default to metres.
-fn distance_unit_metres(p: &Json) -> Result<f64, String> {
+pub(super) fn distance_unit_metres(p: &Json) -> Result<f64, String> {
     let units = match p.get("units") {
         None | Some(Json::Null) => "Meters",
         Some(Json::String(v)) => v.trim(),
@@ -815,7 +815,7 @@ impl OwnGrid {
     }
 
     /// A step of `dx` and `dy` metres east and north of the grid, in its coordinates.
-    fn step(self, dx: f64, dy: f64) -> Coord {
+    pub(super) fn step(self, dx: f64, dy: f64) -> Coord {
         self.coords_of(dx / self.unit_m, dy / self.unit_m)
     }
 

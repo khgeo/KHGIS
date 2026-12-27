@@ -16,10 +16,9 @@ use std::process::Command;
 /// (Not `.vrt`, which can point GDAL at any file on the machine, nor `.sqlite`, more often a plain
 /// database than a spatial one.)
 // KML, KMZ and GPX have built-in readers (`kml`, `gpx`), in the browser too.
-// GML, MapInfo .mif, OSM PBF, TopoJSON and DXF have built-in readers too (`gml`, `mapinfo`, `osm`,
-// `topojson`, `dxf`). DWG, AutoCAD's own format, is read by GDAL only (its CAD driver, when built
-// in).
-pub const EXTENSIONS: &[&str] = &["dwg", "gdb", "tab", "osm", "geojsonl", "geojsons", "gmt"];
+// GML, MapInfo .mif, OSM PBF, TopoJSON, DXF and DWG have built-in readers too (`gml`, `mapinfo`,
+// `osm`, `topojson`, `dxf`, `cad`).
+pub const EXTENSIONS: &[&str] = &["gdb", "tab", "osm", "geojsonl", "geojsons", "gmt"];
 
 /// Most layers converted from one file.
 const MAX_LAYERS: usize = 64;
@@ -40,8 +39,9 @@ fn extension(name: &str) -> String {
 /// saved GDAL source could name any file).
 fn drivers(src: &Path) -> Result<&'static [&'static str]> {
     Ok(match extension(&src.to_string_lossy()).as_str() {
-        "dwg" => &["CAD", "DWG"],
         "gdb" => &["OpenFileGDB", "FileGDB"],
+        // Read natively now; a project saved before still names its GDAL source.
+        "dwg" => &["CAD", "DWG"],
         "tab" | "mif" => &["MapInfo File"],
         // A large OpenStreetMap extract is read through GDAL too (`.osm.pbf`).
         "osm" | "pbf" => &["OSM"],

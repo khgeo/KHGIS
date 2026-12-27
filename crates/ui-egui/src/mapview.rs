@@ -960,6 +960,7 @@ pub(crate) fn leave_gpu_if_out_of_memory(app: &mut RustGisApp) {
 /// Shows the active map workspace, discarding stale node gestures after map-tab changes and
 /// before rendering their overlays or consuming pointer releases.
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
+    crate::cadtools::typing(app, ui);
     leave_gpu_if_out_of_memory(app);
     // Read before the cache was cleared (a sign-out), a picture goes with it: checked on every
     // frame, whatever is shown (a view with no map frame, a catalog or a layout included).
@@ -3762,7 +3763,7 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     if resp.double_clicked() {
         if matches!(tool, Tool::Measure | Tool::MeasureArea) || tool.draws_edit() || vertex_shape(tool) {
             finish_sketch(app);
-        } else if matches!(tool, Tool::EditVertices | Tool::RotatedBox | Tool::Circle | Tool::Shape(_)) {
+        } else if matches!(tool, Tool::EditVertices | Tool::RotatedBox | Tool::Circle | Tool::Shape(_) | Tool::Cad(_)) {
             if crate::digitize::begun(app) {
                 crate::digitize::finish_pen(app, rect, false);
             }
@@ -3896,6 +3897,11 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                     crate::digitize::click(app, rect, p, c);
                 }
             }
+            Tool::Cad(_) => {
+                if !middle {
+                    crate::cadtools::click(app, c, shift);
+                }
+            }
             Tool::CreatePoint => {
                 let p = with_template(app, json!({"geometry": {"type": "Point", "coordinates": [c.x, c.y]}}));
                 crate::featureform::add(app, p, vec![c], false);
@@ -3934,6 +3940,7 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                 // A double-click arrives as two clicks first; ignore the duplicate vertex.
                 let dup = app.map.sketch.last().and_then(|l| lonlat_to_screen(app, rect, *l)).is_some_and(|s| (s - p).length() < 3.0);
                 if !dup {
+                    let c = crate::cadtools::aimed(app, c, shift);
                     add_vertex(app, tool, c);
                 }
             }
@@ -4153,7 +4160,7 @@ fn traced(app: &mut RustGisApp, from: Coord, to: Coord) -> Option<Vec<Coord>> {
 }
 
 /// A point snapped to nearby features (when snapping is on).
-fn snapped(app: &mut RustGisApp, c: Coord) -> Coord {
+pub(crate) fn snapped(app: &mut RustGisApp, c: Coord) -> Coord {
     if !app.session.map().editing.snapping.enabled {
         return c;
     }
@@ -4268,6 +4275,8 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     }
     crate::digitize::draw(app, ui, p, rect);
     crate::digitize::bar(app, ui, rect);
+    crate::cadtools::draw(app, ui, p, rect);
+    crate::cadtools::bar(app, ui, rect);
     crate::shapeconvert::draw(app, p, rect);
     // The navigator: a compass, zoom buttons and a pan pad in the top-left corner.
     if app.session.map().view.navigator {
@@ -4486,7 +4495,8 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         if !app.map.sketch_done
             && let Some(c) = app.map.pointer_lonlat
         {
-            pts.push(c);
+            let shift = tool.draws_edit() && ui.input(|i| i.modifiers.shift);
+            pts.push(crate::cadtools::aimed(app, c, shift));
         }
         let closed = matches!(tool, Tool::MeasureArea | Tool::CreatePolygon | Tool::Graphic("polygon" | "lasso"));
         let placed: Vec<Option<Pos2>> = pts.iter().map(|c| lonlat_to_screen(app, rect, *c)).collect();
@@ -4612,6 +4622,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         Tool::Graphic("circle" | "callout") => Some("Drag from the centre out"),
         Tool::Graphic(_) => Some("Drag a box"),
         Tool::Shape(s) => Some(crate::digitize::hint(s)),
+        Tool::Cad(s) => Some(crate::cadtools::hint(app, s)),
         Tool::Explore => None,
     };
     let measuring = !app.map.sketch.is_empty() && matches!(app.session.tool, Tool::Measure | Tool::MeasureArea);

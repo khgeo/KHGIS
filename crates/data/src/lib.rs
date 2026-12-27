@@ -6,6 +6,7 @@
 
 pub mod address;
 pub mod bundled;
+pub mod cad;
 pub mod capped;
 pub mod citygml;
 pub mod cityjson;

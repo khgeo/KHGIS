@@ -12,7 +12,7 @@
 //! longitude/latitude; without one they're kept as they are and the report says so. Its text is
 //! UTF-8 (2007 and later), else the ANSI code page its header names (`$DWGCODEPAGE`), else Latin-1,
 //! which a report names. Whether the contents of its blocks (图块) are drawn is the caller's
-//! choice ([`Options::blocks`]). Binary DXF and DWG aren't read here.
+//! choice ([`Options::blocks`]). A DWG or binary DXF is turned into an ASCII one first ([`crate::cad`]).
 //!
 //! The file is hostile: counts are bounded, block nesting is cut off (and cycles refused), and an
 //! entity that can't be read is skipped and counted.
@@ -26,8 +26,8 @@ use rustgis_geom::Coord;
 use crate::raster::Crs;
 use crate::{DataError, Dataset, Field, FieldType, Geometry, GeometryType, ReadReport, Result, Value};
 
-/// DXF file types.
-pub const EXTENSIONS: &[&str] = &["dxf"];
+/// Drawing file types.
+pub const EXTENSIONS: &[&str] = &["dxf", "dwg"];
 
 /// The most features read from one drawing (blocks inserted many times multiply quickly).
 const MAX_FEATURES: usize = if cfg!(target_arch = "wasm32") { 500_000 } else { 2_000_000 };
@@ -81,11 +81,6 @@ impl Default for Options<'_> {
 pub fn is_dxf_name(name: &str) -> bool {
     let ext = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     EXTENSIONS.contains(&ext.as_str())
-}
-
-/// Whether bytes are a binary DXF (not read here).
-fn is_binary(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"AutoCAD Binary DXF")
 }
 
 /// The text of a drawing and what had to be assumed to read it: UTF-8 (AutoCAD 2007 and later),
@@ -1667,10 +1662,8 @@ fn emit(
 /// Reads a DXF drawing into its points, lines and polygons layers (those with features).
 pub fn read(file_name: &str, bytes: &[u8], opts: &Options) -> Result<Vec<(Dataset, ReadReport)>> {
     let name = std::path::Path::new(file_name).file_stem().and_then(|s| s.to_str()).unwrap_or("dxf").to_string();
-    if is_binary(bytes) {
-        return Err(DataError::Unsupported(format!("{file_name}: a binary DXF (save it as an ASCII DXF to read it here)")));
-    }
     crate::progress::check()?;
+    let bytes = &*crate::cad::as_dxf(file_name, bytes)?;
     let (text, encoding_note) = decode(bytes);
     crate::progress::begin(text.len());
     let (recs, cut_short) = records(text.trim_start_matches('\u{feff}'))?;
@@ -1895,9 +1888,7 @@ pub fn read(file_name: &str, bytes: &[u8], opts: &Options) -> Result<Vec<(Datase
 
 /// The DXF layers a drawing draws on (for picking one with [`Options::layer`]).
 pub fn layers(file_name: &str, bytes: &[u8]) -> Result<Vec<String>> {
-    if is_binary(bytes) {
-        return Err(DataError::Unsupported(format!("{file_name}: a binary DXF (save it as an ASCII DXF to read it here)")));
-    }
+    let bytes = &*crate::cad::as_dxf(file_name, bytes)?;
     let (text, _) = decode(bytes);
     let (recs, _) = records(text.trim_start_matches('\u{feff}'))?;
     if !recs.iter().any(|r| r.kind == "SECTION") {

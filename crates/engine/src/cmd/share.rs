@@ -35,7 +35,7 @@ pub fn commands() -> Vec<C> {
         C::new("share.exportLayer", "Export Features", "Publish › Output", |s, p| super::exports::write_here(s, p, "share.exportLayer")).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
             .view()
             .when(need_layer)
-            .params(r#"{"layer"?, "path": "*.geojson|*.csv|*.fgb|*.gpkg|*.parquet|*.shp|*.zip|*.kml|*.kmz|*.gpx", "crs"?: "EPSG:… (or WKT) for a GeoPackage, Shapefile or FlatGeobuf, EPSG:… for a GeoParquet (default: the system the layer was read in, else EPSG:4326), or for a CSV's coordinate columns, x and y in a projected one (default: EPSG:4326)", "mode"?: "newFile (default: refuses an existing file) | addTable | replaceTable, for a GeoPackage", "tableName"?: "the GeoPackage table (default: the layer's name)"} Applies the layer's definition query and reports how many features it leaves out."#),
+            .params(r#"{"layer"?, "path": "*.geojson|*.csv|*.fgb|*.gpkg|*.parquet|*.shp|*.zip|*.kml|*.kmz|*.gpx|*.dxf|*.dwg", "crs"?: "EPSG:… (or WKT) for a GeoPackage, Shapefile or FlatGeobuf, EPSG:… for a GeoParquet (default: the system the layer was read in, else EPSG:4326), or for a CSV's coordinate columns, x and y in a projected one (default: EPSG:4326)", "mode"?: "newFile (default: refuses an existing file) | addTable | replaceTable, for a GeoPackage", "tableName"?: "the GeoPackage table (default: the layer's name)"} Applies the layer's definition query and reports how many features it leaves out."#),
         C::new("share.exportTable", "Export Table", "Publish › Output", |s, p| super::exports::write_here(s, p, "share.exportTable")).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
         .params(
             r#"{"table": name|id (a standalone table), "path": "*.geojson|*.csv|*.fgb|*.gpkg|*.parquet|*.shp|*.zip|*.kml|*.kmz|*.gpx", "mode"?: "newFile (default: refuses an existing file) | addTable | replaceTable, for a GeoPackage", "tableName"?: "the GeoPackage table (default: the table's name)", "sort"?: [{"field": name, "descending"?: false}], "limit"?: "nonnegative integer: keep the first N rows after sorting"}"#,
@@ -559,7 +559,7 @@ fn geotiff_work(
 }
 
 /// The coordinate system a GeoTIFF of map `m`'s view is in: its flat projection's.
-fn map_crs(m: &rustgis_map::Map) -> Result<Crs, String> {
+pub(super) fn map_crs(m: &rustgis_map::Map) -> Result<Crs, String> {
     let body = m.body();
     if !body.is_earth() {
         return Err(format!("a map of {} can't be saved as a GeoTIFF yet: export a PNG", body.name));
@@ -639,6 +639,9 @@ fn placed_raster(name: &str, pm: tiny_skia::Pixmap, view: &View, crs: Crs) -> Re
 pub(crate) fn layer_work(s: &Session, p: &Value) -> Result<Work, String> {
     let id = s.layer_id(p)?;
     let path = ps(p, "path").ok_or("path is required")?.to_string();
+    if Path::new(&path).extension().and_then(|e| e.to_str()).is_some_and(|e| rustgis_data::cad::is_written(&e.to_ascii_lowercase())) {
+        return super::cad::layer_work(s, p);
+    }
     // The layer as it is now: its features are shared, and a streamed one's source is read on the
     // export's thread.
     let l = s.map().layer(id).ok_or("no layer")?.clone();

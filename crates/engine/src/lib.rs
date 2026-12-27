@@ -486,6 +486,8 @@ pub enum Tool {
     Graphic(&'static str),
     /// Draws a feature: one of [`cmd::shapes::SHAPE_TOOLS`]' shapes.
     Shape(&'static str),
+    /// A CAD program's drawing tool: one of [`cmd::cad::CAD_TOOLS`].
+    Cad(&'static str),
 }
 
 /// The graphic drawing tools: (shape, tool code, label).
@@ -527,6 +529,7 @@ impl Tool {
             Tool::Reshape => "reshape",
             Tool::Graphic(shape) => GRAPHIC_TOOLS.iter().find(|g| g.0 == shape).map_or("graphicPoint", |g| g.1),
             Tool::Shape(shape) => cmd::shapes::SHAPE_TOOLS.iter().find(|g| g.0 == shape).map_or("shapePen", |g| g.1),
+            Tool::Cad(tool) => cmd::cad::CAD_TOOLS.iter().find(|g| g.0 == tool).map_or("cadOffset", |g| g.1),
         }
     }
     pub fn from_code(s: &str) -> Option<Tool> {
@@ -535,6 +538,9 @@ impl Tool {
         }
         if let Some(g) = cmd::shapes::SHAPE_TOOLS.iter().find(|g| g.1.eq_ignore_ascii_case(s.trim())) {
             return Some(Tool::Shape(g.0));
+        }
+        if let Some(g) = cmd::cad::CAD_TOOLS.iter().find(|g| g.1.eq_ignore_ascii_case(s.trim())) {
+            return Some(Tool::Cad(g.0));
         }
         [
             Tool::Explore,
@@ -579,6 +585,7 @@ impl Tool {
             Tool::Reshape => "Reshape",
             Tool::Graphic(shape) => GRAPHIC_TOOLS.iter().find(|g| g.0 == shape).map_or("Point", |g| g.2),
             Tool::Shape(shape) => cmd::shapes::SHAPE_TOOLS.iter().find(|g| g.0 == shape).map_or("Shape", |g| g.2),
+            Tool::Cad(tool) => cmd::cad::CAD_TOOLS.iter().find(|g| g.0 == tool).map_or("Offset", |g| g.2),
         }
     }
     pub fn creates(self) -> bool {
@@ -586,7 +593,7 @@ impl Tool {
     }
     /// Whether the tool changes features, so needs editing turned on (Edit › Edit).
     pub fn edits(self) -> bool {
-        self.creates() || matches!(self, Tool::EditVertices | Tool::CutPolygon | Tool::Reshape | Tool::Shape(_))
+        self.creates() || matches!(self, Tool::EditVertices | Tool::CutPolygon | Tool::Reshape | Tool::Shape(_) | Tool::Cad(_))
     }
     /// Whether the tool draws a line or polygon that edits features: vertices snap, and can
     /// follow an edge with Trace.

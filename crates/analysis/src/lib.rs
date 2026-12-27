@@ -20,6 +20,7 @@ pub mod control;
 pub mod convert;
 pub mod density;
 pub mod dggs;
+pub mod drafting;
 pub mod geodesic;
 pub mod georef;
 pub mod imagetrace;

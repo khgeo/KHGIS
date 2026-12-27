@@ -443,7 +443,7 @@ pub fn show(app: &mut RustGisApp, ctx: &egui::Context) {
         "layerTemplate" => "Layer Template",
         "addPolyline" => "Add Encoded Polyline",
         "addCsv" => "Add Delimited Text",
-        "addDxf" => "Import DXF",
+        "addDxf" => "Import CAD Drawing",
         "findPlace" => "By Place or Address",
         "geocode" => "Geocode Addresses",
         "addUrl" => "Add Data From URL",
@@ -1139,6 +1139,8 @@ pub const EXPORT_FORMATS: &[(&str, &str)] = &[
     ("KML", "kml"),
     ("KMZ", "kmz"),
     ("GPX", "gpx"),
+    ("AutoCAD DWG", "dwg"),
+    ("AutoCAD DXF", "dxf"),
 ];
 
 /// Where Export Features puts a GeoPackage's table: (`share.exportLayer` mode, label shown).
@@ -1156,7 +1158,7 @@ pub(crate) fn export_formats(web: bool) -> impl Iterator<Item = &'static (&'stat
 /// Shapefile and FlatGeobuf (which refuse it) and KML, KMZ and GPX (whose file would hold none
 /// of its rows).
 pub(crate) fn table_formats(web: bool, geometry: bool) -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    export_formats(web).filter(move |(_, e)| geometry || !matches!(*e, "shp" | "fgb" | "kml" | "kmz" | "gpx"))
+    export_formats(web).filter(move |(_, e)| geometry || !matches!(*e, "shp" | "fgb" | "kml" | "kmz" | "gpx" | "dwg" | "dxf"))
 }
 
 /// Export Table's first row: the standalone table written, picked from the project's. One whose
@@ -1309,6 +1311,14 @@ pub fn open_dxf(app: &mut RustGisApp, name: &str, source: DxfSource) -> Result<V
         return Ok(Value::Null);
     }
     app.run("ui.dialog", json!({"name": "addDxf"}))?;
+    // Its own system where it gives one, or one its coordinates look to be in.
+    let suggested = match &file.source {
+        DxfSource::Path(p) => std::fs::read(p).ok().and_then(|b| rustgis_engine::cmd::cad::suggested_crs(name, &b)),
+        DxfSource::Bytes(b) => rustgis_engine::cmd::cad::suggested_crs(name, b),
+    };
+    if let Some(crs) = suggested {
+        app.dialogs.text = crs;
+    }
     app.dialogs.dxf = Some(file);
     Ok(Value::Null)
 }
@@ -1497,18 +1507,13 @@ fn map_crs(p: &rustgis_engine::map::Projection) -> String {
 fn add_dxf(app: &mut RustGisApp, ui: &mut egui::Ui) -> bool {
     let Some(name) = app.dialogs.dxf.as_ref().map(|f| f.name.clone()) else {
         // Opened without a file (`ui.dialog`): the file first.
-        ui.label(tl!("Choose a DXF drawing, then set its coordinate system and whether its blocks are drawn."));
+        ui.label(tl!("Choose a DWG or DXF drawing, then set its coordinate system and whether its blocks are drawn."));
         let close = buttons(app, ui, "Choose File…", |app| app.run("ui.addDxf", Value::Null).map(|_| ()));
         return close && app.dialogs.dxf.is_none();
     };
     let shown = std::path::Path::new(&name).file_name().and_then(|n| n.to_str()).unwrap_or(&name).to_string();
     ui.label(egui::RichText::new(shown).strong());
-    ui.label(
-        egui::RichText::new(tl!(
-            "A drawing never says its coordinate system: its coordinates are read in this one. Leave it blank to keep them as they are."
-        ))
-        .weak(),
-    );
+    ui.label(egui::RichText::new(tl!("The system the drawing's coordinates are in; blank keeps them as they are.")).weak());
     egui::Grid::new("dxf").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         let input_label = ui.label(tl!("Coordinate system"));
         let recent = app.ui.recent_crs.clone();
@@ -5354,7 +5359,7 @@ mod tests {
             assert_eq!(offered("GeoPackage"), !web, "web {web}");
         }
         let web: Vec<&str> = export_formats(true).map(|(_, e)| *e).collect();
-        assert_eq!(web, ["geojson", "parquet", "shp", "csv", "kml", "kmz", "gpx"]);
+        assert_eq!(web, ["geojson", "parquet", "shp", "csv", "kml", "kmz", "gpx", "dwg", "dxf"]);
     }
 
     /// Export Table opened with no table named takes the last added; picking another renames a

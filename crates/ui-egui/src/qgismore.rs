@@ -284,7 +284,7 @@ pub(crate) fn panels(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// Layer › Add Layer: what the ribbon's Add Data menu has besides.
 pub(crate) fn add_layer(app: &mut RustGisApp, ui: &mut Ui) {
-    menu_item(ui, app, "add_data", "Add DXF Layer…", "ui.addDxf", Value::Null);
+    menu_item(ui, app, "add_data", "Add CAD Drawing (DWG, DXF)…", "ui.addDxf", Value::Null);
     submenu_row(ui, "add_data", tl!("Sample Data"), |ui| crate::ribbon::sample_data_gallery(ui, app));
     submenu_row(ui, "add_data", tl!("New Layer From Template"), |ui| crate::ribbon::layer_templates_gallery(ui, app));
     #[cfg(not(target_arch = "wasm32"))]

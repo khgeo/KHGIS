@@ -541,7 +541,7 @@ fn home_tab(app: &mut RustGisApp, ui: &mut Ui) {
             true,
             |ui, app| {
                 menu_item(ui, app, "", "Delimited Text…", "ui.addDelimited", Value::Null);
-                menu_item(ui, app, "", "DXF…", "ui.addDxf", Value::Null);
+                menu_item(ui, app, "", "CAD Drawing (DWG, DXF)…", "ui.addDxf", Value::Null);
                 menu_item(ui, app, "", "Geocode Addresses…", "ui.dialog", json!({"name": "geocode"}));
                 menu_item(ui, app, "", "From URL…", "ui.addUrl", Value::Null);
                 menu_item(ui, app, "", "From Service…", "ui.addService", Value::Null);
@@ -3156,6 +3156,7 @@ fn edit_tab(app: &mut RustGisApp, ui: &mut Ui) {
             r.on_disabled_hover_text(tl!("Turn editing on and select a loaded polygon layer in a flat Earth map."));
         });
         crate::digitize::toolbar(app, ui);
+        crate::cadtools::toolbar(app, ui);
         big(ui, app, "delete", "Delete", "Delete the selected features.", "edit.delete", Value::Null, false, false);
         let r = big(
             ui,
@@ -3292,6 +3293,7 @@ fn share_groups(app: &mut RustGisApp, ui: &mut Ui) {
             false,
         );
         col(ui, |ui| {
+            crate::cadtools::save_menu(app, ui);
             small(
                 ui,
                 app,
@@ -6323,6 +6325,7 @@ fn feature_data_groups(app: &mut RustGisApp, ui: &mut Ui) {
     group(ui, "Export", |ui| {
         small_menu(ui, app, "export_layer", "Export", "Export the layer.", |ui, app| {
             menu_item(ui, app, "", "Export Features…", "ui.exportLayer", Value::Null);
+            crate::cadtools::save_menu(app, ui);
             menu_item(ui, app, "", "Export Features (tool)", "ui.gp.open", json!({"tool": "exportFeatures"}));
         });
     });

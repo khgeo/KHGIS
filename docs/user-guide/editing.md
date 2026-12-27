@@ -77,6 +77,25 @@ The bar's list says what a shape does: **New** makes a feature, **Add** joins it
 takes it out of the polygons selected or under it (a pond in a field), **Keep Inside** and **Exclude** do as they say.
 **Edit › Combine Selected Polygons** joins, cuts or intersects polygons already drawn.
 
+### CAD tools
+
+The **CAD Tools** button of the Digitizing toolbar (**▾** beside it, or **Edit › CAD Tools**) has the tools of a CAD
+program. Each works by a click or two on the map, its numbers in the small bar above:
+
+- **Offset Lines**: pick a line or polygon, then click the side its copy goes to.
+- **Mirror**: click the two ends of the mirror line. **Array**: copies in rows and columns, or round a place.
+- **Fillet** and **Chamfer**: click by a corner to round or cut it. **All Corners** does those of the selected features;
+  two selected lines are carried on to meet, and joined.
+- **Trim Lines**: click the part of a line to take out, back to what crosses it. **Extend Lines**: click by the end of a
+  line to carry it on to the next one.
+- **Dimension**: click two places, then where the dimension goes. It is drawn in the layer **Dimensions**.
+
+While a line or polygon is drawn, its length and angle show by the pointer. Type `25` and ++enter++ to go 25 m the way the
+pointer lies, `25<90` for 25 m at an angle (anticlockwise from east), `@10,5` for 10 m east and 5 m north, or
+`489100,1276700` for a place on the grid. ++shift++ keeps the line level, upright or half way between.
+
+Lengths are measured on the layer's own grid or the map's (UTM, a national grid), else on the UTM zone there.
+
 ## Which parcel area to report
 
 **Calculate Geometry** and `area('ac')` measure the polygon on the WGS 84 ellipsoid, regardless

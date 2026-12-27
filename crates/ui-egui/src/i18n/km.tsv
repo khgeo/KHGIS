@@ -3898,7 +3898,6 @@ Kept in {layer}, row {row}: fill in its name and owner in the table.	បាន�
 Sides: length and bearing	ជ្រុង៖ ប្រវែង និងទិសដៅ (Bearing)
 Google Satellite (default)	Google Satellite (លំនាំដើម)
 Cambodia, Google Satellite, on Cambodia's view	កម្ពុជា Google Satellite លើទិដ្ឋភាពកម្ពុជា
-Add DXF Layer…	បន្ថែមស្រទាប់ DXF…
 Add Page: Blank	បន្ថែមទំព័រ៖ ទទេ
 Add Page: Image…	បន្ថែមទំព័រ៖ រូបភាព…
 Add Page: Map (the current view)	បន្ថែមទំព័រ៖ ផែនទី (ទិដ្ឋភាពបច្ចុប្បន្ន)
@@ -6997,3 +6996,47 @@ Sample Plot	ឡូត៍គំរូ
 New Layer…	ស្រទាប់ថ្មី…
 Choose its shapes, fields, coordinate system and file	ជ្រើសរាង វាលទិន្នន័យ ប្រព័ន្ធកូអរដោនេ និងឯកសារ
 Bookmark This View	ចំណាំទិដ្ឋភាពនេះ
+CAD Tools	ឧបករណ៍ CAD
+CAD Tools: {name}	ឧបករណ៍ CAD៖ {name}
+Save as CAD Drawing	រក្សាទុកជាគំនូរ CAD
+Save as CAD Drawing…	រក្សាទុកជាគំនូរ CAD…
+Export CAD Drawing	នាំចេញគំនូរ CAD
+Import CAD Drawing	នាំចូលគំនូរ CAD
+Import CAD Drawing…	នាំចូលគំនូរ CAD…
+CAD Drawing (DWG, DXF)…	គំនូរ CAD (DWG, DXF)…
+Add CAD Drawing (DWG, DXF)…	បន្ថែមគំនូរ CAD (DWG, DXF)…
+CAD drawing	គំនូរ CAD
+Choose a DWG or DXF drawing, then set its coordinate system and whether its blocks are drawn.	ជ្រើសគំនូរ DWG ឬ DXF រួចកំណត់ប្រព័ន្ធកូអរដោនេ និងថាតើត្រូវគូរប្លុករបស់វាឬទេ។
+Polygon Fills	ផ្ទៃពហុកោណ
+Mirror	ឆ្លុះបញ្ច្រាស
+Array	ចម្លងជាជួរ
+Fillet	កោងជ្រុង
+Chamfer	កាត់ជ្រុង
+Offset Lines	គូរបន្ទាត់ស្រប
+Trim Lines	កាត់បន្ទាត់
+Extend Lines	ពន្លាតបន្ទាត់
+Dimension	ខ្នាតរង្វាស់
+Keep Original	រក្សាច្បាប់ដើម
+How far	ចម្ងាយ
+How far round	មុំជុំវិញ
+Between columns	ចម្ងាយរវាងជួរឈរ
+Between rows	ចម្ងាយរវាងជួរដេក
+Distance from the corner	ចម្ងាយពីជ្រុង
+All Corners	គ្រប់ជ្រុង
+Every corner of the selected features; two selected lines are joined	គ្រប់ជ្រុងនៃធាតុដែលបានជ្រើស; បន្ទាត់ពីរដែលបានជ្រើសនឹងត្រូវភ្ជាប់គ្នា
+Aligned	តាមទិស
+Click the feature to work on	ចុចលើធាតុដែលត្រូវធ្វើការ
+Click the side it goes to	ចុចខាងដែលត្រូវគូរ
+Click where the mirror line begins	ចុចចំណុចដើមនៃបន្ទាត់ឆ្លុះ
+Click where it ends (Shift: straight)	ចុចចំណុចចុង (Shift៖ ត្រង់)
+Click the middle they go round	ចុចចំណុចកណ្ដាល
+Set the rows and columns, then Make	កំណត់ជួរដេក និងជួរឈរ រួចចុច បង្កើត
+Click by a corner	ចុចក្បែរជ្រុង
+Click the part of a line to take out	ចុចផ្នែកនៃបន្ទាត់ដែលត្រូវកាត់ចេញ
+Click by the end of a line	ចុចក្បែរចុងបន្ទាត់
+Click the first place	ចុចចំណុចទី១
+Click the second place	ចុចចំណុចទី២
+Click where the dimension goes	ចុចទីតាំងដាក់ខ្នាត
+'{text}' isn't a length: 25, 25<90 or @10,5	'{text}' មិនមែនជាប្រវែងទេ៖ 25, 25<90 ឬ @10,5
+The system the drawing's coordinates are in; blank keeps them as they are.	ប្រព័ន្ធកូអរដោនេនៃគំនូរ; ទុកទទេ ដើម្បីរក្សាតម្លៃដដែល។
+Import block contents	នាំចូលខ្លឹមសារប្លុក

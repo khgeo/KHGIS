@@ -1,6 +1,7 @@
 //! Consolidated integration tests (one binary per crate to cut link time in CI).
 
 mod antimeridian_edit;
+mod cad;
 mod cut_reshape_trace;
 mod define_projection;
 mod geojson_crs;

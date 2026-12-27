@@ -56,6 +56,7 @@ const DATA_EXTS: &[&str] = &[
     "mbtiles",
     "gml",
     "dxf",
+    "dwg",
     "mif",
     "pbf",
     "topojson",
@@ -1595,7 +1596,7 @@ fn services(
                     &["csv", "tsv", "txt", "dat", "gz", "xlsx", "xlsm", "xlsb", "xls", "ods"],
                 )
             } else if dxf.is_some() {
-                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("DXF drawing"), &["dxf"])
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("CAD drawing"), &["dwg", "dxf"])
             } else if purpose == "assistantPicture" {
                 rfd::AsyncFileDialog::new()
                     .add_filter(rustgis_ui_egui::tl!("Pictures"), rustgis_ui_egui::rustgis_assistant::attach::EXTENSIONS)

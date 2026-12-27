@@ -366,6 +366,7 @@ fn project_menu(app: &mut RustGisApp, ui: &mut Ui) {
         menu_item(ui, app, "export_map", "Export Map to Image…", "ui.exportMap", Value::Null);
         menu_item(ui, app, "export_pdf", "Export Map to PDF…", "ui.printMap", Value::Null);
         menu_item(ui, app, "export_layer", "Export Layer…", "ui.exportLayer", Value::Null);
+        crate::cadtools::save_menu(app, ui);
         menu_item(ui, app, "bookmark_import", "Import Bookmarks…", "ui.openItem", json!({"kind": "bookmarks"}));
         menu_item(ui, app, "bookmark_export", "Export Bookmarks…", "ui.saveItem", json!({"kind": "bookmarks"}));
         ui.separator();
@@ -423,6 +424,7 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
     tool_item(ui, app, "edit", "Reshape Features", Tool::Reshape);
     menu_item(ui, app, "union", "Merge Selected Features", "edit.merge", Value::Null);
     crate::digitize::menu(app, ui);
+    crate::cadtools::menu(app, ui);
     menu_item(ui, app, "split", "Multipart to Singleparts", "edit.explode", Value::Null);
     menu_item(ui, app, "history", "Edit Status", "ui.pane.editing", Value::Null);
     ui.separator();
@@ -1073,6 +1075,7 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             tool_button(ui, app, "line_tool", "Add Line Feature", Tool::CreateLine);
             tool_button(ui, app, "polygon_tool", "Add Polygon Feature", Tool::CreatePolygon);
             crate::digitize::toolbar(app, ui);
+            crate::cadtools::toolbar(app, ui);
             tool_button(ui, app, "vertices", "Vertex Tool", Tool::EditVertices);
             button(ui, app, "delete", "Delete Selected", "edit.delete", Value::Null, false);
             button(ui, app, "cut", "Cut Features", "ui.cut", Value::Null, false);
