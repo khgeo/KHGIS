@@ -357,7 +357,7 @@ pub(crate) fn rasterize(rings: &[Vec<Px>], w: usize, h: usize, into: &mut [bool]
             }
         }
         xs.sort_by(f64::total_cmp);
-        for s in xs.chunks_exact(2) {
+        for s in xs.as_chunks::<2>().0 {
             let (a, b) = ((s[0] - 0.5).ceil().max(0.0) as usize, (s[1] + 0.5).floor().max(0.0) as usize);
             if let Some(row) = into.get_mut(y * w + a.min(w)..y * w + b.min(w)) {
                 row.fill(true);
