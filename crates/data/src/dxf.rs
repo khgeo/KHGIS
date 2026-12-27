@@ -3181,7 +3181,9 @@ mod tests {
                     Value::Null,
                     Value::Text("B".into()),
                     Value::Float(5.0),
-                    Value::Bool(false)
+                    Value::Bool(false),
+                    Value::Text("#ffffff".into()),
+                    Value::Null
                 ]
             );
         }
@@ -3550,7 +3552,9 @@ mod tests {
                     Value::Null,
                     Value::Null,
                     Value::Float(5.0),
-                    Value::Bool(false)
+                    Value::Bool(false),
+                    Value::Text("#ffffff".into()),
+                    Value::Null
                 ]
             );
             assert_eq!(report.skipped, 0);

@@ -963,7 +963,7 @@ mod tests {
     #[test]
     fn names() {
         assert!(
-            is_gdal_name("a.DWG")
+            is_gdal_name("a.TAB")
                 && !is_gdal_name("a.dxf")
                 && is_gdal_name("/x/roads.gdb/")
                 && !is_gdal_name("t.gpx")

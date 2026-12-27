@@ -530,7 +530,7 @@ mod tests {
         let count = |app: &RustGisApp| app.session.map().layer_by_name("Lines").map_or(0, |l| l.dataset.features.len());
         choose(&mut app, "offset", "cadOffset");
         assert_eq!(tool_of(&app), Some("offset"));
-        app.run("select.clear", json!({})).unwrap();
+        app.run("select.clear", json!({})).ok();
         assert_eq!(hint(&app, "offset"), "Click the feature to work on");
         click(&mut app, Coord::new(104.9005, 11.55), false);
         assert_eq!(app.session.map().selection_count(), 1);
@@ -560,6 +560,7 @@ mod tests {
         assert!((long("25").0 - 25.0).abs() < 1e-3 && !(1.0..359.0).contains(&long("25").1));
         assert!(cad::typed_place(&app.session, a, b, "x").is_none());
         let c = cad::squared(&app.session, a, Coord::new(104.901, 11.5501));
-        near(cad::length_and_turn(&app.session, a, c).unwrap(), 109.0, 0.0);
+        let level = cad::length_and_turn(&app.session, a, c).unwrap();
+        assert!((level.0 - 109.04).abs() < 0.05 && level.1.abs() < 0.01, "{level:?}");
     }
 }

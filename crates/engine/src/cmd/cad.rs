@@ -955,7 +955,9 @@ pub fn length_and_turn(s: &Session, a: Coord, b: Coord) -> Option<(f64, f64)> {
     let (to, _) = grid_at(s, a)?;
     let (p, q) = (to.point(a)?, to.point(b)?);
     let (dx, dy) = (q.x - p.x, q.y - p.y);
-    Some((dx.hypot(dy), dy.atan2(dx).to_degrees().rem_euclid(360.0)))
+    // To a billionth of a degree: a level line is at 0, not a hair under 360.
+    let turn = (dy.atan2(dx).to_degrees() * 1e9).round() / 1e9;
+    Some((dx.hypot(dy), turn.rem_euclid(360.0) + 0.0))
 }
 
 /// Where a place typed as a CAD program takes it is, from the place before: `25` (that far the way
