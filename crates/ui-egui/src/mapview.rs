@@ -1923,6 +1923,7 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
     }
     earth_names(app.session.map(), &painter, rect, cam);
+    crate::mapviews::wipe_over(app, ui, rect, &t);
     if app.map.hide_overlays {
         return;
     }
@@ -3804,7 +3805,8 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             return;
         }
         // Earth Engine Code's Inspector, or a script following clicks.
-        if crate::geecode::map_click(app, c) {
+        let view = crate::mapviews::view_at(app, rect, p);
+        if crate::geecode::map_click(app, c, view) {
             return;
         }
         // Directions waiting for a place, or a click on another route, takes the click.

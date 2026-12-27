@@ -872,7 +872,6 @@ How many people lived in each protected area in 2008?	តើមានប្រ�
 How much nearer the best class was than the next (0–100): low values show where to check or add training	ថ្នាក់ល្អបំផុតនៅជិតជាងថ្នាក់បន្ទាប់ប៉ុណ្ណា (0–100)៖ តម្លៃទាប បង្ហាញកន្លែងត្រូវពិនិត្យ ឬបន្ថែមការបណ្ដុះបណ្ដាល
 How strongly the light and shade show on the map: lower keeps the map's own colours, softer and greyer	កម្លាំងនៃពន្លឺ និងម្លប់លើផែនទី៖ ទាប រក្សាពណ៌ផ្ទាល់របស់ផែនទី ស្រាល និងប្រផេះជាង
 How this view follows the others	របៀបដែលទិដ្ឋភាពនេះដើរតាមទិដ្ឋភាពផ្សេងទៀត
-How this view follows the others (views of one map always move together)	របៀបដែលទិដ្ឋភាពនេះដើរតាមទិដ្ឋភាពផ្សេងទៀត (ទិដ្ឋភាពនៃផែនទីតែមួយ តែងតែរំកិលជាមួយគ្នា)
 Hydraulics (HEC-RAS)	ធារាសាស្ត្រ (HEC-RAS)
 Identify	កំណត់អត្តសញ្ញាណ
 Idle	ទំនេរ
@@ -7335,3 +7334,8 @@ Identify Features	កំណត់អត្តសញ្ញាណធាតុ
 Identify From	កំណត់អត្តសញ្ញាណពី
 Drag to move the map; the wheel zooms.	អូសដើម្បីរំកិលផែនទី; កង់កណ្ដុរពង្រីក។
 Click a feature or a pixel to see what it holds; drag to pan.	ចុចលើធាតុ ឬភីកសែលដើម្បីមើលទិន្នន័យ; អូសដើម្បីរំកិល។
+Two, wiped by a line you drag	ពីរ ប្រៀបធៀបដោយអូសបន្ទាត់
+Wipe	បន្ទាត់ប្រៀបធៀប
+The views of this map move and zoom together	ទិដ្ឋភាពនៃផែនទីនេះផ្លាស់ទី និងពង្រីកជាមួយគ្នា
+Two years, wiped by a line	ពីរឆ្នាំ ប្រៀបធៀបដោយអូសបន្ទាត់
+Four maps that move together	ផែនទីបួនផ្លាស់ទីជាមួយគ្នា

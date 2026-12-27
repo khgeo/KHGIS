@@ -2151,7 +2151,7 @@ fn light_chip(ui: &mut Ui, chip: Rect, now: &str, i: usize, t: &Tokens) -> Optio
 }
 
 fn tile_row(app: &mut RustGisApp, ui: &mut Ui, i: usize, moves: [bool; 2], reorder: bool, tile: &TileLayer, t: &Tokens) -> Rect {
-    let mut shown = if tile.overlay { format!("{} · {}", tile.name, tl!("overlay")) } else { tile.name.clone() };
+    let mut shown = if tile.overlay { format!("{} ({})", tile.name, tl!("overlay")) } else { tile.name.clone() };
     let disk = disk_note(app, None, Some(i));
     if let Some((note, _, _)) = disk.as_ref().filter(|(note, _, _)| !note.is_empty()) {
         shown = format!("{shown}  {note}");

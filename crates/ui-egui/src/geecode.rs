@@ -83,8 +83,11 @@ pub struct State {
     status: String,
     /// The script answers clicks and widgets, though it has run through.
     alive: bool,
-    /// The layers it drew: its own number for each, and its name in the Layers pane.
-    layers: Vec<(u64, String)>,
+    /// The layers it drew: its own number for each, its name in the Layers pane, and the script's
+    /// map it is on.
+    layers: Vec<(u64, String, u64)>,
+    /// The script's maps on show, when it has several (see `maps`).
+    maps: Vec<u64>,
     /// Its widgets, on the map and in its app's root.
     on_map: Vec<Value>,
     root: Vec<Value>,
@@ -255,10 +258,12 @@ fn run(app: &mut RustGisApp, now: f64) {
 
 /// Takes away what the last run made.
 fn clear_run(app: &mut RustGisApp) {
-    for (_, name) in std::mem::take(&mut app.ui.gee_code.layers) {
-        let _ = app.session.run("map.removeTiles", &json!({"name": name}));
+    close_views(app);
+    for (_, name, _) in std::mem::take(&mut app.ui.gee_code.layers) {
+        drop_layer(app, &name);
     }
     let st = &mut app.ui.gee_code;
+    st.maps.clear();
     st.lines.clear();
     st.tasks.clear();
     st.on_map.clear();
@@ -268,6 +273,104 @@ fn clear_run(app: &mut RustGisApp) {
     st.follows_clicks = false;
     st.bad_line = None;
     app.map.invalidate();
+}
+
+/// Takes a layer of the script's off the map, if it is still there (it may have been removed or
+/// renamed in the Layers pane).
+fn drop_layer(app: &mut RustGisApp, name: &str) {
+    if app.session.map().tiles.iter().any(|t| t.name == name) {
+        let _ = app.session.run("map.removeTiles", &json!({"name": name}));
+    }
+}
+
+/// Shows one map again, if the views shown are a script's.
+fn close_views(app: &mut RustGisApp) {
+    if app.ws.views.iter().any(|v| v.script.is_some()) {
+        let _ = app.run("ui.mapViews", json!({"count": 1, "arrange": "auto"}));
+    }
+}
+
+/// The view that shows the script's map `map`.
+fn view_of(app: &RustGisApp, map: u64) -> Option<usize> {
+    app.ws.views.iter().position(|v| v.script == Some(map))
+}
+
+/// The maps a script shows: one is KHGIS's own; two to four are views of it, each with its own
+/// layers over what the map shows, set out as the script sets them (side by side, one above the
+/// other, or wiped by a line), and moving together where the script links them.
+fn maps(app: &mut RustGisApp, m: &Value) {
+    let list: Vec<(u64, String)> = m["maps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| Some((x["id"].as_u64()?, x["title"].as_str().unwrap_or_default().to_string())))
+        .take(crate::mapviews::MAX_VIEWS)
+        .collect();
+    let ids: Vec<u64> = list.iter().map(|x| x.0).collect();
+    if ids.len() < 2 {
+        close_views(app);
+        app.ui.gee_code.maps = ids;
+        return;
+    }
+    let arrange = m["arrange"].as_str().unwrap_or("auto");
+    let linked = m["linked"] == true;
+    // The same maps, told again: their titles, or whether they are linked, changed.
+    let now: Vec<Option<u64>> = app.ws.views.iter().map(|v| v.script).collect();
+    if now == ids.iter().map(|i| Some(*i)).collect::<Vec<_>>() {
+        for (v, (_, title)) in app.ws.views.iter_mut().zip(&list) {
+            v.title.clone_from(title);
+        }
+    } else {
+        close_views(app);
+        let own = |n: &str| app.ui.gee_code.layers.iter().any(|l| l.1 == n);
+        let map = app.session.map();
+        let shown = map.layers.iter().filter(|l| l.visible).map(|l| l.name.clone());
+        let base: Vec<String> = shown.chain(map.tiles.iter().filter(|t| t.visible && !own(&t.name)).map(|t| t.name.clone())).collect();
+        let views: Vec<Value> = list
+            .iter()
+            .enumerate()
+            .map(|(k, (id, title))| {
+                let mine = app.ui.gee_code.layers.iter().filter(|l| l.2 == *id).map(|l| l.1.clone());
+                let layers: Vec<String> = base.iter().cloned().chain(mine).collect();
+                let title = if title.is_empty() { format!("{} {}", tl!("Map"), k + 1) } else { title.clone() };
+                json!({"layers": layers, "title": title})
+            })
+            .collect();
+        if let Err(e) = app.run("ui.mapViews", json!({"views": views, "active": 0})) {
+            app.session.notify(e, true);
+            return;
+        }
+        for (v, id) in app.ws.views.iter_mut().zip(&ids) {
+            v.script = Some(*id);
+        }
+        app.ws.wipe_at = None;
+    }
+    let _ = app.run("ui.mapViews", json!({"arrange": arrange, "together": linked}));
+    // The room a view now has, for a script that fits a place in it before it is drawn.
+    let (w, h) = app.session.view_size;
+    let full = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(w as f32, h as f32));
+    let r = crate::mapviews::rects(full, ids.len(), app.ws.view_arrange)[0];
+    if app.ui.gee_code.maps != ids {
+        app.session.view_size = (f64::from(r.width()), f64::from(r.height()));
+    }
+    app.ui.gee_code.maps = ids;
+    app.map.invalidate();
+}
+
+/// Shows or hides a script's layer in the view of the map it is on.
+fn show_layer(app: &mut RustGisApp, name: &str, map: u64, on: bool) {
+    let view = view_of(app, map);
+    let here = view.is_none_or(|k| k == app.ws.active_view);
+    let _ = app.session.run("map.setTiles", &json!({"name": name, "visible": on && here}));
+    // The other views show what they list; the one worked in lists it too, for when it is left.
+    for (k, v) in app.ws.views.iter_mut().enumerate() {
+        if let Some(l) = &mut v.layers {
+            l.retain(|n| n != name);
+            if on && Some(k) == view {
+                l.push(name.to_string());
+            }
+        }
+    }
 }
 
 fn stop(app: &mut RustGisApp) {
@@ -410,17 +513,21 @@ fn land(app: &mut RustGisApp, m: &Value) {
             *(if m["place"] == "map" { &mut st.on_map } else { &mut st.root }) = trees;
         }
         "clicks" => st.follows_clicks = m["on"] == true,
+        "maps" => maps(app, m),
         "layer" => layer(app, m, id),
         "layerGone" => {
             if let Some(k) = st.layers.iter().position(|l| l.0 == id) {
-                let (_, name) = st.layers.remove(k);
-                let _ = app.session.run("map.removeTiles", &json!({"name": name}));
+                let (_, name, _) = st.layers.remove(k);
+                drop_layer(app, &name);
                 app.map.invalidate();
             }
         }
         "layerLook" => {
-            if let Some((_, name)) = st.layers.iter().find(|l| l.0 == id).cloned() {
-                let _ = app.session.run("map.setTiles", &json!({"name": name, "visible": m["shown"], "opacity": m["opacity"]}));
+            if let Some((_, name, map)) = st.layers.iter().find(|l| l.0 == id).cloned()
+                && app.session.map().tiles.iter().any(|t| t.name == name)
+            {
+                let _ = app.session.run("map.setTiles", &json!({"name": name, "opacity": m["opacity"]}));
+                show_layer(app, &name, map, m["shown"] == true);
                 app.map.invalidate();
             }
         }
@@ -430,10 +537,10 @@ fn land(app: &mut RustGisApp, m: &Value) {
             if let Some(z) = m["zoom"].as_f64() {
                 p["scale"] = json!(156_543.034 * lat.to_radians().cos() / z.clamp(0.0, 24.0).exp2() * 96.0 / 0.0254);
             }
-            let _ = app.run("map.goToXY", p);
+            go(app, m, "map.goToXY", &p);
         }
         "fit" => {
-            let _ = app.run("map.zoomToExtent", json!({"extent": m["box"]}));
+            go(app, m, "map.zoomToExtent", &json!({"extent": m["box"]}));
         }
         "basemap" => {
             let want = "The script asks for the map type {type}: choose a basemap in Home, Basemap.";
@@ -474,6 +581,18 @@ fn land(app: &mut RustGisApp, m: &Value) {
     }
 }
 
+/// Moves the view the script's map is in, and those that move with it.
+fn go(app: &mut RustGisApp, m: &Value, command: &str, p: &Value) {
+    let own = m["map"].as_u64().and_then(|i| view_of(app, i)).filter(|k| app.ws.views[*k].camera.is_some());
+    if let Some(k) = own {
+        crate::mapviews::in_view(app, k, |app| {
+            let _ = app.session.run(command, p);
+        });
+    } else {
+        let _ = app.run(command, p.clone());
+    }
+}
+
 fn layer(app: &mut RustGisApp, m: &Value, id: u64) {
     let name = m["name"].as_str().unwrap_or("Layer").to_string();
     if let Some(e) = m["error"].as_str() {
@@ -482,17 +601,16 @@ fn layer(app: &mut RustGisApp, m: &Value, id: u64) {
         return;
     }
     let old = app.ui.gee_code.layers.iter().position(|l| l.0 == id).map(|k| app.ui.gee_code.layers.remove(k));
-    if let Some((_, was)) = old {
-        let _ = app.session.run("map.removeTiles", &json!({"name": was}));
+    if let Some((_, was, _)) = old {
+        drop_layer(app, &was);
     }
     let name = fresh(app, &name);
     let p = json!({"url": m["url"], "name": name, "overlay": true, "kind": "raster", "attribution": "Google Earth Engine", "opacity": m["opacity"]});
     match app.run("map.addTiles", p) {
         Ok(_) => {
-            if m["shown"] == false {
-                let _ = app.session.run("map.setTiles", &json!({"name": name, "visible": false}));
-            }
-            app.ui.gee_code.layers.push((id, name));
+            let map = m["map"].as_u64().unwrap_or(0);
+            show_layer(app, &name, map, m["shown"] != false);
+            app.ui.gee_code.layers.push((id, name, map));
         }
         Err(e) => push(&mut app.ui.gee_code, 0, Line::Error { text: e, line: None }),
     }
@@ -520,14 +638,15 @@ fn finish_task(app: &mut RustGisApp, id: u64, done: Result<(), String>) {
 }
 
 /// A click on the map: what the script's layers hold there (the Inspector), or the script's own
-/// answer to it. Whether it was taken.
-pub(crate) fn map_click(app: &mut RustGisApp, at: rustgis_engine::geom::Coord) -> bool {
+/// answer to it, in map view `view`. Whether it was taken.
+pub(crate) fn map_click(app: &mut RustGisApp, at: rustgis_engine::geom::Coord, view: usize) -> bool {
     let st = &app.ui.gee_code;
     if !st.alive || !app.ui.right_open.contains(&RightPane::GeeCode) || !(st.inspect || st.follows_clicks) {
         return false;
     }
     if st.follows_clicks && !st.inspect {
-        tell(app, &json!({"t": "click", "lon": at.x, "lat": at.y}));
+        let map = app.ws.views.get(view).and_then(|v| v.script);
+        tell(app, &json!({"t": "click", "lon": at.x, "lat": at.y, "map": map}));
         return true;
     }
     let scale = app.session.scale() * 0.0254 / 96.0;
@@ -1458,6 +1577,50 @@ mod tests {
         assert_eq!(v["zoom"], json!(10.0));
         clear_run(&mut app);
         assert!(app.ui.gee_code.lines.is_empty() && !app.session.map().tiles.iter().any(|t| t.name == "NDVI"));
+    }
+
+    /// A script's split panel: its maps are views, each with its own layers, told in any order;
+    /// linked they move together, else each by itself; run again, there is one map.
+    #[test]
+    fn a_scripts_maps_are_views_with_their_own_layers() {
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        app.ui.gee_code.loaded = true;
+        app.ui.gee_code.alive = true;
+        app.session.view_size = (1000.0, 600.0);
+        let maps = |how: &str, linked: bool| json!({"t": "maps", "maps": [{"id": 1, "title": "2017"}, {"id": 2, "title": ""}], "arrange": how, "linked": linked});
+        let layer = |id: u64, map: u64, name: &str, shown: bool| json!({"t": "layer", "id": id, "map": map, "name": name, "shown": shown, "opacity": 1.0, "url": format!("https://earthengine.googleapis.com/v1/projects/p/maps/{id}/tiles/{{z}}/{{x}}/{{y}}")});
+        land(&mut app, &maps("wipe", true));
+        for m in [layer(11, 1, "NDVI", true), layer(12, 2, "NDVI", true), layer(13, 2, "Hidden", false)] {
+            land(&mut app, &m);
+        }
+        let has = |app: &RustGisApp, k: usize, n: &str| app.ws.views[k].layers.as_ref().unwrap().iter().any(|l| l == n);
+        let on = |app: &RustGisApp, n: &str| app.session.map().tiles.iter().find(|t| t.name == n).unwrap().visible;
+        assert_eq!((app.ws.views[0].title.as_str(), app.ws.views[1].title.as_str()), ("2017", "Map 2"));
+        assert_eq!(app.ws.view_arrange, crate::mapviews::Arrange::Wipe);
+        assert!(has(&app, 0, "NDVI") && !has(&app, 0, "NDVI (2)") && has(&app, 1, "NDVI (2)") && !has(&app, 1, "Hidden"));
+        assert!(on(&app, "NDVI") && !on(&app, "NDVI (2)") && !on(&app, "Hidden"), "the map shows the view worked in");
+        // The script shows its hidden layer; it is the other view's.
+        land(&mut app, &json!({"t": "layerLook", "id": 13, "name": "Hidden", "shown": true, "opacity": 0.5}));
+        assert!(has(&app, 1, "Hidden") && !on(&app, "Hidden"));
+        // Not linked: the second map goes elsewhere, the first stays.
+        land(&mut app, &maps("columns", false));
+        land(&mut app, &json!({"t": "center", "lon": 105.0, "lat": 12.0, "zoom": 8, "map": 1}));
+        let first = app.session.map().camera;
+        land(&mut app, &json!({"t": "center", "lon": 104.0, "lat": 11.0, "zoom": 12, "map": 2}));
+        assert_eq!(app.session.map().camera, first);
+        let second = app.ws.views[1].camera.unwrap();
+        assert!(second.res < first.res);
+        // Worked in, the map looks where it did, and the first view keeps its place.
+        crate::mapviews::activate_view(&mut app, 1);
+        assert_eq!((app.session.map().camera, app.ws.views[0].camera), (second, Some(first)));
+        assert!(on(&app, "NDVI (2)") && !on(&app, "NDVI"));
+        // Removed by hand in the Layers pane: a run again says nothing of it.
+        app.session.run("map.removeTiles", &json!({"name": "NDVI"})).unwrap();
+        app.session.notices.clear();
+        clear_run(&mut app);
+        assert!(!app.session.notices.iter().any(|n| n.error));
+        assert!(app.session.map().tiles.is_empty());
+        assert!(crate::mapviews::slots(&mut app).is_empty());
     }
 
     /// The script goes with the project; opening another keeps one changed and not saved.

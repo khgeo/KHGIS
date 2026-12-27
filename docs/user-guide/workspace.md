@@ -599,15 +599,17 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 - **Map Views** (the button at the right end of the map tabs; View › Map Views in the QGIS-style
   layout; View › Link on the ribbon) shows two to four project maps at once: two side by side or one
   above the other, three as one large view and two beside it, or four in a 2 × 2 grid
-  (`ui.mapViews`, with `count`, `maps` and `arrange`: `auto`, `columns` or `rows`). Missing maps
+  (`ui.mapViews`, with `count`, `maps` and `arrange`: `auto`, `columns`, `rows`, `wipe` or
+  `wipeDown`). **Two, wiped by a line you drag** lays two over the same place, one either side of
+  the line (`at`, 0 to 1, moves it). Missing maps
   are made as copies of the active one, to change view by view (say imagery in one, the
   administrative boundaries in another). Each view is dragged and scrolled on its own; a click in a
   view makes its map the active one, which the tools, Layers and Contents work on, outlined in the
   accent colour. Each view's header picks its map, its link and **3D** (tilts it), and ✕ closes it.
   **Side by Side** (`ui.splitView`) is two maps side by side.
 - A view can show only some of its map's layers and tile layers (its header's layers button:
-  **Show only** one, or tick several), so one map can fill every view; views of one map always
-  move together. The view worked in shows the map's own layers (the Layers panel's ticks): a click
+  **Show only** one, or tick several), so one map can fill every view; views of one map
+  move together unless **Linked** is unticked in a header (`together`), when each moves by itself. The view worked in shows the map's own layers (the Layers panel's ticks): a click
   on another view makes its layers the map's, and the view left keeps showing what it showed
   (`ui.mapViews` with `views`: `[{"map"?, "layers"?: [names]}]` and `active`, the view worked in).
   With two to four layers picked, the Layers panel's **Compare in Map Views** puts each in a view of

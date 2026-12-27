@@ -512,7 +512,8 @@ pub fn status_bar(app: &mut RustGisApp, ui: &mut Ui) {
                         ("b", &format!("{:.0}", cam.bearing.round() + 0.0)),
                         ("p", &format!("{:.0}", cam.pitch.round() + 0.0)),
                     ],
-                );
+                )
+                .replace(" · ", ", ");
                 let level = cam.bearing.round() == 0.0 && cam.pitch.round() == 0.0;
                 // The pointer's coordinates and the map's coordinate system change on a click, so
                 // they are buttons, framed to look it. The two buttons' padding takes what the three
@@ -636,7 +637,7 @@ pub fn status_bar(app: &mut RustGisApp, ui: &mut Ui) {
                             if let Some(a) = last {
                                 let ago = a.at.elapsed();
                                 if ago < RELAY_ACTION_SHOWN {
-                                    text = format!("{text} · {}", a.label);
+                                    text = format!("{text}, {}", a.label);
                                     if !a.ok {
                                         color = t.red;
                                     }

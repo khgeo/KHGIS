@@ -6361,6 +6361,36 @@ fn views_of_one_map_show_their_own_layers_and_rs_lab_compares_its_image() {
     assert!(shown(&h, &image) && !shown(&h, &a), "the map shows the image");
 }
 
+/// Two views of one map wiped by a line: the line is dragged, the map still pans under it, and
+/// beside each other they move together until unlinked.
+#[test]
+fn two_views_are_wiped_by_a_line_and_can_move_by_themselves() {
+    let mut h = harness();
+    let names: Vec<String> = h.state().session.map().layers.iter().filter(|l| !l.is_raster()).take(2).map(|l| l.name.clone()).collect();
+    let views = json!([{"layers": [names[0]], "title": "Before"}, {"layers": [names[1]], "title": "After"}]);
+    h.state_mut().run("ui.mapViews", json!({"views": views, "arrange": "wipe", "at": 0.5})).unwrap();
+    h.run_steps(4);
+    assert!(h.query_all_by_label("Before").next().is_some() && h.query_all_by_label("After").next().is_some(), "each side is named");
+    let line = h.get_by_label("Wipe").rect();
+    let camera = h.state().session.map().camera;
+    drag(&mut h, line.center(), line.center() + egui::vec2(120.0, 0.0), 1);
+    h.run_steps(2);
+    let moved = h.get_by_label("Wipe").rect();
+    assert!((moved.center().x - line.center().x - 120.0).abs() < 12.0, "{line:?} {moved:?}");
+    assert_eq!(h.state().session.map().camera, camera, "the line moved, not the map");
+    // Side by side, not linked: dragging one leaves the other.
+    let out = h.state_mut().run("ui.mapViews", json!({"arrange": "columns", "together": false})).unwrap();
+    assert_eq!(out["views"].as_array().unwrap().len(), 2, "{out}");
+    h.run_steps(3);
+    let from = egui::pos2(1100.0, 500.0);
+    drag(&mut h, from, from + egui::vec2(-100.0, 0.0), 1);
+    h.run_steps(2);
+    assert_eq!(h.state().session.map().camera, camera, "the view worked in stays");
+    h.state_mut().run("ui.mapViews", json!({"count": 1, "arrange": "auto"})).unwrap();
+    h.run_steps(2);
+    assert!(h.query_all_by_label("Before").next().is_none());
+}
+
 /// Map Views is at the right end of the map tabs: its menu shows four maps in a grid and back.
 #[test]
 fn the_map_tabs_map_views_button_shows_four_views() {

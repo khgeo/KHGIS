@@ -70,6 +70,8 @@ pub struct WorkspaceState {
     pub active_view: usize,
     /// How the map views share the room.
     pub view_arrange: crate::mapviews::Arrange,
+    /// Where the line between two wiped views is, 0 to 1 across them (the middle for none).
+    pub wipe_at: Option<f32>,
     pub playing: Option<(f64, usize)>,
     /// Diagnostics (refreshed every second) and infographics (when the view or data change),
     /// with what they were worked out for.

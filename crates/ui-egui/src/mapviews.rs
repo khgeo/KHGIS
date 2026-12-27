@@ -9,7 +9,7 @@
 //! click in another view makes it the active one, its layers becoming the map's.
 
 use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
-use rustgis_engine::map::{Globe, Projection, ViewLink};
+use rustgis_engine::map::{Camera, Globe, Projection, ViewLink};
 use rustgis_engine::render::View;
 use serde_json::{Value, json};
 
@@ -26,6 +26,7 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut RustGisApp) {
         ("One map", 1, Arrange::Auto),
         ("Two, side by side", 2, Arrange::Columns),
         ("Two, one above the other", 2, Arrange::Rows),
+        ("Two, wiped by a line you drag", 2, Arrange::Wipe),
         ("Three", 3, Arrange::Auto),
         ("Four, in a grid", 4, Arrange::Auto),
     ] {
@@ -68,6 +69,10 @@ pub enum Arrange {
     Columns,
     /// One above the other.
     Rows,
+    /// Two over the same place, either side of a line that is dragged across.
+    Wipe,
+    /// The same, above and below a line that is dragged up and down.
+    WipeDown,
 }
 
 impl Arrange {
@@ -76,6 +81,8 @@ impl Arrange {
             "auto" | "grid" => Arrange::Auto,
             "columns" | "side" | "sidebyside" | "side by side" => Arrange::Columns,
             "rows" | "stacked" => Arrange::Rows,
+            "wipe" | "swipe" => Arrange::Wipe,
+            "wipedown" | "wipe down" => Arrange::WipeDown,
             _ => return None,
         })
     }
@@ -84,21 +91,34 @@ impl Arrange {
             Arrange::Auto => "auto",
             Arrange::Columns => "columns",
             Arrange::Rows => "rows",
+            Arrange::Wipe => "wipe",
+            Arrange::WipeDown => "wipeDown",
         }
+    }
+    /// Views over each other with a line between, while there are two.
+    fn wipes(self, n: usize) -> bool {
+        n == 2 && matches!(self, Arrange::Wipe | Arrange::WipeDown)
     }
 }
 
 /// A view: its map, by name, and the layers it shows (map and tile layers, by name), or none for
 /// the map as it is.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewSpec {
     pub map: String,
     pub layers: Option<Vec<String>>,
+    /// Where it looks, when it moves by itself though another view shows the same map (else it
+    /// moves with that map). The view worked in has none: it looks where its map does.
+    pub camera: Option<Camera>,
+    /// What its header calls it, in place of its map's name.
+    pub title: String,
+    /// The Earth Engine script's map it shows (its number there).
+    pub script: Option<u64>,
 }
 
 impl ViewSpec {
     pub fn of(map: &str) -> ViewSpec {
-        ViewSpec { map: map.to_string(), layers: None }
+        ViewSpec { map: map.to_string(), ..ViewSpec::default() }
     }
 }
 
@@ -106,12 +126,8 @@ impl ViewSpec {
 /// deleted or renamed map are dropped, and the active map, if in none, takes the active view.
 pub(crate) fn slots(app: &mut RustGisApp) -> Vec<(usize, Option<Vec<String>>)> {
     let maps = &app.session.project.maps;
-    let mut out: Vec<(usize, Option<Vec<String>>)> = Vec::new();
-    for v in &app.ws.views {
-        if let Some(i) = maps.iter().position(|m| m.name.eq_ignore_ascii_case(&v.map)) {
-            out.push((i, v.layers.clone()));
-        }
-    }
+    let find = |v: &ViewSpec| maps.iter().position(|m| m.name.eq_ignore_ascii_case(&v.map));
+    let mut out: Vec<(usize, ViewSpec)> = app.ws.views.iter().filter_map(|v| Some((find(v)?, v.clone()))).collect();
     out.truncate(MAX_VIEWS);
     if out.len() < 2 {
         return Vec::new();
@@ -121,15 +137,17 @@ pub(crate) fn slots(app: &mut RustGisApp) -> Vec<(usize, Option<Vec<String>>)> {
     if out[k].0 != active {
         match out.iter().position(|s| s.0 == active) {
             Some(j) => k = j,
-            None => out[k] = (active, None),
+            None => out[k] = (active, ViewSpec::default()),
         }
     }
-    let specs: Vec<ViewSpec> = out.iter().map(|(i, l)| ViewSpec { map: maps[*i].name.clone(), layers: l.clone() }).collect();
-    if specs != app.ws.views {
-        app.ws.views = specs;
+    for (i, v) in &mut out {
+        v.map.clone_from(&maps[*i].name);
     }
+    out[k].1.camera = None;
+    let shown = out.iter().map(|(i, v)| (*i, v.layers.clone())).collect();
+    app.ws.views = out.into_iter().map(|(_, v)| v).collect();
     app.ws.active_view = k;
-    out
+    shown
 }
 
 /// The names of the layers and tile layers map `m` shows now.
@@ -179,6 +197,10 @@ pub(crate) fn activate_view(app: &mut RustGisApp, k: usize) {
     if to != from {
         let name = app.session.project.maps[to].name.clone();
         let _ = app.run("map.activate", json!({"name": name}));
+    } else if let Some(c) = app.ws.views[k].camera.take() {
+        // Each stays where it looks.
+        let m = app.session.map_mut();
+        app.ws.views[app.ws.active_view].camera = Some(std::mem::replace(&mut m.camera, c));
     }
     app.ws.active_view = k;
     if let Some(names) = layers {
@@ -224,14 +246,15 @@ pub(crate) fn rects(full: Rect, n: usize, arrange: Arrange) -> Vec<Rect> {
         (_, 0 | 1) => vec![full],
         (Arrange::Columns, _) => cols(n),
         (Arrange::Rows, _) => rows(full, n),
-        (Arrange::Auto, 2) => cols(2),
-        (Arrange::Auto, 3) => {
+        (Arrange::Wipe | Arrange::WipeDown, 2) => vec![full, full],
+        (_, 2) => cols(2),
+        (_, 3) => {
             let halves = cols(2);
             let mut out = vec![halves[0]];
             out.extend(rows(halves[1], 2));
             out
         }
-        (Arrange::Auto, _) => {
+        (_, _) => {
             let halves = cols(2);
             let (l, r) = (rows(halves[0], 2), rows(halves[1], 2));
             vec![l[0], r[0], l[1], r[1]]
@@ -260,16 +283,20 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
     let full = ui.available_rect_before_wrap();
     // Each view: its header strip on top, its map below it, so the header never covers the
     // map's own controls (north arrow, map style, zoom buttons).
+    let wipe = app.ws.view_arrange.wipes(slots.len());
     let whole = rects(full, slots.len(), app.ws.view_arrange);
-    let heads: Vec<Rect> = whole.iter().map(|r| Rect::from_min_size(r.min, vec2(r.width(), HEADER_H.min(r.height())))).collect();
+    // Wiped, both have the whole room: their headers share the strip above it.
+    let tops = if wipe { rects(full, 2, Arrange::Columns) } else { whole.clone() };
+    let heads: Vec<Rect> = tops.iter().map(|r| Rect::from_min_size(r.min, vec2(r.width(), HEADER_H.min(r.height())))).collect();
     let rects: Vec<Rect> = whole.iter().map(|r| Rect::from_min_max(pos2(r.min.x, (r.min.y + HEADER_H).min(r.max.y)), r.max)).collect();
     let hovered = ui.ctx().pointer_hover_pos();
-    if !hovered.is_some_and(|p| rects.iter().enumerate().any(|(k, r)| k != av && r.contains(p))) {
+    if wipe || !hovered.is_some_and(|p| rects.iter().enumerate().any(|(k, r)| k != av && r.contains(p))) {
         app.map.side_pointer = None;
     }
+    let mut clicked = None;
     for (k, ((i, layers), &r)) in slots.iter().zip(&rects).enumerate() {
-        if k != av {
-            side_view(app, ui, k, *i, layers.as_deref(), r, t);
+        if k != av && !wipe && on_own_camera(app, k, *i, |app, own| side_view(app, ui, k, *i, layers.as_deref(), r, own, t)) {
+            clicked = Some((k, app.map.side_pointer.filter(|s| s.0 == k).map(|s| s.1)));
         }
     }
     let k = av;
@@ -286,17 +313,160 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
     for (k, ((i, layers), &h)) in slots.iter().zip(&heads).enumerate() {
         header(app, ui, k, *i, layers.as_deref(), k == av, h, t);
     }
-    ui.painter().rect_stroke(whole[k].shrink(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+    if !wipe {
+        ui.painter().rect_stroke(whole[k].shrink(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+    }
     ui.allocate_rect(full, Sense::hover());
+    // A view clicked is worked in from the next frame; a script following clicks hears of this one.
+    if let Some((k, at)) = clicked {
+        activate_view(app, k);
+        if let Some(c) = at {
+            crate::geecode::map_click(app, c, k);
+        }
+        ui.ctx().request_repaint();
+    }
     true
 }
 
+/// Runs `f` with map `map` looking where view `slot` does, when that view moves by itself (`f` is
+/// told whether it does); where it then looks is the view's, and the map looks where it did.
+fn on_own_camera<R>(app: &mut RustGisApp, slot: usize, map: usize, f: impl FnOnce(&mut RustGisApp, bool) -> R) -> R {
+    let own = app.ws.views.get(slot).and_then(|v| v.camera);
+    let Some(c) = own else { return f(app, false) };
+    let Some(was) = app.session.project.maps.get_mut(map).map(|m| std::mem::replace(&mut m.camera, c)) else { return f(app, false) };
+    let out = f(app, true);
+    if let Some(m) = app.session.project.maps.get_mut(map) {
+        let now = std::mem::replace(&mut m.camera, was);
+        if let Some(v) = app.ws.views.get_mut(slot) {
+            v.camera = Some(now);
+        }
+    }
+    out
+}
+
+/// Runs `f` with view `slot` as the map looks there: that of the view worked in, or its own.
+pub(crate) fn in_view<R>(app: &mut RustGisApp, slot: usize, f: impl FnOnce(&mut RustGisApp) -> R) -> R {
+    let map = app.session.project.active_map;
+    on_own_camera(app, slot, map, |app, _| f(app))
+}
+
+/// Wiped views: the other view drawn over its side of the line, and the line, which is dragged.
+/// Called while the active map is drawn, under its controls.
+pub(crate) fn wipe_over(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
+    if !app.ws.view_arrange.wipes(app.ws.views.len()) {
+        return;
+    }
+    let slots = slots(app);
+    let slot = 1 - app.ws.active_view.min(1);
+    let Some((other, layers)) = slots.get(slot).cloned() else { return };
+    let across = app.ws.view_arrange == Arrange::Wipe;
+    let at = app.ws.wipe_at.unwrap_or(0.5).clamp(0.0, 1.0);
+    let (x, y) = (egui::lerp(rect.x_range(), at), egui::lerp(rect.y_range(), at));
+    let side = match (across, slot) {
+        (true, 0) => rect.with_max_x(x),
+        (true, _) => rect.with_min_x(x),
+        (false, 0) => rect.with_max_y(y),
+        (false, _) => rect.with_min_y(y),
+    };
+    // It looks where the active map does, if the two are drawn alike.
+    let c = app.session.map().camera;
+    let like = app.session.project.maps.get(other).is_some_and(|m| m.projection == app.session.map().projection);
+    let was = app.session.project.maps[other].camera;
+    if like {
+        app.session.project.maps[other].camera = c;
+    }
+    let mut over = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    over.set_clip_rect(side.intersect(ui.clip_rect()));
+    draw(app, &mut over, slot, other, layers.as_deref(), rect);
+    app.session.project.maps[other].camera = was;
+    // The line, with a handle in its middle.
+    let grip = if across { pos2(x, rect.center().y) } else { pos2(rect.center().x, y) };
+    let line = if across { [pos2(x, rect.min.y), pos2(x, rect.max.y)] } else { [pos2(rect.min.x, y), pos2(rect.max.x, y)] };
+    let near = Rect::from_two_pos(line[0], line[1]).expand(5.0).union(Rect::from_center_size(grip, vec2(26.0, 26.0))).intersect(rect);
+    let near = if across { near.with_min_x(x - 7.0).with_max_x(x + 7.0) } else { near.with_min_y(y - 7.0).with_max_y(y + 7.0) };
+    let icon = if across { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical };
+    let r = ui.interact(near, ui.scope_id().with("map_wipe"), Sense::drag()).on_hover_cursor(icon);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tl!("Wipe")));
+    if r.dragged()
+        && let Some(p) = r.interact_pointer_pos()
+    {
+        let to = if across { (p.x - rect.min.x) / rect.width() } else { (p.y - rect.min.y) / rect.height() };
+        app.ws.wipe_at = Some(to.clamp(0.0, 1.0));
+        ui.ctx().request_repaint();
+    }
+    let p = ui.painter_at(rect);
+    p.line_segment(line, Stroke::new(4.0, Color32::from_black_alpha(70)));
+    p.line_segment(line, Stroke::new(2.0, Color32::WHITE));
+    p.circle(
+        grip,
+        11.0,
+        if r.hovered() || r.dragged() { t.accent } else { Color32::WHITE },
+        Stroke::new(1.0, Color32::from_black_alpha(90)),
+    );
+    let ink = if r.hovered() || r.dragged() { t.on_accent } else { Color32::from_gray(70) };
+    for d in [-1.0f32, 1.0] {
+        let v = |a: f32, b: f32| if across { grip + vec2(a, b) } else { grip + vec2(b, a) };
+        p.line_segment([v(d * 3.0, -4.0), v(d * 7.0, 0.0)], Stroke::new(1.5, ink));
+        p.line_segment([v(d * 7.0, 0.0), v(d * 3.0, 4.0)], Stroke::new(1.5, ink));
+    }
+}
+
+/// The view under screen point `p` of the active map drawn in `rect`: the wiped view on the far
+/// side of the line, else the view worked in.
+pub(crate) fn view_at(app: &RustGisApp, rect: Rect, p: egui::Pos2) -> usize {
+    let av = app.ws.active_view;
+    if !app.ws.view_arrange.wipes(app.ws.views.len()) {
+        return av;
+    }
+    let at = app.ws.wipe_at.unwrap_or(0.5);
+    let past = match app.ws.view_arrange {
+        Arrange::Wipe => (p.x - rect.min.x) / rect.width() > at,
+        _ => (p.y - rect.min.y) / rect.height() > at,
+    };
+    usize::from(past)
+}
+
+/// Whether the views of the active map move together.
+fn together(app: &RustGisApp) -> bool {
+    app.ws.views.iter().all(|v| v.camera.is_none())
+}
+
+/// Makes the views of one map move together, or each by itself.
+pub(crate) fn link_same(app: &mut RustGisApp, on: bool) {
+    let maps = &app.session.project.maps;
+    let own: Vec<Option<Camera>> = app
+        .ws
+        .views
+        .iter()
+        .enumerate()
+        .map(|(k, v)| {
+            let shared = app.ws.views.iter().enumerate().any(|(j, o)| j != k && o.map == v.map);
+            let m = maps.iter().find(|m| m.name == v.map)?;
+            (!on && shared && k != app.ws.active_view).then(|| v.camera.unwrap_or(m.camera))
+        })
+        .collect();
+    for (v, c) in app.ws.views.iter_mut().zip(own) {
+        v.camera = c;
+    }
+}
+
 /// A map other than the active one, in view `slot`: drawn at its own camera, moved by dragging,
-/// zoomed by scrolling or a double click; a click makes it the active map.
-fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layers: Option<&[String]>, rect: Rect, t: &Tokens) {
+/// zoomed by scrolling or a double click; whether it was
+/// clicked (it is then worked in).
+#[expect(clippy::too_many_arguments, reason = "what a view is drawn with")]
+fn side_view(
+    app: &mut RustGisApp,
+    ui: &mut Ui,
+    slot: usize,
+    other: usize,
+    layers: Option<&[String]>,
+    rect: Rect,
+    alone: bool,
+    t: &Tokens,
+) -> bool {
     let (w, h) = (rect.width() as f64, rect.height() as f64);
     if w < 4.0 || h < 4.0 {
-        return;
+        return false;
     }
     let resp = ui.interact(rect, ui.scope_id().with(("map_view", slot)), Sense::click_and_drag());
     let local = |p: egui::Pos2| ((p.x - rect.min.x) as f64, (p.y - rect.min.y) as f64);
@@ -330,15 +500,12 @@ fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layer
         }
     }
     if moved {
-        if app.session.project.link_views {
+        if app.session.project.link_views && !alone {
             app.session.sync_views_from(other);
             let a = app.session.map().camera;
             app.map.linked_from = Some((app.session.project.active_map, [a.center.x, a.center.y, a.res]));
         }
         ui.ctx().request_repaint();
-    }
-    if resp.clicked() && !resp.double_clicked() {
-        activate_view(app, slot);
     }
     draw(app, ui, slot, other, layers, rect);
     // Over a location map, the active map's extent.
@@ -356,6 +523,7 @@ fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layer
             cursor(ui, app, other, rect, c);
         }
     }
+    resp.clicked() && !resp.double_clicked()
 }
 
 /// Draws map `other` into `rect`: on the graphics card when it can, else a picture, each kept
@@ -518,6 +686,9 @@ const LINKS: [(ViewLink, &str, &str); 4] = [
 /// link, 3D (tilted) and a close button.
 #[expect(clippy::too_many_arguments, reason = "a view is drawn from its slot, map, layers and place")]
 fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Option<&[String]>, worked_in: bool, rect: Rect, t: &Tokens) {
+    let title = app.ws.views.get(slot).map(|v| v.title.clone()).unwrap_or_default();
+    let same = app.ws.views.iter().enumerate().any(|(k, v)| k != slot && app.ws.views.get(slot).is_some_and(|o| o.map == v.map));
+    let wipe = app.ws.view_arrange.wipes(app.ws.views.len());
     let Some(m) = app.session.project.maps.get(map) else { return };
     let (name, link, pitch) = (m.name.clone(), m.link, m.camera.pitch);
     let names: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
@@ -529,27 +700,55 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Op
     p.rect_filled(rect, 0.0, if worked_in { t.accent.gamma_multiply(0.12) } else { t.pane });
     p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, t.border));
     let at = Rect::from_min_max(rect.min + vec2(6.0, 2.0), rect.max - vec2(6.0, 2.0));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    child.set_clip_rect(rect);
+    // Closing and 3D at its right end, where a narrow view keeps them.
     let mut close = false;
+    let mut right = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    right.set_clip_rect(rect);
+    right.spacing_mut().item_spacing.x = 4.0;
+    {
+        let ui = &mut right;
+        if ui.small_button("×").on_hover_text(tl!("Close this view")).clicked() {
+            close = true;
+        }
+        if ui.selectable_label(pitch > 0.0, "3D").on_hover_text(tl!("Tilt this view to see it in 3D (and back to flat)")).clicked() {
+            on_own_camera(app, slot, map, |app, _| {
+                if let Some(m) = app.session.project.maps.get_mut(map) {
+                    let to = if m.camera.pitch > 0.0 { 0.0 } else { 55.0 };
+                    m.camera.set_pitch(to);
+                }
+            });
+        }
+    }
+    let at = at.with_max_x((right.min_rect().min.x - 4.0).max(at.min.x));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    child.set_clip_rect(at.intersect(rect));
     let mut pick: Option<Option<Vec<String>>> = None;
     egui::Frame::NONE.show(&mut child, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            egui::ComboBox::from_id_salt(("map_view_map", slot))
-                .selected_text(egui::RichText::new(&name).font(semibold(12.0)))
-                .width(120.0)
-                .show_ui(ui, |ui| {
-                    for n in &names {
-                        if ui.selectable_label(n.eq_ignore_ascii_case(&name), n).clicked() && !n.eq_ignore_ascii_case(&name) {
-                            put_map(app, slot, n);
+            if !title.is_empty() {
+                // Room is kept for the buttons after it.
+                ui.scope(|ui| {
+                    ui.set_max_width((ui.available_width() - 150.0).max(60.0));
+                    ui.add(egui::Label::new(egui::RichText::new(&title).font(semibold(12.5))).truncate()).on_hover_text(&title);
+                });
+            } else {
+                egui::ComboBox::from_id_salt(("map_view_map", slot))
+                    .selected_text(egui::RichText::new(&name).font(semibold(12.0)))
+                    .width(120.0)
+                    .show_ui(ui, |ui| {
+                        for n in &names {
+                            if ui.selectable_label(n.eq_ignore_ascii_case(&name), n).clicked() && !n.eq_ignore_ascii_case(&name) {
+                                put_map(app, slot, n);
+                            }
                         }
-                    }
-                })
-                .response
-                .on_hover_text(tl!("The map in this view"));
+                    })
+                    .response
+                    .on_hover_text(tl!("The map in this view"));
+            }
             // The layers shown: one picked shows it alone; ticks show several.
             let one = match shown.as_slice() {
+                _ if !title.is_empty() => tl!("Layers").to_string(),
                 [one] => one.clone(),
                 _ if layers.is_none() || worked_in => tl!("All layers").to_string(),
                 _ => crate::i18n::fmt("{n} layers", &[("n", &shown.len().to_string())]),
@@ -588,33 +787,33 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Op
                     }
                 }
             });
-            let shown_link = LINKS.iter().find(|l| l.0 == link).map_or("", |l| l.1);
-            let linked = app.session.project.link_views;
-            let label = if linked { tl!(shown_link).to_string() } else { tl!("Not linked").to_string() };
-            egui::ComboBox::from_id_salt(("map_view_link", slot))
-                .selected_text(label)
-                .width(96.0)
-                .show_ui(ui, |ui| {
-                    for (l, n, tip) in LINKS {
-                        if ui.selectable_label(linked && l == link, tl!(n)).on_hover_text(tl!(tip)).clicked() {
-                            let _ = app.run("view.linkViews", json!({"map": name, "mode": l.name(), "on": true}));
+            if same {
+                // Views of one map: together, or each by itself.
+                let mut on = together(app);
+                if !wipe && ui.checkbox(&mut on, tl!("Linked")).on_hover_text(tl!("The views of this map move and zoom together")).changed()
+                {
+                    link_same(app, on);
+                }
+            } else {
+                let shown_link = LINKS.iter().find(|l| l.0 == link).map_or("", |l| l.1);
+                let linked = app.session.project.link_views;
+                let label = if linked { tl!(shown_link).to_string() } else { tl!("Not linked").to_string() };
+                egui::ComboBox::from_id_salt(("map_view_link", slot))
+                    .selected_text(label)
+                    .width(96.0)
+                    .show_ui(ui, |ui| {
+                        for (l, n, tip) in LINKS {
+                            if ui.selectable_label(linked && l == link, tl!(n)).on_hover_text(tl!(tip)).clicked() {
+                                let _ = app.run("view.linkViews", json!({"map": name, "mode": l.name(), "on": true}));
+                            }
                         }
-                    }
-                    ui.separator();
-                    if ui.selectable_label(!linked, tl!("Unlink all views")).clicked() {
-                        let _ = app.run("view.linkViews", json!({"on": false}));
-                    }
-                })
-                .response
-                .on_hover_text(tl!("How this view follows the others (views of one map always move together)"));
-            if ui.selectable_label(pitch > 0.0, "3D").on_hover_text(tl!("Tilt this view to see it in 3D (and back to flat)")).clicked()
-                && let Some(m) = app.session.project.maps.get_mut(map)
-            {
-                let to = if m.camera.pitch > 0.0 { 0.0 } else { 55.0 };
-                m.camera.set_pitch(to);
-            }
-            if ui.small_button("×").on_hover_text(tl!("Close this view")).clicked() {
-                close = true;
+                        ui.separator();
+                        if ui.selectable_label(!linked, tl!("Unlink all views")).clicked() {
+                            let _ = app.run("view.linkViews", json!({"on": false}));
+                        }
+                    })
+                    .response
+                    .on_hover_text(tl!("How this view follows the others"));
             }
         });
     });
@@ -627,6 +826,11 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Op
         }
     }
     if close {
+        // Closing the view worked in: the one beside it is worked in first, so what is left is
+        // what that view showed.
+        if slot == app.ws.active_view {
+            activate_view(app, if slot == 0 { 1 } else { slot - 1 });
+        }
         let mut views = app.ws.views.clone();
         if slot < views.len() {
             views.remove(slot);
@@ -665,6 +869,11 @@ fn set_views(app: &mut RustGisApp, views: Vec<ViewSpec>, worked_in: Option<usize
         app.run("map.activate", json!({"name": views[k].map}))?;
     }
     let layers = views[k].layers.clone();
+    let mut views = views;
+    // A closed view leaves the map looking where the one now worked in does.
+    if let Some(c) = views[k].camera.take() {
+        app.session.map_mut().camera = c;
+    }
     app.ws.views = views;
     app.ws.active_view = k;
     if let Some(names) = layers {
@@ -696,7 +905,10 @@ fn listing(app: &mut RustGisApp) -> Value {
 /// 4 in a grid), columns or rows.
 pub(crate) fn command(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
     if let Some(a) = p.get("arrange").and_then(Value::as_str) {
-        app.ws.view_arrange = Arrange::parse(a).ok_or_else(|| format!("no arrangement '{a}': auto, columns or rows"))?;
+        app.ws.view_arrange = Arrange::parse(a).ok_or_else(|| format!("no arrangement '{a}': auto, columns, rows, wipe or wipeDown"))?;
+    }
+    if let Some(at) = p.get("at").and_then(Value::as_f64) {
+        app.ws.wipe_at = Some((at as f32).clamp(0.0, 1.0));
     }
     let maps = &app.session.project.maps;
     let active = maps[app.session.project.active_map].name.clone();
@@ -711,7 +923,8 @@ pub(crate) fn command(app: &mut RustGisApp, p: &Value) -> Result<Value, String> 
             };
             let layers =
                 v.get("layers").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect());
-            views.push(ViewSpec { map, layers });
+            let title = v.get("title").and_then(Value::as_str).unwrap_or_default().to_string();
+            views.push(ViewSpec { map, layers, title, ..ViewSpec::default() });
         }
         let worked_in = p.get("active").and_then(Value::as_u64).map(|k| k as usize);
         set_views(app, views, worked_in)?;
@@ -724,7 +937,7 @@ pub(crate) fn command(app: &mut RustGisApp, p: &Value) -> Result<Value, String> 
             }
         }
         set_views(app, views, None)?;
-    } else if p.get("count").is_some() || p.get("arrange").is_none() {
+    } else if p.get("count").is_some() || ["arrange", "at", "together"].iter().all(|k| p.get(*k).is_none()) {
         let count = p.get("count").and_then(Value::as_u64).unwrap_or(2) as usize;
         if !(1..=MAX_VIEWS).contains(&count) {
             return Err(format!("count is 1 to {MAX_VIEWS}"));
@@ -760,6 +973,10 @@ pub(crate) fn command(app: &mut RustGisApp, p: &Value) -> Result<Value, String> 
             app.run("map.activate", json!({"name": active}))?;
         }
         set_views(app, views, None)?;
+    }
+    // Whether the views of one map move together (as they do unless said otherwise).
+    if let Some(on) = p.get("together").and_then(Value::as_bool) {
+        link_same(app, on);
     }
     Ok(listing(app))
 }

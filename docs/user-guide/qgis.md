@@ -493,12 +493,18 @@ KHGIS in the browser.
   your Google Drive, assets or Cloud Storage; it needs your own account.
 - **Widgets** (`ui.Label`, `Button`, `Slider`, `Select`, `Checkbox`, `Textbox`, `Panel`, a chart)
   added to `Map` or `ui.root` show in a window over the map and work as in an Earth Engine app.
+- **Several maps**: a script's `ui.SplitPanel`, or two to four `ui.Map`s put in `ui.root` or in
+  panels, show as KHGIS's own [map views](workspace.md#views-and-tools), each with its own layers
+  over what the map shows. They stand side by side, one above the other or in a grid as the script
+  sets them, or either side of a line you drag (`wipe: true`). `ui.Map.Linker` moves them together;
+  without it each moves by itself (**Linked**, in a view's header, changes that). The first label on
+  a map names its view. Running again, or closing the views, gives one map.
 - **Insert** writes KHGIS's places into the script: the study area, the map's view, or the active
   layer's features. **Scripts** saves yours in this browser, and the script open goes with the
   project. **Copy and open the Code Editor** takes it to Google's.
 
-Not here: `require` of other scripts, `Map.drawingTools`, more than one map (`ui.Map`,
-`ui.SplitPanel`) and `Export.map`.
+Not here: `require` of other scripts, `Map.drawingTools`, more than four maps at once and
+`Export.map`.
 
 ### How it reaches Earth Engine
 

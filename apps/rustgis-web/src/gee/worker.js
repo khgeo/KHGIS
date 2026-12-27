@@ -127,9 +127,6 @@
   }
 
   // ------------------------------------------------------------------ the map
-  const layers = new ActiveList([], () => syncLayers());
-  let shownLayers = new Set();
-  let clicks = [];
   // Layers are told in the order they were asked for, whichever Earth Engine answers first, so
   // they stack as the script has them.
   const asked = [];
@@ -137,18 +134,18 @@
     slot.m = m;
     while (asked.length && asked[0].m) post(asked.shift().m);
   }
-  function syncLayers() {
-    const now = new Set(layers.items.map((l) => l.id));
-    for (const id of shownLayers) if (!now.has(id)) post({ t: "layerGone", id });
-    for (const l of layers.items) if (!shownLayers.has(l.id)) l.send();
-    shownLayers = now;
-  }
+  // Nothing is drawn until the script has run through: only then is it known which maps it shows,
+  // and in what.
+  let ready = false;
+  let shownMaps = [];
   class Layer {
     constructor(object, vis, name, shown = true, opacity = 1) {
       if (object && typeof object === "object" && !isEe(object) && "eeObject" in object) {
         ({ eeObject: object, visParams: vis, name, shown = true, opacity = 1 } = object);
       }
       this.id = ++ids;
+      this.map = null;
+      this.sent = false;
       this.object = object;
       this.vis = vis || {};
       this.title = name;
@@ -165,12 +162,14 @@
     setName(n) { this.title = n; this.look(); return this; }
     setShown(v) { this.on = !!v; this.look(); return this; }
     setOpacity(v) { this.clear = v; this.look(); return this; }
-    look() { post({ t: "layerLook", id: this.id, name: this.title, shown: this.on, opacity: this.clear }); }
+    look() { if (this.sent) post({ t: "layerLook", id: this.id, name: this.title, shown: this.on, opacity: this.clear }); }
     send() {
-      const at = layers.items.indexOf(this);
-      const name = this.title || "Layer " + (at < 0 ? layers.items.length : at + 1);
+      if (!this.sent) return;
+      const all = this.map.all.items;
+      const at = all.indexOf(this);
+      const name = this.title || "Layer " + (at < 0 ? all.length : at + 1);
       this.title = name;
-      const head = { id: this.id, name, shown: this.on, opacity: this.clear, vis: plain(this.vis) };
+      const head = { id: this.id, map: this.map.id, name, shown: this.on, opacity: this.clear, vis: plain(this.vis) };
       begin();
       const slot = {};
       asked.push(slot);
@@ -204,75 +203,6 @@
   const once = {};
   const note = (key, text) => { if (!once[key]) { once[key] = true; post({ t: "note", text }); } };
 
-  const Map = {
-    addLayer(...a) {
-      if (a[0] === undefined || a[0] === null) throw new Error("Map.addLayer: the object to draw is " + a[0]);
-      return Map.layers().add(new Layer(...a));
-    },
-    add(x) {
-      if (x instanceof Layer) return layers.add(x);
-      if (x instanceof Widget) { onMap.add(x); return x; }
-      return x;
-    },
-    insert(i, x) { return x instanceof Layer ? layers.insert(i, x) : Map.add(x); },
-    remove(x) { if (x instanceof Layer) layers.remove(x); else onMap.remove(x); return x; },
-    layers() { return layers; },
-    widgets() { return onMap; },
-    clear() { layers.reset([]); onMap.reset([]); clicks = []; },
-    setCenter(lon, lat, zoom) {
-      view.center = [lon, lat];
-      if (Number.isFinite(zoom)) view.zoom = zoom;
-      post({ t: "center", lon, lat, zoom: Number.isFinite(zoom) ? zoom : null });
-      return Map;
-    },
-    setZoom(zoom) { return Map.setCenter(view.center[0], view.center[1], zoom); },
-    centerObject(o, zoom, done) {
-      if (o && typeof o === "object" && !isEe(o) && "object" in o) ({ object: o, zoom, onComplete: done } = o);
-      const g = o instanceof ee.Geometry ? o : o.geometry();
-      valueOf(g.bounds(1)).then((b) => {
-        const ring = (b.coordinates && b.coordinates[0]) || [];
-        const xs = ring.map((c) => c[0]);
-        const ys = ring.map((c) => c[1]);
-        const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-        if (!box.every(Number.isFinite)) throw new Error("the object has no bounds to centre on");
-        view.center = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-        if (Number.isFinite(zoom)) {
-          view.zoom = zoom;
-          post({ t: "center", lon: view.center[0], lat: view.center[1], zoom });
-        } else {
-          post({ t: "fit", box });
-        }
-        if (done) call(done, []);
-      }).catch((e) => post({ t: "error", text: "Map.centerObject: " + said(e) }));
-      return Map;
-    },
-    getCenter(asJson) { const c = { lon: view.center[0], lat: view.center[1] }; return asJson ? c : ee.Geometry.Point([c.lon, c.lat]); },
-    getZoom() { return view.zoom; },
-    getScale() { return view.scale; },
-    getBounds(asJson) {
-      const [w, s, e, n] = view.bounds;
-      return asJson ? { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } : ee.Geometry.Rectangle([w, s, e, n], null, false);
-    },
-    setOptions(o) {
-      const type = typeof o === "string" ? o : (o && (o.mapTypeId || Object.keys((o && o.styles) || {})[0]));
-      post({ t: "basemap", type: String(type || "") });
-      return Map;
-    },
-    onClick(f) { clicks.push(f); post({ t: "clicks", on: true }); return f; },
-    unlisten() { clicks = []; post({ t: "clicks", on: false }); },
-    onChangeBounds() { note("bounds", "Map.onChangeBounds isn't followed in KHGIS."); },
-    onChangeZoom() {}, onChangeCenter() {}, onTileLoaded() {}, onIdle() {},
-    setControlVisibility() { return Map; },
-    setLocked() { return Map; }, setGestureHandling() { return Map; },
-    style() { return new Style(() => {}); },
-    drawingTools() {
-      note("drawing", "Map.drawingTools isn't in KHGIS: draw a layer in KHGIS and use Insert to bring it into the script.");
-      const list = new ActiveList([]);
-      const me = new Proxy({}, { get: (_, k) => (k === "layers" ? () => list : () => me) });
-      return me;
-    },
-  };
-
   // ------------------------------------------------------------------ widgets
   class Style {
     constructor(changed, first) { this.all = { ...(first || {}) }; this.changed = changed; }
@@ -296,7 +226,8 @@
     changed() {
       let w = this;
       for (let i = 0; w && !w.root && i < 50; i += 1) w = w.parent;
-      if (w && w.root) post({ t: "widget", ...w.root, tree: w.tree() });
+      if (w && w.root && w.root.place !== "console") syncRoot();
+      else if (w && w.root) post({ t: "widget", ...w.root, tree: w.tree() });
     }
     set(k, v) {
       const all = typeof k === "object" ? k : { [k]: v };
@@ -354,14 +285,196 @@
     w.kids.reset(kids ? (Array.isArray(kids) ? kids : [kids]) : []);
     return w;
   }
-  const onMap = new ActiveList([], () => {
-    onMap.items.forEach((w) => { if (w instanceof Widget) { w.parent = null; w.root = { place: "map", id: w.id }; } });
-    post({ t: "widgets", place: "map", trees: onMap.items.filter((w) => w instanceof Widget).map((w) => w.tree()) });
-  });
-  const root = new ActiveList([], () => {
-    root.items.forEach((w) => { if (w instanceof Widget) { w.parent = null; w.root = { place: "root", id: w.id }; } });
-    post({ t: "widgets", place: "root", trees: root.items.filter((w) => w instanceof Widget).map((w) => w.tree()) });
-  });
+
+  // ------------------------------------------------------------------ the maps
+  class MapView extends Widget {
+    constructor(...args) {
+      const p = named(["center", "onClick", "style", "zoom", "lon", "lat", "layers", "widgets"], args);
+      super("map", {}, p.style);
+      this.all = new ActiveList([], () => this.sync());
+      this.own = new ActiveList([], () => {
+        this.own.items.forEach((w) => { if (w instanceof Widget) { w.parent = null; w.root = { place: "map", id: w.id }; } });
+        syncRoot();
+      });
+      this.view = { ...view };
+      this.goes = null;
+      this.clicks = [];
+      const c = p.center && typeof p.center === "object" ? p.center : p;
+      if (Number.isFinite(c.lon) && Number.isFinite(c.lat)) this.setCenter(c.lon, c.lat, c.zoom ?? p.zoom);
+      else if (Number.isFinite(p.zoom)) this.setZoom(p.zoom);
+      if (p.onClick) this.onClick(p.onClick);
+      if (Array.isArray(p.layers)) this.all.reset(p.layers);
+      if (Array.isArray(p.widgets)) this.own.reset(p.widgets);
+    }
+    get shown() { return shownMaps.includes(this); }
+    // Its layers as KHGIS has them: those of a map not on show aren't asked for.
+    sync() {
+      if (!ready) return;
+      const now = this.shown ? this.all.items : [];
+      for (const l of this.drawn || []) if (!now.includes(l)) { l.sent = false; post({ t: "layerGone", id: l.id }); }
+      for (const l of now) if (l instanceof Layer && !l.sent) { l.map = this; l.sent = true; l.send(); }
+      this.drawn = now.filter((l) => l instanceof Layer);
+    }
+    addLayer(...a) {
+      if (a[0] === undefined || a[0] === null) throw new Error("Map.addLayer: the object to draw is " + a[0]);
+      return this.all.add(new Layer(...a));
+    }
+    add(x) {
+      if (x instanceof Layer) this.all.add(x);
+      else if (x instanceof Widget) this.own.add(x);
+      return this === Map ? x : this;
+    }
+    insert(i, x) { return x instanceof Layer ? this.all.insert(i, x) : this.add(x); }
+    remove(x) { if (x instanceof Layer) this.all.remove(x); else this.own.remove(x); return x; }
+    layers() { return this.all; }
+    widgets() { return this.own; }
+    clear() { this.all.reset([]); this.own.reset([]); this.unlisten(); return this; }
+    // Where it goes, told once it is on show.
+    go(m) {
+      this.goes = m;
+      if (ready && this.shown) { this.goes = null; post({ ...m, map: this.id }); }
+      const l = this.linker;
+      if (l) for (const o of l.items) if (o !== this && o.view) o.view = { ...o.view, center: this.view.center, zoom: this.view.zoom };
+    }
+    setCenter(lon, lat, zoom) {
+      this.view.center = [lon, lat];
+      if (Number.isFinite(zoom)) this.view.zoom = zoom;
+      this.go({ t: "center", lon, lat, zoom: Number.isFinite(zoom) ? zoom : null });
+      return this;
+    }
+    setZoom(zoom) { return this.setCenter(this.view.center[0], this.view.center[1], zoom); }
+    centerObject(o, zoom, done) {
+      if (o && typeof o === "object" && !isEe(o) && "object" in o) ({ object: o, zoom, onComplete: done } = o);
+      const g = o instanceof ee.Geometry ? o : o.geometry();
+      valueOf(g.bounds(1)).then((b) => {
+        const ring = (b.coordinates && b.coordinates[0]) || [];
+        const xs = ring.map((c) => c[0]);
+        const ys = ring.map((c) => c[1]);
+        const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        if (!box.every(Number.isFinite)) throw new Error("the object has no bounds to centre on");
+        this.view.center = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+        if (Number.isFinite(zoom)) {
+          this.view.zoom = zoom;
+          this.go({ t: "center", lon: this.view.center[0], lat: this.view.center[1], zoom });
+        } else {
+          this.go({ t: "fit", box });
+        }
+        if (done) call(done, []);
+      }).catch((e) => post({ t: "error", text: "Map.centerObject: " + said(e) }));
+      return this;
+    }
+    getCenter(asJson) { const c = { lon: this.view.center[0], lat: this.view.center[1] }; return asJson ? c : ee.Geometry.Point([c.lon, c.lat]); }
+    getZoom() { return this.view.zoom; }
+    getScale() { return this.view.scale; }
+    getBounds(asJson) {
+      const [w, s, e, n] = this.view.bounds;
+      return asJson ? { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } : ee.Geometry.Rectangle([w, s, e, n], null, false);
+    }
+    setOptions(o) {
+      const type = typeof o === "string" ? o : (o && (o.mapTypeId || Object.keys((o && o.styles) || {})[0]));
+      const all = String(type || "");
+      if (!once["base" + all]) { once["base" + all] = true; post({ t: "basemap", type: all }); }
+      return this;
+    }
+    onClick(f) { this.clicks.push(f); syncClicks(); return f; }
+    unlisten() { this.clicks = []; syncClicks(); }
+    onChangeBounds() { note("bounds", "Map.onChangeBounds isn't followed in KHGIS."); }
+    onChangeZoom() {} onChangeCenter() {} onTileLoaded() {} onIdle() {}
+    setControlVisibility() { return this; }
+    setLocked() { return this; } setGestureHandling() { return this; }
+    drawingTools() {
+      note("drawing", "Map.drawingTools isn't in KHGIS: draw a layer in KHGIS and use Insert to bring it into the script.");
+      const list = new ActiveList([]);
+      const me = new Proxy({}, { get: (_, k) => (k === "layers" ? () => list : () => me) });
+      return me;
+    }
+    tree() { return { id: this.id, type: "map" }; }
+    // What it is called: the first label put on it.
+    label() { return this.own.items.find((w) => w instanceof Widget && w.type === "label" && typeof w.props.value === "string" && w.props.value.trim()); }
+  }
+  const MOST_MAPS = 4;
+  const syncClicks = () => { if (ready) post({ t: "clicks", on: shownMaps.some((m) => m.clicks.length > 0) }); };
+  // Maps that move together. One made with `new` or without, as the Code Editor takes it.
+  function Linker(maps) {
+    const l = new ActiveList([], () => { l.items.forEach((m) => { if (m instanceof MapView) m.linker = l; }); if (ready) layOut(); });
+    l.reset(maps instanceof ActiveList ? maps.items : maps || []);
+    return l;
+  }
+
+  // The script's page: its map alone, until it puts other things there.
+  let root = null;
+  let Map = null;
+  // The maps in a widget, in order, and how the first thing holding two or more sets them out.
+  function mapsIn(w) {
+    if (w instanceof MapView) return { maps: [w], how: null };
+    const kids = (w && w.kids && w.kids.items) || [];
+    const found = kids.map(mapsIn).filter((f) => f.maps.length);
+    const maps = found.flatMap((f) => f.maps);
+    if (found.length < 2) return { maps, how: found.length ? found[0].how : null };
+    if (w.split) return { maps, how: found.length === maps.length ? w.split : { arrange: "auto" } };
+    const l = w.props.layout;
+    const across = String((l && l.direction) || l || "vertical").startsWith("horizontal");
+    // Two columns of two: a grid, which is read row by row.
+    if (across && found.length === 2 && found.every((f) => f.maps.length === 2 && f.how && f.how.arrange === "rows")) {
+      const [[a, b], [c, d]] = found.map((f) => f.maps);
+      return { maps: [a, c, b, d], how: { arrange: "auto" } };
+    }
+    if (found.length < maps.length) return { maps, how: { arrange: "auto" } };
+    return { maps, how: { arrange: across ? "columns" : "rows" } };
+  }
+  let told = "";
+  function layOut() {
+    if (!ready) return;
+    const found = root.items.map(mapsIn).filter((f) => f.maps.length);
+    let maps = [...new Set(found.flatMap((f) => f.maps))];
+    if (maps.length > MOST_MAPS) {
+      note("many", "KHGIS shows four maps at once: the first four are shown.");
+      maps = maps.slice(0, MOST_MAPS);
+    }
+    const how = (found.length === 1 && found[0].how) || { arrange: found.length > 1 ? "columns" : "auto" };
+    shownMaps = maps;
+    const l = maps[0] && maps[0].linker;
+    const linked = maps.length < 2 || !!how.wipe || (!!l && maps.every((m) => l.items.includes(m)));
+    const many = maps.length > 1;
+    const m = { t: "maps", maps: maps.map((x) => ({ id: x.id, title: (many && x.label() && x.label().props.value) || "" })), arrange: how.wipe ? "wipe" : how.arrange, linked };
+    const text = JSON.stringify(m);
+    if (text !== told) { told = text; post(m); }
+    everyMap.forEach((x) => x.sync());
+    for (const x of maps) if (x.goes) { const g = x.goes; x.goes = null; post({ ...g, map: x.id }); }
+    syncClicks();
+  }
+  const everyMap = [];
+  // A tree without its maps, which KHGIS shows itself, nor what held only them.
+  function pruned(t) {
+    if (t.type === "map") return null;
+    if (!t.kids) return t;
+    const kids = t.kids.map(pruned).filter(Boolean);
+    return !kids.length && t.kids.length ? null : { ...t, kids };
+  }
+  let waiting = false;
+  function syncRoot() {
+    if (!ready || waiting) return;
+    // Told once for all that a script changes in one go.
+    waiting = true;
+    Promise.resolve().then(() => {
+      waiting = false;
+      layOut();
+      const many = shownMaps.length > 1;
+      const over = shownMaps.flatMap((m) => m.own.items.filter((w) => w instanceof Widget && !(many && w === m.label())));
+      post({ t: "widgets", place: "map", trees: over.map((w) => pruned(w.tree())).filter(Boolean) });
+      post({ t: "widgets", place: "root", trees: root.items.filter((w) => w instanceof Widget).map((w) => pruned(w.tree())).filter(Boolean) });
+    });
+  }
+  function makePage() {
+    Map = new MapView();
+    everyMap.push(Map);
+    root = new ActiveList([], () => {
+      root.items.forEach((w) => { if (w instanceof Widget) { w.parent = null; w.root = { place: "root", id: w.id }; } });
+      syncRoot();
+    });
+    root.reset([Map]);
+    ui.root.widgets = () => root;
+  }
 
   // ------------------------------------------------------------------ charts
   const COLORS = ["#3366CC", "#DC3912", "#FF9900", "#109618", "#990099", "#0099C6", "#DD4477", "#66AA00", "#B82E2E", "#316395"];
@@ -654,19 +767,32 @@
     }),
     Panel: panel,
     Chart: ChartOf,
-    Map: Object.assign(function () { note("maps", "ui.Map: KHGIS shows one map; its layers are drawn there."); return Map; }, { Layer: function (...a) { return new Layer(...a); }, Linker: () => new ActiveList([]), CloudStorageLayer() { return null; } }),
+    Map: Object.assign(function (...a) { const m = new MapView(...a); everyMap.push(m); return m; }, { Layer: function (...a) { return new Layer(...a); }, Linker, CloudStorageLayer() { return null; } }),
     SplitPanel(...a) {
-      const { firstPanel, secondPanel } = named(["firstPanel", "secondPanel", "orientation", "wipe", "style"], a);
-      note("split", "ui.SplitPanel: KHGIS shows one map; use Swipe in the View tab to compare two layers.");
-      return panel([firstPanel, secondPanel].filter((w) => w instanceof Widget));
+      const p = named(["firstPanel", "secondPanel", "orientation", "wipe", "style"], a);
+      const w = panel([p.firstPanel, p.secondPanel].filter((x) => x instanceof Widget), null, p.style);
+      const how = () => { w.split = { arrange: String(p.orientation || "horizontal") === "vertical" ? "rows" : "columns", wipe: !!p.wipe }; };
+      how();
+      const put = (i, x) => { if (i < w.kids.items.length) w.kids.set(i, x); else w.kids.add(x); return w; };
+      w.getPanel = (i) => w.kids.items[i];
+      w.getFirstPanel = () => w.kids.items[0];
+      w.getSecondPanel = () => w.kids.items[1];
+      w.setPanel = put;
+      w.setFirstPanel = (x) => put(0, x);
+      w.setSecondPanel = (x) => put(1, x);
+      w.getOrientation = () => p.orientation || "horizontal";
+      w.setOrientation = (o) => { p.orientation = o; how(); w.changed(); return w; };
+      w.getWipe = () => !!p.wipe;
+      w.setWipe = (v) => { p.wipe = v; how(); w.changed(); return w; };
+      return w;
     },
     data: { ActiveList: function (x) { return new ActiveList(x); }, ActiveDictionary: function (x) { return new Style(() => {}, x); } },
     root: {
-      add(w) { if (w !== Map) root.add(w); return w; },
-      insert(i, w) { if (w !== Map) root.insert(Math.min(i, root.items.length), w); return w; },
+      add: (w) => root.add(w),
+      insert: (i, w) => root.insert(Math.min(i, root.items.length), w),
       remove: (w) => root.remove(w),
-      clear() { root.reset([]); onMap.reset([]); },
-      widgets: () => ({ ...listLike(root), reset: (l) => root.reset((l || []).filter((w) => w !== Map)) }),
+      clear() { root.reset([]); },
+      widgets: () => root,
       setLayout() {}, setKeyHandler() {}, onResize() {}, style: () => new Style(() => {}),
     },
     url: { get: (k, d) => d, set() {}, getInfo: () => ({}) },
@@ -678,9 +804,9 @@
       rateLimit: (f) => f, getCurrentPosition(ok, no) { if (no) call(no, ["not available in KHGIS"]); },
     },
   };
-  ui.Panel.Layout = { flow: (d) => d || "horizontal", absolute: () => "absolute", border: () => "vertical" };
+  const flow = (d) => d || "horizontal";
+  ui.Panel.Layout = { flow, Flow: flow, absolute: () => "absolute", Absolute: () => "absolute", border: () => "vertical", Border: () => "vertical" };
   ui.Key = {};
-  function listLike(l) { return { length: () => l.length(), get: (i) => l.get(i), add: (w) => l.add(w), insert: (i, w) => l.insert(i, w), remove: (w) => l.remove(w), reset: (x) => l.reset(x), forEach: (f) => l.forEach(f) }; }
 
   // ------------------------------------------------------------------ exports
   const tasks = new self.Map();
@@ -754,9 +880,11 @@
   // ------------------------------------------------------------------ the inspector
   function inspect(lon, lat, scale, n) {
     const point = ee.Geometry.Point([lon, lat]);
-    for (const l of layers.items) {
+    const many = shownMaps.length > 1;
+    const list = shownMaps.flatMap((m, k) => m.all.items.map((l) => [l, many ? `${(m.label() && m.label().props.value) || "Map " + (k + 1)}: ${l.title}` : l.title]));
+    for (const [l, name] of list) {
       if (!l.on) continue;
-      const tell = (more) => post({ t: "inspected", n, id: l.id, name: l.title, ...more });
+      const tell = (more) => post({ t: "inspected", n, id: l.id, name, ...more });
       try {
         const o = l.object;
         if (o instanceof ee.Image || o instanceof ee.ImageCollection) {
@@ -814,6 +942,7 @@
   function start(m) {
     bridge = m.bridge || null;
     if (m.view) view = m.view;
+    makePage();
     self.XMLHttpRequest = Xhr;
     // The client looks for a page.
     self.window = self;
@@ -841,8 +970,11 @@
         if (e instanceof SyntaxError && !lineOf(e)) post({ t: "error", text: said(e), line: badLine(m.code, e) });
         else failed(e);
       }
-      ran = true;
-      settle();
+      // All it asked for at once, the maps first.
+      ready = true;
+      begin();
+      syncRoot();
+      Promise.resolve().then(() => { ran = true; end(); });
     };
     ee.initialize(m.base || null, TILES, go, (e) => post({ t: "failed", text: said(e) }), null, m.project || null);
   }
@@ -856,7 +988,8 @@
     } else if (m.t === "inspect") {
       inspect(m.lon, m.lat, m.scale, m.n);
     } else if (m.t === "click") {
-      for (const f of clicks) call(f, [{ lon: m.lon, lat: m.lat }]);
+      const at = shownMaps.find((x) => x.id === m.map) || shownMaps[0];
+      for (const f of (at && at.clicks) || []) call(f, [{ lon: m.lon, lat: m.lat }]);
     } else if (m.t === "event") {
       const w = widgets.get(m.id);
       if (!w) return;

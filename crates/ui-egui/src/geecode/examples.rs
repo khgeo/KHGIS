@@ -180,6 +180,61 @@ show(2025);
 "#,
     ),
     (
+        "Two years, wiped by a line",
+        r#"// A split panel: drag the line to see what was built between two dry seasons.
+var aoi = ee.Geometry.Rectangle([104.80, 11.42, 105.00, 11.62]);  // Phnom Penh
+
+function season(year) {
+  return ee.ImageCollection('COPERNICUS/S2_HARMONIZED')
+    .filterBounds(aoi).filterDate(year + '-01-01', year + '-04-01')
+    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 15)).median();
+}
+function map(year) {
+  var m = ui.Map();
+  m.add(ui.Label('Dry season ' + year));
+  m.addLayer(season(year), {bands: ['B4', 'B3', 'B2'], min: 400, max: 2800}, 'Sentinel-2 ' + year);
+  return m;
+}
+var left = map(2017), right = map(2025);
+ui.Map.Linker([left, right]);
+left.centerObject(aoi, 12);
+
+// wipe: false puts them side by side.
+ui.root.widgets().reset([
+  ui.SplitPanel({firstPanel: left, secondPanel: right, orientation: 'horizontal', wipe: true})
+]);
+"#,
+    ),
+    (
+        "Four maps that move together",
+        r#"// One image seen four ways, in a grid of linked maps.
+var aoi = ee.Geometry.Rectangle([103.9, 12.9, 104.3, 13.3]);  // East of the Tonle Sap
+var image = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+  .filterBounds(aoi).filterDate('2025-01-01', '2025-03-01')
+  .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 15)).median();
+var index = {min: -0.2, max: 0.8, palette: ['#d7b98e', '#f6f0b5', '#7fbf5f', '#1b6b2a']};
+var views = [
+  ['True colour', image, {bands: ['B4', 'B3', 'B2'], min: 0, max: 2500}],
+  ['False colour', image, {bands: ['B8', 'B4', 'B3'], min: 0, max: 4000}],
+  ['NDVI', image.normalizedDifference(['B8', 'B4']), index],
+  ['Water (MNDWI)', image.normalizedDifference(['B3', 'B11']), {min: -0.5, max: 0.6, palette: ['#f7f4ec', '#9ecae1', '#08519c']}]
+];
+var maps = views.map(function (v) {
+  var m = ui.Map();
+  m.add(ui.Label(v[0]));
+  m.addLayer(v[1], v[2], v[0]);
+  return m;
+});
+ui.Map.Linker(maps);
+maps[0].centerObject(aoi, 11);
+
+ui.root.widgets().reset([ui.Panel([
+  ui.Panel([maps[0], maps[1]], ui.Panel.Layout.flow('horizontal'), {stretch: 'both'}),
+  ui.Panel([maps[2], maps[3]], ui.Panel.Layout.flow('horizontal'), {stretch: 'both'})
+], ui.Panel.Layout.flow('vertical'), {stretch: 'both'})]);
+"#,
+    ),
+    (
         "Values where you click",
         r#"// Click the map: the elevation and slope there.
 var dem = ee.Image('USGS/SRTMGL1_003');
