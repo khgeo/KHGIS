@@ -182,9 +182,13 @@ fn tracing(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         app.ui.crops.trace.by_colour = !by_colour;
         super::trace::again(app);
     }
-    let r = ui
-        .add(egui::Slider::new(&mut app.ui.crops.trace.ease, 1.0..=10.0).step_by(1.0).text(tl!("Tolerance")))
-        .on_hover_text(tl!("Higher joins more into one field; lower keeps to fainter edges"));
+    // A slider doesn't wrap by itself: the row ends before one that doesn't fit.
+    if ui.available_size_before_wrap().x < 190.0 {
+        ui.end_row();
+    }
+    ui.spacing_mut().slider_width = 60.0;
+    let ease = egui::Slider::new(&mut app.ui.crops.trace.ease, 1.0..=10.0).step_by(1.0).fixed_decimals(0);
+    let r = ui.add(ease.text(tl!("Tolerance"))).on_hover_text(tl!("Higher joins more into one field; lower keeps to fainter edges"));
     if r.drag_stopped() || (r.changed() && !r.dragged()) {
         super::trace::again(app);
     }

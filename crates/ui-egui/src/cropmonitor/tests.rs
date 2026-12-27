@@ -125,6 +125,14 @@ fn the_tab_draws_wide_and_narrow() {
             if let Ok(dir) = std::env::var("CROP_SHOTS") {
                 h.render().unwrap().save(format!("{dir}/{page}{w}.png")).unwrap();
             }
+            // The bar while tracing: its slider ends before the tab does.
+            h.state_mut().ui.crops.trace.on = true;
+            h.run_steps(3);
+            let slider = h.get_by_role_and_label(egui::Role::Slider, "Tolerance").rect();
+            assert!(slider.right() < w as f32 - 60.0, "{slider:?} of {w}");
+            if let Ok(dir) = std::env::var("CROP_SHOTS") {
+                h.render().unwrap().save(format!("{dir}/Trace{w}.png")).unwrap();
+            }
         }
     }
 }

@@ -473,6 +473,12 @@ pub(crate) fn keep_all(app: &mut RustGisApp) {
     let n = features.len();
     let text = json!({"type": "FeatureCollection", "features": features}).to_string();
     if run(app, "edit.paste", json!({"layer": layer, "text": text})) {
+        // Pasted, they are all selected; the map is easier to look at without, and it is no step
+        // to undo.
+        let id = app.session.map().layer_by_name(&layer).map(|l| l.id);
+        if let Some(l) = id.and_then(|id| app.session.map_mut().layer_mut(id)) {
+            l.selection.clear();
+        }
         app.ui.crops.trace.clear();
         app.ui.crops.rows = None;
         follow(app);
