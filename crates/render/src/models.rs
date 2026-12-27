@@ -428,7 +428,7 @@ pub(crate) fn draw_meshes(
 /// smooth from the finer pixels.
 fn lay_over(pm: &mut tiny_skia::Pixmap, sheet: &[[u8; 4]], finer: usize) {
     let (w, n) = (pm.width() as usize, (finer * finer) as u32);
-    for (i, out) in pm.data_mut().chunks_exact_mut(4).enumerate() {
+    for (i, out) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (i % w * finer, i / w * finer);
         let mut sum = [0u32; 4];
         for yy in y..y + finer {
