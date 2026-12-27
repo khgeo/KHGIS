@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Field, FieldType, GeometryType};
+use crate::{Field, FieldType, Geometry, GeometryType};
 
 fn ds() -> Dataset {
     let mut d = Dataset::new("t", GeometryType::None, vec![Field::new("name", FieldType::Text), Field::new("pop", FieldType::Integer)]);
@@ -718,14 +718,15 @@ fn catalog_layers() -> Vec<Dataset> {
     vec![table, polygons, lines]
 }
 
-/// The value `text` gives on the first layer of `layers` it parses on.
+/// The value `text` gives on the first layer of `layers` it isn't null on, of those it parses on.
 fn catalog_value(text: &str, layers: &[Dataset]) -> Option<Value> {
     let env = Env {
         map_scale: Some(25_000.0),
         page: Some(std::sync::Arc::new(SeriesPage { feature_id: 42, name: "North".into(), number: 1 })),
         ..Env::default()
     };
-    layers.iter().find_map(|d| parse(text, d).ok().map(|e| value(&e, d, 0, &env)))
+    let given: Vec<Value> = layers.iter().filter_map(|d| parse(text, d).ok().map(|e| value(&e, d, 0, &env))).collect();
+    given.iter().find(|v| !v.is_null()).or(given.first()).cloned()
 }
 
 #[test]
@@ -1012,4 +1013,167 @@ fn text_equality_and_like_preserve_unicode_and_numeric_semantics() {
     assert_eq!(select("name LIKE 'MÜ%'", &d).unwrap(), vec![2]);
     assert_eq!(select("pop LIKE '21%'", &d).unwrap(), vec![0]);
     assert_eq!(select("name NOT LIKE '%york%'", &d).unwrap(), vec![0, 1, 2]);
+}
+
+#[test]
+fn dates_are_read_moved_and_written() {
+    let date = |y, m, d| Value::Date(crate::Date::from_ymd(y, m, d).unwrap());
+    assert_eq!(v("to_date('31/12/2026', 'dd/MM/yyyy')"), date(2026, 12, 31));
+    assert_eq!(v("to_date('៣១/១២/២០២៦', 'dd/MM/yyyy')"), date(2026, 12, 31));
+    assert_eq!(v("to_date('2026-12-31')"), date(2026, 12, 31));
+    assert_eq!(v("to_date('soon')"), Value::Null);
+    assert_eq!(v("to_string(to_datetime('5/1/2026 08:30', 'd/M/yyyy HH:mm'))"), v("to_string(to_datetime('2026-01-05 08:30'))"));
+    for (e, n) in [
+        ("year('2026-12-31')", 2026),
+        ("quarter('2026-12-31')", 4),
+        ("month('2026-12-31')", 12),
+        ("week('2026-12-31')", 53),
+        ("day('2026-12-31')", 31),
+        ("day_of_week('2026-12-27')", 0),
+        ("day_of_week('2026-12-28')", 1),
+        ("day_of_year('2024-12-31')", 366),
+        ("hour('2026-12-31 08:30:15')", 8),
+        ("minute('2026-12-31 08:30:15')", 30),
+        ("second('2026-12-31 08:30:15')", 15),
+        ("days_between('2026-12-01', '2027-01-01')", 31),
+        ("days_between('2026-12-31', '2026-12-01')", -30),
+        ("year(today()) - year(now())", 0),
+    ] {
+        assert_eq!(v(e), Value::Int(n), "{e}");
+    }
+    assert_eq!(v("add_days('2026-12-31', 1)"), date(2027, 1, 1));
+    assert_eq!(v("add_months('2026-01-31', 1)"), date(2026, 2, 28));
+    assert_eq!(v("add_months('2026-01-31', -1)"), date(2025, 12, 31));
+    assert_eq!(v("add_months('2026-01-15', 13)"), date(2027, 2, 15));
+    assert_eq!(v("make_date(2026, 2, 30)"), Value::Null);
+    assert_eq!(v("format_date('2026-12-05', 'dddd, d MMMM yyyy')"), t("Saturday, 5 December 2026"));
+    assert_eq!(v("format_date('2026-12-05 07:05', 'dd/MM/yy HH:mm')"), t("05/12/26 07:05"));
+    assert_eq!(v("format_date('2026-12-05', 'd MMMM yyyy', 'km')"), t("៥ ធ្នូ ២០២៦"));
+    assert!(parse("to_date(name, 'qq')", &ds()).is_err_and(|e| e.starts_with("to_date: ")));
+}
+
+#[test]
+fn text_is_taken_apart_and_put_together() {
+    for (e, want) in [
+        ("title('phnom penh, KANDAL')", "Phnom Penh, Kandal"),
+        ("reverse('abc')", "cba"),
+        ("ltrim('007', '0')", "7"),
+        ("rtrim('5.00', '.0')", "5"),
+        ("ltrim('  a ')", "a "),
+        ("lpad(7, 3, '0')", "007"),
+        ("rpad('ab', 4, '.')", "ab.."),
+        ("repeat('ab', 3)", "ababab"),
+        ("split_part('a/b/c', '/', 2)", "b"),
+        ("split_part('a/b/c', '/', -1)", "c"),
+        ("split_part('a/b/c', '/', 9)", ""),
+        ("wordwrap('Kampong Chhnang town', 13)", "Kampong\nChhnang town"),
+        ("format('%1 has %2, 100%', 'Kandal', 1200)", "Kandal has 1200, 100%"),
+        ("format_number(1234567.891, 2)", "1,234,567.89"),
+        ("format_number(-1234)", "-1,234"),
+        ("format_number(999)", "999"),
+        ("regexp_replace('a1b22', '[0-9]+', '#')", "a#b#"),
+        ("regexp_replace('Route 5', '([A-Z][a-z]+) ([0-9])', '$2_\\1')", "5_Route"),
+        ("regexp_substr('Route 5', '([0-9]+)')", "5"),
+        ("regexp_substr('Route', '[0-9]+')", ""),
+        ("char(65)", "A"),
+        ("to_khmer(2026)", "២០២៦"),
+        ("from_khmer('ផ្លូវ ២០៥')", "ផ្លូវ 205"),
+        ("to_dms(11.5564)", "11° 33′ 23″"),
+        ("to_dms(-104.99999999, 1)", "-105° 00′ 00.0″"),
+        ("color_hex('255,128,0')", "#ff8000"),
+        ("color_hsl(120, 100, 50)", "#00ff00"),
+        ("darker('#ff0000', 200)", "#800000"),
+        ("lighter('#800000', 200)", "#ff0101"),
+        ("color_mix('#ffffff', '#ff0000', 0.5)", "#ff8080"),
+        ("set_alpha('#f00', 128)", "#ff000080"),
+    ] {
+        assert_eq!(v(e), t(want), "{e}");
+    }
+    assert_eq!(v("strpos('ភ្នំពេញ', 'ពេញ')"), Value::Int(5));
+    assert_eq!(v("regexp_match('Route 5', '[0-9]')"), Value::Int(7));
+    assert_eq!(v("contains(name, 'ari') AND starts_with(name, 'P') AND NOT ends_with(name, 'x')"), Value::Bool(true));
+    assert_eq!(v("levenshtein('Kampot', 'kompot')"), Value::Int(1));
+    assert_eq!(v("ascii('A')"), Value::Int(65));
+    assert!(parse("regexp_match(name, '(')", &ds()).is_err_and(|e| e.starts_with("regexp_match: the pattern '(' can't be read")));
+    let bad = parse("regexp_match(name, '(' || '')", &ds()).unwrap();
+    assert_eq!(value_or_fault(&bad, &ds(), 0, &Env::default()), (Value::Null, Some(Fault::Pattern)));
+}
+
+#[test]
+fn angles_and_chances() {
+    let near = |e: &str, want: f64| assert!((v(e).as_f64().unwrap() - want).abs() < 1e-9, "{e}: {:?}", v(e));
+    near("sin(radians(30))", 0.5);
+    near("degrees(atan2(1, 1))", 45.0);
+    near("log(2, 8)", 3.0);
+    assert_eq!(v("asin(2)"), Value::Null);
+    assert_eq!(v("sign(-5) + trunc(-2.7)"), Value::Int(-3));
+    let d = ds();
+    let e = parse("rand(1, 6)", &d).unwrap();
+    let rolls: Vec<Value> = (0..4).map(|r| value(&e, &d, r, &Env::default())).collect();
+    assert_eq!(rolls, (0..4).map(|r| value(&e, &d, r, &Env::default())).collect::<Vec<_>>(), "a feature's own, each time");
+    assert!(rolls.iter().all(|x| x.as_f64().is_some_and(|x| (1.0..=6.0).contains(&x) && x.fract() == 0.0)), "{rolls:?}");
+}
+
+#[test]
+fn figures_of_the_whole_layer() {
+    let mut d = Dataset::new("t", GeometryType::None, vec![Field::new("g", FieldType::Text), Field::new("n", FieldType::Integer)]);
+    for (g, n) in [("a", Value::Int(1)), ("a", Value::Int(3)), ("b", Value::Int(10)), ("b", Value::Null), ("b", Value::Int(20))] {
+        d.push(None, vec![Value::Text(g.into()), n]);
+    }
+    let all = |e: &str| {
+        let p = parse(e, &d).unwrap();
+        (0..5).map(|r| value(&p, &d, r, &Env::default())).collect::<Vec<_>>()
+    };
+    let same = |e: &str, x: Value| assert_eq!(all(e), vec![x; 5], "{e}");
+    same("count()", Value::Int(5));
+    same("count(n)", Value::Int(4));
+    same("sum(n)", Value::Int(34));
+    same("mean(n)", Value::Float(8.5));
+    same("median(n)", Value::Float(6.5));
+    same("minimum(n)", Value::Int(1));
+    same("maximum(g)", Value::Text("b".into()));
+    same("count_distinct(g)", Value::Int(2));
+    same("majority(g)", Value::Text("b".into()));
+    same("q1(n)", Value::Float(2.5));
+    let int = |v: [i64; 5]| v.map(Value::Int).to_vec();
+    assert_eq!(all("sum(n, g)"), int([4, 4, 30, 30, 30]));
+    assert_eq!(all("coalesce(rank(n), 0)"), int([4, 3, 2, 0, 1]));
+    assert_eq!(all("coalesce(rank(n, g), 0)"), int([2, 1, 2, 0, 1]));
+    assert_eq!(select("n > mean(n)", &d).unwrap(), vec![2, 4]);
+    assert_eq!(select("n = maximum(n, g)", &d).unwrap(), vec![1, 4]);
+    // A copy finds its own, and a layer of another size isn't given this one's.
+    let p = parse("sum(n)", &d).unwrap();
+    let mut part = d.clone();
+    part.push(None, vec![Value::Text("c".into()), Value::Int(1)]);
+    assert_eq!(value_or_fault(&p, &part, 0, &Env::default()), (Value::Null, Some(Fault::PartOfLayer)));
+    d.windowed = true;
+    assert!(parse("sum(n)", &d).is_err_and(|e| e.contains("whole layer")));
+}
+
+#[test]
+fn shapes_tell_their_places() {
+    let c = rustgis_geom::Coord::new;
+    let ring = |x: f64, s: f64| vec![c(x, 0.0), c(x + s, 0.0), c(x + s, s), c(x, s), c(x, 0.0)];
+    let mut d = Dataset::new("t", GeometryType::Polygon, vec![]);
+    d.push(Some(Geometry::Polygon(vec![vec![ring(0.0, 4.0), ring(1.0, 1.0)], vec![ring(10.0, 1.0)]])), vec![]);
+    let e = |s: &str, d: &Dataset| value(&parse(s, d).unwrap(), d, 0, &Env::default());
+    assert_eq!(e("num_parts() * 100 + num_holes() * 10 + if(geometry_type() = 'Polygon', 1, 0)", &d), Value::Int(211));
+    assert_eq!(e("x_max() - x_min()", &d), Value::Float(11.0));
+    assert_eq!((e("x()", &d), e("lat()", &d)), (Value::Float(2.0), Value::Float(2.0)));
+    let mut l = Dataset::new("t", GeometryType::Polyline, vec![]);
+    l.push(Some(Geometry::Line(vec![vec![c(0.0, 0.0), c(1.0, 0.0)]])), vec![]);
+    assert_eq!(e("azimuth()", &l), Value::Float(90.0));
+    assert_eq!(e("end_x() - start_x()", &l), Value::Float(1.0));
+    assert_eq!(e("num_holes()", &l), Value::Null);
+}
+
+#[test]
+fn every_function_is_in_a_group() {
+    for g in FuncGroup::ALL {
+        assert!(functions_of(*g).count() > 2, "{}", g.label());
+    }
+}
+
+fn functions_of(g: FuncGroup) -> impl Iterator<Item = FuncSpec> {
+    super::functions().filter(move |f| f.func.group() == g)
 }

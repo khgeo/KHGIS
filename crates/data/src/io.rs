@@ -588,6 +588,57 @@ fn check_size_with(path: &Path, message: impl FnOnce(&str, u64) -> String) -> Re
     Ok(())
 }
 
+/// A CSV as written here, copied with `separator` between its values and, with `mark`, the mark that
+/// tells a spreadsheet program its text is UTF-8 at its start. Quoting is kept: an empty text stays
+/// told apart from no value.
+pub fn dress_csv(from: impl std::io::Read, to: &mut impl std::io::Write, separator: u8, mark: bool) -> std::io::Result<()> {
+    use std::io::BufRead;
+    if mark {
+        to.write_all(b"\xEF\xBB\xBF")?;
+    }
+    let mut from = std::io::BufReader::new(from);
+    if separator == b',' {
+        return std::io::copy(&mut from, to).map(drop);
+    }
+    // The value being read, and whether its quotes are open.
+    let (mut value, mut open): (Vec<u8>, bool) = (Vec::new(), false);
+    let end = |value: &mut Vec<u8>, to: &mut dyn std::io::Write| {
+        let bare = value.first() != Some(&b'"') && value.contains(&separator);
+        if bare {
+            to.write_all(b"\"")?;
+        }
+        to.write_all(value)?;
+        value.clear();
+        if bare { to.write_all(b"\"") } else { Ok(()) }
+    };
+    loop {
+        let read = from.fill_buf()?;
+        if read.is_empty() {
+            break;
+        }
+        for &c in read {
+            match c {
+                b'"' => {
+                    open = !open;
+                    value.push(c);
+                }
+                b',' if !open => {
+                    end(&mut value, to)?;
+                    to.write_all(&[separator])?;
+                }
+                b'\n' | b'\r' if !open => {
+                    end(&mut value, to)?;
+                    to.write_all(&[c])?;
+                }
+                _ => value.push(c),
+            }
+        }
+        let n = read.len();
+        from.consume(n);
+    }
+    end(&mut value, to)
+}
+
 /// The field KML and GPX name placemarks by: one called `name`, if any.
 pub fn name_field(ds: &Dataset) -> Option<usize> {
     ds.fields.iter().position(|f| f.name.eq_ignore_ascii_case("name"))

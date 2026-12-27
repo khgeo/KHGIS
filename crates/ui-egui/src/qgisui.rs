@@ -559,6 +559,7 @@ fn layer_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let editing = app.session.map().editing.settings.enabled;
     check_item(ui, app, editing, "Toggle Editing", "edit.enable", Value::Null);
     menu_item(ui, app, "export_layer", "Save As…", "ui.exportLayer", Value::Null);
+    menu_item(ui, app, "filter", "Filter…", "ui.layerFilter", Value::Null);
     menu_item(ui, app, "delete", "Remove Layer", "layer.remove", Value::Null);
     ui.separator();
     menu_item(ui, app, "calculate", "Field Calculator…", "ui.dialog", json!({"name": "calculateField"}));

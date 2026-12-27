@@ -49,6 +49,9 @@ lz4_flex = { workspace = true }
 ruzstd = { workspace = true }
 # AutoCAD drawings (DWG, binary DXF), read and written.
 acadrust = { version = "0.6.9", default-features = false }
+# Expressions' regular expressions, and the local date (both already in the tree: arrow, mysql).
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case", "unicode-gencat", "unicode-script"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 lerc-reader = { workspace = true }
 lerc-core = { workspace = true }
 

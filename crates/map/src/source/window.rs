@@ -146,6 +146,8 @@ fn numbers_rows(e: &Expr) -> bool {
     let any = |es: &[Expr]| es.iter().any(numbers_rows);
     match e {
         Expr::Var(v) => *v == Var::RowNumber,
+        // A figure of the whole layer reads every row too.
+        Expr::Aggregate { .. } => true,
         Expr::And(es) | Expr::Or(es) | Expr::Concat(es) | Expr::Call(_, es) => any(es),
         Expr::Not(e) | Expr::IsNullExpr { e, .. } => numbers_rows(e),
         Expr::Compare(_, a, b) | Expr::LikeExpr { e: a, pattern: b, .. } => numbers_rows(a) || numbers_rows(b),

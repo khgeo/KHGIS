@@ -1063,7 +1063,12 @@ pub(crate) fn rule_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, expressi
         let n = rules.len();
         for (i, (label, filter)) in rules.iter_mut().enumerate() {
             ui.add(egui::TextEdit::singleline(label).desired_width(110.0)).labelled_by(label_head);
-            ui.add(egui::TextEdit::singleline(filter).desired_width(170.0).hint_text("\"field\" > 10")).labelled_by(filter_head);
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(filter).desired_width(150.0).hint_text("\"field\" > 10")).labelled_by(filter_head);
+                if let Some(text) = crate::exprbuilder::button(ui, id.with(("filter", i)), filter, Some(&l.dataset)) {
+                    *filter = text;
+                }
+            });
             if ui.add_enabled(i > 0, egui::Button::new("↑").small()).on_hover_text(tl!("Move up")).clicked() {
                 swap = Some((i - 1, i));
             }

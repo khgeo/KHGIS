@@ -28,7 +28,7 @@ pub(crate) const TIP_ROWS: usize = 4;
 
 /// What an item stands for.
 #[derive(Clone, Debug, PartialEq)]
-enum Item {
+pub(crate) enum Item {
     /// A field, by its name: what's written is what was offered, whatever the data does
     /// meanwhile.
     Field(String),
@@ -256,7 +256,7 @@ fn values(c: &Completion, text: &str, ds: &Dataset, asked: bool) -> Vec<Item> {
 /// An item as the list shows it, each apart from the others, as it is picked by what it shows:
 /// a field as the expression names it (`"NOT"`, `"$area"` and `"Pop Est"` in quotes, so a field
 /// never reads as a keyword or variable), a function with its brackets.
-fn shown(item: &Item) -> String {
+pub(crate) fn shown(item: &Item) -> String {
     match item {
         Item::Field(name) => field_ref(name),
         Item::Function(f) => format!("{}()", f.name),
@@ -604,7 +604,7 @@ fn spoken_item(item: &Item, ds: Option<&Dataset>) -> String {
 
 /// The help beside the list: a function's signature, coloured as the Script colours one, what
 /// it gives and an example; a field's type and alias; what a variable reads or a keyword does.
-fn draw_help(ui: &mut Ui, item: &Item, ds: Option<&Dataset>, width: f32) {
+pub(crate) fn draw_help(ui: &mut Ui, item: &Item, ds: Option<&Dataset>, width: f32) {
     let palette = crate::scriptcolor::Palette::of(&crate::theme::Tokens::get(ui.ctx()));
     let mono = egui::TextStyle::Monospace.resolve(ui.style());
     let code = |ui: &mut Ui, text: &str| {
@@ -1182,7 +1182,7 @@ mod tests {
     fn a_field_never_reads_as_a_keyword_or_variable() {
         let ds = Dataset::new("t", GeometryType::Point, vec![Field::new("NOT", FieldType::Text), Field::new("$area", FieldType::Double)]);
         let o = offer_at("no", 2, &ds, false).unwrap();
-        assert_eq!(o.items, ["\"NOT\"", "NOT"]);
+        assert_eq!(o.items, ["\"NOT\"", "now()", "NOT"]);
         assert_eq!(find(&o, "NOT"), Some(&Item::Keyword(Kw::Not)));
         assert_eq!(find(&o, "\"NOT\""), Some(&Item::Field("NOT".into())));
         let o = offer_at("$ar", 3, &ds, false).unwrap();

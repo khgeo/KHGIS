@@ -35,7 +35,7 @@ pub fn commands() -> Vec<C> {
         C::new("share.exportLayer", "Export Features", "Publish › Output", |s, p| super::exports::write_here(s, p, "share.exportLayer")).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
             .view()
             .when(need_layer)
-            .params(r#"{"layer"?, "path": "*.geojson|*.csv|*.fgb|*.gpkg|*.parquet|*.shp|*.zip|*.kml|*.kmz|*.gpx|*.dxf|*.dwg", "crs"?: "EPSG:… (or WKT) for a GeoPackage, Shapefile or FlatGeobuf, EPSG:… for a GeoParquet (default: the system the layer was read in, else EPSG:4326), or for a CSV's coordinate columns, x and y in a projected one (default: EPSG:4326)", "mode"?: "newFile (default: refuses an existing file) | addTable | replaceTable, for a GeoPackage", "tableName"?: "the GeoPackage table (default: the layer's name)"} Applies the layer's definition query and reports how many features it leaves out."#),
+            .params(r#"{"layer"?, "path": "*.geojson|*.csv|*.fgb|*.gpkg|*.parquet|*.shp|*.zip|*.kml|*.kmz|*.gpx|*.dxf|*.dwg", "crs"?: "EPSG:… (or WKT) for a GeoPackage, Shapefile or FlatGeobuf, EPSG:… for a GeoParquet (default: the system the layer was read in, else EPSG:4326), or for a CSV's coordinate columns, x and y in a projected one (default: EPSG:4326)", "mode"?: "newFile (default: refuses an existing file) | addTable | replaceTable, for a GeoPackage", "tableName"?: "the GeoPackage table (default: the layer's name)", "selected"?: "true: only the selected features", "filter"?: "an expression: only the features it matches", "extent"?: "view (what the map shows) or [west, south, east, north] in degrees: only the features in it", "fields"?: "the names of the fields to write, in that order (default: all)", "aliases"?: "true: the fields under their aliases", "geometry"?: "asIs (default) | points (one in the middle of each) | none (the attributes alone) | wkt (a CSV: the shape as text in a WKT column)", "nameField"?: "the field a KML, KMZ or GPX names its places by (default: one called name)", "separator"?: "comma (default) | semicolon | tab | pipe, in a CSV", "forExcel"?: "true: a CSV starts with the UTF-8 mark, so Khmer opens right in Excel"} Applies the layer's definition query and reports how many features it leaves out."#),
         C::new("share.exportTable", "Export Table", "Publish › Output", |s, p| super::exports::write_here(s, p, "share.exportTable")).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
         .params(
             r#"{"table": name|id (a standalone table), "path": "*.geojson|*.csv|*.fgb|*.gpkg|*.parquet|*.shp|*.zip|*.kml|*.kmz|*.gpx", "mode"?: "newFile (default: refuses an existing file) | addTable | replaceTable, for a GeoPackage", "tableName"?: "the GeoPackage table (default: the table's name)", "sort"?: [{"field": name, "descending"?: false}], "limit"?: "nonnegative integer: keep the first N rows after sorting"}"#,
@@ -653,9 +653,21 @@ pub(crate) fn layer_work(s: &Session, p: &Value) -> Result<Work, String> {
     let (boxes, map) = (s.constructions.clone(), s.map().instance_id());
     let project = s.project.coordinate_system;
     let download = s.download_room()?;
+    let pick = super::exportpick::read(s, p, &l, &ext)?;
+    let dress = super::exportpick::Dress::read(p, &ext)?;
     Ok(Box::new(move || {
         let note = boxes.export_notes(map, &l)?;
-        let mut wrote = write_layer(&l, &path, asked, project, gpkg, download)?;
+        let picked = pick.map(|pick| pick.of(&l, &path, asked, download)).transpose()?;
+        let mut wrote = write_layer(picked.as_ref().map_or(&l, |(l, _)| l), &path, asked, project, gpkg, download)?;
+        if let Some(dress) = dress {
+            dress.apply(&path, &mut wrote.download)?;
+        }
+        if let Some((_, said)) = picked {
+            // Before the last, which says the file is written.
+            let mut all = said;
+            all.extend(std::mem::take(&mut wrote.notes));
+            wrote.notes = all;
+        }
         wrote.notes.extend(note);
         if let Some(note) = compatibility {
             wrote.notes.insert(0, format!("crs: {note}"));

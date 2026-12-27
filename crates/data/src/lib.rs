@@ -44,6 +44,7 @@ pub mod mesh3d;
 pub mod ogc;
 pub mod osm;
 pub mod photo;
+pub mod pick;
 pub mod png;
 pub mod progress;
 pub mod provenance;

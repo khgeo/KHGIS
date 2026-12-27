@@ -107,6 +107,9 @@ fn editor(
     if std::mem::take(&mut d.focus) {
         r.request_focus();
     }
+    if let Some(built) = crate::exprbuilder::button(ui, id, &d.text, Some(ds)) {
+        d.text = built;
+    }
     crate::dialogs::field_chips(ui, &ds.fields, &mut d.text);
     let text = d.text.trim().to_string();
     // Live syntax and field checks must not scan geometry or invalidate a retained clause.

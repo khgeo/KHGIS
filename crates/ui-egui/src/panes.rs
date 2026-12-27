@@ -3212,8 +3212,16 @@ fn layer_menu(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, reorder: bool) {
             ui.close();
         }
     } else {
-        // The definition query, the time slider binding and Define Projection… are on the Query,
-        // Time and Source tabs of Properties… (#1803).
+        // The definition query too, written in the Expression Builder; the time slider binding and
+        // Define Projection… are on the Time and Source tabs of Properties… (#1803).
+        if ui.button(tl!("Filter…")).clicked() {
+            let _ = app.run("ui.layerFilter", json!({"layer": l.id}));
+            ui.close();
+        }
+        if l.definition_query.is_some() && ui.button(tl!("Clear Filter")).clicked() {
+            crate::exportui::set_filter(app, l.id, "");
+            ui.close();
+        }
         if ui.button(tl!("Export Features…")).clicked() {
             let _ = app.run("ui.exportLayer", Value::Null);
             ui.close();
@@ -8184,6 +8192,7 @@ pub(crate) fn expression_box(
         true => ui.data_mut(|d| over(d, typing)).or_else(|| kept.clone()).unwrap_or_else(|| cur.clone()),
         false => kept.clone().unwrap_or_else(|| cur.clone()),
     };
+    let mut built = None;
     let r = ui
         .horizontal(|ui| {
             let input_label = ui
@@ -8192,16 +8201,28 @@ pub(crate) fn expression_box(
                     ui.label(label)
                 })
                 .inner;
+            // Room for the builder's button after it.
+            let width = (ui.available_width() - 38.0).max(60.0);
             // Suggestions as it's typed: the fields, functions, variables and keywords (#1240).
-            crate::exprcomplete::expr_edit(ui, id, &mut buf, Some(ds), |e| {
+            let r = crate::exprcomplete::expr_edit(ui, id, &mut buf, Some(ds), |e| {
                 e.hint_text(tl!("None"))
                     .char_limit(rustgis_engine::data::query::MAX_LEN)
                     .font(egui::TextStyle::Monospace)
-                    .desired_width(f32::INFINITY)
+                    .desired_width(width)
             })
-            .labelled_by(input_label.id)
+            .labelled_by(input_label.id);
+            built = crate::exprbuilder::button(ui, id, &buf, Some(ds));
+            r
         })
         .inner;
+    // Written in the builder, where it was seen to read.
+    if let Some(text) = built {
+        ui.data_mut(|d| {
+            d.remove::<(String, String)>(typing);
+            d.remove::<(String, String)>(failed);
+        });
+        return (text != cur.trim()).then_some(text);
+    }
     // Check syntax and fields while typing; the applying command validates area values once.
     let text = buf.trim();
     let error = (text != cur.trim() && !text.is_empty()).then(|| rustgis_engine::data::query::parse_fields(text, ds).err()).flatten();
@@ -12263,7 +12284,8 @@ pub(crate) mod tests {
         let mut h = egui_kittest::Harness::builder().build_ui_state(move |ui, app: &mut RustGisApp| layer_menu(app, ui, &l, true), app);
         h.step();
         assert!(h.query_by_label("Define Projection…").is_none(), "Define Projection… is still in the menu");
-        for kept in ["Rename…", "Export Features…", "Load All Features", "Reload Data", "Repair Data Source…", "Properties…"] {
+        for kept in ["Rename…", "Filter…", "Export Features…", "Load All Features", "Reload Data", "Repair Data Source…", "Properties…"]
+        {
             assert!(h.query_by_label(kept).is_some(), "no {kept}");
         }
     }

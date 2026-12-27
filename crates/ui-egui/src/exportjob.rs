@@ -23,6 +23,8 @@ pub struct ExportJob {
     slot: crate::Slot<(Result<Wrote, String>, Option<crate::diskwatch::Write>)>,
     /// The watched file it writes, if any: what scans see there meanwhile is KHGIS's own write.
     writes: Option<String>,
+    /// The file is added to the map once written.
+    adds: bool,
     /// Export Table's replayable parameters and active layer, captured before it runs.
     table_step: Option<TableStep>,
 }
@@ -54,6 +56,15 @@ pub fn idle(app: &RustGisApp) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// [`start`], the file then added to the map when `adds`.
+pub fn start_adding(app: &mut RustGisApp, command: &'static str, p: Value, adds: bool) -> Result<Value, String> {
+    let started = start(app, command, p)?;
+    if let Some(job) = &mut app.export_job {
+        job.adds = adds;
+    }
+    Ok(started)
 }
 
 /// Starts `command` ([`exports::runs_in_background`]) with `p` on a thread of its own. One at a
@@ -94,7 +105,7 @@ pub fn start(app: &mut RustGisApp, command: &'static str, p: Value) -> Result<Va
             *out.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((wrote, write));
         })
         .map_err(|e| e.to_string())?;
-    app.export_job = Some(ExportJob { started, name, control, slot, writes, table_step });
+    app.export_job = Some(ExportJob { started, name, control, slot, writes, adds: false, table_step });
     Ok(json!({"started": name}))
 }
 
@@ -106,6 +117,7 @@ pub fn land(app: &mut RustGisApp) -> bool {
     let Some((done, write)) = done else { return true };
     let started = job.started.clone();
     let table_step = job.table_step.take();
+    let adds = job.adds;
     app.export_job = None;
     // Its notices (a failure among them) are the command's; the answer was for a script, which
     // waits for its own.
@@ -115,6 +127,12 @@ pub fn land(app: &mut RustGisApp) -> bool {
         }
         if let Some(write) = write {
             crate::diskwatch::wrote(app, write, &answer);
+        }
+        if adds
+            && let Some(path) = answer.get("path").and_then(Value::as_str)
+            && let Err(e) = crate::layerchooser::add_file(app, path)
+        {
+            app.session.notify(e, true);
         }
     }
     false
@@ -255,6 +273,7 @@ mod tests {
                 control,
                 slot,
                 writes: None,
+                adds: false,
                 table_step: Some(TableStep { params, active }),
             });
             assert!(!land(&mut app));

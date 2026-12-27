@@ -85,6 +85,20 @@ map package do the same. The web app downloads every format but GeoPackage and F
 rasters to GeoTIFF, and **Data Interop** converts layers to KML, GPX or CSV with WKT. Layouts, reports and
 presentations export from their own tabs and panes (see [Layouts and Reports](layouts.md)).
 
+The dialog also asks what goes in the file (each is a parameter of `share.exportLayer` too):
+
+- **Features**: all of them, the selected ones, or those on the map now; and a **Filter**, an
+  expression only the features written match, with the ε button for the Expression Builder.
+- **Fields**: which fields are written, and whether under their display names.
+- **Shapes**: as they are, a point in the middle of each, none (the table alone), or, in a CSV, as
+  text in a `WKT` column.
+- **Coordinate system**, for the formats that hold one.
+- **Separator** and **Khmer text opens in Excel** for a CSV; **Name places by** for KML, KMZ and GPX.
+- **Add the file to the map** once it is written.
+
+**Filter…** in a layer's right-click menu writes the layer's definition query in the Expression
+Builder, which says how many features match; **Clear Filter** shows them all again.
+
 To export a standalone table, such as a Summary Statistics result, right-click it in the Layers pane and
 choose **Export Table…**, or run **Export Table** from Command Search and pick the table. The dialog offers
 the formats above that can hold it: for a table without geometry, CSV, GeoJSON, GeoPackage and GeoParquet

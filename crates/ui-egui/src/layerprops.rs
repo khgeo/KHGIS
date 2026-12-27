@@ -910,6 +910,9 @@ fn query(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
     if escape && r.lost_focus() {
         text = current.clone();
     }
+    if let Some(built) = crate::exprbuilder::button(ui, id, &text, Some(&l.dataset)) {
+        text = built;
+    }
     crate::dialogs::field_chips(ui, &l.dataset.fields, &mut text);
     let clause = text.trim();
     let invalid = if clause.is_empty() { None } else { rustgis_engine::data::query::parse(clause, &l.dataset).err() };

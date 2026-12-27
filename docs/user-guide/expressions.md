@@ -180,6 +180,141 @@ Rules shared by all of them:
 | `perimeter([unit])` | The length of a polygon's rings in `'m'` (the default), `'km'`, `'ft'` or `'mi'` |
 | `line_length([unit])` | A line's length, in the same units as `perimeter` |
 
+**Conversions**
+
+| Function | Result |
+| --- | --- |
+| `to_date(s[, format])` | s as a date; format says how it is written when it isn't 2026-12-31, such as 'dd/MM/yyyy' |
+| `to_datetime(s[, format])` | s as a date and time; format such as 'dd/MM/yyyy HH:mm' |
+| `to_dms(x[, places])` | Decimal degrees as degrees, minutes and seconds |
+| `to_khmer(x)` | x as text with Khmer digits (០១២…) |
+| `from_khmer(s)` | s with its Khmer digits as 0 to 9 |
+
+**Math**
+
+| Function | Result |
+| --- | --- |
+| `sin(x)` | Sine of an angle in radians |
+| `cos(x)` | Cosine of an angle in radians |
+| `tan(x)` | Tangent of an angle in radians |
+| `asin(x)` | The angle in radians whose sine is x |
+| `acos(x)` | The angle in radians whose cosine is x |
+| `atan(x)` | The angle in radians whose tangent is x |
+| `atan2(dy, dx)` | The angle in radians of the direction dy, dx |
+| `degrees(x)` | Radians as degrees |
+| `radians(x)` | Degrees as radians |
+| `log(base, x)` | Logarithm of x in the base given |
+| `sign(x)` | 1 for a positive number, -1 for a negative one, 0 for zero |
+| `trunc(x)` | Without its decimals |
+| `rand(min, max[, seed])` | A random whole number from min to max: always the same for a feature, until the seed changes |
+| `randf(min, max[, seed])` | A random decimal number from min to max: always the same for a feature, until the seed changes |
+
+**Dates and times**
+
+| Function | Result |
+| --- | --- |
+| `now()` | The date and time now, by this computer's clock |
+| `today()` | Today's date, by this computer's clock |
+| `make_date(year, month, day)` | The date of a year, month and day |
+| `year(date)` | The year |
+| `quarter(date)` | The quarter of the year, 1 to 4 |
+| `month(date)` | The month, 1 to 12 |
+| `week(date)` | The week of the year, 1 to 53 (weeks start on Monday) |
+| `day(date)` | The day of the month |
+| `day_of_week(date)` | The day of the week, 0 for Sunday to 6 for Saturday |
+| `day_of_year(date)` | The day of the year, 1 to 366 |
+| `hour(time)` | The hour, 0 to 23 |
+| `minute(time)` | The minute, 0 to 59 |
+| `second(time)` | The second, 0 to 59 |
+| `days_between(from, to)` | Days from one date to another (negative when to is the earlier) |
+| `add_days(date, n)` | The date n days later (earlier when n is negative) |
+| `add_months(date, n)` | The date n months later, on the month's last day when it is shorter |
+| `format_date(date, format[, language])` | The date as text: yyyy, MM or MMMM, dd, ddd or dddd, HH, mm, ss; language 'en' or 'km' |
+
+**Text**
+
+| Function | Result |
+| --- | --- |
+| `title(s)` | The First Letter Of Each Word In Upper Case |
+| `reverse(s)` | The characters in the opposite order |
+| `ltrim(s[, characters])` | Without the spaces, or the characters given, at its start |
+| `rtrim(s[, characters])` | Without the spaces, or the characters given, at its end |
+| `lpad(s, width, fill)` | Filled on the left to a width |
+| `rpad(s, width, fill)` | Filled on the right to a width |
+| `repeat(s, n)` | s written n times |
+| `strpos(s, find)` | Where find first stands in s, from 1; 0 when it isn't there |
+| `contains(s, find)` | Whether find is in s |
+| `starts_with(s, start)` | Whether s begins with start |
+| `ends_with(s, end)` | Whether s ends with end |
+| `split_part(s, between, n)` | The nth part of s, split at between; a negative n counts from the end |
+| `wordwrap(s, width)` | s broken into lines of at most width characters, at its spaces |
+| `format(pattern, a, b, …)` | The pattern with %1, %2… replaced by the values after it |
+| `format_number(x[, places])` | The number with a comma between thousands |
+| `regexp_match(s, pattern)` | Where a regular expression first matches in s, from 1; 0 when it doesn't |
+| `regexp_replace(s, pattern, with)` | Every match of a regular expression replaced; $1 is its first group |
+| `regexp_substr(s, pattern)` | The first match of a regular expression, or its first group |
+| `levenshtein(a, b)` | How many letters must change to turn a into b: small for names spelt alike |
+| `char(code)` | The character of a Unicode code; char(10) starts a new line |
+| `ascii(s)` | The Unicode code of the first character |
+
+**Colours**
+
+| Function | Result |
+| --- | --- |
+| `color_hex(color)` | A colour as the text '#rrggbb' |
+| `color_hsl(hue, saturation, lightness)` | A colour from its hue (0 to 360), saturation and lightness (0 to 100) |
+| `darker(color, percent)` | A darker colour: 200 is twice as dark |
+| `lighter(color, percent)` | A lighter colour: 150 is half as light again |
+| `color_mix(a, b, share)` | A colour between two: share 0 is a, 1 is b |
+| `set_alpha(color, alpha)` | The colour with a transparency: alpha 0 is clear, 255 solid |
+
+**The feature's shape**
+
+| Function | Result |
+| --- | --- |
+| `x()` | The x of a point, or of an area or line's middle, in the layer's coordinates |
+| `y()` | The y of a point, or of an area or line's middle, in the layer's coordinates |
+| `lon()` | The longitude of a point, or of an area or line's middle |
+| `lat()` | The latitude of a point, or of an area or line's middle |
+| `x_min()` | The shape's least x, in the layer's coordinates |
+| `x_max()` | The shape's greatest x, in the layer's coordinates |
+| `y_min()` | The shape's least y, in the layer's coordinates |
+| `y_max()` | The shape's greatest y, in the layer's coordinates |
+| `start_x()` | The x of a line's first point |
+| `start_y()` | The y of a line's first point |
+| `end_x()` | The x of a line's last point |
+| `end_y()` | The y of a line's last point |
+| `azimuth()` | The direction from a line's start to its end, in degrees clockwise from north |
+| `num_points()` | How many points the shape is drawn with |
+| `num_parts()` | How many separate parts the shape has |
+| `num_holes()` | How many holes an area has |
+| `geometry_type()` | Point, Line or Polygon |
+
+**The whole layer**
+
+| Function | Result |
+| --- | --- |
+| `count([x[, group]])` | How many features the layer has, or how many have a value of x |
+| `count_distinct(x[, group])` | How many different values x has in the layer |
+| `sum(x[, group])` | The total of x over the layer, or over the features of the same group |
+| `mean(x[, group])` | The average of x over the layer, or over the features of the same group |
+| `median(x[, group])` | The middle value of x over the layer, or over the features of the same group |
+| `minimum(x[, group])` | The smallest x in the layer, or in the features of the same group |
+| `maximum(x[, group])` | The largest x in the layer, or in the features of the same group |
+| `stdev(x[, group])` | The standard deviation of x over the layer, or over the features of the same group |
+| `q1(x[, group])` | The first quartile of x: a quarter of the features are below it |
+| `q3(x[, group])` | The third quartile of x: a quarter of the features are above it |
+| `majority(x[, group])` | The value of x most features have |
+| `rank(x[, group])` | The feature's place by x, 1 for the largest |
+
+The whole-layer functions read every feature of the layer, whatever is drawn or selected, and skip
+nulls. With a `group`, each feature gets the figure of the features that share its group:
+`pop / sum(pop, province) * 100` is each commune's share of its province. A layer read from its
+file a part at a time has no such figure, so they are an error there.
+
+A date function takes a date field, or text that reads as a date (`'2026-12-31'`). `rand` and
+`randf` give a feature the same number each time it is drawn.
+
 Areas and lengths are measured on the WGS 84 ellipsoid, as
 [Calculate Geometry](editing.md) in the attribute table measures them, whatever
 the layer's coordinate system (with the same

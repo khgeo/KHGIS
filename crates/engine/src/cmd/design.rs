@@ -2389,6 +2389,9 @@ fn attribute_rule(s: &mut Session, p: &Json) -> CmdResult {
         k => return Err(format!("unknown rule kind '{k}'")),
     };
     let expression = ps(p, "expression").map(str::trim).filter(|e| !e.is_empty()).ok_or("expression is required")?.to_string();
+    if rustgis_data::query::reads_layer(&expression) {
+        return Err("a rule looks at one feature as it is edited: sum(), mean() and the other whole-layer functions can't be in it".into());
+    }
     let l = s.map().layer(id).ok_or("no such layer")?;
     let field = match kind {
         RuleKind::Calculation => {

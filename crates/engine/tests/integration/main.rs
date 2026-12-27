@@ -4,6 +4,7 @@ mod antimeridian_edit;
 mod cad;
 mod cut_reshape_trace;
 mod define_projection;
+mod export_pick;
 mod geojson_crs;
 mod geometry_calculator;
 mod kml_duplicate_data;

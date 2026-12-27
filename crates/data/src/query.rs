@@ -31,9 +31,11 @@ use std::borrow::Cow;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::ops::Range;
 
+mod aggregate;
 mod complete;
 #[cfg(test)]
 mod legacy;
+mod more;
 
 pub use complete::{
     Call, Completion, FieldValue, FieldValues, Follows, Place, VALUE_CHARS, VALUES_READ, brackets, complete_at, field_values, follows,
@@ -99,6 +101,16 @@ pub enum Expr {
         otherwise: Option<Box<Expr>>,
     },
     Call(Func, Vec<Expr>),
+    /// `of` of `e` over the whole layer, or over the features with this one's `group`.
+    Aggregate {
+        of: Func,
+        e: Box<Expr>,
+        group: Option<Box<Expr>>,
+        /// How many features the layer had when the expression was read: over another number (a
+        /// large file read a part at a time) the figure isn't the layer's.
+        rows: usize,
+        found: aggregate::Found,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -188,6 +200,12 @@ pub enum Fault {
     Date,
     /// `clamp(low, x, high)` with `low` above `high`.
     ClampBounds,
+    /// A regular expression made as the rows are read that isn't one.
+    Pattern,
+    /// Text that isn't a date where one is needed (`year(name)`), or a date that doesn't exist.
+    NotADate,
+    /// A whole layer's figure (`sum(pop)`) where only a part of the layer is at hand.
+    PartOfLayer,
     /// `$area`, `$perimeter` or `$length` of a feature with a place its system can't give in
     /// longitude/latitude, where it is measured.
     Unmeasurable,
@@ -205,6 +223,9 @@ impl Fault {
             Fault::Text => "text that isn't a number",
             Fault::Date => "a date used as a number",
             Fault::ClampBounds => "a clamp whose low bound is above its high bound",
+            Fault::Pattern => "a regular expression that can't be read",
+            Fault::NotADate => "a value that isn't a date",
+            Fault::PartOfLayer => "a figure of the whole layer, of which only a part is read at a time",
             Fault::Unmeasurable => "a feature with a place that can't be given in longitude/latitude",
         }
     }
@@ -308,6 +329,98 @@ pub enum Func {
     Area,
     Perimeter,
     LineLength,
+    ToDate,
+    ToDateTime,
+    ToDms,
+    ToKhmer,
+    FromKhmer,
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Atan2,
+    Degrees,
+    Radians,
+    Log,
+    Sign,
+    Trunc,
+    Rand,
+    Randf,
+    Now,
+    Today,
+    MakeDate,
+    Year,
+    Quarter,
+    Month,
+    Week,
+    Day,
+    DayOfWeek,
+    DayOfYear,
+    Hour,
+    Minute,
+    Second,
+    DaysBetween,
+    AddDays,
+    AddMonths,
+    FormatDate,
+    Title,
+    Reverse,
+    Ltrim,
+    Rtrim,
+    Lpad,
+    Rpad,
+    Repeat,
+    Strpos,
+    Contains,
+    StartsWith,
+    EndsWith,
+    SplitPart,
+    Wordwrap,
+    Format,
+    FormatNumber,
+    RegexpMatch,
+    RegexpReplace,
+    RegexpSubstr,
+    Levenshtein,
+    Char,
+    Ascii,
+    ColorHex,
+    ColorHsl,
+    Darker,
+    Lighter,
+    MixColors,
+    SetAlpha,
+    X,
+    Y,
+    Lon,
+    Lat,
+    XMin,
+    XMax,
+    YMin,
+    YMax,
+    StartX,
+    StartY,
+    EndX,
+    EndY,
+    Azimuth,
+    NumPoints,
+    NumParts,
+    NumHoles,
+    GeometryKind,
+    Count,
+    CountDistinct,
+    Sum,
+    Mean,
+    Median,
+    Minimum,
+    Maximum,
+    Stdev,
+    Q1,
+    Q3,
+    Majority,
+    Rank,
 }
 }
 
@@ -365,7 +478,26 @@ fn number_func(f: Func) -> bool {
         | Func::ToInt
         | Func::ToReal
         | Func::ColorRgb
-        | Func::ColorRgba => true,
+        | Func::ColorRgba
+        | Func::ToDms
+        | Func::Sin
+        | Func::Cos
+        | Func::Tan
+        | Func::Asin
+        | Func::Acos
+        | Func::Atan
+        | Func::Atan2
+        | Func::Degrees
+        | Func::Radians
+        | Func::Log
+        | Func::Sign
+        | Func::Trunc
+        | Func::Rand
+        | Func::Randf
+        | Func::MakeDate
+        | Func::FormatNumber
+        | Func::Char
+        | Func::ColorHsl => true,
         // Keep this exhaustive: a new function must decide whether dates are valid arguments.
         // text_or_date separately excludes numeric-result functions that do not take numbers.
         Func::If
@@ -384,7 +516,80 @@ fn number_func(f: Func) -> bool {
         | Func::Concat
         | Func::Area
         | Func::Perimeter
-        | Func::LineLength => false,
+        | Func::LineLength
+        | Func::ToDate
+        | Func::ToDateTime
+        | Func::ToKhmer
+        | Func::FromKhmer
+        | Func::Now
+        | Func::Today
+        | Func::Year
+        | Func::Quarter
+        | Func::Month
+        | Func::Week
+        | Func::Day
+        | Func::DayOfWeek
+        | Func::DayOfYear
+        | Func::Hour
+        | Func::Minute
+        | Func::Second
+        | Func::DaysBetween
+        | Func::AddDays
+        | Func::AddMonths
+        | Func::FormatDate
+        | Func::Title
+        | Func::Reverse
+        | Func::Ltrim
+        | Func::Rtrim
+        | Func::Lpad
+        | Func::Rpad
+        | Func::Repeat
+        | Func::Strpos
+        | Func::Contains
+        | Func::StartsWith
+        | Func::EndsWith
+        | Func::SplitPart
+        | Func::Wordwrap
+        | Func::Format
+        | Func::RegexpMatch
+        | Func::RegexpReplace
+        | Func::RegexpSubstr
+        | Func::Levenshtein
+        | Func::Ascii
+        | Func::ColorHex
+        | Func::Darker
+        | Func::Lighter
+        | Func::MixColors
+        | Func::SetAlpha
+        | Func::X
+        | Func::Y
+        | Func::Lon
+        | Func::Lat
+        | Func::XMin
+        | Func::XMax
+        | Func::YMin
+        | Func::YMax
+        | Func::StartX
+        | Func::StartY
+        | Func::EndX
+        | Func::EndY
+        | Func::Azimuth
+        | Func::NumPoints
+        | Func::NumParts
+        | Func::NumHoles
+        | Func::GeometryKind
+        | Func::Count
+        | Func::CountDistinct
+        | Func::Sum
+        | Func::Mean
+        | Func::Median
+        | Func::Minimum
+        | Func::Maximum
+        | Func::Stdev
+        | Func::Q1
+        | Func::Q3
+        | Func::Majority
+        | Func::Rank => false,
     }
 }
 
@@ -497,8 +702,515 @@ impl Func {
             Func::LineLength => {
                 ("line_length", 0, 1, "line_length([unit])", "A line's length, in metres or the unit given", "line_length('km')")
             }
+            Func::ToDate => (
+                "to_date",
+                1,
+                2,
+                "to_date(s[, format])",
+                "s as a date; format says how it is written when it isn't 2026-12-31, such as 'dd/MM/yyyy'",
+                "to_date('31/12/2026', 'dd/MM/yyyy')",
+            ),
+            Func::ToDateTime => (
+                "to_datetime",
+                1,
+                2,
+                "to_datetime(s[, format])",
+                "s as a date and time; format such as 'dd/MM/yyyy HH:mm'",
+                "to_datetime('2026-12-31 08:30')",
+            ),
+            Func::ToDms => ("to_dms", 1, 2, "to_dms(x[, places])", "Decimal degrees as degrees, minutes and seconds", "to_dms(11.5564, 1)"),
+            Func::ToKhmer => ("to_khmer", 1, 1, "to_khmer(x)", "x as text with Khmer digits (០១២…)", "to_khmer(2026)"),
+            Func::FromKhmer => ("from_khmer", 1, 1, "from_khmer(s)", "s with its Khmer digits as 0 to 9", "from_khmer('២០២៦')"),
+            Func::Sin => ("sin", 1, 1, "sin(x)", "Sine of an angle in radians", "sin(pi() / 2)"),
+            Func::Cos => ("cos", 1, 1, "cos(x)", "Cosine of an angle in radians", "cos(0)"),
+            Func::Tan => ("tan", 1, 1, "tan(x)", "Tangent of an angle in radians", "tan(pi() / 4)"),
+            Func::Asin => ("asin", 1, 1, "asin(x)", "The angle in radians whose sine is x", "asin(1)"),
+            Func::Acos => ("acos", 1, 1, "acos(x)", "The angle in radians whose cosine is x", "acos(1)"),
+            Func::Atan => ("atan", 1, 1, "atan(x)", "The angle in radians whose tangent is x", "atan(1)"),
+            Func::Atan2 => ("atan2", 2, 2, "atan2(dy, dx)", "The angle in radians of the direction dy, dx", "atan2(1, 1)"),
+            Func::Degrees => ("degrees", 1, 1, "degrees(x)", "Radians as degrees", "degrees(pi())"),
+            Func::Radians => ("radians", 1, 1, "radians(x)", "Degrees as radians", "radians(180)"),
+            Func::Log => ("log", 2, 2, "log(base, x)", "Logarithm of x in the base given", "log(2, 8)"),
+            Func::Sign => ("sign", 1, 1, "sign(x)", "1 for a positive number, -1 for a negative one, 0 for zero", "sign(-5)"),
+            Func::Trunc => ("trunc", 1, 1, "trunc(x)", "Without its decimals", "trunc(-2.7)"),
+            Func::Rand => (
+                "rand",
+                2,
+                3,
+                "rand(min, max[, seed])",
+                "A random whole number from min to max: always the same for a feature, until the seed changes",
+                "rand(1, 10)",
+            ),
+            Func::Randf => (
+                "randf",
+                2,
+                3,
+                "randf(min, max[, seed])",
+                "A random decimal number from min to max: always the same for a feature, until the seed changes",
+                "randf(0, 1)",
+            ),
+            Func::Now => ("now", 0, 0, "now()", "The date and time now, by this computer's clock", "now()"),
+            Func::Today => ("today", 0, 0, "today()", "Today's date, by this computer's clock", "today()"),
+            Func::MakeDate => {
+                ("make_date", 3, 3, "make_date(year, month, day)", "The date of a year, month and day", "make_date(2026, 12, 31)")
+            }
+            Func::Year => ("year", 1, 1, "year(date)", "The year", "year('2026-12-31')"),
+            Func::Quarter => ("quarter", 1, 1, "quarter(date)", "The quarter of the year, 1 to 4", "quarter('2026-12-31')"),
+            Func::Month => ("month", 1, 1, "month(date)", "The month, 1 to 12", "month('2026-12-31')"),
+            Func::Week => ("week", 1, 1, "week(date)", "The week of the year, 1 to 53 (weeks start on Monday)", "week('2026-12-31')"),
+            Func::Day => ("day", 1, 1, "day(date)", "The day of the month", "day('2026-12-31')"),
+            Func::DayOfWeek => (
+                "day_of_week",
+                1,
+                1,
+                "day_of_week(date)",
+                "The day of the week, 0 for Sunday to 6 for Saturday",
+                "day_of_week('2026-12-31')",
+            ),
+            Func::DayOfYear => ("day_of_year", 1, 1, "day_of_year(date)", "The day of the year, 1 to 366", "day_of_year('2026-12-31')"),
+            Func::Hour => ("hour", 1, 1, "hour(time)", "The hour, 0 to 23", "hour('2026-12-31 08:30')"),
+            Func::Minute => ("minute", 1, 1, "minute(time)", "The minute, 0 to 59", "minute('2026-12-31 08:30')"),
+            Func::Second => ("second", 1, 1, "second(time)", "The second, 0 to 59", "second('2026-12-31 08:30:15')"),
+            Func::DaysBetween => (
+                "days_between",
+                2,
+                2,
+                "days_between(from, to)",
+                "Days from one date to another (negative when to is the earlier)",
+                "days_between('2026-12-01', '2026-12-31')",
+            ),
+            Func::AddDays => {
+                ("add_days", 2, 2, "add_days(date, n)", "The date n days later (earlier when n is negative)", "add_days('2026-12-31', 1)")
+            }
+            Func::AddMonths => (
+                "add_months",
+                2,
+                2,
+                "add_months(date, n)",
+                "The date n months later, on the month's last day when it is shorter",
+                "add_months('2026-01-31', 1)",
+            ),
+            Func::FormatDate => (
+                "format_date",
+                2,
+                3,
+                "format_date(date, format[, language])",
+                "The date as text: yyyy, MM or MMMM, dd, ddd or dddd, HH, mm, ss; language 'en' or 'km'",
+                "format_date('2026-12-31', 'd MMMM yyyy')",
+            ),
+            Func::Title => ("title", 1, 1, "title(s)", "The First Letter Of Each Word In Upper Case", "title('phnom penh')"),
+            Func::Reverse => ("reverse", 1, 1, "reverse(s)", "The characters in the opposite order", "reverse('abc')"),
+            Func::Ltrim => {
+                ("ltrim", 1, 2, "ltrim(s[, characters])", "Without the spaces, or the characters given, at its start", "ltrim('007', '0')")
+            }
+            Func::Rtrim => {
+                ("rtrim", 1, 2, "rtrim(s[, characters])", "Without the spaces, or the characters given, at its end", "rtrim('5.00', '.0')")
+            }
+            Func::Lpad => ("lpad", 3, 3, "lpad(s, width, fill)", "Filled on the left to a width", "lpad(7, 3, '0')"),
+            Func::Rpad => ("rpad", 3, 3, "rpad(s, width, fill)", "Filled on the right to a width", "rpad('ab', 4, '.')"),
+            Func::Repeat => ("repeat", 2, 2, "repeat(s, n)", "s written n times", "repeat('ab', 3)"),
+            Func::Strpos => (
+                "strpos",
+                2,
+                2,
+                "strpos(s, find)",
+                "Where find first stands in s, from 1; 0 when it isn't there",
+                "strpos('Phnom Penh', 'Penh')",
+            ),
+            Func::Contains => ("contains", 2, 2, "contains(s, find)", "Whether find is in s", "contains('Phnom Penh', 'Penh')"),
+            Func::StartsWith => {
+                ("starts_with", 2, 2, "starts_with(s, start)", "Whether s begins with start", "starts_with('Phnom Penh', 'Phnom')")
+            }
+            Func::EndsWith => ("ends_with", 2, 2, "ends_with(s, end)", "Whether s ends with end", "ends_with('Phnom Penh', 'Penh')"),
+            Func::SplitPart => (
+                "split_part",
+                3,
+                3,
+                "split_part(s, between, n)",
+                "The nth part of s, split at between; a negative n counts from the end",
+                "split_part('Kandal/Ta Khmau', '/', 2)",
+            ),
+            Func::Wordwrap => (
+                "wordwrap",
+                2,
+                2,
+                "wordwrap(s, width)",
+                "s broken into lines of at most width characters, at its spaces",
+                "wordwrap('Kampong Chhnang', 8)",
+            ),
+            Func::Format => (
+                "format",
+                1,
+                MAX_ARGS,
+                "format(pattern, a, b, …)",
+                "The pattern with %1, %2… replaced by the values after it",
+                "format('%1 has %2 people', 'Kandal', 1200)",
+            ),
+            Func::FormatNumber => (
+                "format_number",
+                1,
+                2,
+                "format_number(x[, places])",
+                "The number with a comma between thousands",
+                "format_number(1234567.891, 2)",
+            ),
+            Func::RegexpMatch => (
+                "regexp_match",
+                2,
+                2,
+                "regexp_match(s, pattern)",
+                "Where a regular expression first matches in s, from 1; 0 when it doesn't",
+                "regexp_match('Route 5', '[0-9]+')",
+            ),
+            Func::RegexpReplace => (
+                "regexp_replace",
+                3,
+                3,
+                "regexp_replace(s, pattern, with)",
+                "Every match of a regular expression replaced; $1 is its first group",
+                "regexp_replace('a1b22', '[0-9]+', '#')",
+            ),
+            Func::RegexpSubstr => (
+                "regexp_substr",
+                2,
+                2,
+                "regexp_substr(s, pattern)",
+                "The first match of a regular expression, or its first group",
+                "regexp_substr('Route 5', '([0-9]+)')",
+            ),
+            Func::Levenshtein => (
+                "levenshtein",
+                2,
+                2,
+                "levenshtein(a, b)",
+                "How many letters must change to turn a into b: small for names spelt alike",
+                "levenshtein('Kampot', 'Kompot')",
+            ),
+            Func::Char => ("char", 1, 1, "char(code)", "The character of a Unicode code; char(10) starts a new line", "char(65)"),
+            Func::Ascii => ("ascii", 1, 1, "ascii(s)", "The Unicode code of the first character", "ascii('A')"),
+            Func::ColorHex => ("color_hex", 1, 1, "color_hex(color)", "A colour as the text '#rrggbb'", "color_hex('255,128,0')"),
+            Func::ColorHsl => (
+                "color_hsl",
+                3,
+                3,
+                "color_hsl(hue, saturation, lightness)",
+                "A colour from its hue (0 to 360), saturation and lightness (0 to 100)",
+                "color_hsl(120, 60, 40)",
+            ),
+            Func::Darker => ("darker", 2, 2, "darker(color, percent)", "A darker colour: 200 is twice as dark", "darker('#4caf50', 150)"),
+            Func::Lighter => {
+                ("lighter", 2, 2, "lighter(color, percent)", "A lighter colour: 150 is half as light again", "lighter('#4caf50', 150)")
+            }
+            Func::MixColors => (
+                "color_mix",
+                3,
+                3,
+                "color_mix(a, b, share)",
+                "A colour between two: share 0 is a, 1 is b",
+                "color_mix('#ffffff', '#ff0000', 0.5)",
+            ),
+            Func::SetAlpha => (
+                "set_alpha",
+                2,
+                2,
+                "set_alpha(color, alpha)",
+                "The colour with a transparency: alpha 0 is clear, 255 solid",
+                "set_alpha('#ff0000', 128)",
+            ),
+            Func::X => ("x", 0, 0, "x()", "The x of a point, or of an area or line's middle, in the layer's coordinates", "x()"),
+            Func::Y => ("y", 0, 0, "y()", "The y of a point, or of an area or line's middle, in the layer's coordinates", "y()"),
+            Func::Lon => ("lon", 0, 0, "lon()", "The longitude of a point, or of an area or line's middle", "lon()"),
+            Func::Lat => ("lat", 0, 0, "lat()", "The latitude of a point, or of an area or line's middle", "lat()"),
+            Func::XMin => ("x_min", 0, 0, "x_min()", "The shape's least x, in the layer's coordinates", "x_min()"),
+            Func::XMax => ("x_max", 0, 0, "x_max()", "The shape's greatest x, in the layer's coordinates", "x_max()"),
+            Func::YMin => ("y_min", 0, 0, "y_min()", "The shape's least y, in the layer's coordinates", "y_min()"),
+            Func::YMax => ("y_max", 0, 0, "y_max()", "The shape's greatest y, in the layer's coordinates", "y_max()"),
+            Func::StartX => ("start_x", 0, 0, "start_x()", "The x of a line's first point", "start_x()"),
+            Func::StartY => ("start_y", 0, 0, "start_y()", "The y of a line's first point", "start_y()"),
+            Func::EndX => ("end_x", 0, 0, "end_x()", "The x of a line's last point", "end_x()"),
+            Func::EndY => ("end_y", 0, 0, "end_y()", "The y of a line's last point", "end_y()"),
+            Func::Azimuth => {
+                ("azimuth", 0, 0, "azimuth()", "The direction from a line's start to its end, in degrees clockwise from north", "azimuth()")
+            }
+            Func::NumPoints => ("num_points", 0, 0, "num_points()", "How many points the shape is drawn with", "num_points()"),
+            Func::NumParts => ("num_parts", 0, 0, "num_parts()", "How many separate parts the shape has", "num_parts()"),
+            Func::NumHoles => ("num_holes", 0, 0, "num_holes()", "How many holes an area has", "num_holes()"),
+            Func::GeometryKind => ("geometry_type", 0, 0, "geometry_type()", "Point, Line or Polygon", "geometry_type()"),
+            Func::Count => {
+                ("count", 0, 2, "count([x[, group]])", "How many features the layer has, or how many have a value of x", "count()")
+            }
+            Func::CountDistinct => {
+                ("count_distinct", 1, 2, "count_distinct(x[, group])", "How many different values x has in the layer", "count_distinct(1)")
+            }
+            Func::Sum => {
+                ("sum", 1, 2, "sum(x[, group])", "The total of x over the layer, or over the features of the same group", "sum(1)")
+            }
+            Func::Mean => {
+                ("mean", 1, 2, "mean(x[, group])", "The average of x over the layer, or over the features of the same group", "mean(1)")
+            }
+            Func::Median => (
+                "median",
+                1,
+                2,
+                "median(x[, group])",
+                "The middle value of x over the layer, or over the features of the same group",
+                "median(1)",
+            ),
+            Func::Minimum => {
+                ("minimum", 1, 2, "minimum(x[, group])", "The smallest x in the layer, or in the features of the same group", "minimum(1)")
+            }
+            Func::Maximum => {
+                ("maximum", 1, 2, "maximum(x[, group])", "The largest x in the layer, or in the features of the same group", "maximum(1)")
+            }
+            Func::Stdev => (
+                "stdev",
+                1,
+                2,
+                "stdev(x[, group])",
+                "The standard deviation of x over the layer, or over the features of the same group",
+                "stdev(1)",
+            ),
+            Func::Q1 => ("q1", 1, 2, "q1(x[, group])", "The first quartile of x: a quarter of the features are below it", "q1(1)"),
+            Func::Q3 => ("q3", 1, 2, "q3(x[, group])", "The third quartile of x: a quarter of the features are above it", "q3(1)"),
+            Func::Majority => ("majority", 1, 2, "majority(x[, group])", "The value of x most features have", "majority(1)"),
+            Func::Rank => ("rank", 1, 2, "rank(x[, group])", "The feature's place by x, 1 for the largest", "rank(1)"),
         };
         FuncSpec { func: self, name, min, max, signature, description, example }
+    }
+}
+
+listed_enum! {
+/// What a function is for: the group a list of them shows it in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FuncGroup {
+    Conditionals,
+    Conversions,
+    Math,
+    DateTime,
+    Text,
+    Color,
+    Geometry,
+    /// Worked out over the whole layer, or the features of a group.
+    Aggregates,
+}
+}
+
+impl FuncGroup {
+    /// Its heading, in English (the interface translates it).
+    pub const fn label(self) -> &'static str {
+        match self {
+            FuncGroup::Conditionals => "Conditionals",
+            FuncGroup::Conversions => "Conversions",
+            FuncGroup::Math => "Math",
+            FuncGroup::DateTime => "Date and Time",
+            FuncGroup::Text => "Text",
+            FuncGroup::Color => "Color",
+            FuncGroup::Geometry => "Geometry",
+            FuncGroup::Aggregates => "Aggregates",
+        }
+    }
+}
+
+impl Func {
+    /// The group it is listed in.
+    pub const fn group(self) -> FuncGroup {
+        match self {
+            Func::If | Func::Coalesce | Func::NullIf => FuncGroup::Conditionals,
+            Func::ToString
+            | Func::ToInt
+            | Func::ToReal
+            | Func::ToDate
+            | Func::ToDateTime
+            | Func::ToDms
+            | Func::ToKhmer
+            | Func::FromKhmer => FuncGroup::Conversions,
+            Func::Abs
+            | Func::Round
+            | Func::Floor
+            | Func::Ceil
+            | Func::Sqrt
+            | Func::Exp
+            | Func::Ln
+            | Func::Log10
+            | Func::Pi
+            | Func::Min
+            | Func::Max
+            | Func::Clamp
+            | Func::ScaleLinear
+            | Func::ScaleExp
+            | Func::Sin
+            | Func::Cos
+            | Func::Tan
+            | Func::Asin
+            | Func::Acos
+            | Func::Atan
+            | Func::Atan2
+            | Func::Degrees
+            | Func::Radians
+            | Func::Log
+            | Func::Sign
+            | Func::Trunc
+            | Func::Rand
+            | Func::Randf => FuncGroup::Math,
+            Func::Now
+            | Func::Today
+            | Func::MakeDate
+            | Func::Year
+            | Func::Quarter
+            | Func::Month
+            | Func::Week
+            | Func::Day
+            | Func::DayOfWeek
+            | Func::DayOfYear
+            | Func::Hour
+            | Func::Minute
+            | Func::Second
+            | Func::DaysBetween
+            | Func::AddDays
+            | Func::AddMonths
+            | Func::FormatDate => FuncGroup::DateTime,
+            Func::Length
+            | Func::Upper
+            | Func::Lower
+            | Func::Trim
+            | Func::Substr
+            | Func::Left
+            | Func::Right
+            | Func::Replace
+            | Func::Concat
+            | Func::Title
+            | Func::Reverse
+            | Func::Ltrim
+            | Func::Rtrim
+            | Func::Lpad
+            | Func::Rpad
+            | Func::Repeat
+            | Func::Strpos
+            | Func::Contains
+            | Func::StartsWith
+            | Func::EndsWith
+            | Func::SplitPart
+            | Func::Wordwrap
+            | Func::Format
+            | Func::FormatNumber
+            | Func::RegexpMatch
+            | Func::RegexpReplace
+            | Func::RegexpSubstr
+            | Func::Levenshtein
+            | Func::Char
+            | Func::Ascii => FuncGroup::Text,
+            Func::ColorRgb
+            | Func::ColorRgba
+            | Func::ColorHex
+            | Func::ColorHsl
+            | Func::Darker
+            | Func::Lighter
+            | Func::MixColors
+            | Func::SetAlpha => FuncGroup::Color,
+            Func::Area
+            | Func::Perimeter
+            | Func::LineLength
+            | Func::X
+            | Func::Y
+            | Func::Lon
+            | Func::Lat
+            | Func::XMin
+            | Func::XMax
+            | Func::YMin
+            | Func::YMax
+            | Func::StartX
+            | Func::StartY
+            | Func::EndX
+            | Func::EndY
+            | Func::Azimuth
+            | Func::NumPoints
+            | Func::NumParts
+            | Func::NumHoles
+            | Func::GeometryKind => FuncGroup::Geometry,
+            Func::Count
+            | Func::CountDistinct
+            | Func::Sum
+            | Func::Mean
+            | Func::Median
+            | Func::Minimum
+            | Func::Maximum
+            | Func::Stdev
+            | Func::Q1
+            | Func::Q3
+            | Func::Majority
+            | Func::Rank => FuncGroup::Aggregates,
+        }
+    }
+
+    /// Whether it gives a number, or yes or no, which a date doesn't compare with.
+    fn gives_number(self) -> bool {
+        matches!(
+            self,
+            Func::Length
+                | Func::Pi
+                | Func::Area
+                | Func::Perimeter
+                | Func::LineLength
+                | Func::Sin
+                | Func::Cos
+                | Func::Tan
+                | Func::Asin
+                | Func::Acos
+                | Func::Atan
+                | Func::Atan2
+                | Func::Degrees
+                | Func::Radians
+                | Func::Log
+                | Func::Sign
+                | Func::Trunc
+                | Func::Rand
+                | Func::Randf
+                | Func::Year
+                | Func::Quarter
+                | Func::Month
+                | Func::Week
+                | Func::Day
+                | Func::DayOfWeek
+                | Func::DayOfYear
+                | Func::Hour
+                | Func::Minute
+                | Func::Second
+                | Func::DaysBetween
+                | Func::Strpos
+                | Func::Contains
+                | Func::StartsWith
+                | Func::EndsWith
+                | Func::RegexpMatch
+                | Func::Levenshtein
+                | Func::Ascii
+                | Func::X
+                | Func::Y
+                | Func::Lon
+                | Func::Lat
+                | Func::XMin
+                | Func::XMax
+                | Func::YMin
+                | Func::YMax
+                | Func::StartX
+                | Func::StartY
+                | Func::EndX
+                | Func::EndY
+                | Func::Azimuth
+                | Func::NumPoints
+                | Func::NumParts
+                | Func::NumHoles
+                | Func::Count
+                | Func::CountDistinct
+                | Func::Sum
+                | Func::Mean
+                | Func::Median
+                | Func::Minimum
+                | Func::Maximum
+                | Func::Stdev
+                | Func::Q1
+                | Func::Q3
+                | Func::Rank
+        )
     }
 }
 
@@ -1313,7 +2025,8 @@ impl Parser<'_> {
             Expr::Case { arms, otherwise, .. } => {
                 arms.iter().map(|(_, then)| then).chain(otherwise.as_deref()).all(|a| self.text_or_date(a))
             }
-            Expr::Call(f, _) => !number_func(*f) && !matches!(f, Func::Length | Func::Pi | Func::Area | Func::Perimeter | Func::LineLength),
+            Expr::Call(Func::MakeDate | Func::ToDms | Func::FormatNumber | Func::Char | Func::ColorHsl, _) => true,
+            Expr::Call(f, _) | Expr::Aggregate { of: f, .. } => !number_func(*f) && !f.gives_number(),
             _ => false,
         }
     }
@@ -1508,6 +2221,30 @@ impl Parser<'_> {
             Func::Area => Measure::Area,
             Func::Perimeter => Measure::Perimeter,
             Func::LineLength => Measure::Length,
+            _ if f.group() == FuncGroup::Aggregates => {
+                if self.ds.windowed {
+                    return Err(format!(
+                        "{fname} needs the whole layer, and this one is read a part at a time: export it to a layer of its own first"
+                    ));
+                }
+                let mut args = args.into_iter();
+                let e = args.next().unwrap_or(Expr::Lit(Value::Int(1)));
+                let rows = self.ds.features.len();
+                return Ok(Expr::Aggregate { of: f, e: Box::new(e), group: args.next().map(Box::new), rows, found: Default::default() });
+            }
+            // A pattern written in the expression is read now, so a mistake in it is said now.
+            Func::RegexpMatch | Func::RegexpReplace | Func::RegexpSubstr => {
+                if let Some(Expr::Lit(Value::Text(p))) = args.get(1) {
+                    more::pattern(p).map_err(|e| format!("{fname}: {e}"))?;
+                }
+                return Ok(Expr::Call(f, args));
+            }
+            Func::ToDate | Func::ToDateTime => {
+                if let Some(Expr::Lit(Value::Text(p))) = args.get(1) {
+                    more::reader(p).map_err(|e| format!("{fname}: {e}"))?;
+                }
+                return Ok(Expr::Call(f, args));
+            }
             _ => return Ok(Expr::Call(f, args)),
         };
         // The unit is fixed text, so an unknown one is an error here rather than a null per row.
@@ -1592,6 +2329,7 @@ pub fn parse(text: &str, ds: &Dataset) -> Result<Expr, String> {
 pub fn reads_field(e: &Expr, field: usize) -> bool {
     let any = |es: &[Expr]| es.iter().any(|e| reads_field(e, field));
     match e {
+        Expr::Aggregate { e, group, .. } => reads_field(e, field) || group.as_deref().is_some_and(|g| reads_field(g, field)),
         Expr::Field(f)
         | Expr::Cmp { field: f, .. }
         | Expr::Like { field: f, .. }
@@ -1815,11 +2553,24 @@ fn like_steps_chars<P: Copy + Into<char>>(t: &[char], p: &[P], left: &mut usize)
     Some(p.get(pi..).is_some_and(|rest| rest.iter().all(|&c| c.into() == '%')))
 }
 
+/// Whether `text` works out a figure of the whole layer (`sum(pop)`), which a rule checked on one
+/// feature as it is edited has no layer to work out over.
+pub fn reads_layer(text: &str) -> bool {
+    let Ok(toks) = lex(text) else { return false };
+    toks.windows(2).any(|w| match w {
+        [Tok::Ident(name), Tok::LParen] => {
+            functions().any(|f| f.func.group() == FuncGroup::Aggregates && f.name.eq_ignore_ascii_case(name))
+        }
+        _ => false,
+    })
+}
+
 /// Whether any branch can read polygon area, including unit-converted area functions.
 /// Source workers use this after parsing against metadata, before evaluating actual chunks.
 pub fn uses_area(e: &Expr) -> bool {
     let any = |es: &[Expr]| es.iter().any(uses_area);
     match e {
+        Expr::Aggregate { e, group, .. } => uses_area(e) || group.as_deref().is_some_and(uses_area),
         Expr::Var(Var::Measure(Measure::Area, _)) => true,
         Expr::And(es) | Expr::Or(es) | Expr::Concat(es) | Expr::Call(_, es) => any(es),
         Expr::Not(e) | Expr::IsNullExpr { e, .. } => uses_area(e),
@@ -2280,6 +3031,7 @@ impl<'a> Eval<'a> {
                 }
             }
             Expr::Call(f, args) => self.call(*f, args),
+            Expr::Aggregate { of, e, group, rows, found } => Cow::Owned(self.aggregate(*of, e, group.as_deref(), *rows, found)),
             logical => Cow::Owned(bool3(self.cond(logical))),
         }
     }
@@ -2512,6 +3264,7 @@ impl<'a> Eval<'a> {
             },
             // Parsed into variables, so never called.
             Func::Area | Func::Perimeter | Func::LineLength => Value::Null,
+            f => self.more(f, args.len(), &arg, &number, missing),
         })
     }
 }

@@ -523,6 +523,9 @@ pub fn design(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let _ = crate::exprcomplete::expr_edit(ui, egui::Id::unique("rule_expression"), &mut app.forms.expression, Some(&l.dataset), |e| {
             e.hint_text(hint).desired_width(190.0)
         });
+        if let Some(text) = crate::exprbuilder::button(ui, egui::Id::unique("rule_expression"), &app.forms.expression, Some(&l.dataset)) {
+            app.forms.expression = text;
+        }
         if ui.button(tl!("Add")).clicked() {
             let kind = if app.forms.calc { "calculation" } else { "constraint" };
             run(

@@ -7040,3 +7040,190 @@ Click where the dimension goes	ចុចទីតាំងដាក់ខ្ន�
 '{text}' isn't a length: 25, 25<90 or @10,5	'{text}' មិនមែនជាប្រវែងទេ៖ 25, 25<90 ឬ @10,5
 The system the drawing's coordinates are in; blank keeps them as they are.	ប្រព័ន្ធកូអរដោនេនៃគំនូរ; ទុកទទេ ដើម្បីរក្សាតម្លៃដដែល។
 Import block contents	នាំចូលខ្លឹមសារប្លុក
+Expression Builder: fields, values, functions and a preview	អ្នកបង្កើតកន្សោម៖ វាល តម្លៃ អនុគមន៍ និងលទ្ធផលមើលជាមុន
+Expression Builder	អ្នកបង្កើតកន្សោម
+Filter: {layer}	តម្រង៖ {layer}
+Type an expression, or double-click an entry of the list	វាយកន្សោម ឬចុចពីរដងលើធាតុក្នុងបញ្ជី
+The feature before	ធាតុមុន
+The next feature	ធាតុបន្ទាប់
+{count} of {n} features match	ត្រូវនឹងលក្ខខណ្ឌ {count} ក្នុងចំណោម {n} ធាតុ
+Pick an entry to see what it does. Double-click puts it in the expression.	ជ្រើសធាតុមួយដើម្បីមើលការប្រើប្រាស់។ ចុចពីរដងដើម្បីដាក់ក្នុងកន្សោម។
+Keep this expression as	រក្សាទុកកន្សោមនេះជា
+All Values	តម្លៃទាំងអស់
+10 Samples	គំរូ 10
+{n} values	{n} តម្លៃ
+of a part of the features	ពីផ្នែកមួយនៃធាតុ
+Add, take away, multiply, divide; + also joins text	បូក ដក គុណ ចែក; + ក៏ភ្ជាប់អត្ថបទដែរ
+What is left after dividing	សំណល់ពីការចែក
+To the power of	ស្វ័យគុណ
+Joins text: name || ' ' || code	ភ្ជាប់អត្ថបទ៖ name || ' ' || code
+Equal, not equal, less, at most, more, at least	ស្មើ មិនស្មើ តូចជាង តូចជាងឬស្មើ ធំជាង ធំជាងឬស្មើ
+True when both sides are true	ពិត នៅពេលភាគីទាំងពីរពិត
+True when either side is true	ពិត នៅពេលភាគីណាមួយពិត
+The opposite of a condition; also NOT LIKE, NOT IN, NOT BETWEEN	ផ្ទុយពីលក្ខខណ្ឌ; មាន NOT LIKE, NOT IN, NOT BETWEEN ផងដែរ
+Equal to one of the values in brackets	ស្មើនឹងតម្លៃណាមួយក្នុងវង់ក្រចក
+Text pattern, ignoring letter case: % matches any run of characters, _ one character	លំនាំអត្ថបទ មិនប្រកាន់អក្សរធំតូច៖ % តំណាងតួអក្សរប៉ុន្មានក៏បាន _ តំណាងតួអក្សរមួយ
+BETWEEN a AND b: at least a and at most b	BETWEEN a AND b៖ ចាប់ពី a ដល់ b
+IS NULL, IS NOT NULL: whether the value is missing	IS NULL, IS NOT NULL៖ តើតម្លៃទទេឬទេ
+Starts a choice: CASE WHEN … THEN … ELSE … END	ជ្រើសតាមលក្ខខណ្ឌ៖ CASE WHEN … THEN … ELSE … END
+Fields and Values	វាល និងតម្លៃ
+Operators	សញ្ញាប្រមាណវិធី
+Variables	អថេរ
+My Expressions	កន្សោមរបស់ខ្ញុំ
+Filter…	តម្រង…
+Add the file to the map	បន្ថែមឯកសារទៅលើផែនទី
+Export Features	នាំចេញធាតុ
+Export…	នាំចេញ…
+Data › Definition Query	ទិន្នន័យ › តម្រង
+Features the layer's filter shows	ធាតុដែលតម្រងស្រទាប់បង្ហាញ
+Khmer text opens in Excel	អក្សរខ្មែរបើកបានត្រឹមត្រូវក្នុង Excel
+Name places by	ដាក់ឈ្មោះទីកន្លែងតាម
+All {n} fields	វាលទាំង {n}
+{count} of {n} fields	{count} ក្នុងចំណោម {n} វាល
+Use the display names	ប្រើឈ្មោះបង្ហាញរបស់វាល
+Select a feature layer first	សូមជ្រើសស្រទាប់វ៉ិចទ័រជាមុនសិន
+All features	ធាតុទាំងអស់
+Selected features	ធាតុដែលបានជ្រើស
+Features on the map now	ធាតុដែលឃើញលើផែនទីឥឡូវ
+A point in each	ចំណុចកណ្តាលធាតុនីមួយៗ
+None, the table alone	គ្មានរូបរាង តែតារាង
+As text (WKT)	ជាអត្ថបទ (WKT)
+Comma ,	ក្បៀស ,
+Semicolon ;	ចំណុចក្បៀស ;
+Pipe |	បន្ទាត់ឈរ |
+Conditionals	លក្ខខណ្ឌ
+Conversions	ការបម្លែង
+Math	គណិតវិទ្យា
+The scale denominator of the map being drawn; null in queries and Calculate Field	ភាគបែងមាត្រដ្ឋាននៃផែនទីដែលកំពុងគូរ; ទទេក្នុងសំណួរ និងការគណនាវាល
+The map series index feature's id (integer), null outside a series page	លេខសម្គាល់ធាតុសន្ទស្សន៍នៃស៊េរីផែនទី; ទទេក្រៅទំព័រស៊េរី
+The map series page's name (text), null outside a series page	ឈ្មោះទំព័រនៃស៊េរីផែនទី; ទទេក្រៅទំព័រស៊េរី
+The map series page's number (integer, from 1), null outside a series page	លេខទំព័រនៃស៊េរីផែនទី ចាប់ពី 1; ទទេក្រៅទំព័រស៊េរី
+The feature's position in the layer, from 1	លេខរៀងធាតុក្នុងស្រទាប់ ចាប់ពី 1
+The feature's id	លេខសម្គាល់ធាតុ
+A polygon's area in square metres (holes subtract)	ផ្ទៃក្រឡាពហុកោណជាម៉ែត្រការ៉េ (ដករន្ធចេញ)
+The length of a polygon's rings in metres	បរិមាត្រពហុកោណជាម៉ែត្រ
+A line's length in metres	ប្រវែងបន្ទាត់ជាម៉ែត្រ
+a when the condition is true, otherwise b (or null)	a ពេលលក្ខខណ្ឌពិត បើមិនពិត b (ឬទទេ)
+The first value that isn't null	តម្លៃដំបូងដែលមិនទទេ
+Null when a equals b, otherwise a	ទទេ ពេល a ស្មើ b បើមិនស្មើ a
+Rounded half away from zero to places decimals (0 by default; negative rounds to tens, hundreds…)	បង្គត់តាមចំនួនខ្ទង់ទសភាគ (លំនាំដើម 0; លេខអវិជ្ជមានបង្គត់ដល់ដប់ រយ…)
+Rounded down	បង្គត់ចុះ
+Rounded up	បង្គត់ឡើង
+Square root; null for a negative number	ឫសការ៉េ; ទទេចំពោះលេខអវិជ្ជមាន
+e to the power x; null when too large to represent	e ស្វ័យគុណ x; ទទេពេលធំពេក
+Natural logarithm; null for zero or a negative number	លោការីតនេពែ; ទទេចំពោះសូន្យ ឬលេខអវិជ្ជមាន
+Base-10 logarithm; null for zero or a negative number	លោការីតគោល 10; ទទេចំពោះសូន្យ ឬលេខអវិជ្ជមាន
+The smallest number; values that aren't numbers are skipped	លេខតូចបំផុត; រំលងតម្លៃដែលមិនមែនជាលេខ
+The largest number; values that aren't numbers are skipped	លេខធំបំផុត; រំលងតម្លៃដែលមិនមែនជាលេខ
+x kept within low…high; null when low is above high	x ក្នុងចន្លោះ low…high; ទទេពេល low ធំជាង high
+x mapped from the domain d0…d1 to the range r0…r1, clamped to the domain	បម្លែង x ពីចន្លោះ d0…d1 ទៅចន្លោះ r0…r1
+As scale_linear, along a curve: 0.5 grows fast then slowly, 2 slowly then fast; null with a negative exponent at the domain's start	ដូច scale_linear តែតាមខ្សែកោង៖ 0.5 លឿនហើយយឺត 2 យឺតហើយលឿន
+x as text	x ជាអត្ថបទ
+x as a whole number (cut toward zero); null if it isn't a number	x ជាចំនួនគត់; ទទេបើមិនមែនជាលេខ
+x as a decimal number; null if it isn't a number	x ជាលេខទសភាគ; ទទេបើមិនមែនជាលេខ
+Number of characters	ចំនួនតួអក្សរ
+Upper case	អក្សរធំ
+Lower case	អក្សរតូច
+Without surrounding spaces	ដកដកឃ្លាដើមនិងចុងចេញ
+Part of s from character start (1 is the first; negative counts from the end); a negative length leaves that many characters off the end	ផ្នែកមួយនៃ s ចាប់ពីតួអក្សរទី start (1 ជាតួដំបូង; លេខអវិជ្ជមានរាប់ពីចុង)
+The first n characters	តួអក្សរ n ដំបូង
+The last n characters	តួអក្សរ n ចុងក្រោយ
+Every find in s replaced by with	ជំនួស find ទាំងអស់ក្នុង s ដោយ with
+The values joined as text, nulls skipped	ភ្ជាប់តម្លៃជាអត្ថបទ រំលងតម្លៃទទេ
+A colour as the text 'r,g,b', each channel 0–255	ពណ៌ជាអត្ថបទ 'r,g,b' នីមួយៗពី 0–255
+A colour as the text 'r,g,b,a', each channel 0–255	ពណ៌ជាអត្ថបទ 'r,g,b,a' នីមួយៗពី 0–255
+A polygon's area, in square metres or the unit given	ផ្ទៃក្រឡាពហុកោណ ជាម៉ែត្រការ៉េ ឬឯកតាដែលបានកំណត់
+The length of a polygon's rings, in metres or the unit given	បរិមាត្រពហុកោណ ជាម៉ែត្រ ឬឯកតាដែលបានកំណត់
+A line's length, in metres or the unit given	ប្រវែងបន្ទាត់ ជាម៉ែត្រ ឬឯកតាដែលបានកំណត់
+s as a date; format says how it is written when it isn't 2026-12-31, such as 'dd/MM/yyyy'	s ជាកាលបរិច្ឆេទ; format ប្រាប់របៀបសរសេរ ដូចជា 'dd/MM/yyyy'
+s as a date and time; format such as 'dd/MM/yyyy HH:mm'	s ជាកាលបរិច្ឆេទនិងម៉ោង; format ដូចជា 'dd/MM/yyyy HH:mm'
+Decimal degrees as degrees, minutes and seconds	ដឺក្រេទសភាគជាដឺក្រេ នាទី និងវិនាទី
+x as text with Khmer digits (០១២…)	x ជាអត្ថបទដែលមានលេខខ្មែរ (០១២…)
+s with its Khmer digits as 0 to 9	s ដែលលេខខ្មែរប្តូរជា 0 ដល់ 9
+Sine of an angle in radians	ស៊ីនុសនៃមុំជារ៉ាដ្យង់
+Cosine of an angle in radians	កូស៊ីនុសនៃមុំជារ៉ាដ្យង់
+Tangent of an angle in radians	តង់សង់នៃមុំជារ៉ាដ្យង់
+The angle in radians whose sine is x	មុំជារ៉ាដ្យង់ដែលស៊ីនុសស្មើ x
+The angle in radians whose cosine is x	មុំជារ៉ាដ្យង់ដែលកូស៊ីនុសស្មើ x
+The angle in radians whose tangent is x	មុំជារ៉ាដ្យង់ដែលតង់សង់ស្មើ x
+The angle in radians of the direction dy, dx	មុំជារ៉ាដ្យង់នៃទិស dy, dx
+Radians as degrees	បម្លែងរ៉ាដ្យង់ជាដឺក្រេ
+Degrees as radians	បម្លែងដឺក្រេជារ៉ាដ្យង់
+Logarithm of x in the base given	លោការីតនៃ x តាមគោលដែលបានកំណត់
+1 for a positive number, -1 for a negative one, 0 for zero	1 ចំពោះលេខវិជ្ជមាន -1 ចំពោះលេខអវិជ្ជមាន 0 ចំពោះសូន្យ
+Without its decimals	ដកទសភាគចេញ
+A random whole number from min to max: always the same for a feature, until the seed changes	ចំនួនគត់ចៃដន្យពី min ដល់ max៖ ដដែលសម្រាប់ធាតុនីមួយៗ រហូតដល់ប្តូរ seed
+A random decimal number from min to max: always the same for a feature, until the seed changes	លេខទសភាគចៃដន្យពី min ដល់ max៖ ដដែលសម្រាប់ធាតុនីមួយៗ រហូតដល់ប្តូរ seed
+The date and time now, by this computer's clock	កាលបរិច្ឆេទនិងម៉ោងឥឡូវ តាមនាឡិកាកុំព្យូទ័រ
+Today's date, by this computer's clock	កាលបរិច្ឆេទថ្ងៃនេះ តាមនាឡិកាកុំព្យូទ័រ
+The date of a year, month and day	កាលបរិច្ឆេទពីឆ្នាំ ខែ និងថ្ងៃ
+The year	ឆ្នាំ
+The quarter of the year, 1 to 4	ត្រីមាស 1 ដល់ 4
+The month, 1 to 12	ខែ 1 ដល់ 12
+The week of the year, 1 to 53 (weeks start on Monday)	សប្តាហ៍ក្នុងឆ្នាំ 1 ដល់ 53 (ចាប់ពីថ្ងៃចន្ទ)
+The day of the month	ថ្ងៃក្នុងខែ
+The day of the week, 0 for Sunday to 6 for Saturday	ថ្ងៃក្នុងសប្តាហ៍ 0 ថ្ងៃអាទិត្យ ដល់ 6 ថ្ងៃសៅរ៍
+The day of the year, 1 to 366	ថ្ងៃក្នុងឆ្នាំ 1 ដល់ 366
+The hour, 0 to 23	ម៉ោង 0 ដល់ 23
+The minute, 0 to 59	នាទី 0 ដល់ 59
+The second, 0 to 59	វិនាទី 0 ដល់ 59
+Days from one date to another (negative when to is the earlier)	ចំនួនថ្ងៃពីកាលបរិច្ឆេទមួយទៅមួយទៀត (អវិជ្ជមានពេល to មកមុន)
+The date n days later (earlier when n is negative)	កាលបរិច្ឆេទ n ថ្ងៃក្រោយ (មុន ពេល n អវិជ្ជមាន)
+The date n months later, on the month's last day when it is shorter	កាលបរិច្ឆេទ n ខែក្រោយ យកថ្ងៃចុងខែពេលខែខ្លីជាង
+The date as text: yyyy, MM or MMMM, dd, ddd or dddd, HH, mm, ss; language 'en' or 'km'	កាលបរិច្ឆេទជាអត្ថបទ៖ yyyy, MM ឬ MMMM, dd, ddd ឬ dddd, HH, mm, ss; ភាសា 'en' ឬ 'km'
+The First Letter Of Each Word In Upper Case	អក្សរទីមួយនៃពាក្យនីមួយៗជាអក្សរធំ
+The characters in the opposite order	តួអក្សរតាមលំដាប់បញ្ច្រាស
+Without the spaces, or the characters given, at its start	ដកដកឃ្លា ឬតួអក្សរដែលបានកំណត់ នៅខាងដើម
+Without the spaces, or the characters given, at its end	ដកដកឃ្លា ឬតួអក្សរដែលបានកំណត់ នៅខាងចុង
+Filled on the left to a width	បំពេញខាងឆ្វេងឱ្យគ្រប់ចំនួនតួអក្សរ
+Filled on the right to a width	បំពេញខាងស្តាំឱ្យគ្រប់ចំនួនតួអក្សរ
+s written n times	សរសេរ s ចំនួន n ដង
+Where find first stands in s, from 1; 0 when it isn't there	ទីតាំងដំបូងនៃ find ក្នុង s ចាប់ពី 1; 0 បើគ្មាន
+Whether find is in s	តើ find មានក្នុង s ឬទេ
+Whether s begins with start	តើ s ចាប់ផ្តើមដោយ start ឬទេ
+Whether s ends with end	តើ s បញ្ចប់ដោយ end ឬទេ
+The nth part of s, split at between; a negative n counts from the end	ផ្នែកទី n នៃ s ដែលបំបែកត្រង់ between; n អវិជ្ជមានរាប់ពីចុង
+s broken into lines of at most width characters, at its spaces	បំបែក s ជាបន្ទាត់ៗ មិនលើស width តួអក្សរ ត្រង់ដកឃ្លា
+The pattern with %1, %2… replaced by the values after it	លំនាំដែល %1, %2… ជំនួសដោយតម្លៃខាងក្រោយ
+The number with a comma between thousands	លេខដែលមានក្បៀសរវាងខ្ទង់ពាន់
+Where a regular expression first matches in s, from 1; 0 when it doesn't	ទីតាំងដំបូងដែលកន្សោម regex ត្រូវគ្នាក្នុង s; 0 បើគ្មាន
+Every match of a regular expression replaced; $1 is its first group	ជំនួសរាល់ផ្នែកដែលត្រូវនឹង regex; $1 ជាក្រុមទីមួយ
+The first match of a regular expression, or its first group	ផ្នែកដំបូងដែលត្រូវនឹង regex ឬក្រុមទីមួយរបស់វា
+How many letters must change to turn a into b: small for names spelt alike	ចំនួនអក្សរដែលត្រូវប្តូរពី a ទៅ b៖ តូចសម្រាប់ឈ្មោះសរសេរស្រដៀងគ្នា
+The character of a Unicode code; char(10) starts a new line	តួអក្សរតាមលេខកូដ Unicode; char(10) ចុះបន្ទាត់
+The Unicode code of the first character	លេខកូដ Unicode នៃតួអក្សរដំបូង
+A colour as the text '#rrggbb'	ពណ៌ជាអត្ថបទ '#rrggbb'
+A colour from its hue (0 to 360), saturation and lightness (0 to 100)	ពណ៌ពី hue (0 ដល់ 360) saturation និង lightness (0 ដល់ 100)
+A darker colour: 200 is twice as dark	ពណ៌ងងឹតជាង៖ 200 ងងឹតជាងពីរដង
+A lighter colour: 150 is half as light again	ពណ៌ភ្លឺជាង៖ 150 ភ្លឺជាងកន្លះដង
+A colour between two: share 0 is a, 1 is b	ពណ៌រវាងពណ៌ពីរ៖ share 0 ជា a, 1 ជា b
+The colour with a transparency: alpha 0 is clear, 255 solid	ពណ៌ដែលមានភាពថ្លា៖ alpha 0 ថ្លាទាំងស្រុង 255 ដិត
+The x of a point, or of an area or line's middle, in the layer's coordinates	x នៃចំណុច ឬចំណុចកណ្តាលនៃផ្ទៃឬបន្ទាត់ តាមកូអរដោនេស្រទាប់
+The y of a point, or of an area or line's middle, in the layer's coordinates	y នៃចំណុច ឬចំណុចកណ្តាលនៃផ្ទៃឬបន្ទាត់ តាមកូអរដោនេស្រទាប់
+The longitude of a point, or of an area or line's middle	រយៈបណ្តោយនៃចំណុច ឬចំណុចកណ្តាលនៃផ្ទៃឬបន្ទាត់
+The latitude of a point, or of an area or line's middle	រយៈទទឹងនៃចំណុច ឬចំណុចកណ្តាលនៃផ្ទៃឬបន្ទាត់
+The shape's least x, in the layer's coordinates	x តូចបំផុតនៃរាង តាមកូអរដោនេស្រទាប់
+The shape's greatest x, in the layer's coordinates	x ធំបំផុតនៃរាង តាមកូអរដោនេស្រទាប់
+The shape's least y, in the layer's coordinates	y តូចបំផុតនៃរាង តាមកូអរដោនេស្រទាប់
+The shape's greatest y, in the layer's coordinates	y ធំបំផុតនៃរាង តាមកូអរដោនេស្រទាប់
+The x of a line's first point	x នៃចំណុចដើមបន្ទាត់
+The y of a line's first point	y នៃចំណុចដើមបន្ទាត់
+The x of a line's last point	x នៃចំណុចចុងបន្ទាត់
+The y of a line's last point	y នៃចំណុចចុងបន្ទាត់
+The direction from a line's start to its end, in degrees clockwise from north	ទិសពីដើមដល់ចុងបន្ទាត់ ជាដឺក្រេពីទិសជើងតាមទ្រនិចនាឡិកា
+How many points the shape is drawn with	ចំនួនចំណុចដែលបង្កើតរាង
+How many separate parts the shape has	ចំនួនផ្នែកដាច់ពីគ្នានៃរាង
+How many holes an area has	ចំនួនរន្ធក្នុងផ្ទៃ
+Point, Line or Polygon	Point, Line ឬ Polygon
+How many features the layer has, or how many have a value of x	ចំនួនធាតុក្នុងស្រទាប់ ឬចំនួនធាតុដែលមានតម្លៃ x
+How many different values x has in the layer	ចំនួនតម្លៃខុសគ្នានៃ x ក្នុងស្រទាប់
+The total of x over the layer, or over the features of the same group	ផលបូក x ក្នុងស្រទាប់ ឬក្នុងក្រុមដូចគ្នា
+The average of x over the layer, or over the features of the same group	មធ្យម x ក្នុងស្រទាប់ ឬក្នុងក្រុមដូចគ្នា
+The middle value of x over the layer, or over the features of the same group	មេដ្យាន x ក្នុងស្រទាប់ ឬក្នុងក្រុមដូចគ្នា
+The smallest x in the layer, or in the features of the same group	x តូចបំផុតក្នុងស្រទាប់ ឬក្នុងក្រុមដូចគ្នា
+The largest x in the layer, or in the features of the same group	x ធំបំផុតក្នុងស្រទាប់ ឬក្នុងក្រុមដូចគ្នា
+The standard deviation of x over the layer, or over the features of the same group	គម្លាតស្តង់ដារ x ក្នុងស្រទាប់ ឬក្នុងក្រុមដូចគ្នា
+The first quartile of x: a quarter of the features are below it	ក្វាទីលទីមួយនៃ x៖ មួយភាគបួននៃធាតុនៅក្រោមវា
+The third quartile of x: a quarter of the features are above it	ក្វាទីលទីបីនៃ x៖ មួយភាគបួននៃធាតុនៅលើវា
+The value of x most features have	តម្លៃ x ដែលធាតុភាគច្រើនមាន
+The feature's place by x, 1 for the largest	លំដាប់ធាតុតាម x 1 សម្រាប់ធំបំផុត

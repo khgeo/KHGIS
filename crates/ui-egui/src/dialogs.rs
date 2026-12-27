@@ -100,6 +100,8 @@ pub struct Dialogs {
     pub mode: &'static str,
     /// Export Features' GeoPackage destination: one of [`GPKG_MODES`]' codes (empty: a new file).
     pub gpkg_mode: &'static str,
+    /// Export Features' options.
+    pub export: crate::exportui::Form,
     /// The layer Export Features was opened on (its id and instance), exported whatever is
     /// selected while the dialog stays open.
     pub export_layer: Option<(u32, u64)>,
@@ -321,6 +323,7 @@ impl Dialogs {
                 self.mode = "geojson";
                 self.gpkg_mode = "newFile";
                 self.export_layer = active.map(|l| (l.id, l.instance_id()));
+                self.export = active.map(crate::exportui::Form::of).unwrap_or_default();
                 // The GeoPackage table's name.
                 self.text = active.map(|l| l.name.clone()).unwrap_or_default();
             }
@@ -964,6 +967,9 @@ pub fn show(app: &mut RustGisApp, ctx: &egui::Context) {
                 }
                 let id = egui::Id::unique("cf_expression");
                 crate::exprcomplete::expr_edit(ui, id, &mut app.dialogs.text, ds, style).labelled_by(input_label.id);
+                if let Some(text) = crate::exprbuilder::button(ui, id, &app.dialogs.text, ds) {
+                    app.dialogs.text = text;
+                }
                 // Read once no suggestion is offered: a word still being chosen isn't an error yet.
                 let text = app.dialogs.text.trim();
                 // Once it reads, what it would write in the rows Calculate writes first (#2817): the
@@ -1259,7 +1265,14 @@ fn export_data(app: &mut RustGisApp, ui: &mut egui::Ui, table: bool) -> bool {
                 ui.end_row();
             }
         }
+        if !table {
+            let existing = app.dialogs.mode == "gpkg" && !web && !matches!(app.dialogs.gpkg_mode, "" | "newFile");
+            crate::exportui::rows(app, ui, app.dialogs.mode, existing);
+        }
     });
+    if !table {
+        ui.checkbox(&mut app.dialogs.export.add, tl!("Add the file to the map"));
+    }
     if app.dialogs.mode == "shp" && web {
         ui.label(egui::RichText::new(tl!("The Shapefile's files download as one zip.")).small().weak());
     }
@@ -1281,6 +1294,9 @@ fn export_data(app: &mut RustGisApp, ui: &mut egui::Ui, table: bool) -> bool {
         if into_existing {
             p["mode"] = json!(app.dialogs.gpkg_mode);
             p["tableName"] = json!(app.dialogs.text);
+        }
+        if !table {
+            app.dialogs.export.params(app.dialogs.mode, &mut p);
         }
         app.run(command, p).map(|_| ())
     })
@@ -3116,6 +3132,7 @@ fn select_by_attributes(app: &mut RustGisApp, ui: &mut egui::Ui, t: &Tokens) -> 
             .font(egui::TextStyle::Monospace)
     })
     .labelled_by(input_label.id);
+    let built = crate::exprbuilder::button(ui, id, &app.dialogs.text, ds);
     // The Values list is of the field last clicked, or typed in the box.
     app.dialogs.values.follow(&app.dialogs.layer);
     if let Some(ds) = ds.filter(|_| edit.has_focus()) {
@@ -3133,6 +3150,9 @@ fn select_by_attributes(app: &mut RustGisApp, ui: &mut egui::Ui, t: &Tokens) -> 
         app.dialogs.values.accept(&mut app.dialogs.text, &field, &value, ds);
     }
     crate::fieldvalues::said(ui, &app.dialogs.values);
+    if let Some(text) = built {
+        app.dialogs.text = text;
+    }
     // Live validation, once no suggestion is offered: a word still being chosen isn't an error yet.
     let offering = crate::exprcomplete::offering(ui, id);
     // Counted once per clause and set of rows, off the frame (#2946); nothing while a word is

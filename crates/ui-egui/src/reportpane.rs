@@ -116,12 +116,14 @@ pub fn report(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let input_label = ui.label(tl!("Where"));
         // Suggestions from the fields of the layer reported on (#1240).
         let ds = rustgis_engine::cmd::report::layer_of(&app.session, i).ok().map(|l| &l.dataset);
-        let width = ui.available_width();
+        let width = (ui.available_width() - 38.0).max(60.0);
         let resp = crate::exprcomplete::expr_edit(ui, egui::Id::unique(("report_where", i)), &mut app.reports.where_clause, ds, |e| {
             e.hint_text("pop_max > 1000000").desired_width(width)
         })
         .labelled_by(input_label.id);
-        if resp.lost_focus() {
+        if let Some(w) = crate::exprbuilder::button(ui, egui::Id::unique(("report_where", i)), &app.reports.where_clause, ds) {
+            run(app, "report.update", json!({"report": i, "where": w}));
+        } else if resp.lost_focus() {
             if app.reports.where_clause != r.where_clause {
                 let w = app.reports.where_clause.clone();
                 run(app, "report.update", json!({"report": i, "where": w}));

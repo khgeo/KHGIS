@@ -692,7 +692,10 @@ pub(super) fn layer_work(s: &Session, p: &Value) -> Result<Work, String> {
     if l.is_raster() {
         return Err("a raster can't go in a drawing: export features".into());
     }
-    drawing_work(s, p, vec![l.clone()])
+    let path = ps(p, "path").unwrap_or_default();
+    let Some(pick) = super::exportpick::read(s, p, l, "dxf")? else { return drawing_work(s, p, vec![l.clone()]) };
+    let (l, _) = pick.of(l, path, None, s.download_room()?)?;
+    drawing_work(s, p, vec![l])
 }
 
 fn drawing_work(s: &Session, p: &Value, layers: Vec<rustgis_map::Layer>) -> Result<Work, String> {

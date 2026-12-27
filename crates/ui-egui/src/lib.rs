@@ -58,6 +58,8 @@ mod editpanes;
 mod embeddingsui;
 #[cfg(not(target_arch = "wasm32"))]
 mod exportjob;
+mod exportui;
+mod exprbuilder;
 mod exprcomplete;
 mod extensionsui;
 mod failureui;
@@ -1389,6 +1391,8 @@ pub struct UiState {
     /// The coordinate systems last chosen in a coordinate system box, the latest first
     /// (`crspicker::RECENT_PREF`).
     pub recent_crs: Vec<String>,
+    /// The layer whose filter is being written.
+    pub filtering: Option<exportui::Filtering>,
     /// Start-up preference: the extent the map opens on, `[minLon, minLat, maxLon, maxLat]`;
     /// `None` for the full extent.
     pub start_extent: Option<[f64; 4]>,
@@ -1754,6 +1758,7 @@ impl Default for UiState {
             start_projection_input: String::new(),
             graticule_crs_input: String::new(),
             recent_crs: Vec::new(),
+            filtering: None,
             start_extent: None,
             start_basemap: None,
             start_view: None,
@@ -1989,6 +1994,8 @@ pub struct RustGisApp {
     /// An export writing its file on its own thread (see [`exportjob`]).
     #[cfg(not(target_arch = "wasm32"))]
     export_job: Option<exportjob::ExportJob>,
+    /// While an export to be added to the map is offered as a download: it is added as it goes.
+    export_adds: bool,
     /// Add Data's and Load All's reads on their own thread, and those waiting (see [`readjob`]).
     #[cfg(not(target_arch = "wasm32"))]
     reads: readjob::Reads,
@@ -2396,6 +2403,7 @@ impl RustGisApp {
             workflow: analysispane::Workflow::default(),
             #[cfg(not(target_arch = "wasm32"))]
             export_job: None,
+            export_adds: false,
             #[cfg(not(target_arch = "wasm32"))]
             reads: readjob::Reads::default(),
             reads_off_frame: false,
@@ -3697,6 +3705,8 @@ impl RustGisApp {
     /// The engine records success only after the service submits the file to the host.
     fn deliver_gp_files(&mut self, mut requested: Result<Value, String>) -> Result<Value, String> {
         for (id, name, bytes) in self.session.take_gp_files() {
+            let adds = self.export_adds && self.session.is_export_file(id);
+            let copy = adds.then(|| bytes.clone());
             let delivered = match &self.services.download {
                 Some(download) => download(&name, bytes),
                 None => Err(tl!("this build has no download service").into()),
@@ -3712,6 +3722,11 @@ impl RustGisApp {
             let export = self.session.is_export_file(id);
             let completed = self.acknowledge_gp_file(id, delivered.as_ref().err().map(String::as_str));
             let result = delivered.and(completed);
+            if let (Some(bytes), true) = (copy, result.is_ok())
+                && let Err(e) = self.open_bytes(&name, &bytes)
+            {
+                self.session.notify(e, true);
+            }
             // An export isn't a tool run: the Geoprocessing pane keeps showing the last one.
             if !export {
                 self.gp.last = Some(match &result {
@@ -6869,6 +6884,7 @@ impl RustGisApp {
                 let name = format!("{}.png", self.session.map().name);
                 return self.run_offering("share.exportMap", &name, json!({"dpi": 192, "fit": true}), None);
             }
+            "ui.layerFilter" => exportui::filter(self, p)?,
             // Without a format, the Export Features dialog asks for one.
             "ui.exportLayer" if p.get("format").and_then(Value::as_str).is_none() => {
                 self.dialogs.open("exportLayer", &self.session)?;
@@ -6918,9 +6934,17 @@ impl RustGisApp {
                 // goes in a zip.
                 let ext = p.get("format").and_then(Value::as_str).unwrap_or("geojson").to_ascii_lowercase();
                 rustgis_engine::cmd::share::gpkg_table(p, &ext)?;
-                let name = self.export_file_name(id, if ext == "shp" { "zip" } else { &ext }, table, annotation_export)?;
+                let file = if ext == "shp" { "zip" } else { &ext };
+                let name = exportui::file_name(p, self.export_file_name(id, file, table, annotation_export)?, file);
                 let (command, target) = if table { ("share.exportTable", "table") } else { ("share.exportLayer", "layer") };
-                return self.run_offering(command, &name, json!({target: id}), None);
+                let mut args = json!({target: id});
+                if !table {
+                    exportui::pass(p, &mut args);
+                }
+                self.export_adds = p.get("addToMap").and_then(Value::as_bool).unwrap_or(false);
+                let ran = self.run_offering(command, &name, args, None);
+                self.export_adds = false;
+                return ran;
             }
             "ui.exportRaster" if self.services.download.is_some() => {
                 // The web app: encode once and download. A tile layer is fetched on a thread of
@@ -7013,22 +7037,19 @@ impl RustGisApp {
                 // Checked as the command checks them, before a file is asked for; then passed on.
                 let gpkg = rustgis_engine::cmd::share::gpkg_table(p, &ext)?;
                 let id = if table { self.export_table_target(p)? } else { self.export_target(p)? };
-                let name = self.export_file_name(id, &ext, table, annotation_export)?;
+                let name = exportui::file_name(p, self.export_file_name(id, &ext, table, annotation_export)?, &ext);
+                let adds = p.get("addToMap").and_then(Value::as_bool).unwrap_or(false);
                 let arguments = |path: String| {
                     let mut args = json!({"path": path});
                     args[target_key] = json!(id);
-                    for key in ["mode", "tableName"] {
-                        if let Some(v) = p.get(key) {
-                            args[key] = v.clone();
-                        }
-                    }
+                    exportui::pass(p, &mut args);
                     args
                 };
                 if gpkg.mode != rustgis_engine::data::io::GpkgMode::NewFile {
                     if let Some(path) = dialogs::pick_open(&["gpkg"], label) {
                         let args = arguments(path);
                         #[cfg(not(target_arch = "wasm32"))]
-                        return exportjob::start(self, command, args);
+                        return exportjob::start_adding(self, command, args, adds);
                         #[cfg(target_arch = "wasm32")]
                         return self.run(command, args);
                     }
@@ -7042,7 +7063,7 @@ impl RustGisApp {
                     // Written on a thread of its own, with progress and Cancel in the status bar.
                     let args = arguments(path);
                     #[cfg(not(target_arch = "wasm32"))]
-                    return exportjob::start(self, command, args);
+                    return exportjob::start_adding(self, command, args, adds);
                     #[cfg(target_arch = "wasm32")]
                     return self.run(command, args);
                 }
@@ -8954,6 +8975,7 @@ impl RustGisApp {
         newlayer::window(self, &ctx);
         crafts::window(self, &ctx);
         lifelike::window(self, &ctx);
+        exportui::filter_window(self, &ctx);
         problemreport::show(self, &ctx);
         #[cfg(not(target_arch = "wasm32"))]
         agentthreads::windows(self, &ctx);
