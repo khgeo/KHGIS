@@ -434,7 +434,8 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
 
 fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     ui.set_min_width(250.0);
-    tool_item(ui, app, "explore", "Pan Map", Tool::Explore);
+    tool_item(ui, app, "pan", "Pan Map", Tool::Explore);
+    tool_item(ui, app, "identify", "Identify Features", Tool::Identify);
     tool_item(ui, app, "zoom_box", "Zoom In (Box)", Tool::ZoomIn);
     menu_item(ui, app, "zoom_in", "Zoom In", "map.zoomIn", Value::Null);
     menu_item(ui, app, "zoom_out", "Zoom Out", "map.zoomOut", Value::Null);
@@ -1034,7 +1035,8 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "export_pdf", "Export Map to PDF", "ui.printMap", Value::Null, false);
         }
         "navigation" => {
-            tool_button(ui, app, "explore", "Pan Map (click a feature to identify it)", Tool::Explore);
+            tool_button(ui, app, "pan", "Pan Map", Tool::Explore);
+            tool_button(ui, app, "identify", "Identify Features", Tool::Identify);
             tool_button(ui, app, "zoom_box", "Zoom In (drag a box)", Tool::ZoomIn);
             button(ui, app, "zoom_in", "Zoom In", "map.zoomIn", Value::Null, false);
             button(ui, app, "zoom_out", "Zoom Out", "map.zoomOut", Value::Null, false);

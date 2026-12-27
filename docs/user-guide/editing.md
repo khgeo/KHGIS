@@ -578,7 +578,7 @@ Whole-layer copying is separate: use **Copy Layer** or **Copy Group** and **Past
 Layers pane's context menus to preserve symbology and other layer settings, including when
 moving layers between maps.
 
-Pop-ups (Home › Navigate) choose which layers a click with Explore identifies: the topmost layer
+Pop-ups (Home › Navigate) choose which layers a click with Identify identifies: the topmost layer
 under the click, every visible layer, only selectable layers, only the layer selected in Layers, or
 nothing. The pop-up lists every feature under the click in those layers, overlapping ones included
 (up to 100): step through them with ‹ ›. The feature shown is the one selected; when the pop-up

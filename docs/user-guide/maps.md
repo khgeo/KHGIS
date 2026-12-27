@@ -657,7 +657,7 @@ their credits are shown in the corner of the map and drawn on exports. A layer's
 (`attribution`) stands in place of its tiles' (a TileJSON's or an archive's), which show when it
 names none; a MapLibre style keeps its sources' credits beside it.
 
-Use Explore to click features in vector PMTiles, MBTiles or MVT layers added as data and see
+Use Identify to click features in vector PMTiles, MBTiles or MVT layers added as data and see
 their source-layer names and attributes in a pop-up. This works with **Topmost Layer** or
 **Visible Layers** pop-up mode, not with catalog basemaps or MapLibre styles; with **Selected in
 Layers**, click a tile layer's row to select it and a click on the map identifies that layer
@@ -730,7 +730,7 @@ then reopen the project, or write to a different path and use **Repair Data Sour
 `vector_layers` its metadata names: `water`, `roads`, `pois`…) under its row in the Layers pane:
 the arrow beside it opens them, each with its own checkbox. Untick one to hide what it draws
 (fills, lines, points and labels, in the default look and in a style given with `styleLayers`
-alike); Explore's pop-ups then skip its features too. From scripts, `map.tiles` lists a vector
+alike); Identify's pop-ups then skip its features too. From scripts, `map.tiles` lists a vector
 archive's `sourceLayers` once its header is read, and `map.setTiles` takes `"hiddenLayers":
 ["roads", …]`, the source layers switched off (`[]` or `null` shows them all again). Switching one
 off is an edit to undo, and a project keeps which are off.

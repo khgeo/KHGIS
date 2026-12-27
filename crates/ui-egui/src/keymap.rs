@@ -55,7 +55,8 @@ pub const CLIPBOARD: &[(&str, &str)] = &[("Mod+C", "edit.copy"), ("Mod+X", "edit
 
 /// The map tools a shortcut can pick (`tool.set` with this tool): (tool, label).
 pub const MAP_TOOLS: &[(&str, &str)] = &[
-    ("explore", "Explore"),
+    ("explore", "Pan"),
+    ("identify", "Identify"),
     ("select", "Select"),
     ("selectPolygon", "Select by Polygon"),
     ("selectLasso", "Select by Lasso"),

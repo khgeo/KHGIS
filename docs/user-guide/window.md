@@ -566,7 +566,7 @@ with `{"layer":"parcels"}`.
 | ++ctrl+f1++ | Collapse or expand the ribbon |
 | ++ctrl+equal++ / ++ctrl+minus++ | Zoom in / out |
 | ++home++ | Full extent |
-| ++esc++ | Back to Explore; cancel a sketch |
+| ++esc++ | Back to Pan; cancel a sketch |
 | ++delete++ | Delete selected features; with Edit Vertices, the chosen vertex; in a layout, the selected element; in the layer list, remove the selected layers (++backspace++ too) |
 | ++ctrl+d++ | Duplicate the selected layout element |
 | Arrow keys / ++shift++ + arrow keys | Nudge the selected layout element / nudge it further |

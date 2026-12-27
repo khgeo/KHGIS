@@ -7331,3 +7331,7 @@ Harvest	ប្រមូលផល
 Crop Monitor	តាមដានដំណាំ
 Project › Crop Monitor	គម្រោង › តាមដានដំណាំ
 Crops watched field by field from Sentinel-2: health, growth stage and the season's curve	តាមដានដំណាំតាមស្រែនីមួយៗពី Sentinel-2៖ សុខភាព ដំណាក់កាលលូតលាស់ និងខ្សែកោងរដូវ
+Identify Features	កំណត់អត្តសញ្ញាណធាតុ
+Identify From	កំណត់អត្តសញ្ញាណពី
+Drag to move the map; the wheel zooms.	អូសដើម្បីរំកិលផែនទី; កង់កណ្ដុរពង្រីក។
+Click a feature or a pixel to see what it holds; drag to pan.	ចុចលើធាតុ ឬភីកសែលដើម្បីមើលទិន្នន័យ; អូសដើម្បីរំកិល។

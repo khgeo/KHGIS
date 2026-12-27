@@ -1906,7 +1906,7 @@ steps where they meet. `raster.stretch` with `{"like": "<layer>"}` gives a layer
 of another layer's stretch as fixed bounds, so the tiles match; `{"type": "custom", "min": …,
 "max": …}` sets the bounds yourself.
 
-Clicking a raster with the Explore tool shows its pixel values. On a raster of two bands or more,
+Clicking a raster with the Identify tool shows its pixel values. On a raster of two bands or more,
 the pop-up's **Spectral Profile** button charts every band at that pixel and opens the profile, where
 more points are compared (see [Spectral Analysis](analysis.md)). A band's wavelength is read from the
 GeoTIFF's GDAL metadata or its `.aux.xml` sidecar: GDAL's `CENTRAL_WAVELENGTH_UM` (its `IMAGERY`

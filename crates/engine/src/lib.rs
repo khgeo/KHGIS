@@ -458,8 +458,11 @@ impl Registry {
 /// The interactive map tool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
+    /// Pans the map by dragging it. (On a phone or in a map shown in a page, a tap identifies too.)
     #[default]
     Explore,
+    /// Pans as [`Tool::Explore`] does, and a click shows what the layers hold there.
+    Identify,
     Select,
     SelectPolygon,
     SelectLasso,
@@ -511,6 +514,7 @@ impl Tool {
     pub fn code(self) -> &'static str {
         match self {
             Tool::Explore => "explore",
+            Tool::Identify => "identify",
             Tool::Select => "select",
             Tool::SelectPolygon => "selectPolygon",
             Tool::SelectLasso => "selectLasso",
@@ -544,6 +548,7 @@ impl Tool {
         }
         [
             Tool::Explore,
+            Tool::Identify,
             Tool::Select,
             Tool::SelectPolygon,
             Tool::SelectLasso,
@@ -566,7 +571,8 @@ impl Tool {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Explore => "Explore",
+            Tool::Explore => "Pan",
+            Tool::Identify => "Identify",
             Tool::Select => "Select",
             Tool::SelectPolygon => "Select by Polygon",
             Tool::SelectLasso => "Select by Lasso",

@@ -5793,7 +5793,7 @@ fn help_shortcuts_lists_the_keymap() {
     h.ctx.set_os(egui::os::OperatingSystem::Mac);
     h.step();
     assert!(h.query_by_label("⌘Z").is_some(), "with ⌘ on a Mac");
-    assert!(h.query_by_label("Map Tool: Explore").is_some(), "and what Esc does");
+    assert!(h.query_by_label("Map Tool: Pan").is_some(), "and what Esc does");
 }
 
 #[test]

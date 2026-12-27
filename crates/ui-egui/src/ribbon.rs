@@ -260,11 +260,11 @@ const COLLAPSE_W: f32 = 24.0;
 /// The space between two tabs of the tab strip.
 const TAB_GAP: f32 = 2.0;
 
-/// The active tool indicator at the right of the tab strip, unless the Explore tool is on: its
+/// The active tool indicator at the right of the tab strip, unless Pan or Identify is on: its
 /// label, in logical order (its accessible name; painted in display form), and width.
 fn tool_indicator(app: &RustGisApp, ui: &Ui) -> Option<(String, f32)> {
     let tool = app.session.tool;
-    if tool == Tool::Explore {
+    if matches!(tool, Tool::Explore | Tool::Identify) {
         return None;
     }
     let label = crate::i18n::fmt_raw("{tool} tool active; Esc to stop", &[("tool", tl_raw!(tool.label()))]);
@@ -418,14 +418,8 @@ fn home_tab(app: &mut RustGisApp, ui: &mut Ui) {
     // New maps and layouts first: where work starts (#328).
     project_group(app, ui);
     group(ui, "Navigate", |ui| {
-        tool_btn(
-            ui,
-            app,
-            "explore",
-            "Pan",
-            "Pan with the mouse, zoom with the wheel and click features to see their attributes.",
-            Tool::Explore,
-        );
+        tool_btn(ui, app, "pan", "Pan", "Drag to move the map; the wheel zooms.", Tool::Explore);
+        tool_btn(ui, app, "identify", "Identify", "Click a feature or a pixel to see what it holds; drag to pan.", Tool::Identify);
         big_menu(ui, app, "bookmark", "Bookmarks", "Go to a saved extent or save the current one.", |ui, app| {
             let names: Vec<String> = app.session.map().bookmarks.iter().map(|b| b.name.clone()).collect();
             if names.is_empty() {
@@ -499,7 +493,7 @@ fn home_tab(app: &mut RustGisApp, ui: &mut Ui) {
                 },
             );
             let mode = app.session.map().popup_mode;
-            small_menu(ui, app, "popup", "Identify", "Choose which layers a click identifies.", |ui, app| {
+            small_menu(ui, app, "popup", "Identify From", "Choose which layers a click identifies.", |ui, app| {
                 for m in rustgis_engine::map::PopupMode::ALL {
                     if ui.radio(mode == m, tl!(m.label())).clicked() {
                         let _ = app.run("map.popupMode", json!({"mode": m.code()}));

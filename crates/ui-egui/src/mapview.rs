@@ -3187,7 +3187,11 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     if let Some(c) = app.map.pointer_lonlat.filter(|c| c.is_finite()) {
         app.map.kept_lonlat = Some((c, app.session.map().instance_id(), app.session.opened));
     }
-    let tool = app.session.tool;
+    // Identify is Pan whose clicks show what is there; so do a phone's taps and those in a map shown
+    // in a page, which have no tools to pick.
+    let picked = app.session.tool;
+    let identifies = picked == Tool::Identify || (picked == Tool::Explore && (app.chrome.is_some() || app.embedded));
+    let tool = if picked == Tool::Identify { Tool::Explore } else { picked };
     if resp.secondary_clicked()
         && let Some(c) = resp.interact_pointer_pos().and_then(|p| screen_to_lonlat(app, rect, p))
     {
@@ -3243,6 +3247,9 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
 
     // A map tool aims with a crosshair, only over the map: the ribbon and panes keep their cursor.
     // A finished measurement keeps its points on show but waits for a new one.
+    if hover.is_some() && picked == Tool::Identify {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Help);
+    }
     if hover.is_some() && tool != Tool::Explore && (app.map.sketch_len() == 0 || app.map.sketch_done) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
@@ -3861,8 +3868,11 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                 }
             }
             Tool::Explore => {
-                identify_at(app, c);
+                if identifies {
+                    identify_at(app, c);
+                }
             }
+            Tool::Identify => identify_at(app, c),
             Tool::Select => {
                 let mode = ui.input(|i| {
                     if i.modifiers.shift {
@@ -4624,6 +4634,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         Tool::Shape(s) => Some(crate::digitize::hint(s)),
         Tool::Cad(s) => Some(crate::cadtools::hint(app, s)),
         Tool::Explore => None,
+        Tool::Identify => None,
     };
     let measuring = !app.map.sketch.is_empty() && matches!(app.session.tool, Tool::Measure | Tool::MeasureArea);
     // A plugin's pick waiting for the map says what it waits for instead.
@@ -7412,7 +7423,14 @@ mod tests {
     #[test]
     fn explore_click_on_empty_map_clears_without_a_notice() {
         let mut h = selection_harness();
+        // Pan only moves the map: a click with it leaves the selection, and opens nothing.
         h.state_mut().run("tool.set", json!({"tool": "explore"})).unwrap();
+        h.state_mut().run("select.rows", json!({"layer": "Points", "rows": [1]})).unwrap();
+        selection_click(&mut h, [3.5, 1.5]);
+        assert_eq!(selection_rows(&h).len(), 1);
+        assert!(h.state().map.popup.is_none());
+        h.state_mut().run("select.clear", Value::Null).unwrap();
+        h.state_mut().run("tool.set", json!({"tool": "identify"})).unwrap();
         let mark = h.state().session.notice_mark();
         selection_click(&mut h, [3.5, 1.5]);
         assert!(selection_rows(&h).is_empty());
@@ -7424,7 +7442,7 @@ mod tests {
         assert!(errors.is_empty(), "no error notice: {errors:?}");
     }
 
-    /// An Explore click on empty map that only asks a WMS layer clears a selection too, and with
+    /// An Identify click on empty map that only asks a WMS layer clears a selection too, and with
     /// nothing selected gives no "nothing is selected" error notice.
     #[test]
     fn explore_click_asking_only_wms_clears_without_a_notice() {
@@ -7445,7 +7463,7 @@ mod tests {
         let url = "https://wms.example.org/?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=over&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image%2Fpng";
         h.state_mut().run("map.addTiles", json!({"url": url, "name": "Over", "overlay": true})).unwrap();
         h.state_mut().run("map.popupMode", json!({"mode": "visible"})).unwrap();
-        h.state_mut().run("tool.set", json!({"tool": "explore"})).unwrap();
+        h.state_mut().run("tool.set", json!({"tool": "identify"})).unwrap();
         let mark = h.state().session.notice_mark();
         selection_click(&mut h, [3.5, 1.5]);
         assert!(h.state().map.popup.is_some(), "the click asks the WMS layer");

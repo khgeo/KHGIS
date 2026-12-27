@@ -348,6 +348,21 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.fill(&[(14.0, 8.0), (17.5, 11.0), (14.0, 14.0)], w);
         }
         n if n.starts_with("maneuver_") => maneuver(&p, &n["maneuver_".len()..]),
+        // An open hand, as every map program's Pan.
+        "pan" => {
+            for (x, top) in [(7.6, 6.2), (10.9, 3.6), (14.2, 4.2), (17.4, 7.0)] {
+                p.line(&[(x, 14.0), (x, top)], 2.6, ink);
+            }
+            p.line(&[(8.0, 17.5), (3.6, 12.6)], 2.6, ink);
+            p.fill(&[(6.3, 12.0), (18.7, 12.0), (18.7, 16.5), (16.2, 21.5), (9.6, 21.5), (6.3, 17.5)], ink);
+            for (x, top) in [(7.6, 6.2), (10.9, 3.6), (14.2, 4.2), (17.4, 7.0)] {
+                p.circle(x, top, 1.3, Some(ink), None);
+                p.line(&[(x, 14.0), (x, top)], 1.2, Color32::WHITE);
+            }
+            p.circle(3.6, 12.6, 1.3, Some(ink), None);
+            p.line(&[(8.0, 17.5), (3.6, 12.6)], 1.2, Color32::WHITE);
+            p.fill(&[(7.2, 12.9), (17.8, 12.9), (17.8, 16.3), (15.6, 20.6), (10.1, 20.6), (7.2, 17.1)], Color32::WHITE);
+        }
         "explore" => {
             p.globe(10.0, 10.0, 7.5);
             p.cursor(12.5, 10.5, 0.85);
@@ -2070,6 +2085,7 @@ pub const ALL: &[&str] = &[
     "plugin_add",
     "extension",
     "explore",
+    "pan",
     "zoom_full",
     "zoom_world",
     "zoom_in",
