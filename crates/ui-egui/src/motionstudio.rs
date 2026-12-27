@@ -676,7 +676,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
     if let Some((ok, text)) = app.ws.motion.said.clone() {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(&text).color(if ok { tk.green } else { tk.red }).small());
-            if ui.small_button("✕").clicked() {
+            if ui.small_button("×").clicked() {
                 app.ws.motion.said = None;
             }
         });

@@ -698,7 +698,7 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 for i in calls {
                     let Some(l) = m.lines.get(i) else { continue };
                     let name = if l.name.trim().is_empty() { m.badge(i) } else { l.name.clone() };
-                    let chip = egui::Button::new(RichText::new(format!("{name} ✕")).small().color(Color32::WHITE)).fill(color(l.color));
+                    let chip = egui::Button::new(RichText::new(format!("{name} ×")).small().color(Color32::WHITE)).fill(color(l.color));
                     if ui.add(chip).on_hover_text(tl!("Take it off this line")).clicked()
                         && let Some(l) = m.lines.get_mut(i)
                     {

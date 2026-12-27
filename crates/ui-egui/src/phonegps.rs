@@ -546,7 +546,7 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
         ui.add_space(4.0);
     } else if let Some((layer, row)) = selected_kept(app) {
         // A kept shape tapped on the map: its corners can be changed from here.
-        if ui.button(crate::i18n::fmt("✎ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked() {
+        if ui.button(crate::i18n::fmt("✏ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked() {
             edit_kept(app, &layer, row);
         }
     }
@@ -582,8 +582,8 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
             app.ui.phone.gps.photo_pending = Some(slot);
         }
         if app.ui.phone.gps.photo.is_some() {
-            ui.label(RichText::new(tl!("✓ Photo ready")).size(11.5));
-            if ui.small_button("✕").clicked() {
+            ui.label(RichText::new(tl!("✔ Photo ready")).size(11.5));
+            if ui.small_button("×").clicked() {
                 app.ui.phone.gps.photo = None;
             }
         }
@@ -1415,7 +1415,7 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
             let picked: Vec<usize> = app.session.map().layer_by_name(layer).map(|l| l.selection.clone()).unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
                 if let [row] = picked[..]
-                    && ui.button(crate::i18n::fmt("✎ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked()
+                    && ui.button(crate::i18n::fmt("✏ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked()
                 {
                     edit_kept(app, layer, row);
                 }
@@ -1997,7 +1997,7 @@ fn form_builder(app: &mut RustGisApp, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{}.", i + 1)).size(12.5));
             ui.add(egui::TextEdit::singleline(&mut q.name).desired_width(w - 60.0).hint_text(tl!("Question (e.g. Water quality)")));
-            if n > 1 && ui.small_button("✕").clicked() {
+            if n > 1 && ui.small_button("×").clicked() {
                 remove = Some(i);
             }
         });

@@ -1097,7 +1097,7 @@ fn references(app: &mut RustGisApp, ui: &mut Ui) {
                 if ui.small_button("✏").on_hover_text(tl!("Change")).clicked() {
                     app.ui.document.panel.editing = Some(*i);
                 }
-                if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                     remove = Some(*i);
                 }
                 let lacks = r.lacks();

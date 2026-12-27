@@ -995,7 +995,7 @@ fn left_out(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if !app.ui.forms.failed.is_empty() {
         let mut close = false;
         ui.horizontal_wrapped(|ui| {
-            close = ui.small_button("✕").clicked();
+            close = ui.small_button("×").clicked();
             ui.colored_label(t.red, &app.ui.forms.failed);
         });
         if close {
@@ -1007,7 +1007,7 @@ fn left_out(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     }
     let mut close = false;
     ui.horizontal(|ui| {
-        close = ui.small_button("✕").clicked();
+        close = ui.small_button("×").clicked();
         let n = app.ui.forms.notes.len().to_string();
         let title = RichText::new(crate::i18n::fmt("Left out or not as in KoBo ({n})", &[("n", &n)])).color(t.amber);
         egui::CollapsingHeader::new(title).id_salt("form_left_out").show(ui, |ui| {
@@ -1045,7 +1045,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui) {
     let phone = app.ui.forms.on_phone;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-        if phone && ui.button("✕").on_hover_text(tl!("Close the form")).clicked() {
+        if phone && ui.button("×").on_hover_text(tl!("Close the form")).clicked() {
             let st = &app.ui.forms;
             let now = st.forms.get(st.active).cloned().unwrap_or_default();
             // What can't be saved stays up, said at its field.
@@ -1913,7 +1913,7 @@ fn linked(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form, item: usiz
                 if ui.small_button(tl!("Edit")).clicked() {
                     edit = Some(*r);
                 }
-                if ui.small_button("✕").on_hover_text(tl!("Delete (Undo brings it back)")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("Delete (Undo brings it back)")).clicked() {
                     gone = Some(*r);
                 }
                 ui.end_row();
@@ -2169,7 +2169,7 @@ fn items(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &mut Form) {
                     }
                     ui.label(RichText::new(&f.field).small().color(t.text_dim));
                 }
-                if ui.small_button("✕").on_hover_text(tl!("Take off the form (the field and its values stay)")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("Take off the form (the field and its values stay)")).clicked() {
                     remove = Some(i);
                 }
             });

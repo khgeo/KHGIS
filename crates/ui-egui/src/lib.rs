@@ -2918,7 +2918,7 @@ impl RustGisApp {
     }
 
     /// On the desktop, an installed symbol face as a last-resort fallback, so marks the interface
-    /// faces lack (Segoe UI has no "✓") don't draw as boxes. The bytes are borrowed from the font
+    /// faces lack (Segoe UI has no "✔") don't draw as boxes. The bytes are borrowed from the font
     /// cache, not copied.
     fn add_symbol_fallback(&mut self) {
         if self.extra_fonts.iter().any(|(n, _, _)| n == "symbol-fallback") {
@@ -5058,7 +5058,7 @@ impl RustGisApp {
         if let Some(why) = self.session.extensions().blocks(id) {
             return Err(why);
         }
-        // A pane's command toggles it; `{"close": true}` closes it, in view or not (a tab's ✕),
+        // A pane's command toggles it; `{"close": true}` closes it, in view or not (a tab's ×),
         // whatever else the command is given (SQL to run, a question to ask).
         if p.get("close").and_then(Value::as_bool) == Some(true) && panes::close_pane_of(self, id) {
             return Ok(Value::Null);
@@ -7038,6 +7038,7 @@ impl RustGisApp {
                 let gpkg = rustgis_engine::cmd::share::gpkg_table(p, &ext)?;
                 let id = if table { self.export_table_target(p)? } else { self.export_target(p)? };
                 let name = exportui::file_name(p, self.export_file_name(id, &ext, table, annotation_export)?, &ext);
+                #[cfg(not(target_arch = "wasm32"))]
                 let adds = p.get("addToMap").and_then(Value::as_bool).unwrap_or(false);
                 let arguments = |path: String| {
                     let mut args = json!({"path": path});

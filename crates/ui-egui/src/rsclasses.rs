@@ -153,7 +153,7 @@ pub fn classes_ui(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.add(egui::DragValue::new(&mut c.id).range(0..=255));
                 ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(150.0));
                 ui.color_edit_button_srgb(&mut c.color);
-                if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                     remove = Some(i);
                 }
                 ui.end_row();

@@ -293,7 +293,7 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
     }
     if let Some((ok, line)) = &app.ui.phone.offline_said {
         let t = crate::theme::Tokens::get(ui.ctx());
-        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(11.0).color(if *ok { t.text_dim } else { t.red }));
+        ui.label(RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).size(11.0).color(if *ok { t.text_dim } else { t.red }));
     }
 }
 
@@ -570,7 +570,7 @@ pub(crate) fn numerals(label: &str) -> String {
 pub(crate) fn log(ui: &mut Ui, log: &[(bool, String)]) {
     let t = crate::theme::Tokens::get(ui.ctx());
     for (ok, line) in log.iter().rev().take(3) {
-        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(11.0).color(if *ok { t.text_dim } else { t.red }));
+        ui.label(RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).size(11.0).color(if *ok { t.text_dim } else { t.red }));
     }
 }
 
@@ -1569,7 +1569,7 @@ fn add_items(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     );
 }
 
-/// Every item on the layout's page, each with ✕ to remove it (Undo brings it back).
+/// Every item on the layout's page, each with × to remove it (Undo brings it back).
 fn items_on_page(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab, name: &str) {
     let Some(layout) = app.session.project.layouts.iter().find(|l| l.name == name) else { return };
     let items: Vec<(u32, String)> = layout
@@ -1587,7 +1587,7 @@ fn items_on_page(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab, name: &str) 
             for (id, label) in &items {
                 ui.horizontal(|ui| {
                     if ui
-                        .add(egui::Button::new(RichText::new("✕").size(12.0)).min_size(Vec2::new(30.0, 26.0)))
+                        .add(egui::Button::new(RichText::new("×").size(12.0)).min_size(Vec2::new(30.0, 26.0)))
                         .on_hover_text(tl!("Remove"))
                         .clicked()
                     {
@@ -1819,7 +1819,7 @@ pub(crate) fn check(app: &mut RustGisApp, ui: &mut Ui) {
     heading(ui, &crate::i18n::fmt("{done} of {n} done", &[("done", &done.to_string()), ("n", &list.len().to_string())]));
     for (ok, what, tip) in list {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(if ok { "✓" } else { "○" }).size(14.0).color(if ok { t.green } else { t.amber }));
+            ui.label(RichText::new(if ok { "✔" } else { "○" }).size(14.0).color(if ok { t.green } else { t.amber }));
             ui.label(RichText::new(what).size(12.5));
         });
         if !ok {

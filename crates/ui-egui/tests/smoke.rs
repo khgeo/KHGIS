@@ -5175,9 +5175,9 @@ fn ogc_group_background_import_does_not_land_in_a_new_project() {
 }
 
 /// The right side keeps a tab for each pane opened (#303): opening shows a pane and adds its tab,
-/// a ribbon toggle closes only the pane in view (and shows one open but not in view), a tab's ✕
+/// a ribbon toggle closes only the pane in view (and shows one open but not in view), a tab's ×
 /// closes its pane in view or not, the neighbouring tab takes over, pane sets keep the tabs, and
-/// the header's last ✕ closes them all.
+/// the header's last × closes them all.
 #[test]
 fn right_panes_open_as_tabs() {
     use rustgis_ui_egui::RightPane::{Bookmarks, Geoprocessing, History};
@@ -5193,7 +5193,7 @@ fn right_panes_open_as_tabs() {
     assert_eq!(tabs(&h), (Some(History), vec![History, Geoprocessing, Bookmarks]));
     h.state_mut().run("ui.pane.history", json!({})).unwrap();
     assert_eq!(tabs(&h), (Some(Geoprocessing), vec![Geoprocessing, Bookmarks]), "the next tab takes over");
-    // A tab's ✕ on a pane not in view leaves the one in view.
+    // A tab's × on a pane not in view leaves the one in view.
     h.state_mut().run("ui.pane.bookmarks", json!({"close": true})).unwrap();
     assert_eq!(tabs(&h), (Some(Geoprocessing), vec![Geoprocessing]));
     h.step();
@@ -5205,12 +5205,12 @@ fn right_panes_open_as_tabs() {
     assert_eq!(tabs(&h), (None, vec![]), "closing the last tab hides the right side");
     h.state_mut().run("ui.paneSet", json!({"load": "work"})).unwrap();
     assert_eq!(tabs(&h), (Some(History), vec![Geoprocessing, History]));
-    // The header draws a tab for each, and the ✕ of one closes it.
+    // The header draws a tab for each, and the × of one closes it.
     h.step();
     h.get_by_label("Close Tools").click();
     h.step();
     assert_eq!(tabs(&h), (Some(History), vec![History]));
-    // The ✕ at the header's end closes them all.
+    // The × at the header's end closes them all.
     h.state_mut().run("ui.pane.bookmarks", json!({})).unwrap();
     h.step();
     h.get_by_label("Close all panes").click();

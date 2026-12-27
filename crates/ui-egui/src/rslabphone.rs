@@ -71,7 +71,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         }
         ui.add_space(6.0);
         for (ok, line) in app.ui.rslab.log.iter().rev().take(3) {
-            ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(11.0).color(if *ok {
+            ui.label(RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).size(11.0).color(if *ok {
                 t.text_dim
             } else {
                 t.red
@@ -140,8 +140,8 @@ fn image_step(app: &mut RustGisApp, ui: &mut Ui) {
     rslab::area_choice(app, ui);
     let area = rslab::area(app);
     match &area {
-        Ok(a) if !a.place.is_empty() => note(ui, &format!("✓ {}", a.place)),
-        Ok(_) => note(ui, tl!("✓ The area is set.")),
+        Ok(a) if !a.place.is_empty() => note(ui, &format!("✔ {}", a.place)),
+        Ok(_) => note(ui, tl!("✔ The area is set.")),
         Err(e) => note(ui, e),
     }
     ui.add_space(8.0);

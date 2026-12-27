@@ -4525,7 +4525,7 @@ mod tests {
         script_ran(h.state_mut(), crate::Landed::Ran(Ok(json!({"ran": []}))));
         h.run();
         assert!(h.query_by_label("Nothing ran: the script has no commands.").is_some());
-        // Its ✕ closes it, until Details… again.
+        // Its × closes it, until Details… again.
         h.get_by_label("Close window").click();
         h.run();
         assert!(!h.state().workflow.script_details);

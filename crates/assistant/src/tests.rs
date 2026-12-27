@@ -3699,7 +3699,7 @@ fn acp_agent_output_is_bounded() {
     let text = text.unwrap();
     assert!(text.len() <= MAX_TEXT && text.len() > MAX_TEXT - 4 && text.chars().all(|c| c == 'é'));
     let (_, ev) = s.line(r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t2999","status":"failed"}}}"#);
-    assert_eq!(ev, [Event::Tool("Call 2999 ✗".into())]);
+    assert_eq!(ev, [Event::Tool("Call 2999 ✖".into())]);
 }
 
 #[test]

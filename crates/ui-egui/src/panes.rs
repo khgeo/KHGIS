@@ -399,9 +399,9 @@ fn web_data(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// The right side's header (#303): a tab for each pane open, in the order opened, the one in view
-/// underlined. A tab's ✕ closes its pane, a click on another tab shows it, and a right-click
+/// underlined. A tab's × closes its pane, a click on another tab shows it, and a right-click
 /// closes it, the others or all. Tabs that don't fit are listed in a » menu, and the pane in view
-/// always keeps its tab on the strip. The ✕ at the end closes every pane.
+/// always keeps its tab on the strip. The × at the end closes every pane.
 fn right_header(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Tokens) {
     let r = header_strip(ui, t);
     let (pad, cross, gap, more_w) = (9.0, 16.0, 2.0, 28.0);
@@ -411,7 +411,7 @@ fn right_header(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Tokens)
     let widths: Vec<f32> =
         open.iter().zip(&names).map(|(p, n)| pad + crate::widgets::text_w(ui, n, font(*p == right)) + 4.0 + cross + 5.0).collect();
     // Which tabs fit (by index): all, or the first that leave room for the » and the one in view.
-    // Room left of the ✕ that closes them all.
+    // Room left of the × that closes them all.
     let all_w = 30.0;
     let room = r.width() - 6.0 - 4.0 - all_w;
     let mut shown: Vec<usize> = (0..open.len()).collect();
@@ -451,7 +451,7 @@ fn right_header(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Tokens)
         if on {
             p.line_segment([pos2(tr.min.x + 4.0, r.max.y - 1.5), pos2(tr.max.x - 4.0, r.max.y - 1.5)], Stroke::new(2.0, t.accent));
         }
-        // The tab's ✕ closes its pane, in view or not.
+        // The tab's × closes its pane, in view or not.
         let cr = Rect::from_center_size(pos2(tr.max.x - 5.0 - cross / 2.0, tr.center().y), vec2(cross, cross));
         let x_resp = ui.interact(cr, egui::Id::unique(("right_pane_close", pane as u8)), Sense::click());
         let tip = crate::i18n::fmt("Close {name}", &[("name", name)]);
@@ -482,7 +482,7 @@ fn right_header(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Tokens)
         });
         x += w + gap;
     }
-    // The ✕ at the end closes them all.
+    // The × at the end closes them all.
     let all = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(22.0, 22.0));
     let all_resp = ui.interact(all, egui::Id::unique("right_pane_close_all"), Sense::click());
     all_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Close all panes")));
@@ -532,7 +532,7 @@ fn header_strip(ui: &mut Ui, t: &Tokens) -> Rect {
     r
 }
 
-/// The ✕ at the right end of a pane header `r`, running `close`.
+/// The × at the right end of a pane header `r`, running `close`.
 fn close_button(app: &mut RustGisApp, ui: &mut Ui, r: Rect, close: &str, salt: &str, t: &Tokens) {
     let cr = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(22.0, 22.0));
     let resp = ui.interact(cr, egui::Id::unique(("pane_close", salt)), Sense::click());
@@ -553,7 +553,7 @@ const LEFT_PANES: [(LeftPane, &str, &str, &str); 3] = [
 ];
 
 /// The left pane's header: a tab per left pane (so each is a click away, not only in
-/// View › Windows) and the ✕. A tab opens its pane through the same `ui.pane.*` command as the
+/// View › Windows) and the ×. A tab opens its pane through the same `ui.pane.*` command as the
 /// ribbon; the open pane's tab does nothing, so a tab never closes the side. Too narrow for the
 /// names (a small pane, a long translation), the tabs show their icons, named on hover.
 fn left_header(app: &mut RustGisApp, ui: &mut Ui, left: LeftPane, t: &Tokens) {
@@ -561,7 +561,7 @@ fn left_header(app: &mut RustGisApp, ui: &mut Ui, left: LeftPane, t: &Tokens) {
     let pad = 9.0;
     let names: Vec<&str> = LEFT_PANES.iter().map(|p| tl!(p.1)).collect();
     let widths: Vec<f32> = names.iter().map(|n| crate::widgets::text_w(ui, n, semibold(12.5)) + 2.0 * pad).collect();
-    // Room left of the ✕, with the gaps between tabs.
+    // Room left of the ×, with the gaps between tabs.
     let room = r.width() - 6.0 - 36.0 - 2.0 * (LEFT_PANES.len() as f32 - 1.0);
     let icons_only = widths.iter().sum::<f32>() > room;
     let mut x = r.min.x + 6.0;
@@ -1331,7 +1331,7 @@ fn map_themes_menu(app: &mut RustGisApp, ui: &mut Ui) {
             {
                 app.session.notify(e, true);
             }
-            if ui.small_button("✕").on_hover_text(tl!("Remove Theme")).clicked()
+            if ui.small_button("×").on_hover_text(tl!("Remove Theme")).clicked()
                 && let Err(e) = app.run("map.themeRemove", json!({"name": t}))
             {
                 app.session.notify(e, true);
@@ -1640,12 +1640,12 @@ fn resolve_layer_range(app: &mut RustGisApp) {
 }
 
 /// A layer's row in the Selection view: a box for whether it can be selected
-/// (`layer.selectable`), its name, and how many of its features are selected with a ✕ that clears
+/// (`layer.selectable`), its name, and how many of its features are selected with a × that clears
 /// them (`select.rows`). A click makes it the active layer; right-click opens its menu.
 fn selection_row(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
     app.ui.layer_rows.push(l.id);
     let count = l.selection.len();
-    // The name starts at 48 and stops short of the count and its ✕.
+    // The name starts at 48 and stops short of the count and its ×.
     let counted = if count > 0 { 22.0 + 4.0 + crate::widgets::text_w(ui, &count.to_string(), regular(12.0)) + 8.0 } else { 0.0 };
     let color = if l.selectable { t.text } else { t.text_disabled };
     let name = row_name(ui, l.name.clone(), regular(12.5), ui.available_width() - 48.0 - 8.0 - counted);
@@ -6060,7 +6060,7 @@ pub(crate) fn diagram_section(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, nume
                 cats[i]["field"] = json!(field);
                 changed = true;
             }
-            if d.categories.len() > 1 && ui.small_button("✕").on_hover_text(tl!("Drop this field")).clicked() {
+            if d.categories.len() > 1 && ui.small_button("×").on_hover_text(tl!("Drop this field")).clicked() {
                 cats.remove(i);
                 changed = true;
             }
@@ -7115,7 +7115,7 @@ fn none_line(sym: &Symbol) -> bool {
 }
 
 /// A small Symbol Settings window by `button`, as QGIS's: its own lists and colour pickers open
-/// over it (popups, which egui's menus would close with them), and it closes with its ✕, a second
+/// over it (popups, which egui's menus would close with them), and it closes with its ×, a second
 /// click on `button`, Escape, or a click outside it and them.
 fn symbol_settings_popup(ui: &mut Ui, button: &egui::Response, content: impl FnOnce(&mut Ui)) {
     let id = button.id.with("symbol_settings_open");

@@ -638,7 +638,7 @@ fn compare(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, form: &Form) {
     };
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        close = ui.small_button("✕").on_hover_text(tl!("Close")).clicked();
+        close = ui.small_button("×").on_hover_text(tl!("Close")).clicked();
         ui.label(RichText::new(&name).strong());
         if let Ok(r) = &c.report {
             ui.label(tl!("matched by"));

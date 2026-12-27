@@ -502,7 +502,7 @@ pub fn design(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, "Attribute Rules");
     for r in &l.design.rules {
         let kind =
-            if r.kind == RuleKind::Calculation { format!("{} = {}", r.field, r.expression) } else { format!("✓ {}", r.expression) };
+            if r.kind == RuleKind::Calculation { format!("{} = {}", r.field, r.expression) } else { format!("✔ {}", r.expression) };
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(format!("{}: {kind}", r.name)).small());
             if ui.small_button("×").clicked() {

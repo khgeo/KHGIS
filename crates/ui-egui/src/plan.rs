@@ -709,7 +709,7 @@ fn strip(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let mut act: Option<&str> = None;
     egui::Frame::NONE.fill(t.input).corner_radius(4).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            for (sign, tip, what) in [("↑", "Up", "up"), ("↓", "Down", "down"), ("✕", "Remove", "remove")] {
+            for (sign, tip, what) in [("↑", "Up", "up"), ("↓", "Down", "down"), ("×", "Remove", "remove")] {
                 if ui.small_button(sign).on_hover_text(tl!(tip)).clicked() {
                     act = Some(what);
                 }

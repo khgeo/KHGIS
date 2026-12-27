@@ -1466,7 +1466,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             ui.label(egui::RichText::new(crate::i18n::fmt("{n} dates to read", &[("n", &left.to_string())])).color(t.text_dim));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("✕").on_hover_text(tl!("Close")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("Close")).clicked() {
                 app.ui.rslab.signal.open = false;
             }
             let under = app.ui.rslab.signal.under_map;
@@ -1919,7 +1919,7 @@ fn year_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
                 }
             }
             match &r.rice {
-                Some((f, _, _)) => ui.label(egui::RichText::new(format!("✓ {}", f.get(5..).unwrap_or(f))).small().color(t.green)),
+                Some((f, _, _)) => ui.label(egui::RichText::new(format!("✔ {}", f.get(5..).unwrap_or(f))).small().color(t.green)),
                 None => ui.label(egui::RichText::new("—").small().color(t.text_dim)),
             }
             .on_hover_text(tl!("Flooded, then green within 150 days (the flooded date)"));
@@ -1933,7 +1933,7 @@ fn year_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let changed = changes(&rows);
     if changed.is_empty() {
         if rows.iter().filter(|r| r.best.as_ref().is_some_and(|b| b.2 >= GOOD)).count() > 1 {
-            ui.label(egui::RichText::new(tl!("✓ The same land cover every year.")).small().color(t.green));
+            ui.label(egui::RichText::new(tl!("✔ The same land cover every year.")).small().color(t.green));
         }
     } else {
         for (a, an, b, bn) in changed {
@@ -2034,7 +2034,7 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             }
             Some(_) => {
                 ui.label(
-                    egui::RichText::new(crate::i18n::fmt("✓ Agrees with its label, {class}.", &[("class", &target.class)]))
+                    egui::RichText::new(crate::i18n::fmt("✔ Agrees with its label, {class}.", &[("class", &target.class)]))
                         .small()
                         .color(t.green),
                 );
@@ -2048,11 +2048,11 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     ));
     match flood_then_growth(&series) {
         Some((f, peak, v)) => {
-            let text = crate::i18n::fmt("✓ Flooded {f}, then NDVI {v} on {p}", &[("f", &f), ("p", &peak), ("v", &format!("{v:.2}"))]);
+            let text = crate::i18n::fmt("✔ Flooded {f}, then NDVI {v} on {p}", &[("f", &f), ("p", &peak), ("v", &format!("{v:.2}"))]);
             ui.label(egui::RichText::new(text).small().color(t.green));
         }
         None => {
-            ui.label(egui::RichText::new(tl!("✗ No flood followed by growth")).small().color(t.text_dim));
+            ui.label(egui::RichText::new(tl!("✖ No flood followed by growth")).small().color(t.text_dim));
         }
     }
     let optical: Vec<&Obs> = series.iter().filter(|o| !o.radar).collect();
@@ -2196,7 +2196,7 @@ fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
                     &[("o", &r.own.map_or_else(|| "—".to_string(), |o| format!("{o:.2}")))],
                 ));
             } else if r.stage == 2 && r.own.is_some() {
-                ui.label(egui::RichText::new("✓").color(t.green));
+                ui.label(egui::RichText::new("✔").color(t.green));
             } else {
                 ui.label("");
             }

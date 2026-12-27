@@ -806,7 +806,7 @@ fn transcript(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, ctx: &egui::Context
                 ui.add_space(4.0);
             }
             Entry::Tool { name, summary, result, error } => {
-                let (mark, col) = if *error { ("✗", t.red) } else { ("✓", t.green) };
+                let (mark, col) = if *error { ("✖", t.red) } else { ("✔", t.green) };
                 let head = format!("{mark} {}", summary.chars().take(90).collect::<String>());
                 // A header never wraps: it is cut to the room there is. Opened, it shows the whole call.
                 let room = (ui.available_width() - ui.spacing().indent - ui.spacing().button_padding.x).max(0.0);

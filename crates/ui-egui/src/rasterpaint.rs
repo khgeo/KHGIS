@@ -562,7 +562,7 @@ fn bar_ui(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                     }
                     ui.label(egui::RichText::new(tl!("Raster Paint")).strong().small());
                     ui.label(egui::RichText::new(s.layer.as_str()).small().weak());
-                    if ui.small_button("✕").on_hover_text(tl!("Stop painting (Esc)")).clicked() {
+                    if ui.small_button("×").on_hover_text(tl!("Stop painting (Esc)")).clicked() {
                         s.on = false;
                     }
                 });

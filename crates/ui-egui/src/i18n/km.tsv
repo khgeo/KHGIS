@@ -2099,8 +2099,8 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 ±{m} m: fair	±{m} ម៖ មធ្យម
 ±{m} m: good	±{m} ម៖ ល្អ
 ±{m} m: poor, wait or go outside	±{m} ម៖ ខ្សោយ រង់ចាំ ឬចេញទៅខាងក្រៅ
-✓ Photo ready	✓ រូបថតរួចរាល់
-✓ The area is set.	✓ តំបន់ត្រូវបានកំណត់។
+✔ Photo ready	✔ រូបថតរួចរាល់
+✔ The area is set.	✔ តំបន់ត្រូវបានកំណត់។
 ＋ Add field	＋ បន្ថែមវាល
 About {app}	អំពី {app}
 Built on KHGIS (Apache License 2.0)	បង្កើតលើ KHGIS (អាជ្ញាប័ណ្ណ Apache 2.0)
@@ -3885,7 +3885,7 @@ Table of Kept Measurements	តារាងការវាស់ដែលរក�
 Areas	ផ្ទៃ
 Nothing kept yet: measure, then Keep, or tap the map again after Finish.	មិនទាន់មានអ្វីរក្សាទុកទេ៖ វាស់ រួចចុច រក្សាទុក ឬចុចលើផែនទីម្ដងទៀតក្រោយពេលបញ្ចប់។
 Tap a row to select it on the map; tap a heading to sort. Add fields (owner, land use, plot number…) under Edit the Table.	ចុចជួរដើម្បីជ្រើសវានៅលើផែនទី៖ ចុចក្បាលជួរឈរដើម្បីតម្រៀប។ បន្ថែមវាល (ម្ចាស់ ការប្រើប្រាស់ដី លេខក្បាលដី…) នៅក្រោម កែតារាង។
-✎ Change the Corners of Row {row}	✎ កែជ្រុងនៃជួរទី {row}
+✏ Change the Corners of Row {row}	✏ កែជ្រុងនៃជួរទី {row}
 Owner	ម្ចាស់
 Area (m²)	ផ្ទៃក្រឡា (m²)
 Perimeter (m)	បរិមាត្រ (m)
@@ -3994,8 +3994,8 @@ Measured land plots	ក្បាលដីដែលបានវាស់
 The map layout could not be made.	មិនអាចបង្កើតប្លង់ផែនទីបានទេ។
 table	តារាង
 Added to the map layout {name}: it shows in place of the map; change it in GIS › 7 Layout.	បានបន្ថែមទៅប្លង់ផែនទី {name}៖ វាបង្ហាញនៅកន្លែងផែនទី៖ កែប្រែវានៅ GIS › 7 ប្លង់។
-✓ Save the Corners	✓ រក្សាទុកជ្រុង
-✕ Cancel	✕ បោះបង់
+✔ Save the Corners	✔ រក្សាទុកជ្រុង
+× Cancel	× បោះបង់
 Changing row {row}	កំពុងកែជួរទី {row}
 Show the map's buttons	បង្ហាញប៊ូតុងផែនទី
 Hide the map's buttons	លាក់ប៊ូតុងផែនទី
@@ -4354,11 +4354,11 @@ Looks like	មើលទៅដូច
 Reading the dates…	កំពុងអានកាលបរិច្ឆេទ…
 Too few clear dates to match: try another year.	កាលបរិច្ឆេទមេឃស្រឡះតិចពេកដើម្បីផ្ទៀង៖ សាកល្បងឆ្នាំផ្សេង។
 ⚠ Labelled {class}, but looks like {best} ({b} against {o}): check this polygon.	⚠ ស្លាក {class} ប៉ុន្តែមើលទៅដូច {best} ({b} ធៀបនឹង {o})៖ ពិនិត្យពហុកោណនេះ។
-✓ Agrees with its label, {class}.	✓ ត្រូវនឹងស្លាករបស់វា {class}។
+✔ Agrees with its label, {class}.	✔ ត្រូវនឹងស្លាករបស់វា {class}។
 Rice test	តេស្តស្រូវ
 Flooded (water over young plants: LSWI over NDVI, or VH under −19.5 dB), then green within 150 days (NDVI 0.55 or more)	លិចទឹក (ទឹកលើកូនស្រូវ៖ LSWI លើស NDVI ឬ VH ក្រោម −19.5 dB) បន្ទាប់មកខៀវខ្ចីក្នុង ១៥០ ថ្ងៃ (NDVI ០.៥៥ ឬលើស)
-✓ Flooded {f}, then NDVI {v} on {p}	✓ លិចទឹក {f} បន្ទាប់មក NDVI {v} នៅ {p}
-✗ No flood followed by growth	✗ គ្មានការលិចទឹកបន្តដោយការលូតលាស់
+✔ Flooded {f}, then NDVI {v} on {p}	✔ លិចទឹក {f} បន្ទាប់មក NDVI {v} នៅ {p}
+✖ No flood followed by growth	✖ គ្មានការលិចទឹកបន្តដោយការលូតលាស់
 NDVI from {lo} ({ld}) to {hi} ({hd})	NDVI ពី {lo} ({ld}) ដល់ {hi} ({hd})
 Keep as reference	រក្សាទុកជាឯកសារយោង
 This curve joins the references under that class: later ones are matched with it too	ខ្សែកោងនេះចូលក្នុងឯកសារយោងក្រោមថ្នាក់នោះ៖ ខ្សែកោងក្រោយៗត្រូវផ្ទៀងជាមួយវាផងដែរ
@@ -4578,7 +4578,7 @@ too few dates	កាលបរិច្ឆេទតិចពេក
 {a} to {b}	{a} ដល់ {b}
 {target}: {value}, year by year	{target}៖ {value} ឆ្នាំម្តងមួយ
 ⚠ Changed: {a} {an} → {b} {bn}	⚠ បានប្រែប្រួល៖ {a} {an} → {b} {bn}
-✓ The same land cover every year.	✓ គម្របដីដូចគ្នារៀងរាល់ឆ្នាំ។
+✔ The same land cover every year.	✔ គម្របដីដូចគ្នារៀងរាល់ឆ្នាំ។
 The agricultural years read: one, or up to six together to compare (each starting in the month beside them)	ឆ្នាំកសិកម្មដែលអាន៖ មួយ ឬរហូតដល់ប្រាំមួយជាមួយគ្នាដើម្បីប្រៀបធៀប (នីមួយៗចាប់ផ្តើមនៅខែក្បែរវា)
 NDVI peak	NDVI ខ្ពស់បំផុត
 Console	កុងសូល
@@ -5419,7 +5419,7 @@ is	ស្មើ
 Always	ជានិច្ច
 Their key field	វាលភ្ជាប់របស់ពួកវា
 This form's field	វាលរបស់ទម្រង់នេះ
-✎ Fill In Its Form	✎ បំពេញទម្រង់របស់វា
+✏ Fill In Its Form	✏ បំពេញទម្រង់របស់វា
 Close the form	បិទទម្រង់
 Records one at a time, to look through and fill in	កំណត់ត្រាម្ដងមួយ សម្រាប់មើល និងបំពេញ
 Fill In Its Form	បំពេញទម្រង់របស់វា

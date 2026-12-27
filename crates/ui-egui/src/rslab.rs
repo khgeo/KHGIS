@@ -2452,7 +2452,7 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
                 } else {
                     a.place.clone()
                 };
-                ui.label(egui::RichText::new(format!("✓ {place}")).color(t.text_dim));
+                ui.label(egui::RichText::new(format!("✔ {place}")).color(t.text_dim));
             }
             Err(e) => {
                 ui.label(egui::RichText::new(e).color(t.text_dim));
@@ -4583,7 +4583,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
         }
         ui.add_space(6.0);
         for (ok, line) in &app.ui.rslab.log {
-            ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).color(if *ok { t.text_dim } else { t.red }));
+            ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).color(if *ok { t.text_dim } else { t.red }));
         }
         ui.add_space(6.0);
         ui.label(

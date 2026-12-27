@@ -239,7 +239,7 @@ pub(crate) fn strip(app: &mut RustGisApp, ui: &mut Ui, from: &From) {
 }
 
 fn close(ui: &mut Ui) -> bool {
-    ui.small_button("✕").on_hover_text(tl!("Fold this away")).clicked()
+    ui.small_button("×").on_hover_text(tl!("Fold this away")).clicked()
 }
 
 fn to_map(app: &mut RustGisApp, ui: &mut Ui, from: &From) {

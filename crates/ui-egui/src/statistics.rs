@@ -588,7 +588,7 @@ fn answer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize) -> bool {
                 ui.label(RichText::new(&a.title).strong());
                 ui.add(egui::Label::new(RichText::new(&a.asked).color(t.text_dim)).truncate());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                    if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                         keep = false;
                     }
                 });

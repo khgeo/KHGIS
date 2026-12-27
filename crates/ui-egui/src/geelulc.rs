@@ -778,7 +778,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
         }
         ui.add_space(6.0);
         for (ok, line) in &app.ui.gee.log {
-            ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).color(if *ok { t.text_dim } else { t.red }));
+            ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).color(if *ok { t.text_dim } else { t.red }));
         }
         ui.add_space(6.0);
         ui.label(
@@ -865,7 +865,7 @@ fn setup_step(app: &mut RustGisApp, ui: &mut Ui, ctx: &egui::Context, t: &crate:
         });
         match &app.ui.gee.connected {
             Some(Ok(s)) => {
-                ui.label(egui::RichText::new(format!("✓ {s}")).color(t.green));
+                ui.label(egui::RichText::new(format!("✔ {s}")).color(t.green));
             }
             Some(Err(e)) => {
                 ui.label(egui::RichText::new(e).color(t.red));
@@ -881,7 +881,7 @@ fn setup_step(app: &mut RustGisApp, ui: &mut Ui, ctx: &egui::Context, t: &crate:
         crate::rslab::area_choice(app, ui);
         match aoi(app) {
             Ok((_, place)) => {
-                ui.label(egui::RichText::new(format!("✓ {place}")).color(t.text_dim));
+                ui.label(egui::RichText::new(format!("✔ {place}")).color(t.text_dim));
                 if ui.button(tl!("Add Area to Map")).clicked() {
                     crate::rslab::add_area_to_map(app);
                 }

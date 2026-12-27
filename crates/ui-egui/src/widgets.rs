@@ -961,9 +961,9 @@ pub fn icon_button(ui: &mut Ui, icon: &str, hover: &str) -> Response {
 }
 
 /// A search field, laid out like Command Search's (#337): the search icon, a frameless text box
-/// with `hint` and, once it holds text, a ✕ that clears it, across the width it is given (the
+/// with `hint` and, once it holds text, a × that clears it, across the width it is given (the
 /// caller adds margins and any separator). Escape clears the text, and on an empty box lets go
-/// of the focus. Returns the text box's response, marked changed when the ✕ or Escape clear it.
+/// of the focus. Returns the text box's response, marked changed when the × or Escape clear it.
 pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
     let t = Tokens::get(ui.ctx());
     ui.horizontal(|ui| {

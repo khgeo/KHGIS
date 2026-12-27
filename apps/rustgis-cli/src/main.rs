@@ -664,7 +664,7 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
                 Entry::Assistant(t) => out!("{t}"),
                 Entry::Tool { summary, result, error, .. } => {
                     let r: String = result.chars().take(200).collect();
-                    eprintln!("  {} {summary} → {r}", if *error { "✗" } else { "✓" });
+                    eprintln!("  {} {summary} → {r}", if *error { "✖" } else { "✔" });
                 }
                 Entry::Error(e) => eprintln!("rustgis-cli: {e}"),
                 Entry::Note(n) => eprintln!("({n})"),

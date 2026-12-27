@@ -1020,8 +1020,8 @@ fn beside(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, split: crate::doctabs::
     h.spacing_mut().item_spacing.x = 2.0;
     h.spacing_mut().button_padding = vec2(4.0, 0.0);
     let (mut close, mut turn, mut fill) = (false, false, false);
-    close |= h.small_button("✕").on_hover_text(tl!("Close the split view (its tab stays)")).clicked();
-    turn |= h.small_button(if split.below { "◨" } else { "⬓" }).on_hover_text(tl!("Beside, or under")).clicked();
+    close |= h.small_button("×").on_hover_text(tl!("Close the split view (its tab stays)")).clicked();
+    turn |= h.small_button(if split.below { "◨" } else { "⊟" }).on_hover_text(tl!("Beside, or under")).clicked();
     fill |= h.small_button("⛶").on_hover_text(tl!("Full size")).clicked();
     h.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.add(egui::Label::new(egui::RichText::new(tl!(split.doc.title())).font(semibold(12.0)).color(t.text)).truncate());

@@ -367,7 +367,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(tl!("Basemap")).strong().color(t.text));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.small_button("✕").clicked() {
+                                if ui.small_button("×").clicked() {
                                     close = true;
                                 }
                             });
@@ -420,7 +420,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                     .corner_radius(13.0)
             };
             if let Some(row) = editing {
-                let save = tl!("✓ Save the Corners");
+                let save = tl!("✔ Save the Corners");
                 if ui
                     .put(at(-120.0, 130.0), pill(save, true))
                     .on_hover_text(rustgis_ui_egui::i18n::fmt("Changing row {row}", &[("row", &(row + 1).to_string())]))
@@ -428,11 +428,11 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                 {
                     rustgis_ui_egui::phonegps::save_editing(app);
                 }
-                if ui.put(at(16.0, 70.0), pill(tl!("✕ Cancel"), false)).clicked() {
+                if ui.put(at(16.0, 70.0), pill(tl!("× Cancel"), false)).clicked() {
                     rustgis_ui_egui::phonegps::cancel_editing(app);
                 }
             } else if let Some((layer, row)) = picked {
-                let text = rustgis_ui_egui::i18n::fmt("✎ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())]);
+                let text = rustgis_ui_egui::i18n::fmt("✏ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())]);
                 if ui.put(at(-100.0, 200.0), pill(&text, true)).clicked() && rustgis_ui_egui::phonegps::edit_kept(app, &layer, row) {
                     // The GPS lab's Collect step, with Save the Corners at its top.
                     if let Some(gps) = rustgis_ui_egui::phonelabs::COURSES.iter().position(|c| c.0 == "gps") {
@@ -453,7 +453,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             && let Some((layer, row)) = rustgis_ui_egui::formview::offered(app)
         {
             let at = Rect::from_min_size(egui::pos2(above.center().x - 85.0, above.min.y + 42.0), Vec2::new(130.0, 26.0));
-            let pill = egui::Button::new(RichText::new(tl!("✎ Fill In Its Form")).size(12.0).color(t.text))
+            let pill = egui::Button::new(RichText::new(tl!("✏ Fill In Its Form")).size(12.0).color(t.text))
                 .fill(t.pane)
                 .stroke(Stroke::new(1.0, t.border))
                 .corner_radius(13.0);

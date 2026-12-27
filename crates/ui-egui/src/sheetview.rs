@@ -680,7 +680,7 @@ fn slicers(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 );
             }
             if !chosen.is_empty()
-                && ui.small_button("✕").on_hover_text(tl!("Clear the slicer: all values")).clicked()
+                && ui.small_button("×").on_hover_text(tl!("Clear the slicer: all values")).clicked()
                 && let Some((_, set)) = next.slicers.get_mut(k)
             {
                 set.clear();
@@ -707,7 +707,7 @@ fn pivot_fields(app: &mut RustGisApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(tl!("PivotTable Fields")).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("✕").on_hover_text(tl!("Hide the fields")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("Hide the fields")).clicked() {
                 app.ui.sheet.hide_fields = true;
             }
         });
@@ -740,7 +740,7 @@ fn pivot_fields(app: &mut RustGisApp, ui: &mut Ui) {
         for (k, f) in list.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(format!("• {f}"));
-                if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                     gone = Some(k);
                 }
             });
@@ -782,7 +782,7 @@ fn pivot_fields(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
             ui.label(f.as_str());
-            if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                 gone = Some(k);
             }
         });
@@ -1069,12 +1069,12 @@ const INKS: [[u8; 3]; 8] =
 const FILLS: [[u8; 3]; 8] =
     [[255, 242, 204], [255, 230, 230], [226, 239, 218], [221, 235, 247], [237, 226, 246], [252, 228, 214], [242, 242, 242], [255, 255, 0]];
 
-/// A row of colour swatches; the one clicked, or None (no colour) for ✕.
+/// A row of colour swatches; the one clicked, or None (no colour) for ×.
 fn swatches(ui: &mut Ui, colors: &[[u8; 3]]) -> Option<Option<[u8; 3]>> {
     let mut picked = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
-        if ui.small_button("✕").on_hover_text(tl!("No colour")).clicked() {
+        if ui.small_button("×").on_hover_text(tl!("No colour")).clicked() {
             picked = Some(None);
         }
         for c in colors {
@@ -3215,7 +3215,7 @@ fn find_bar(app: &mut RustGisApp, ui: &mut Ui) {
             act = Some(2);
         }
         ui.checkbox(&mut f.case, tl!("Match case"));
-        if ui.small_button("✕").on_hover_text(tl!("Close")).clicked() {
+        if ui.small_button("×").on_hover_text(tl!("Close")).clicked() {
             close = true;
         }
     });

@@ -1308,7 +1308,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     p.since = None;
                     follow_play(app);
                 }
-                if ui.button("✕").on_hover_text(tl!("Show all again")).clicked() {
+                if ui.button("×").on_hover_text(tl!("Show all again")).clicked() {
                     app.ui.dash.play = None;
                     app.ui.dash.pick = None;
                 }
@@ -1319,7 +1319,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         if let Some(p) = &app.ui.dash.pick
             && app.ui.dash.play.is_none()
             && ui
-                .button(egui::RichText::new(format!("{}  ✕", p.shown)).strong().color(t.accent))
+                .button(egui::RichText::new(format!("{}  ×", p.shown)).strong().color(t.accent))
                 .on_hover_text(tl!("Show all again"))
                 .clicked()
         {
@@ -1388,7 +1388,7 @@ fn cards(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: f64) {
         a.scale = app.ui.dash.play.as_ref().and_then(|p| p.scales.get(i).copied().flatten());
         card_ui(app, ui, t, i, &card, &a, r, &mut action);
     }
-    // ◀ ▶ moves, ✕ removes, sizes: after drawing, so the cards drawn keep their places this frame.
+    // ◀ ▶ moves, × removes, sizes: after drawing, so the cards drawn keep their places this frame.
     if let Some((i, act)) = action {
         let d = &mut app.ui.dash;
         match act {
@@ -1466,7 +1466,7 @@ fn card_ui(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, card: &Card,
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
         tools.spacing_mut().item_spacing = vec2(2.0, 0.0);
-        if tools.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+        if tools.small_button("×").on_hover_text(tl!("Remove")).clicked() {
             *action = Some((i, 9));
         }
         if tools.small_button("⚙").on_hover_text(tl!("Settings")).clicked() {

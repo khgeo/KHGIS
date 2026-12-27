@@ -2049,7 +2049,7 @@ fn handle(ui: &mut Ui, i: usize, rect: Rect, margin: f32, act: &mut Option<PageA
     // and the next block would be written over this one.
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
     let resp = child
-        .add_sized(r.size(), egui::Button::new(RichText::new("⋮").size(14.0).color(ink)).frame(false))
+        .add_sized(r.size(), egui::Button::new(RichText::new("⋯").size(14.0).color(ink)).frame(false))
         .on_hover_text(tl!("Move, remove, or add below"));
     egui::Popup::menu(&resp).show(|ui| {
         if ui.button(tl!("Move Up")).clicked() {
@@ -2244,7 +2244,7 @@ fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
         let ink = look.color.map_or(ui.visuals().text_color(), |c| Color32::from_rgb(c[0], c[1], c[2]));
         ui.menu_button(RichText::new("A ▾").color(ink), |ui| {
             ui.horizontal(|ui| {
-                if ui.small_button("✕").on_hover_text(tl!("The style's colour")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("The style's colour")).clicked() {
                     look.color = None;
                     ui.close();
                 }

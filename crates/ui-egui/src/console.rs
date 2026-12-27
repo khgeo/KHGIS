@@ -151,7 +151,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(format!("#{}", k + 1)).small().monospace().color(t.text_disabled));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                    if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                         remove = Some(k);
                     }
                     if !matches!(item, Item::Text { .. }) && ui.small_button(tl!("Copy")).on_hover_text(tl!("As CSV")).clicked() {

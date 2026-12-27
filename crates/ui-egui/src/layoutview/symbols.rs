@@ -87,7 +87,7 @@ pub(crate) fn symbols_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let mut remove = None;
     for (name, items) in &all {
         ui.horizontal(|ui| {
-            if ui.small_button("✕").on_hover_text(tl!("Remove this symbol")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("Remove this symbol")).clicked() {
                 remove = Some(name.clone());
             }
             if ui.selectable_label(false, name).clicked() {

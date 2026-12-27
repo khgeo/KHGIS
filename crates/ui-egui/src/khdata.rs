@@ -687,7 +687,7 @@ pub fn phone_pane(app: &mut RustGisApp, ui: &mut Ui) {
     let area = crate::rslab::area(app);
     match &area {
         Ok(a) if !a.place.is_empty() => {
-            ui.label(egui::RichText::new(format!("✓ {}", a.place)).color(t.text_dim));
+            ui.label(egui::RichText::new(format!("✔ {}", a.place)).color(t.text_dim));
         }
         Ok(_) => {}
         Err(e) => {
@@ -720,7 +720,7 @@ pub fn phone_pane(app: &mut RustGisApp, ui: &mut Ui) {
         });
     }
     for (ok, line) in &app.ui.khdata.log {
-        ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).color(if *ok { t.text_dim } else { t.red }));
+        ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).color(if *ok { t.text_dim } else { t.red }));
     }
     built_in(app, ui);
     ui.label(
@@ -847,7 +847,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     workflows(app, ui, busy);
     built_in(app, ui);
     for (ok, line) in &app.ui.khdata.log {
-        ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).color(if *ok { t.text_dim } else { t.red }));
+        ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✔" } else { "✖" })).color(if *ok { t.text_dim } else { t.red }));
     }
     ui.add_space(6.0);
     ui.label(

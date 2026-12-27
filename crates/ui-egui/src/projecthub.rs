@@ -540,7 +540,7 @@ fn files(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     if ui.small_button(tl!("Save…")).on_hover_text(tl!("A copy on this device")).clicked() {
                         open = Some(i);
                     }
-                    if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                    if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                         remove = Some(i);
                     }
                 });

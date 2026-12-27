@@ -177,7 +177,7 @@ fn boxed(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         st.open = true;
     }
     let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    // Escape (the text box gives up the focus on it) and the ✕ clear the box and its marker.
+    // Escape (the text box gives up the focus on it) and the × clear the box and its marker.
     let pass = ui.ctx().cumulative_pass_nr();
     let mut clear = had_focus(st, pass) && ui.input(|i| i.key_pressed(egui::Key::Escape));
     st.focus_pass = resp.has_focus().then_some(pass).or(st.focus_pass);

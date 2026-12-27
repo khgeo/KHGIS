@@ -1771,7 +1771,7 @@ pub(crate) fn output_ui(ui: &mut egui::Ui, out: &[Out]) {
                 ui.label(egui::RichText::new(s).monospace());
             }
             Out::Error(e) => {
-                ui.label(egui::RichText::new(format!("✗ {e}")).monospace().color(t.red));
+                ui.label(egui::RichText::new(format!("✖ {e}")).monospace().color(t.red));
             }
             Out::Bars(title, bars) => bars_chart(ui, title, bars),
         }

@@ -415,7 +415,7 @@ fn group(app: &mut RustGisApp, ui: &mut Ui, side: usize, g: usize, rect: Rect, t
     let strip = Rect::from_min_size(rect.min, vec2(rect.width(), TAB_H));
     ui.painter().rect_filled(strip, 0.0, t.pane_header);
     ui.painter().line_segment([strip.left_bottom(), strip.right_bottom()], Stroke::new(1.0, t.border));
-    // The tabs, cut to the strip; each drags, clicks into view, closes with its ✕, and has a menu.
+    // The tabs, cut to the strip; each drags, clicks into view, closes with its ×, and has a menu.
     let mut x = strip.min.x + 2.0;
     let mut clicked = None;
     let mut closed = None;

@@ -218,7 +218,7 @@ fn area(app: &mut RustGisApp, ui: &mut Ui) {
     crate::rslab::area_choice(app, ui);
     match crate::rslab::area(app) {
         Ok(a) => {
-            note(ui, &format!("✓ {}", if a.place.is_empty() { tl!("The area is set.").to_string() } else { a.place }));
+            note(ui, &format!("✔ {}", if a.place.is_empty() { tl!("The area is set.").to_string() } else { a.place }));
             if big(ui, tl!("Next: Choose a Lab"), true, true) {
                 app.ui.phone.gee.step = 1;
             }

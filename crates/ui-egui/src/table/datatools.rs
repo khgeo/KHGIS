@@ -390,7 +390,7 @@ pub fn toggle(st: &mut State) {
 }
 
 /// The tools, while open, as a strip under the header of the table they act on (not a window
-/// over the others): its tabs, the one chosen, what the last change did, and ✕ to fold it away.
+/// over the others): its tabs, the one chosen, what the last change did, and × to fold it away.
 pub fn strip(app: &mut RustGisApp, ui: &mut Ui, key: ViewKey) {
     if !app.table.tools.open {
         return;
@@ -443,7 +443,7 @@ pub fn strip(app: &mut RustGisApp, ui: &mut Ui, key: ViewKey) {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("✕").on_hover_text(tl!("Fold the tools away")).clicked() {
+                if ui.small_button("×").on_hover_text(tl!("Fold the tools away")).clicked() {
                     app.table.tools.open = false;
                 }
             });

@@ -504,7 +504,7 @@ pub fn step(app: &mut RustGisApp, ui: &mut Ui) {
     {
         let done = list.iter().filter(|c| c.0).count();
         for (ok, what) in list {
-            let (mark, c) = if *ok { ("✓", t.green) } else { ("✗", t.red) };
+            let (mark, c) = if *ok { ("✔", t.green) } else { ("✖", t.red) };
             ui.label(RichText::new(format!("{mark} {}", tl!(what))).size(12.0).color(c));
         }
         let text = if done == list.len() {

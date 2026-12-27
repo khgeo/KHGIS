@@ -1064,7 +1064,7 @@ fn overview(app: &mut RustGisApp, ui: &mut Ui, area: Rect, page: Rect, s: f32, l
     painter.text(
         fold.center(),
         egui::Align2::CENTER_CENTER,
-        if app.layout.overview_folded { "▣" } else { "✕" },
+        if app.layout.overview_folded { "▣" } else { "×" },
         egui::FontId::proportional(11.0),
         t.text_dim,
     );

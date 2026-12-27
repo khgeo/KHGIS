@@ -190,7 +190,7 @@ pub(super) fn path_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Elemen
                 app.layout.draw.pick = Some((id, "stroke", i));
                 crate::layoutview::take_up(app, crate::layoutview::PageTool::Draw("eyedrop"));
             }
-            if path.strokes.len() > 1 && ui.small_button("✕").on_hover_text(tl!("Remove this stroke")).clicked() {
+            if path.strokes.len() > 1 && ui.small_button("×").on_hover_text(tl!("Remove this stroke")).clicked() {
                 let mut all = strokes.clone();
                 all.remove(i);
                 set(app, json!({"strokes": all}));

@@ -264,7 +264,7 @@ fn doing(app: &RustGisApp) -> String {
     let last = messages.iter().rev().take_while(|e| !matches!(e, Entry::User(_))).find(|e| matches!(e, Entry::Tool { .. }));
     match last {
         Some(Entry::Tool { name, summary, error, .. }) if app.assistant.waiting() => {
-            let step = format!("{} {}", if *error { "✗" } else { "✓" }, plain(app, name, summary));
+            let step = format!("{} {}", if *error { "✖" } else { "✔" }, plain(app, name, summary));
             i18n::fmt("{step} · thinking…", &[("step", &step)])
         }
         _ if app.assistant.waiting() => tl!("Thinking…").to_string(),
@@ -427,7 +427,7 @@ fn messages(app: &RustGisApp, ui: &mut Ui, t: &Tokens) {
                 ui.add_space(4.0);
             }
             Entry::Tool { name, summary, result, error } => {
-                let (mark, ink) = if *error { ("✗", t.red) } else { ("✓", t.green) };
+                let (mark, ink) = if *error { ("✖", t.red) } else { ("✔", t.green) };
                 let head = RichText::new(i18n::display(&format!("{mark} {}", plain(app, name, summary)))).size(14.0).color(ink);
                 egui::CollapsingHeader::new(head).id_salt(("touch_assistant_tool", i)).show(ui, |ui| {
                     ui.label(RichText::new(summary).monospace().small());
@@ -1043,7 +1043,7 @@ mod tests {
         let logical = tl_raw!("Add PostGIS Layer").to_string();
         let words = plain(&held.app, "run_command", "pg.addLayer {}");
         let line = |step: &str| i18n::fmt("{step} · thinking…", &[("step", step)]);
-        let (once, twice) = (line(&format!("✓ {words}")), line(&format!("✓ {}", i18n::display(&words))));
+        let (once, twice) = (line(&format!("✔ {words}")), line(&format!("✔ {}", i18n::display(&words))));
         i18n::set_current(before);
         assert_eq!(words, logical);
         assert!(!words.is_ascii() && words.contains("PostGIS"), "{words}");

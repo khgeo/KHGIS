@@ -245,7 +245,7 @@ fn body(app: &mut RustGisApp, ui: &mut Ui) {
                     if ui.add_enabled(i > 0, egui::Button::new("▲").small()).clicked() {
                         up = Some(i);
                     }
-                    if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                    if ui.small_button("×").on_hover_text(tl!("Remove")).clicked() {
                         gone = Some(i);
                     }
                 });

@@ -593,7 +593,7 @@ impl Session {
             }
             Some("tool_call_update") if s("status") == "failed" => {
                 let title = self.tool_title(&s("toolCallId"));
-                vec![Event::Tool(format!("{title} ✗"))]
+                vec![Event::Tool(format!("{title} ✖"))]
             }
             Some("plan") => {
                 let entries = u.get("entries").and_then(Value::as_array).into_iter().flatten();

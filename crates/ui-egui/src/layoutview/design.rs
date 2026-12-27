@@ -1023,7 +1023,7 @@ fn effects(app: &mut RustGisApp, ui: &mut Ui, look: &Look, frame: bool, set: &dy
             color_of(app, ui, x.color, "light", "color", tl!("Color"));
             for (k, v, range, (sign, unit)) in [
                 ("strength", x.strength, 0.0..=100.0, ("", "%")),
-                ("size", x.size, 0.0..=100.0, ("⌀", "")),
+                ("size", x.size, 0.0..=100.0, ("Ø", "")),
                 ("angle", x.angle, 0.0..=360.0, ("∠", "°")),
             ] {
                 if (k != "angle" || x.kind == LightKind::Atmosphere)
