@@ -92,7 +92,7 @@ impl Eye {
         let [cx, cy] = [self.size[0] / 2.0, self.size[1] / 2.0];
         match self.scale {
             Some(s) => Some([cx + x * s, cy - y * s, -z]),
-            None => (z > NEAREST).then(|| [cx + self.focal * x / z, cy - self.focal * y / z, 1.0 / z]),
+            None => (z > NEAREST).then_some([cx + self.focal * x / z, cy - self.focal * y / z, 1.0 / z]),
         }
     }
 
@@ -382,7 +382,7 @@ mod tests {
         for flat in [false, true] {
             let eye = Camera { flat, ..Camera::default() }.over(400.0, 300.0);
             let shot = Shot::take(&s, &eye, &|_| [200, 200, 200]);
-            assert!(shot.rgba.chunks_exact(4).filter(|p| p[3] > 0).count() > 5000);
+            assert!(shot.rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() > 5000);
             // Of twelve edges three meet at the far corner below, out of sight.
             let seen = s.edges.iter().filter(|e| {
                 let (a, b) = (s.p(e.0), s.p(e.1));
