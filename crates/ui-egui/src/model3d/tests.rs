@@ -478,7 +478,7 @@ fn a_file_dropped_on_the_tab_stands_in_the_model() {
     let mut app = empty();
     crate::doctabs::open(&mut app, crate::doctabs::Doc::Model3d);
     assert!(takes(&app, "Chair.GLB") && !takes(&app, "a.csv"));
-    let b = share::glb(&tools::house(), "x");
+    let b = share::glb(&tools::house(), "x", share::LINEAR);
     open_file(&mut app, "dir/My house.glb", &b).unwrap();
     let m = app.ui.model3d.model().unwrap();
     assert_eq!((m.parts.len(), m.designs[&0].name.as_str()), (1, "My house"));

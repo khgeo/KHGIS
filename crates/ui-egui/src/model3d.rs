@@ -633,11 +633,11 @@ fn to_map(app: &mut RustGisApp) -> Result<(), String> {
     // The layer stands a model with its middle on its point.
     let [east, north] = degrees(origin[1]);
     let at = [origin[0] + (lo[0] + hi[0]) / 2.0 / east, origin[1] + (lo[1] + hi[1]) / 2.0 / north];
-    let data = base64::engine::general_purpose::STANDARD.encode(share::glb(&s, &name));
+    let data = base64::engine::general_purpose::STANDARD.encode(share::glb(&s, &name, 1.0));
     app.run("layer.modelLayer", json!({"name": format!("{name} 3D"), "data": data, "modelName": name, "at": at}))?;
     // Near enough to see it, and tilted.
     let far = dist(lo, hi).max(20.0) * 1.6;
-    let _ = app.run("map.goToXY", json!({"lon": at[0], "lat": at[1], "scale": (far * 8.0).max(300.0).round()}));
+    let _ = app.run("map.goToXY", json!({"lon": at[0], "lat": at[1], "scale": (far * 4.0).max(300.0).round()}));
     let _ = app.run("map.setPitch", json!({"pitch": 55}));
     crate::doctabs::leave(app);
     Ok(())
@@ -693,7 +693,7 @@ fn send(app: &mut RustGisApp, to: To) -> Result<(), String> {
             let png = picture(app, 2400, 1500)?;
             save(app, &format!("{file}.png"), "png", tl!("3D Model"), png);
         }
-        To::Glb => save(app, &format!("{file}.glb"), "glb", tl!("3D Model"), share::glb(&s, &name)),
+        To::Glb => save(app, &format!("{file}.glb"), "glb", tl!("3D Model"), share::glb(&s, &name, share::LINEAR)),
         To::Stl => save(app, &format!("{file}.stl"), "stl", tl!("3D Model"), share::stl(&s)),
         To::Obj => {
             let (o, m) = share::obj(&s, &file);

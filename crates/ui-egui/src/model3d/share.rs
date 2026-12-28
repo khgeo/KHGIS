@@ -82,8 +82,11 @@ fn material_name(paint: u32) -> String {
         .map_or_else(|| if paint == 0 { "Plain".into() } else { format!("Colour {:06X}", paint & 0xff_ffff) }, |s| s.name.to_string())
 }
 
+/// The power that makes glTF's linear colours; the map takes them as they are seen, a power of 1.
+pub(crate) const LINEAR: f32 = 2.2;
+
 /// A binary glTF, its materials' patterns in it. (Its up is y and its north is away, as glTF has.)
-pub(crate) fn glb(s: &Solid, name: &str) -> Vec<u8> {
+pub(crate) fn glb(s: &Solid, name: &str, gamma: f32) -> Vec<u8> {
     let mut bin: Vec<u8> = Vec::new();
     let (mut views, mut accessors, mut prims, mut materials, mut images, mut textures) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -120,8 +123,7 @@ pub(crate) fn glb(s: &Solid, name: &str) -> Vec<u8> {
             look["baseColorTexture"] = json!({"index": textures.len() - 1});
             look["baseColorFactor"] = json!([1.0, 1.0, 1.0, solid]);
         } else {
-            // (glTF's colours are linear.)
-            let c = stuff::color(b.paint).map(|v| (f32::from(v) / 255.0).powf(2.2));
+            let c = stuff::color(b.paint).map(|v| (f32::from(v) / 255.0).powf(gamma));
             look["baseColorFactor"] = json!([c[0], c[1], c[2], solid]);
         }
         let mut m = json!({"name": material_name(b.paint), "pbrMetallicRoughness": look, "doubleSided": true});
@@ -256,7 +258,7 @@ mod tests {
         }
         let volume = |s: &Solid| s.volume(&s.faces.keys().copied().collect()).unwrap();
         let v = volume(&s);
-        let b = glb(&s, "House");
+        let b = glb(&s, "House", LINEAR);
         let (mesh, report) = mesh3d::read(&b, None).unwrap();
         assert!(report.textures_drawn > 0 && (mesh.height() - 6.4).abs() < 1e-3, "{report:?} {}", mesh.height());
         // Its triangles all look outward: they add up to the same room.
