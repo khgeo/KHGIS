@@ -200,9 +200,19 @@ impl PartialEq for Detail {
     }
 }
 
+/// A name for what some bytes hold: the same for the same.
 fn name_of(b: &[u8]) -> String {
-    use sha2::Digest as _;
-    sha2::Sha256::digest(b).iter().take(12).map(|v| format!("{v:02x}")).collect()
+    let (mut p, mut q) = (0xcbf2_9ce4_8422_2325_u64 ^ b.len() as u64, 0x9e37_79b9_7f4a_7c15_u64);
+    for c in b.chunks(8) {
+        let mut w = [0u8; 8];
+        w[..c.len()].copy_from_slice(c);
+        let w = u64::from_le_bytes(w);
+        p = (p ^ w).wrapping_mul(0x0000_0100_0000_01b3).rotate_left(29);
+        q = (q.rotate_left(23) ^ w).wrapping_mul(0xff51_afd7_ed55_8ccd);
+        q ^= q >> 32;
+    }
+    p ^= p >> 31;
+    format!("{p:016x}{q:016x}")
 }
 
 fn packed(b: &[u8]) -> String {
