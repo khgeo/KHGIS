@@ -862,6 +862,7 @@ polygon layer, to true size, and already raised when the layer has an **Extrusio
 | Move | M | What is picked, or the edge or face dragged: raise the line along a flat roof and it is a gable. With Alt or Ctrl, a copy |
 | Rotate, Scale | Q, S | About a middle; by a grip |
 | Wall | W | From corner to corner, 3 m high and 20 cm thick. The first corner again closes a room; Enter or a double-click ends it |
+| Building | N | A long building of rooms, with doors, windows, a corridor and the roof chosen under Roof: its front from end to end. `40,9` is its length and depth, `3s` its floors |
 | Roof | U | A click on a level face, such as the top of the walls: gable, hip, pyramid, shed, flat with a parapet, or Khmer in tiers |
 | Stairs | J | From their foot to their head; the steps are worked out |
 | Insert | I | Doors and windows in a wall, columns, a fence, a water jar, trees and palms, a person, a car |
@@ -895,8 +896,13 @@ sun and section, and **Play the Views** goes from one to the next.
 
 **Send to ▾** stands the model on the map as a layer of its own, puts a picture of it on a layout, in the Document or on a
 slide, and saves PNG, glTF, OBJ and STL. The map's ground can't be dug, so a pond is a level patch there. SketchUp's own
-`.skp` can't be read or written: use glTF or OBJ between the two. **＋ › Add a 3D File…**, or a drop on the tab, puts a
-`.glb` or `.obj` in the model, up to 12,000 triangles.
+`.skp` can't be read or written: use glTF or OBJ between the two.
+
+**＋ › Add a 3D File…**, or a drop on the tab, brings in a `.glb` or `.obj` of up to 600,000 triangles, its pictures
+kept. Each thing in the file can be moved, turned, copied, deleted and painted over (**No Material** brings back what it
+came with). The right button's menu goes further: **Take Apart** gives each separate building, tree or window on its
+own, and **Make Faces of It** turns what is plain, such as walls, into faces to push and pull, up to 8,000 triangles at a
+time; what has pictures stays as it is. Large models turn more coarsely while they move.
 
 ## Metro maps
 

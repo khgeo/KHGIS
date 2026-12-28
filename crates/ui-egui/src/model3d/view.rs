@@ -7,6 +7,7 @@ use egui::{
 };
 
 use super::build::{self, Kit, Top, What};
+use super::detail::Seen;
 use super::eye::{Camera, Eye, Scene, Shot, Sun};
 use super::land;
 use super::model::{Cut, Hour, Land, World};
@@ -46,7 +47,8 @@ struct Made {
     sun: Option<Hour>,
     cut: Option<Cut>,
     ground: bool,
-    coarse: bool,
+    /// How many times coarser than the screen.
+    coarse: u8,
 }
 
 #[derive(Default)]
@@ -54,6 +56,8 @@ pub(crate) struct Drawn {
     of: Option<Made>,
     world: World,
     image: Option<egui::TextureHandle>,
+    /// The picture's depths, by which what isn't faces is met.
+    shot: Option<(Shot, Eye)>,
     /// The lines in sight: from, to, and how they are drawn.
     pub lines: Vec<([Pos2; 2], Line)>,
     /// Seconds the last fine picture took.
@@ -100,7 +104,7 @@ pub(crate) fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.separator();
         let st = &mut app.ui.model3d;
         for (i, (tool, icon, name, tip, key)) in TOOLS.into_iter().enumerate() {
-            if matches!(i, 1 | 5 | 10 | 15 | 18) {
+            if matches!(i, 1 | 5 | 10 | 16 | 19) {
                 ui.separator();
             }
             let on = st.tool == tool;
@@ -358,7 +362,7 @@ fn section(st: &mut State, ui: &mut Ui) {
         st.cut = None;
     }
     let w = st.world();
-    let b = w.solid.bounds(&w.solid.used()).unwrap_or([[0.0; 3], [1.0; 3]]);
+    let b = w.bounds().unwrap_or([[0.0; 3], [1.0; 3]]);
     for (axis, name) in [(1, "East-West"), (0, "North-South"), (2, "Level (Floor Plan)")] {
         let on = st.cut.is_some_and(|c| c.axis == axis);
         if ui.selectable_label(on, tl!(name)).clicked() && !on {
@@ -494,9 +498,14 @@ pub(crate) fn about(st: &mut State) -> String {
             if n > 1 {
                 out += &format!(", {n}×");
             }
-            out + &size(w.solid.bounds(&points_of(&w, of)))
+            let n = w.looks.iter().filter(|l| l.part == Some(k)).map(|l| l.detail.tris.len()).sum::<usize>();
+            if n > 0 {
+                out += ", ";
+                out += &fmt("{n} triangles", &[("n", &n.to_string())]);
+            }
+            out + &size(w.bounds_of(of))
         }
-        (n, 0, 0) => fmt("{n} things", &[("n", &n.to_string())]) + &size(w.solid.bounds(&points_of(&w, of))),
+        (n, 0, 0) => fmt("{n} things", &[("n", &n.to_string())]) + &size(w.bounds_of(of)),
         (0, 0, 1) => of.edges.iter().map(|e| fmt("Edge: {n}", &[("n", &metres(dist(s.p(e.0), s.p(e.1))))])).collect(),
         (0, 1, _) => of.faces.iter().map(|f| fmt("Face: {n}", &[("n", &area(s.area(*f)))])).collect(),
         (0, 0, n) => fmt("{n} edges", &[("n", &n.to_string())]),
@@ -511,18 +520,25 @@ pub(crate) fn about(st: &mut State) -> String {
     }
 }
 
-/// The points of what is picked, its parts' too.
-fn points_of(w: &World, of: &Picked) -> BTreeSet<u32> {
-    let mut out = of.points(&w.own);
-    out.extend(w.edges_of(&of.parts).into_iter().flat_map(|e| [e.0, e.1]));
-    out
-}
-
 // ----------------------------------------------------------------------------------- the canvas
 
 /// The picture's place, with its corner taken off.
 fn local(rect: Rect, p: Pos2) -> [f64; 2] {
     [f64::from(p.x - rect.min.x), f64::from(p.y - rect.min.y)]
+}
+
+fn xy_pos(rect: Rect, [x, y]: [f64; 2]) -> Pos2 {
+    rect.min + vec2(x as f32, y as f32)
+}
+
+/// What isn't faces, where it is seen in the last picture: whose, its skin, and the place. Not what
+/// is being moved.
+fn look_at(st: &State, eye: &Eye, [x, y]: [f64; 2]) -> Option<(Option<usize>, u16, V3)> {
+    let (shot, with) = st.drawn.shot.as_ref()?;
+    let hit = shot.over(with, x * with.size[0] / eye.size[0], y * with.size[1] / eye.size[1])?;
+    let moved = matches!((&st.act, hit.0),
+        (Some(Act::Move { of, .. } | Act::Rotate { of, .. } | Act::Scale { of, .. }), Some(k)) if of.parts.contains(&k));
+    (!moved).then_some(hit)
 }
 
 fn eye_of(st: &State, w: f64, h: f64) -> Eye {
@@ -542,7 +558,7 @@ pub(crate) fn canvas(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     let w = st.world();
     if st.fit {
         st.fit = false;
-        let b = w.solid.bounds(&w.solid.used()).unwrap_or([[0.0, 0.0, 0.0], [14.0, 10.0, 4.0]]);
+        let b = w.bounds().unwrap_or([[0.0, 0.0, 0.0], [14.0, 10.0, 4.0]]);
         st.camera.fit(b, size[0], size[1]);
     }
     fly(st, ui, &r);
@@ -565,7 +581,16 @@ pub(crate) fn canvas(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
         let from = st.act.as_ref().and_then(Act::from);
         let ways = st.ways();
         let xy = local(rect, p);
-        let mut q = tools::snap(&w.solid, &eye, xy, from, &ways, st.lock, &through)?;
+        let look = look_at(st, &eye, xy);
+        let snap = tools::snap(&w.solid, &eye, xy, from, &ways, st.lock, &through);
+        let far = |p: V3| dot(sub(p, eye.at), eye.fore);
+        // What isn't faces is met where it is seen.
+        if let Some((part, _, p)) = look
+            && snap.is_none_or(|q| matches!(q.kind, Kind::Face | Kind::Ground) && far(p) < far(q.p) + 0.02)
+        {
+            return Some((xy_pos(rect, xy), Snap { p, kind: Kind::Face, face: None, part }));
+        }
+        let mut q = snap?;
         // Ground that isn't level is met where it lies.
         if q.kind == Kind::Ground
             && let Some(g) = land::meet(st.lands.here.as_ref().map(|h| &h.1), &eye, xy[0], xy[1])
@@ -662,7 +687,8 @@ fn look_around(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect) {
         let k = far / c.far;
         let [x, y] = local(rect, p);
         // What is under the pointer stays there.
-        let on = st.world().solid.hit(&eye, x, y, &BTreeSet::new()).map(|h| h.1);
+        let on = look_at(st, &eye, [x, y]).map(|l| l.2);
+        let on = on.or_else(|| st.world().solid.hit(&eye, x, y, &BTreeSet::new()).map(|h| h.1));
         let on = on.or_else(|| eye.meet(x, y, &Plane::new([0.0; 3], UP)).filter(|p| dist(*p, c.target) < c.far * 6.0));
         let on = on.or_else(|| eye.meet(x, y, &Plane::new(c.target, eye.fore)));
         if let Some(on) = on {
@@ -709,7 +735,8 @@ fn fly(st: &mut State, ui: &Ui, r: &egui::Response) {
 const EYES: f64 = 1.6;
 
 /// The floor under a place that can be stepped on from where one stands.
-fn floor(s: &Solid, g: Option<&super::eye::Ground>, at: V3) -> f64 {
+fn floor(w: &World, g: Option<&super::eye::Ground>, at: V3) -> f64 {
+    let s = &w.solid;
     let ground = g.and_then(|g| g.z(at[0], at[1])).unwrap_or(0.0);
     let reach = at[2] - EYES + 0.6;
     let on = |k: &u32| {
@@ -717,7 +744,7 @@ fn floor(s: &Solid, g: Option<&super::eye::Ground>, at: V3) -> f64 {
         let z = p.at[2] - (p.n[0] * (at[0] - p.at[0]) + p.n[1] * (at[1] - p.at[1])) / p.n[2];
         (z <= reach && s.covers(*k, &p, [at[0], at[1], z])).then_some(z)
     };
-    let floors = s.faces.keys().filter_map(on);
+    let floors = s.faces.keys().filter_map(on).chain(w.looks.iter().filter_map(|l| l.floor(at[0], at[1], reach)));
     floors.fold(if ground <= reach { ground } else { f64::NEG_INFINITY }, f64::max)
 }
 
@@ -728,7 +755,7 @@ pub(crate) fn stand_up(st: &mut State) {
     let back = c.far.min(c.target[2].abs() * 2.0 + 14.0);
     let mut eye = add(c.target, mul([c.round.cos(), c.round.sin(), 0.0], back));
     eye[2] = EYES + 0.5;
-    let z = floor(&w.solid, st.lands.here.as_ref().map(|h| &h.1), eye);
+    let z = floor(&w, st.lands.here.as_ref().map(|h| &h.1), eye);
     eye[2] = if z.is_finite() { z } else { 0.0 } + EYES;
     st.camera = Camera { target: eye, round: c.round, above: 0.0, far: 0.5, flat: false };
     st.camera.target = sub(eye, mul(st.camera.away(), st.camera.far));
@@ -765,7 +792,7 @@ fn walk(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect) {
     let step = ahead * dt * 4.0 + if r.hovered() { wheel * 0.01 } else { 0.0 };
     let to = add(eye, mul([c.round.cos(), c.round.sin(), 0.0], -step));
     let w = st.world();
-    let z = floor(&w.solid, st.lands.here.as_ref().map(|h| &h.1), to);
+    let z = floor(&w, st.lands.here.as_ref().map(|h| &h.1), to);
     if z.is_finite() {
         eye = to;
         // Up and down steps smoothly.
@@ -800,6 +827,46 @@ fn menu(st: &mut State, r: &egui::Response) {
         if ui.add_enabled(!st.picked.parts.is_empty() && whole, egui::Button::new(tl!("Explode"))).clicked() {
             st.explode();
             ui.close();
+        }
+        let fine = |k: &usize| st.model().and_then(|m| m.designs.get(&m.parts.get(*k)?.of)).is_some_and(|d| !d.looks.is_empty());
+        if whole && st.picked.parts.iter().any(fine) {
+            if ui.button(tl!("Take Apart")).on_hover_text(tl!("Into the separate things it is of: each building, tree or window")).clicked()
+            {
+                let of = std::mem::take(&mut st.picked.parts);
+                let mut made = BTreeSet::new();
+                st.change(|m| made = super::detail::take_apart(m, &of));
+                let n = made.len();
+                // (So many boxes would hide them.)
+                st.picked.parts = if n == 0 {
+                    of
+                } else if n > 80 {
+                    BTreeSet::new()
+                } else {
+                    made
+                };
+                let words = if n == 0 { tl!("It is all one piece.").to_string() } else { fmt("{n} things", &[("n", &n.to_string())]) };
+                st.say(ui.ctx(), &words);
+                ui.close();
+            }
+            if one
+                && ui
+                    .button(tl!("Make Faces of It"))
+                    .on_hover_text(tl!("What is plain of it, such as walls, to push and pull; what has pictures stays as it is"))
+                    .clicked()
+            {
+                let k = st.picked.parts.first().copied().unwrap_or_default();
+                let mut r = Ok(0);
+                st.change(|m| r = super::detail::to_faces(m, k));
+                match r {
+                    Ok(n) => {
+                        st.enter(Some(k));
+                        st.tool = Tool::Select;
+                        st.say(ui.ctx(), &fmt("{n} faces", &[("n", &n.to_string())]));
+                    }
+                    Err(e) => st.say(ui.ctx(), tl!(e)),
+                }
+                ui.close();
+            }
         }
         if ui
             .add_enabled(!st.picked.parts.is_empty() && whole, egui::Button::new(tl!("Make Unique")))
@@ -919,7 +986,15 @@ fn stroke(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &S
         ui.ctx().request_repaint();
     };
     if st.tool == Tool::Eraser {
-        let Some((e, _)) = tools::edge_at(&w.solid, eye, x, y, 7.0) else { return };
+        let Some((e, _)) = tools::edge_at(&w.solid, eye, x, y, 7.0) else {
+            if let Some(k) = q.part.filter(|_| within.is_none()) {
+                begin(st);
+                st.models[at].remove(None, &Picked { parts: [k].into(), ..Picked::default() });
+                // (What was seen there isn't any more.)
+                st.drawn.shot = None;
+            }
+            return;
+        };
         match w.point_of(e.0) {
             None => {
                 begin(st);
@@ -933,8 +1008,26 @@ fn stroke(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &S
         }
         return;
     }
-    let Some(face) = q.face else { return };
     let paint = st.paint;
+    let Some(face) = q.face else {
+        let Some((part, skin, _)) = look_at(st, eye, [x, y]) else { return };
+        let Some(of) = part.or(within).and_then(|k| st.models[at].parts.get(k)).map(|p| p.of) else { return };
+        let on = |l: &&mut super::detail::Look| {
+            l.detail.as_ref().is_some_and(|d| d.set.skins.len() > usize::from(skin)) && l.repaint.get(&skin).copied().unwrap_or(0) != paint
+        };
+        if st.models[at].designs.get_mut(&of).is_some_and(|d| d.looks.iter_mut().any(|l| on(&l))) {
+            begin(st);
+            for l in st.models[at].designs.get_mut(&of).into_iter().flat_map(|d| &mut d.looks) {
+                // (With no material it is as it came.)
+                if paint == 0 {
+                    l.repaint.remove(&skin)
+                } else {
+                    l.repaint.insert(skin, paint)
+                };
+            }
+        }
+        return;
+    };
     let was = w.solid.faces.get(&face).map_or(0, |f| f.paint);
     if was == paint {
         return;
@@ -972,7 +1065,7 @@ fn begin(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &Sn
         let whose = match (edge, q.face) {
             (Some(e), _) => w.point_of(e.0),
             (None, Some(f)) => w.face_of(f),
-            _ => return None,
+            _ => q.part.map(Some),
         };
         let mut of = Picked::default();
         match (whose, edge, q.face) {
@@ -1022,6 +1115,11 @@ fn begin(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &Sn
             let [high, thick] = st.wall.unwrap_or([3.0, 0.2]);
             Act::Build { what: What::Wall { path: vec![q.p], to: q.p, closed: false, high, thick }, typed: false }
         }
+        Tool::Building => {
+            let what =
+                What::Building { from: q.p, to: q.p, inward: [0.0, 1.0, 0.0], deep: 9.0, floors: st.floors.unwrap_or(2), top: st.top };
+            Act::Build { what, typed: false }
+        }
         Tool::Stairs => Act::Build { what: What::Stairs { from: q.p, to: q.p, high: 3.0, wide: 1.2 }, typed: false },
         Tool::Roof => {
             let ring = q.face.and_then(|f| build::under_roof(s, f));
@@ -1052,7 +1150,7 @@ fn begin(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &Sn
                 st.picked = whole(under()?);
                 return None;
             }
-            let b = s.bounds(&points_of(w, &st.picked))?;
+            let b = w.bounds_of(&st.picked)?;
             let near = |p: V3| eye.see(p).map_or(f64::INFINITY, |q| (q[0] - x).hypot(q[1] - y));
             let grip = tools::grips(b).into_iter().filter(|g| near(g.0) < 12.0).min_by(|a, b| near(a.0).total_cmp(&near(b.0)));
             let Some((grip, base, ways)) = grip else {
@@ -1103,6 +1201,25 @@ fn select(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect, eye: &Eye, w:
         if st.within.is_none() {
             new.parts = parts.into_iter().filter(|(_, (n, all))| if whole { n == all } else { *n > 0 }).map(|p| p.0).collect();
         }
+        if st.within.is_none() {
+            // A look by its box.
+            for l in &w.looks {
+                let Some(k) = l.part else { continue };
+                let c: Vec<[V3; 2]> = {
+                    let c = l.corners();
+                    (0..8)
+                        .flat_map(|k| (0..3).filter(move |i| (k >> i) & 1 == 0).map(move |i| [k, k | 1 << i]))
+                        .map(|e| e.map(|k| c[k]))
+                        .collect()
+                };
+                let hit = if whole { c.iter().all(|e| on(e[0], e[1])) } else { c.iter().any(|e| on(e[0], e[1])) };
+                if hit {
+                    new.parts.insert(k);
+                } else if whole {
+                    new.parts.remove(&k);
+                }
+            }
+        }
         let has = |f: &solid::Face| {
             let mut e = f.rings.iter().flat_map(|r| (0..r.len()).map(|i| edge(r[i], r[(i + 1) % r.len()]))).map(|e| new.edges.contains(&e));
             if whole { e.all(|v| v) } else { e.any(|v| v) }
@@ -1126,6 +1243,7 @@ fn select(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect, eye: &Eye, w:
             match q.face.map(|f| (f, w.face_of(f))) {
                 Some((_, Some(Some(k)))) if st.within.is_none() => st.picked.parts = [k].into(),
                 Some((f, None)) => st.picked.faces = [f].into(),
+                None if st.within.is_none() => st.picked.parts.extend(q.part),
                 _ => {}
             }
         }
@@ -1135,13 +1253,19 @@ fn select(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect, eye: &Eye, w:
     let hit = q.and_then(|(p, q)| {
         let [x, y] = local(rect, *p);
         let e = tools::edge_at(s, eye, x, y, 6.0).map(|e| e.0);
-        let whose = e.map(|e| w.point_of(e.0)).or_else(|| q.face.map(|f| w.face_of(f)))?;
+        let whose = e.map(|e| w.point_of(e.0)).or_else(|| q.face.map(|f| w.face_of(f)));
+        let whose = whose.or_else(|| q.part.map(|k| Some(Some(k))))?;
         Some((e, q.face, whose))
     });
     match hit {
         Some((_, _, Some(Some(k)))) if st.within.is_none() => {
             if r.double_clicked() {
-                return st.enter(Some(k));
+                // What has no faces has nothing to change inside.
+                if st.model().and_then(|m| m.designs.get(&m.parts.get(k)?.of)).is_some_and(|d| d.solid.faces.is_empty()) {
+                    st.say(ui.ctx(), tl!("This came with its pictures on: the right button takes it apart or makes faces of it."));
+                } else {
+                    return st.enter(Some(k));
+                }
             }
             new.parts.insert(k);
         }
@@ -1184,9 +1308,10 @@ fn select(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect, eye: &Eye, w:
 // ----------------------------------------------------------------------------------- the picture
 
 /// How the model is lit and stood on, for a picture.
-fn taken(st: &State, s: &Solid, eye: &Eye, paint: super::eye::Paint<'_>, sun: Option<&Sun>) -> Shot {
+fn taken(st: &State, w: &World, eye: &Eye, paint: super::eye::Paint<'_>, sun: Option<&Sun>, within: bool) -> Shot {
     let ground = st.lands.here.as_ref().map(|h| &h.1);
-    Shot::take(&Scene { solid: s, paint, ground, sun }, eye)
+    let look = |l: &Seen| (within && l.part.is_some()).then_some(FADED);
+    Shot::take(&Scene { solid: &w.solid, paint, ground, sun, bounds: w.bounds(), looks: &w.looks, look: &look }, eye)
 }
 
 /// The model as it is, or as the act under way would make it.
@@ -1213,16 +1338,19 @@ fn picture(st: &mut State, ui: &Ui, rect: Rect, q: Option<&Snap>) {
         sun: st.sun,
         cut: st.cut,
         ground: st.lands.here.is_some(),
-        coarse: false,
+        coarse: 1,
     };
     let was = st.drawn.of.as_ref();
     // While something moves, a slow picture is made coarser; then it is made again in full.
     let moves = was.is_some_and(|d| d.camera != of.camera || d.act != of.act || d.sun != of.sun || d.cut != of.cut);
-    of.coarse = st.drawn.took > SLOW
-        && (moves || was.is_some_and(|d| *d == Made { coarse: true, ..of.clone() }) && ui.input(|i| i.pointer.any_down()));
+    let by = if st.drawn.took > SLOW * 4.0 { 3 } else { 2 };
+    if st.drawn.took > SLOW && (moves || was.is_some_and(|d| *d == Made { coarse: by, ..of.clone() }) && ui.input(|i| i.pointer.any_down()))
+    {
+        of.coarse = by;
+    }
     if st.drawn.of.as_ref() != Some(&of) {
         make(st, ui, rect, of, w);
-    } else if st.drawn.of.as_ref().is_some_and(|d| d.coarse) {
+    } else if st.drawn.of.as_ref().is_some_and(|d| d.coarse > 1) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
     }
     let eye = eye_of(st, size[0] as f64, size[1] as f64);
@@ -1275,8 +1403,7 @@ fn make(st: &mut State, ui: &Ui, rect: Rect, of: Made, now: std::sync::Arc<World
         }
         _ => World::clone(&now),
     };
-    let s = &world.solid;
-    let k = if of.coarse { 0.5 } else { 1.0 };
+    let k = 1.0 / f64::from(of.coarse);
     let eye = eye_of(st, (of.size[0] as f64 * k).floor(), (of.size[1] as f64 * k).floor());
     let paint = |id: u32, paint: u32| {
         let whose = world.face_of(id);
@@ -1297,21 +1424,22 @@ fn make(st: &mut State, ui: &Ui, rect: Rect, of: Made, now: std::sync::Arc<World
     if let Some((h, to)) = sun {
         let key = (of.version, of.at, of.within, h);
         if st.drawn.sun.as_ref().is_none_or(|d| d.0 != key) {
-            st.drawn.sun = Some((key, land::shine(&now.solid, to)));
+            st.drawn.sun = Some((key, land::shine(&now, to)));
         }
     } else {
         st.drawn.sun = None;
     }
-    let shot = taken(st, s, &eye, &paint, st.drawn.sun.as_ref().map(|d| &d.1));
+    let shot = taken(st, &world, &eye, &paint, st.drawn.sun.as_ref().map(|d| &d.1), of.within.is_some());
     let image = egui::ColorImage::from_rgba_unmultiplied([shot.w, shot.h], &shot.rgba);
     match &mut st.drawn.image {
         Some(i) => i.set(image, egui::TextureOptions::LINEAR),
         None => st.drawn.image = Some(ui.ctx().load_texture("model3d", image, egui::TextureOptions::LINEAR)),
     }
     let mut lines = lines(&world, &eye, &shot, &of.picked, of.within, of.ground);
-    if of.coarse {
+    if of.coarse > 1 {
+        let by = [of.size[0] as f32 / shot.w.max(1) as f32, of.size[1] as f32 / shot.h.max(1) as f32];
         for (l, _) in &mut lines {
-            *l = l.map(|q| pos2(q.x * 2.0, q.y * 2.0));
+            *l = l.map(|q| pos2(q.x * by[0], q.y * by[1]));
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
     } else {
@@ -1320,6 +1448,7 @@ fn make(st: &mut State, ui: &Ui, rect: Rect, of: Made, now: std::sync::Arc<World
     let _ = rect;
     st.drawn.lines = lines;
     st.drawn.world = world;
+    st.drawn.shot = Some((shot, eye));
     st.drawn.of = Some(of);
 }
 
@@ -1397,8 +1526,17 @@ fn lines(w: &World, eye: &Eye, shot: &Shot, picked: &Picked, within: Option<usiz
         put(a, b, kind);
     }
     for k in &picked.parts {
-        let points = w.edges_of(&[*k].into()).into_iter().flat_map(|e| [e.0, e.1]).collect();
-        for [a, b] in s.bounds(&points).map(box_edges).unwrap_or_default() {
+        // One look alone by its own box, turned as it is.
+        let mut looks = w.looks.iter().filter(|l| l.part == Some(*k));
+        let points: BTreeSet<u32> = w.edges_of(&[*k].into()).into_iter().flat_map(|e| [e.0, e.1]).collect();
+        if let (Some(l), None, true) = (looks.next(), looks.next(), points.is_empty()) {
+            let c = l.corners();
+            for i in (0..8).flat_map(|k| (0..3).filter(move |i| (k >> i) & 1 == 0).map(move |i| [k, k | 1 << i])) {
+                put(c[i[0]], c[i[1]], Line::Picked);
+            }
+            continue;
+        }
+        for [a, b] in w.bounds_of(&Picked { parts: [*k].into(), ..Picked::default() }).map(box_edges).unwrap_or_default() {
             put(a, b, Line::Picked);
         }
     }
@@ -1411,8 +1549,8 @@ pub(crate) fn photo(st: &mut State, w: usize, h: usize) -> Result<Vec<u8>, Strin
     // Looked at from as far, with what is beside it as the picture is wide.
     let eye = eye_of(st, w as f64, h as f64);
     let origin = st.model().and_then(|m| m.origin).unwrap_or(land::HOME);
-    let sun = st.sun.map(|h| land::to_sun(origin, h)).filter(|to| to[2] > 0.0).map(|to| land::shine(&world.solid, to));
-    let shot = taken(st, &world.solid, &eye, &|_, p| (p, None), sun.as_ref());
+    let sun = st.sun.map(|h| land::to_sun(origin, h)).filter(|to| to[2] > 0.0).map(|to| land::shine(&world, to));
+    let shot = taken(st, &world, &eye, &|_, p| (p, None), sun.as_ref(), false);
     let line = eye.horizon().unwrap_or(if eye.fore[2] < -0.02 { 0.0 } else { h as f64 }).clamp(0.0, h as f64);
     let mut out = vec![255u8; w * h * 4];
     for y in 0..h {
@@ -1491,7 +1629,7 @@ fn marks(st: &mut State, ui: &Ui, rect: Rect, eye: &Eye, q: Option<&(Pos2, Snap)
                 }
             }
         }
-        Some(Act::Build { what: What::Stairs { from, to: end, .. }, .. }) if st.act.is_some() => {
+        Some(Act::Build { what: What::Stairs { from, to: end, .. } | What::Building { from, to: end, .. }, .. }) if st.act.is_some() => {
             if let Some(l) = line(*from, *end) {
                 p.line_segment(l, Stroke::new(1.6, BLUE));
             }
@@ -1517,7 +1655,7 @@ fn marks(st: &mut State, ui: &Ui, rect: Rect, eye: &Eye, q: Option<&(Pos2, Snap)
     }
     if st.tool == Tool::Scale {
         let shown = &st.drawn.world;
-        if let Some(b) = shown.solid.bounds(&points_of(shown, &st.picked)) {
+        if let Some(b) = shown.bounds_of(&st.picked) {
             for (g, _, ways) in tools::grips(b) {
                 if let Some(c) = to(g) {
                     let near = q.is_some_and(|q| q.0.distance(c) < 12.0);

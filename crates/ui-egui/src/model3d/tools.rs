@@ -28,6 +28,7 @@ pub(crate) enum Tool {
     Stairs,
     Insert,
     Dig,
+    Building,
     Orbit,
     Pan,
     Walk,
@@ -81,6 +82,8 @@ pub(crate) struct Snap {
     pub kind: Kind,
     /// The face under the pointer.
     pub face: Option<u32>,
+    /// The part whose look is, where that is no face.
+    pub part: Option<usize>,
 }
 
 impl Snap {
@@ -136,9 +139,9 @@ pub(crate) fn snap(
     let ends = || s.used().into_iter().map(|k| s.p(k)).chain([[0.0; 3]]).filter(|p| from.is_none_or(|f| dist(f, *p) > NEAR));
     let middles = || s.edges.iter().map(|e| mid(s.p(e.0), s.p(e.1)));
     let firm = nearest(&mut ends(), 9.0)
-        .map(|p| Snap { p, kind: Kind::End, face: id })
-        .or_else(|| nearest(&mut middles(), 7.0).map(|p| Snap { p, kind: Kind::Mid, face: id }))
-        .or_else(|| edge_at(s, eye, x, y, 6.0).map(|(e, p)| Snap { p, kind: Kind::Edge(e.0, e.1), face: id }));
+        .map(|p| Snap { p, kind: Kind::End, face: id, part: None })
+        .or_else(|| nearest(&mut middles(), 7.0).map(|p| Snap { p, kind: Kind::Mid, face: id, part: None }))
+        .or_else(|| edge_at(s, eye, x, y, 6.0).map(|(e, p)| Snap { p, kind: Kind::Edge(e.0, e.1), face: id, part: None }));
     if let (Some(k), Some(f)) = (lock, from) {
         let d = *ways.get(k)?;
         // Held to a direction: level with what is pointed at, or where the pointer is.
@@ -146,7 +149,7 @@ pub(crate) fn snap(
             Some(q) => add(f, mul(d, dot(sub(q.p, f), d))),
             None => eye.along(x, y, f, d)?,
         };
-        return Some(Snap { p, kind: Kind::Along(k), face: id });
+        return Some(Snap { p, kind: Kind::Along(k), face: id, part: None });
     }
     if firm.is_some() {
         return firm;
@@ -163,15 +166,15 @@ pub(crate) fn snap(
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, k, p)) = best {
-            return Some(Snap { p, kind: Kind::Along(k), face: id });
+            return Some(Snap { p, kind: Kind::Along(k), face: id, part: None });
         }
     }
     if let Some((k, p)) = face {
-        return Some(Snap { p, kind: Kind::Face, face: Some(k) });
+        return Some(Snap { p, kind: Kind::Face, face: Some(k), part: None });
     }
     let level = Plane::new([0.0; 3], UP);
     let p = eye.meet(x, y, &level).or_else(|| eye.meet(x, y, &Plane::new([0.0; 3], eye.fore)))?;
-    Some(Snap { p, kind: Kind::Ground, face: None })
+    Some(Snap { p, kind: Kind::Ground, face: None, part: None })
 }
 
 /// A round step for sizes set by hand, about six pixels.

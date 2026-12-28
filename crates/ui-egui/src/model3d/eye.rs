@@ -2,6 +2,10 @@
 //! is behind is hidden. Worked out here and not by the graphics card, so it is the same
 //! everywhere; the lines over it are drawn sharp by the interface.
 
+use rustgis_engine::data::scene3d::Clear;
+
+use super::detail::Seen;
+use super::model::World;
 use super::solid::{NEAR, Plane, Solid, V3, add, cross, dot, mul, sub, unit};
 use super::stuff::{self, Cloth};
 
@@ -33,7 +37,7 @@ pub(crate) struct Eye {
     pub right: V3,
     pub up: V3,
     pub fore: V3,
-    size: [f64; 2],
+    pub size: [f64; 2],
     focal: f64,
     /// Pixels to a metre, without perspective.
     scale: Option<f64>,
@@ -320,16 +324,19 @@ pub(crate) struct Sun {
 }
 
 impl Sun {
-    pub(crate) fn new(s: &Solid, to: V3, clear: &dyn Fn(u32) -> bool) -> Sun {
+    pub(crate) fn new(world: &World, to: V3, clear: &dyn Fn(u32) -> bool) -> Sun {
         const W: usize = 2200;
-        let used = s.used();
-        let [lo, hi] = s.bounds(&used).unwrap_or([[0.0; 3], [1.0; 3]]);
+        let s = &world.solid;
+        let [lo, hi] = world.bounds().unwrap_or([[0.0; 3], [1.0; 3]]);
         let wide = super::solid::dist(lo, hi).max(1.0) * 1.02;
         // (Seen from the sun, without perspective, all of the model across the picture.)
         let far = wide * 1.35;
         let c = Camera { target: mul(add(lo, hi), 0.5), round: to[1].atan2(to[0]), above: to[2].clamp(-1.0, 1.0).asin(), far, flat: true };
         let eye = c.over(W as f64, W as f64);
-        let mut shot = Shot { w: W, h: W, rgba: Vec::new(), near: vec![NOTHING; W * W], cuts: Vec::new() };
+        let mut shot = Shot { w: W, h: W, rgba: Vec::new(), near: vec![NOTHING; W * W], who: Vec::new(), cuts: Vec::new() };
+        for l in &world.looks {
+            shot.look(None, &eye, l, None, false);
+        }
         for (id, f) in s.faces.iter().filter(|f| !clear(f.1.paint)) {
             if let Some(p) = s.plane(*id) {
                 let sides = sides(s, f, &eye);
@@ -366,6 +373,11 @@ pub(crate) struct Scene<'a> {
     pub paint: Paint<'a>,
     pub ground: Option<&'a Ground>,
     pub sun: Option<&'a Sun>,
+    /// The box all of it fills.
+    pub bounds: Option<[V3; 2]>,
+    pub looks: &'a [Seen],
+    /// A colour a look is tinted with.
+    pub look: &'a dyn Fn(&Seen) -> Option<[u8; 3]>,
 }
 
 /// A model's picture: its colours (with none where nothing is), and how near each pixel is.
@@ -375,6 +387,8 @@ pub(crate) struct Shot {
     pub h: usize,
     pub rgba: Vec<u8>,
     near: Vec<f32>,
+    /// Which look each pixel shows, and which skin of it (none: 0).
+    who: Vec<u32>,
     /// Where a section cuts faces.
     pub cuts: Vec<[V3; 2]>,
 }
@@ -411,10 +425,77 @@ struct Skin<'a> {
     solid: f32,
 }
 
+/// How a look's skin is drawn: its colour, or what its picture is multiplied by.
+struct Coat<'a> {
+    color: [f32; 3],
+    solid: f32,
+    picture: Option<&'a super::detail::Picture>,
+    cloth: Option<&'a Cloth>,
+    holes: bool,
+}
+
+/// A triangle's coat and its light.
+struct Lit<'a> {
+    coat: &'a Coat<'a>,
+    n: V3,
+    shade: f32,
+    lit: f32,
+    tint: Option<[u8; 3]>,
+    sun: Option<&'a Sun>,
+    who: u32,
+    /// Seen, not only how near it is.
+    drawn: bool,
+}
+
+/// The light that goes with the eye.
+fn lamp(eye: &Eye) -> V3 {
+    unit(add(mul(eye.fore, -0.55), add([0.35, -0.5, 0.75], mul(eye.right, -0.2))))
+}
+
+/// How bright a surface is in the light of the sky alone, and in the sun.
+fn light(sun: Option<&Sun>, lamp: V3, n: V3) -> (f64, f64) {
+    match sun {
+        Some(s) => {
+            let sky = 0.56 + 0.07 * n[2];
+            (sky, sky + 0.48 * dot(n, s.to).max(0.0))
+        }
+        None => {
+            let l = 0.66 + 0.34 * dot(n, lamp).max(0.0) + 0.04 * n[2];
+            (l, l)
+        }
+    }
+}
+
+/// Where a plane cuts a look.
+fn cut_look(l: &Seen, n: V3, c: f64) -> Vec<[V3; 2]> {
+    let ends = l.corners().map(|p| dot(n, p) - c);
+    if ends.iter().all(|v| *v > 0.0) || ends.iter().all(|v| *v <= 0.0) {
+        return Vec::new();
+    }
+    let points: Vec<V3> = l.detail.points.iter().map(|p| l.place.to(p.map(f64::from))).collect();
+    let far: Vec<f64> = points.iter().map(|p| dot(n, *p) - c).collect();
+    let mut out = Vec::new();
+    for t in &l.detail.tris {
+        let t = t.map(|k| k as usize);
+        let mut on = [[0.0; 3]; 2];
+        let mut k = 0;
+        for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+            if (far[a] > 0.0) != (far[b] > 0.0) && k < 2 {
+                on[k] = add(points[a], mul(sub(points[b], points[a]), far[a] / (far[a] - far[b])));
+                k += 1;
+            }
+        }
+        if k == 2 && super::solid::dist(on[0], on[1]) > NEAR {
+            out.push(on);
+        }
+    }
+    out
+}
+
 impl Shot {
     pub(crate) fn take(scene: &Scene<'_>, eye: &Eye) -> Shot {
         let (w, h) = (eye.size[0] as usize, eye.size[1] as usize);
-        let mut out = Shot { w, h, rgba: vec![0; w * h * 4], near: vec![NOTHING; w * h], cuts: Vec::new() };
+        let mut out = Shot { w, h, rgba: vec![0; w * h * 4], near: vec![NOTHING; w * h], who: vec![0; w * h], cuts: Vec::new() };
         let s = scene.solid;
         let mut through: Vec<(f64, u32)> = Vec::new();
         for (id, f) in &s.faces {
@@ -430,10 +511,16 @@ impl Shot {
                 out.face(scene, eye, *id, &p);
             }
         }
+        for l in scene.looks {
+            if let Some((n, c)) = eye.cut {
+                out.cuts.extend(cut_look(l, n, c));
+            }
+            out.look(Some(scene), eye, l, Some((scene.look)(l)), false);
+        }
         if let Some(g) = scene.ground {
             out.ground(scene, eye, g);
         } else if let Some(sun) = scene.sun.filter(|s| s.to[2] > 0.01) {
-            out.shade_ground(s, eye, sun);
+            out.shade_ground(s, scene.bounds, eye, sun);
         }
         if let Some((n, c)) = eye.cut {
             // What was cut through is filled, so walls read as walls.
@@ -457,7 +544,241 @@ impl Shot {
                 out.face(scene, eye, id, &p);
             }
         }
+        for l in scene.looks {
+            out.look(Some(scene), eye, l, Some((scene.look)(l)), true);
+        }
         out
+    }
+
+    /// The look a pixel shows, the skin of it, and the place seen.
+    pub(crate) fn over(&self, eye: &Eye, x: f64, y: f64) -> Option<(Option<usize>, u16, V3)> {
+        if x < 0.0 || y < 0.0 || x as usize >= self.w || y as usize >= self.h {
+            return None;
+        }
+        let i = y as usize * self.w + x as usize;
+        let who = *self.who.get(i).filter(|w| **w > 0)?;
+        let part = (who >> 16) as usize;
+        Some(((part != 0xffff).then(|| part - 1), who as u16, eye.place(x, y, f64::from(self.near[i]))))
+    }
+
+    /// Draws a look: what of it is whole, or what is seen through. Without a scene, only how near
+    /// it is.
+    fn look(&mut self, scene: Option<&Scene<'_>>, eye: &Eye, l: &Seen, tint: Option<Option<[u8; 3]>>, through: bool) {
+        let d = &l.detail;
+        let tint = tint.flatten();
+        // None of it is in the picture.
+        let seen: Vec<Option<[f64; 3]>> = l.corners().iter().map(|p| eye.see(*p)).collect();
+        if seen.iter().all(Option::is_none) {
+            return;
+        }
+        if seen.iter().all(Option::is_some) {
+            let side = |k: usize| seen.iter().flatten().fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], p| [a.min(p[k]), b.max(p[k])]);
+            let ([x0, x1], [y0, y1]) = (side(0), side(1));
+            if x1 < 0.0 || y1 < 0.0 || x0 > self.w as f64 || y0 > self.h as f64 {
+                return;
+            }
+        }
+        let skins: Vec<Coat<'_>> = (0..d.set.skins.len())
+            .map(|k| {
+                let s = &d.set.skins[k];
+                if let Some(paint) = l.repaint.get(&(k as u16)) {
+                    let solid = stuff::solid(*paint);
+                    let color = stuff::color(*paint).map(f32::from);
+                    return Coat { color, solid, picture: None, cloth: stuff::cloth(*paint), holes: false };
+                }
+                let picture = s.picture.and_then(|p| d.set.pictures.get(p));
+                let by = if picture.is_some() { 1.0 } else { 255.0 };
+                let solid = if s.clear == Clear::Glass { s.color[3] } else { 1.0 };
+                Coat { color: [0, 1, 2].map(|k| s.color[k] * by), solid, picture, cloth: None, holes: s.clear == Clear::Holes }
+            })
+            .collect();
+        if through && skins.iter().all(|c| c.solid >= 1.0) {
+            return;
+        }
+        let points: Vec<(V3, Option<[f64; 3]>)> = d
+            .points
+            .iter()
+            .map(|p| {
+                let p = l.place.to(p.map(f64::from));
+                (p, eye.see(p))
+            })
+            .collect();
+        let lamp = lamp(eye);
+        let sun = scene.and_then(|s| s.sun);
+        let who = (l.part.map_or(0xffff, |p| p as u32 + 1)) << 16;
+        for (t, skin) in d.tris.iter().zip(&d.skins) {
+            let coat = &skins[usize::from(*skin)];
+            if (coat.solid < 1.0) != through {
+                continue;
+            }
+            let c = t.map(|k| k as usize);
+            let world = c.map(|k| points[k].0);
+            let n = cross(sub(world[1], world[0]), sub(world[2], world[0]));
+            let long = super::solid::len(n);
+            if long < 1e-12 {
+                continue;
+            }
+            let mut n = mul(n, 1.0 / long);
+            let away = if eye.scale.is_some() { dot(n, eye.fore) > 0.0 } else { dot(n, sub(eye.at, world[0])) < 0.0 };
+            if away {
+                n = mul(n, -1.0);
+            }
+            let uv = c.map(|k| d.uvs[k]);
+            let (shade, lit) = light(sun, lamp, n);
+            let skin =
+                Lit { coat, n, shade: shade as f32, lit: lit as f32, tint, sun, who: who | u32::from(*skin), drawn: scene.is_some() };
+            if let [Some(a), Some(b), Some(e)] = c.map(|k| points[k].1) {
+                self.triangle(eye, [a, b, e], world, uv, &skin);
+                continue;
+            }
+            // Part of it is behind the eye.
+            let ahead = |p: V3| dot(sub(p, eye.at), eye.fore) - 2.0 * NEAREST;
+            let mut left: Vec<(V3, [f32; 2])> = Vec::with_capacity(4);
+            for i in 0..3 {
+                let j = (i + 1) % 3;
+                let (a, b) = (ahead(world[i]), ahead(world[j]));
+                if a > 0.0 {
+                    left.push((world[i], uv[i]));
+                }
+                if (a > 0.0) != (b > 0.0) {
+                    let k = a / (a - b);
+                    let on = |k: usize| uv[i][k] + (uv[j][k] - uv[i][k]) * (a / (a - b)) as f32;
+                    left.push((add(world[i], mul(sub(world[j], world[i]), k)), [on(0), on(1)]));
+                }
+            }
+            for i in 1..left.len().saturating_sub(1) {
+                let of = [left[0], left[i], left[i + 1]];
+                if let [Some(a), Some(b), Some(e)] = of.map(|q| eye.see(q.0)) {
+                    self.triangle(eye, [a, b, e], of.map(|q| q.0), of.map(|q| q.1), &skin);
+                }
+            }
+        }
+    }
+
+    fn triangle(&mut self, eye: &Eye, s: [[f64; 3]; 3], world: [V3; 3], uv: [[f32; 2]; 3], k: &Lit<'_>) {
+        let area = (s[1][0] - s[0][0]) * (s[2][1] - s[0][1]) - (s[2][0] - s[0][0]) * (s[1][1] - s[0][1]);
+        let (w, h) = (self.w as f64, self.h as f64);
+        let ends = |i: usize| (s[0][i].min(s[1][i]).min(s[2][i]), s[0][i].max(s[1][i]).max(s[2][i]));
+        let ((x0, x1), (y0, y1)) = (ends(0), ends(1));
+        if area.abs() < 1e-9 || x1 < 0.0 || y1 < 0.0 || x0 > w || y0 > h {
+            return;
+        }
+        let from = (y0 - 0.5).ceil().max(0.0) as usize;
+        let to = (y1 - 0.5).floor().min(h - 1.0);
+        if to < from as f64 {
+            return;
+        }
+        // A value at the three corners, as what it is at the picture's corner and gains by a pixel
+        // across and down.
+        let over = |v: [f64; 3]| {
+            let (a, b) = (v[1] - v[0], v[2] - v[0]);
+            let gx = (a * (s[2][1] - s[0][1]) - b * (s[1][1] - s[0][1])) / area;
+            let gy = (b * (s[1][0] - s[0][0]) - a * (s[2][0] - s[0][0])) / area;
+            [v[0] - gx * s[0][0] - gy * s[0][1], gx, gy]
+        };
+        let near = over([s[0][2], s[1][2], s[2][2]]);
+        // (What is even over the surface is even over the picture once divided by how far it is.)
+        let by = |v: [f64; 3]| over(if eye.scale.is_some() { v } else { [v[0] * s[0][2], v[1] * s[1][2], v[2] * s[2][2]] });
+        let small = (x1 - x0) * (y1 - y0) < 40.0;
+        let pictured = k.coat.picture.filter(|_| k.drawn || k.coat.holes);
+        let size = pictured.map_or([1.0; 2], super::detail::Picture::size);
+        let (u, v) = if pictured.is_some() {
+            (by([0, 1, 2].map(|i| f64::from(uv[i][0]))), by([0, 1, 2].map(|i| f64::from(uv[i][1]))))
+        } else {
+            ([0.0; 3], [0.0; 3])
+        };
+        let sun = k.sun.filter(|q| k.drawn && dot(k.n, q.to) > 0.0);
+        let at_all = |q: &Sun| {
+            let mid = mul(add(world[0], add(world[1], world[2])), 1.0 / 3.0);
+            q.reaches(mid, k.n)
+        };
+        let once = if small { sun.map(at_all) } else { None };
+        let placed = (sun.is_some() && !small) || eye.cut.is_some() || k.coat.cloth.is_some();
+        let p = if placed { [0, 1, 2].map(|i| by([world[0][i], world[1][i], world[2][i]])) } else { [[0.0; 3]; 3] };
+        let frame = Plane::new([0.0; 3], if k.n[2] < 0.0 { mul(k.n, -1.0) } else { k.n });
+        let flat = eye.scale.is_some();
+        for y in from..=to as usize {
+            let yc = y as f64 + 0.5;
+            let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
+            for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+                if (s[i][1] > yc) != (s[j][1] > yc) {
+                    let x = s[i][0] + (yc - s[i][1]) / (s[j][1] - s[i][1]) * (s[j][0] - s[i][0]);
+                    (a, b) = (a.min(x), b.max(x));
+                }
+            }
+            if a > b {
+                continue;
+            }
+            let a = (a - 0.5).ceil().max(0.0) as usize;
+            let b = (b - 0.5).ceil().clamp(0.0, w) as usize;
+            let value = |g: &[f64; 3], xc: f64| g[0] + g[1] * xc + g[2] * yc;
+            let mut covers = 1.0f32;
+            for x in a..b.max(a) {
+                let xc = x as f64 + 0.5;
+                let q = value(&near, xc);
+                let i = y * self.w + x;
+                if q as f32 <= self.near[i] {
+                    continue;
+                }
+                let far = if flat { 1.0 } else { 1.0 / q };
+                if placed && eye.cut.is_some() && !eye.left([0, 1, 2].map(|i| value(&p[i], xc) * far)) {
+                    continue;
+                }
+                let mut c = [k.coat.color[0], k.coat.color[1], k.coat.color[2]];
+                if let Some(im) = pictured {
+                    let (uu, vv) = (value(&u, xc) * far, value(&v, xc) * far);
+                    if x == a || x.is_multiple_of(8) {
+                        // How many of the picture's pixels one here covers.
+                        let g = if flat { [0.0; 2] } else { [near[1], near[2]] };
+                        let along = |i: usize| {
+                            let du = (u[i + 1] - uu * g[i]) * far * f64::from(size[0]);
+                            let dv = (v[i + 1] - vv * g[i]) * far * f64::from(size[1]);
+                            du * du + dv * dv
+                        };
+                        covers = (along(0) * along(1)).sqrt().sqrt() as f32;
+                    }
+                    let px = im.at(uu as f32, vv as f32, covers);
+                    if k.coat.holes && px[3] < super::detail::Picture::least(covers) {
+                        continue;
+                    }
+                    c = [c[0] * px[0], c[1] * px[1], c[2] * px[2]];
+                }
+                if !k.drawn {
+                    self.near[i] = q as f32;
+                    continue;
+                }
+                let place = if placed { [0, 1, 2].map(|i| value(&p[i], xc) * far) } else { [0.0; 3] };
+                if let Some(cloth) = k.coat.cloth {
+                    let level = cloth.level((1.0 / eye.grain(place)) as f32);
+                    c = cloth.at(level, dot(place, frame.u) as f32, dot(place, frame.v) as f32).map(f32::from);
+                }
+                if let Some(t) = k.tint {
+                    c = [0, 1, 2].map(|i| c[i] * 0.42 + f32::from(t[i]) * 0.58);
+                }
+                let m = match (once, sun) {
+                    (Some(m), _) => m,
+                    (None, Some(q)) => q.reaches(place, k.n),
+                    (None, None) => f32::from(u8::from(k.sun.is_none())),
+                };
+                let l = [0.95, 0.99, 1.09].map(|sky| k.shade * sky * (1.0 - m) + k.lit * m);
+                let at = &mut self.rgba[i * 4..][..4];
+                if k.coat.solid >= 1.0 {
+                    for i in 0..3 {
+                        at[i] = (c[i] * l[i]).min(255.0) as u8;
+                    }
+                    at[3] = 255;
+                    self.near[i] = q as f32;
+                    self.who[i] = k.who;
+                } else {
+                    let (a, under) = (k.coat.solid, f32::from(at[3]) / 255.0);
+                    let all = (a + under * (1.0 - a)).max(1e-3);
+                    for i in 0..3 {
+                        at[i] = ((c[i] * l[i] * a + f32::from(at[i]) * under * (1.0 - a)) / all).min(255.0) as u8;
+                    }
+                    at[3] = (all * 255.0) as u8;
+                }
+            }
+        }
     }
 
     fn face(&mut self, scene: &Scene<'_>, eye: &Eye, id: u32, p: &Plane) {
@@ -478,18 +799,7 @@ impl Shot {
     }
 
     fn lay(&mut self, scene: &Scene<'_>, eye: &Eye, sides: &[Side], k: &Skin<'_>) {
-        let lamp = unit(add(mul(eye.fore, -0.55), add([0.35, -0.5, 0.75], mul(eye.right, -0.2))));
-        let (shade, lit) = match scene.sun {
-            // In the sun, or in the light of the sky alone.
-            Some(s) => {
-                let sky = 0.56 + 0.07 * k.n[2];
-                (sky, sky + 0.48 * dot(k.n, s.to).max(0.0))
-            }
-            None => {
-                let l = 0.66 + 0.34 * dot(k.n, lamp).max(0.0) + 0.04 * k.n[2];
-                (l, l)
-            }
-        };
+        let (shade, lit) = light(scene.sun, lamp(eye), k.n);
         let sun = scene.sun.filter(|s| dot(k.n, s.to) > 0.0);
         let place = sun.is_some() || k.cloth.is_some() || eye.cut.is_some();
         let lean = dot(k.n, mul(eye.fore, -1.0)).abs().max(0.12);
@@ -569,10 +879,8 @@ impl Shot {
     }
 
     /// The model's shadow on bare ground.
-    fn shade_ground(&mut self, s: &Solid, eye: &Eye, sun: &Sun) {
-        let far = s
-            .bounds(&s.used())
-            .map_or(50.0, |[lo, hi]| super::solid::dist(lo, hi) / sun.to[2].max(0.05) + super::solid::dist(lo, [0.0; 3]));
+    fn shade_ground(&mut self, s: &Solid, bounds: Option<[V3; 2]>, eye: &Eye, sun: &Sun) {
+        let far = bounds.map_or(50.0, |[lo, hi]| super::solid::dist(lo, hi) / sun.to[2].max(0.05) + super::solid::dist(lo, [0.0; 3]));
         let far = far.min(3000.0);
         let plane = Plane::new([0.0; 3], [0.0, 0.0, 1.0]);
         let mut sides = clipped(&[[-far, -far, 0.0], [far, -far, 0.0], [far, far, 0.0], [-far, far, 0.0]], eye);
@@ -622,6 +930,9 @@ impl Shot {
                     let i = y * self.w + x;
                     if q as f32 > self.near[i] && put(x, y, q) {
                         self.near[i] = q as f32;
+                        if let Some(w) = self.who.get_mut(i) {
+                            *w = 0;
+                        }
                     }
                 }
             }
@@ -768,7 +1079,10 @@ mod tests {
         s.push(id, 4.0 * s.plane(id).unwrap().n[2].signum());
         for flat in [false, true] {
             let eye = Camera { flat, ..Camera::default() }.over(400.0, 300.0);
-            let shot = Shot::take(&Scene { solid: &s, paint: &|_, p| (p, None), ground: None, sun: None }, &eye);
+            let shot = Shot::take(
+                &Scene { solid: &s, paint: &|_, p| (p, None), ground: None, sun: None, bounds: None, looks: &[], look: &|_| None },
+                &eye,
+            );
             assert!(shot.rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() > 5000);
             // Of twelve edges three meet at the far corner below, out of sight.
             let seen = s.edges.iter().filter(|e| {

@@ -7598,3 +7598,16 @@ Point at a wall for it to stand in.	ចង្អុលលើជញ្ជាំ�
 This is a group: double-click it with Select to change it inside.	នេះជាក្រុម៖ ចុចពីរដងដោយឧបករណ៍ជ្រើស ដើម្បីកែខាងក្នុង។
 Draw the pond's rim on level ground first, then dig in it.	គូសគែមស្រះលើដីរាបជាមុន រួចជីកក្នុងនោះ។
 Click a level face, such as the top of the walls.	ចុចលើផ្ទៃរាប ដូចជាផ្នែកលើនៃជញ្ជាំង។
+Building	អគារ
+Its front from end to end: rooms, corridor and roof. Then type 40,9 for its size, 3s for its floors	អូសផ្នែកខាងមុខពីចុងម្ខាងទៅចុងម្ខាង៖ បានបន្ទប់ របៀង និងដំបូល រួចវាយ 40,9 សម្រាប់ទំហំ 3s សម្រាប់ចំនួនជាន់
+Take Apart	បំបែកជាផ្នែក
+Into the separate things it is of: each building, tree or window	ជាវត្ថុដាច់ៗពីគ្នា៖ អគារ ដើមឈើ ឬបង្អួចនីមួយៗ
+It is all one piece.	វាជាដុំតែមួយ។
+Make Faces of It	ធ្វើឱ្យទៅជាផ្ទៃ
+What is plain of it, such as walls, to push and pull; what has pictures stays as it is	ផ្នែកគ្មានរូបភាព ដូចជាជញ្ជាំង អាចរុញនិងទាញបាន ផ្នែកមានរូបភាពនៅដដែល
+This came with its pictures on: the right button takes it apart or makes faces of it.	វត្ថុនេះមានរូបភាពស្រាប់៖ ចុចប៊ូតុងស្ដាំ ដើម្បីបំបែក ឬធ្វើឱ្យទៅជាផ្ទៃ។
+{n} triangles	ត្រីកោណ {n}
+All of it has pictures on it: there is nothing plain to make faces of.	វាមានរូបភាពទាំងអស់៖ គ្មានផ្នែកណាអាចធ្វើជាផ្ទៃបានទេ។
+It is too finely made for that: take it apart first, then choose one piece.	វាល្អិតពេក៖ សូមបំបែកវាជាមុន រួចជ្រើសមួយផ្នែក។
+Open a 3D File…	បើកឯកសារ 3D…
+A .glb or .obj, with its pictures	ឯកសារ .glb ឬ .obj ព្រមទាំងរូបភាពរបស់វា

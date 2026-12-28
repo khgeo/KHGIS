@@ -478,9 +478,107 @@ fn a_file_dropped_on_the_tab_stands_in_the_model() {
     let mut app = empty();
     crate::doctabs::open(&mut app, crate::doctabs::Doc::Model3d);
     assert!(takes(&app, "Chair.GLB") && !takes(&app, "a.csv"));
-    let b = share::glb(&tools::house(), "x", share::LINEAR);
+    let b = share::glb(&tools::house(), &[], "x", share::LINEAR);
     open_file(&mut app, "dir/My house.glb", &b).unwrap();
     let m = app.ui.model3d.model().unwrap();
     assert_eq!((m.parts.len(), m.designs[&0].name.as_str()), (1, "My house"));
     assert!(open_file(&mut app, "bad.glb", b"glTF").is_err());
+}
+
+#[test]
+fn a_file_with_pictures_is_worked_on_part_by_part() {
+    let mut app = empty();
+    crate::doctabs::open(&mut app, crate::doctabs::Doc::Model3d);
+    app.ui.model3d.models.clear();
+    open_file(&mut app, "dir/Two.glb", &detail::tests::file()).unwrap();
+    let st = &mut app.ui.model3d;
+    assert_eq!((st.models.len(), st.model().unwrap().name.as_str(), st.picked.parts.len()), (1, "Two", 1));
+    st.change(|m| {
+        detail::take_apart(m, &[0].into());
+    });
+    st.set_tool(Tool::Select);
+    let mut h = shown(app, (1100.0, 700.0));
+    shot(&mut h, "looks");
+    // A click takes the house it is on; another, moved, leaves the first where it is.
+    let p = screen(&h, [43.0, -0.6, 5.0]);
+    click(&mut h, p);
+    let st = &h.state().ui.model3d;
+    assert_eq!(st.picked.parts.len(), 1, "{:?}", st.picked);
+    let k = *st.picked.parts.first().unwrap();
+    assert!(st.model().unwrap().parts[k].place.at[0] > 30.0);
+    key(&mut h, Key::M);
+    click(&mut h, p);
+    h.event(egui::Event::PointerMoved(p + vec2(0.0, 60.0)));
+    h.run_steps(2);
+    say(&mut h, "10");
+    let m = h.state().ui.model3d.model().unwrap();
+    let place = |k: usize| m.parts[k].place.at;
+    assert!((dist(place(k), place(1 - k)) - 40.0).abs() > 1.0 && place(1 - k)[0] < 10.0);
+    // Painted over: its roof, on that house alone; and as it came again.
+    key(&mut h, Key::B);
+    h.state_mut().ui.model3d.paint = stuff::named("Golden Tiles");
+    let q = screen(&h, [3.0, -0.6, 5.0]);
+    click(&mut h, q);
+    let painted =
+        |h: &Tab| h.state().ui.model3d.model().unwrap().designs.values().filter(|d| d.looks.iter().any(|l| !l.repaint.is_empty())).count();
+    assert_eq!(painted(&h), 1);
+    shot(&mut h, "looks painted");
+    // Kept in the project, and there again.
+    let app = h.state_mut();
+    keep_in_project(app);
+    let before = app.ui.model3d.model().unwrap().tidy();
+    follow_project(app);
+    assert!(before == *app.ui.model3d.model().unwrap());
+    // The right button's menu makes faces of one.
+    h.run_steps(3);
+    let q = screen(&h, [3.0, -0.6, 5.0]);
+    h.input_mut().events.push(egui::Event::PointerMoved(q));
+    h.run_steps(2);
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: q,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    h.run_steps(3);
+    shot(&mut h, "looks menu");
+    h.get_by_label("Make Faces of It").click();
+    h.run_steps(3);
+    let st = &h.state().ui.model3d;
+    let k = st.within.expect("open to be changed");
+    let m = st.model().unwrap();
+    assert!(m.designs[&m.parts[k].of].solid.faces.len() > 20);
+    shot(&mut h, "looks faces");
+    // Out to files and the map.
+    let (_, w) = whole(h.state()).unwrap();
+    let b = share::glb(&w.solid, &w.looks, "x", share::LINEAR);
+    assert!(share::scene(&b).unwrap().things[0].triangles.len() > 100);
+    assert!(share::stl(&w.solid, &w.looks).len() > 84 + 50 * 100);
+    to_map(h.state_mut()).unwrap();
+    let l = h.state().session.map().layers.iter().find(|l| l.name == "Two 3D").unwrap();
+    assert_eq!(l.dataset.features.len(), l.model.as_ref().unwrap().meshes.len());
+}
+
+#[test]
+fn a_building_with_two_clicks() {
+    let mut h = shown(empty(), (1100.0, 700.0));
+    h.state_mut().ui.model3d.camera.far = 70.0;
+    h.state_mut().ui.model3d.top = Top::Hip;
+    key(&mut h, Key::N);
+    let p = screen(&h, [-10.0, 0.0, 0.0]);
+    click(&mut h, p);
+    let p = screen(&h, [10.0, 0.0, 0.0]);
+    h.event(egui::Event::PointerMoved(p));
+    h.run_steps(2);
+    say(&mut h, "32,9");
+    say(&mut h, "3s");
+    let w = h.state_mut().ui.model3d.world();
+    let [lo, hi] = w.bounds().unwrap();
+    assert!((hi[0] - lo[0] - 33.2).abs() < 0.1 && hi[2] > 12.0 && lo[1] < 0.0 && hi[1] > 9.0, "{lo:?} {hi:?}");
+    h.state_mut().ui.model3d.fit = true;
+    h.state_mut().ui.model3d.sun = Some(Hour { day: 360, hour: 15.0 });
+    h.state_mut().ui.model3d.picked.clear();
+    shot(&mut h, "building");
 }

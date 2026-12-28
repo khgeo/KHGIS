@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::detail::{Look, Seen};
 use super::solid::{Solid, V3, add, mul, sub};
 use super::tools::{Act, Picked};
 
@@ -23,6 +24,11 @@ impl Place {
     }
     pub(crate) fn to(&self, p: V3) -> V3 {
         add(self.at, add(mul(self.x, p[0]), add(mul(self.y, p[1]), mul(self.z, p[2]))))
+    }
+    /// Another place as it is within this one.
+    pub(crate) fn over(&self, p: &Place) -> Place {
+        let way = |d: V3| sub(self.to(d), self.at);
+        Place { x: way(p.x), y: way(p.y), z: way(p.z), at: self.to(p.at) }
     }
     /// It moved by a rule that keeps straight what is straight.
     fn then(&self, f: &dyn Fn(V3) -> V3) -> Place {
@@ -58,6 +64,9 @@ pub(crate) struct Part {
 pub(crate) struct Design {
     pub name: String,
     pub solid: Solid,
+    /// What stands in it with pictures on, finer than faces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<Look>,
 }
 
 /// A view to come back to.
@@ -139,7 +148,9 @@ pub(crate) struct World {
     pub own: Solid,
     /// The first point and the first face of each other thing, and which part it is (none: the
     /// model's own faces, while a part is worked on).
-    from: Vec<(u32, u32, Option<usize>)>,
+    pub from: Vec<(u32, u32, Option<usize>)>,
+    /// What stands in it that isn't faces.
+    pub looks: Vec<Seen>,
 }
 
 impl World {
@@ -154,11 +165,28 @@ impl World {
     pub(crate) fn inner(&self, id: u32) -> u32 {
         id - self.from.iter().rev().find(|f| id >= f.1).map_or(0, |f| f.1)
     }
+    /// The box all of it fills.
+    pub(crate) fn bounds(&self) -> Option<[V3; 2]> {
+        around(self.solid.bounds(&self.solid.used()), self.looks.iter())
+    }
+    /// The box what is picked fills.
+    pub(crate) fn bounds_of(&self, of: &Picked) -> Option<[V3; 2]> {
+        let mut points = of.points(&self.own);
+        points.extend(self.edges_of(&of.parts).into_iter().flat_map(|e| [e.0, e.1]));
+        around(self.solid.bounds(&points), self.looks.iter().filter(|l| l.part.is_some_and(|p| of.parts.contains(&p))))
+    }
     /// The faces and edges of some parts.
     pub(crate) fn edges_of(&self, parts: &BTreeSet<usize>) -> BTreeSet<(u32, u32)> {
         let mine = |k: u32| matches!(self.point_of(k), Some(Some(p)) if parts.contains(&p));
         if parts.is_empty() { BTreeSet::new() } else { self.solid.edges.iter().filter(|e| mine(e.0)).copied().collect() }
     }
+}
+
+fn around<'a>(b: Option<[V3; 2]>, looks: impl Iterator<Item = &'a Seen>) -> Option<[V3; 2]> {
+    looks.flat_map(Seen::corners).fold(b, |b, p| {
+        let [lo, hi] = b.unwrap_or([p, p]);
+        Some([[0, 1, 2].map(|k| lo[k].min(p[k])), [0, 1, 2].map(|k| hi[k].max(p[k]))])
+    })
 }
 
 impl Model {
@@ -174,8 +202,16 @@ impl Model {
             .designs
             .iter()
             .filter(|(k, _)| out.parts.iter().any(|p| p.of == **k))
-            .map(|(k, d)| (*k, Design { solid: d.solid.tidy(), name: d.name.clone() }))
+            .map(|(k, d)| {
+                let looks = d.looks.iter().filter(|l| l.detail.is_some() && l.place.sound()).cloned().collect();
+                (*k, Design { solid: d.solid.tidy(), name: d.name.clone(), looks })
+            })
             .collect();
+        // (What was all pictures that are lost is nothing now.)
+        let bare: Vec<u32> = self.designs.iter().filter(|d| !d.1.looks.is_empty()).map(|d| *d.0).collect();
+        out.designs.retain(|k, d| !bare.contains(k) || !d.looks.is_empty() || !d.solid.faces.is_empty());
+        let has = &out.designs;
+        out.parts.retain(|p| has.contains_key(&p.of));
         out.views.retain(|v| v.target.iter().chain([&v.round, &v.above, &v.far]).all(|v| v.is_finite()) && v.far > 0.0);
         out.land = self.land.filter(|l| l.half.is_finite() && (1.0..=5000.0).contains(&l.half));
         out.origin = self.origin.filter(|o| o.iter().all(|v| v.is_finite()) && o[0].abs() <= 180.0 && o[1].abs() < 85.0);
@@ -192,7 +228,15 @@ impl Model {
 
     pub(crate) fn world(&self, within: Option<usize>) -> World {
         let own = self.active(within);
-        let mut w = World { solid: own.clone(), own, from: Vec::new() };
+        let mut w = World { solid: own.clone(), own, ..World::default() };
+        for (k, p) in self.parts.iter().enumerate() {
+            for l in self.designs.get(&p.of).into_iter().flat_map(|d| &d.looks) {
+                if let Some(detail) = l.detail.clone() {
+                    let part = (Some(k) != within).then_some(k);
+                    w.looks.push(Seen { part, detail, place: p.place.over(&l.place), repaint: l.repaint.clone() });
+                }
+            }
+        }
         if within.is_some() {
             let (p, f) = w.solid.append(&self.solid);
             w.from.push((p, f, None));
@@ -218,11 +262,11 @@ impl Model {
 
     fn design(&mut self, name: &str, solid: Solid) -> u32 {
         // The same thing again is the same design.
-        if let Some((k, _)) = self.designs.iter().find(|(_, d)| d.name == name && d.solid == solid) {
+        if let Some((k, _)) = self.designs.iter().find(|(_, d)| d.name == name && d.solid == solid && d.looks.is_empty()) {
             return *k;
         }
         let k = self.designs.keys().next_back().map_or(0, |k| k + 1);
-        self.designs.insert(k, Design { name: name.into(), solid });
+        self.designs.insert(k, Design { name: name.into(), solid, looks: Vec::new() });
         k
     }
 
@@ -233,12 +277,22 @@ impl Model {
         self.parts.len() - 1
     }
 
+    /// Takes another model's parts in, where they stand; their numbers here come back.
+    pub(crate) fn take_in(&mut self, more: Model) -> BTreeSet<usize> {
+        let from = self.designs.keys().next_back().map_or(0, |k| k + 1);
+        let first = self.parts.len();
+        self.designs.extend(more.designs.into_iter().map(|(k, d)| (from + k, d)));
+        self.parts.extend(more.parts.into_iter().map(|p| Part { of: from + p.of, ..p }));
+        (first..self.parts.len()).collect()
+    }
+
     /// Makes what is picked a part of its own; parts picked with it are taken into it.
     pub(crate) fn group(&mut self, of: &Picked, name: &str) -> Option<usize> {
         if of.is_empty() {
             return None;
         }
         let mut s = self.solid.take_out(&of.edges, &of.faces);
+        let mut looks = Vec::new();
         for k in of.parts.iter().rev() {
             if *k >= self.parts.len() {
                 continue;
@@ -246,12 +300,23 @@ impl Model {
             let p = self.parts.remove(*k);
             if let Some(d) = self.designs.get(&p.of) {
                 s.append(&d.solid.placed(&|q| p.place.to(q)));
+                looks.extend(d.looks.iter().map(|l| Look { place: p.place.over(&l.place), ..l.clone() }));
             }
         }
         let s = s.tidy();
-        let [lo, hi] = s.bounds(&s.used())?;
+        let seen = |l: &Look| Some(Seen { part: None, detail: l.detail.clone()?, place: l.place, repaint: BTreeMap::new() });
+        let seen: Vec<Seen> = looks.iter().filter_map(seen).collect();
+        let [lo, hi] = around(s.bounds(&s.used()), seen.iter())?;
         let at = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, lo[2]];
-        Some(self.stand(name, s.placed(&|p| sub(p, at)), Place::shift(at)))
+        let solid = s.placed(&|p| sub(p, at));
+        if looks.is_empty() {
+            return Some(self.stand(name, solid, Place::shift(at)));
+        }
+        looks.iter_mut().for_each(|l| l.place.at = sub(l.place.at, at));
+        let k = self.designs.keys().next_back().map_or(0, |k| k + 1);
+        self.designs.insert(k, Design { name: name.into(), solid, looks });
+        self.parts.push(Part { of: k, place: Place::shift(at) });
+        Some(self.parts.len() - 1)
     }
 
     /// Joins parts to the model's own faces again; those come back.
@@ -261,8 +326,21 @@ impl Model {
             if *k >= self.parts.len() {
                 continue;
             }
+            // One look alone can't be less than it is.
+            if self.parts.get(*k).and_then(|p| self.designs.get(&p.of)).is_some_and(|d| d.solid.faces.is_empty() && d.looks.len() == 1) {
+                out.parts.insert(*k);
+                continue;
+            }
             let p = self.parts.remove(*k);
-            if let Some(d) = self.designs.get(&p.of) {
+            out.parts = out.parts.iter().map(|q| if q > k { q - 1 } else { *q }).collect();
+            if let Some(d) = self.designs.get(&p.of).cloned() {
+                for (i, l) in d.looks.iter().enumerate() {
+                    let of = self.designs.keys().next_back().map_or(0, |k| k + 1);
+                    let look = Look { place: Place::shift([0.0; 3]), ..l.clone() };
+                    self.designs.insert(of, Design { name: format!("{} {}", d.name, i + 1), solid: Solid::default(), looks: vec![look] });
+                    self.parts.push(Part { of, place: p.place.over(&l.place) });
+                    out.parts.insert(self.parts.len() - 1);
+                }
                 let from = self.solid.next;
                 self.solid.join(&d.solid.placed(&|q| p.place.to(q)));
                 out.faces.extend(self.solid.faces.range(from..).map(|f| *f.0));
@@ -276,7 +354,7 @@ impl Model {
         let Some(of) = parts.first().and_then(|k| self.parts.get(*k)).map(|p| p.of) else { return };
         let Some(d) = self.designs.get(&of).cloned() else { return };
         let new = self.designs.keys().next_back().map_or(0, |k| k + 1);
-        self.designs.insert(new, Design { name: format!("{} *", d.name), solid: d.solid });
+        self.designs.insert(new, Design { name: format!("{} *", d.name), ..d });
         for k in parts {
             if let Some(p) = self.parts.get_mut(*k).filter(|p| p.of == of) {
                 p.of = new;

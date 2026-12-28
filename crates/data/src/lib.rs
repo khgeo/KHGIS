@@ -55,6 +55,7 @@ pub mod raster;
 mod row_access;
 pub mod rows;
 pub mod s3_address;
+pub mod scene3d;
 pub mod secrets;
 pub mod sheets;
 pub mod source;

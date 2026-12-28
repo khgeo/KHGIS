@@ -118,6 +118,16 @@ pub(crate) enum What {
         slope: f64,
         cut: f64,
     },
+    /// A long building of rooms side by side, its front from one place to another.
+    Building {
+        from: V3,
+        to: V3,
+        /// The way in from its front, and how deep it is.
+        inward: V3,
+        deep: f64,
+        floors: usize,
+        top: Top,
+    },
 }
 
 impl What {
@@ -136,7 +146,7 @@ impl What {
     pub(crate) fn from(&self) -> Option<V3> {
         match self {
             What::Wall { path, .. } => path.last().copied(),
-            What::Stairs { from, .. } => Some(*from),
+            What::Stairs { from, .. } | What::Building { from, .. } => Some(*from),
             _ => None,
         }
     }
@@ -146,6 +156,7 @@ impl What {
             What::Wall { path, to, .. } => path.len() > 1 || path.first().is_some_and(|p| dist(*p, *to) > 0.05),
             What::Roof { rise, .. } => *rise > 0.02,
             What::Stairs { from, to, high, .. } => dist(level(*from, *to), *from) > 0.2 && *high > 0.05,
+            What::Building { from, to, .. } => dist(level(*from, *to), *from) > 2.0,
             What::Kit { .. } => true,
             What::Dig { depth, .. } => *depth > 0.02,
         }
@@ -191,6 +202,12 @@ impl What {
                 }
                 *to = level(*from, straight(*from, q, eye));
             }
+            What::Building { from, to, inward, .. } => {
+                *to = level(*from, straight(*from, q, eye));
+                // Its front is toward the eye.
+                let n = cross(UP, unit(sub(*to, *from)));
+                *inward = if dot(n, eye.fore) < 0.0 { mul(n, -1.0) } else { n };
+            }
             What::Roof { ring, rise, .. } if !typed => {
                 let m = middle(ring);
                 let v = eye.along(x, y, m, UP)?[2] - m[2];
@@ -225,6 +242,15 @@ impl What {
             }
             (What::Stairs { high, wide, .. }, None) => {
                 (*high, *wide) = (v.max(0.1), more.unwrap_or(*wide).max(0.2));
+            }
+            (What::Building { floors, .. }, Some('s')) if (1.0..=12.0).contains(&v) => *floors = v as usize,
+            (What::Building { from, to, deep, .. }, None) => {
+                let d = unit(sub(*to, *from));
+                if len(d) < 0.5 {
+                    return false;
+                }
+                *to = add(*from, mul(d, v.clamp(2.5, 400.0)));
+                *deep = more.unwrap_or(*deep).clamp(3.0, 40.0);
             }
             (What::Roof { rise, over, .. }, None) => {
                 (*rise, *over) = (v.max(0.02), more.unwrap_or(*over).min(5.0));
@@ -261,6 +287,9 @@ impl What {
                 ("Length", format!("{}, {}", metres(path.last().map_or(0.0, |p| dist(*p, *to))), metres(*high)))
             }
             What::Roof { rise, .. } => ("Height", metres(*rise)),
+            What::Building { from, to, deep, floors, .. } => {
+                ("Size", format!("{}, {}, {floors}s", metres(dist(*from, *to)), metres(*deep)))
+            }
             What::Stairs { from, to, high, .. } => {
                 let (n, run) = steps(*high, dist(*from, *to));
                 ("Height", format!("{}, {n} x {:.0}/{:.0} cm", metres(*high), high / n as f64 * 100.0, run * 100.0))
@@ -700,6 +729,12 @@ pub(crate) fn build(m: &mut Model, within: Option<usize>, what: &What) {
             let at = sub(*from, mul(y, wide / 2.0));
             m.stand("Stairs", s.tidy(), Place { x, y, z: UP, at });
         }
+        What::Building { from, to, inward, deep, floors, top } => {
+            let to = level(*from, *to);
+            let long = dist(*from, to);
+            let s = rooms(long, *deep, *floors, *top);
+            m.stand("Building", s, Place { x: unit(sub(to, *from)), y: *inward, z: UP, at: *from });
+        }
         What::Kit { kit, at, out, size } => {
             let mut size = *size;
             let mut at = *at;
@@ -760,6 +795,109 @@ fn on_path(path: &[V3], closed: bool, q: V3) -> f64 {
 }
 
 /// Stands something made where it is to be, its design's zero under its middle.
+/// A wall along x with openings in it: each from where to where along it and up, and what fills it.
+fn pierced(s: &mut Solid, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64; 2], holes: &[([f64; 4], bool)], paint: u32) {
+    let first = s.points.len() as u32;
+    let ring = |s: &mut Solid, y: f64, [a, b, lo, hi]: [f64; 4]| -> Vec<u32> {
+        let k = s.points.len() as u32;
+        s.points.extend([[a, y, lo], [b, y, lo], [b, y, hi], [a, y, hi]]);
+        (k..k + 4).collect()
+    };
+    for y in [y0, y1] {
+        let mut rings = vec![ring(s, y, [x0, x1, z0, z1])];
+        for (h, _) in holes {
+            rings.push(ring(s, y, *h));
+        }
+        for r in &rings {
+            s.edges.extend((0..4).map(|i| (r[i].min(r[(i + 1) % 4]), r[i].max(r[(i + 1) % 4]))));
+        }
+        s.face(rings, paint);
+    }
+    // Between the two sides, about the wall and about each opening.
+    let n = 4 * (holes.len() as u32 + 1);
+    for k in 0..=holes.len() as u32 {
+        for i in 0..4 {
+            let (a, b) = (first + k * 4 + i, first + k * 4 + (i + 1) % 4);
+            put(s, vec![a, b, b + n, a + n], paint);
+        }
+    }
+    let pane = |s: &mut Solid, y: f64, r: [f64; 4], paint: u32| {
+        let r = ring(s, y, r);
+        s.face(vec![r], paint);
+    };
+    let y = (y0 + y1) / 2.0;
+    for ([a, b, lo, hi], door) in holes {
+        if *door {
+            pane(s, y, [*a, *b, *lo, *hi], stuff::named("Dark Wood"));
+            continue;
+        }
+        pane(s, y, [*a, *b, *lo, *hi], stuff::named("Glass"));
+        // Its bars, a little before it.
+        let white = stuff::named("White Paint");
+        let m = (a + b) / 2.0;
+        for q in [y - 0.02, y + 0.02] {
+            pane(s, q, [m - 0.03, m + 0.03, *lo, *hi], white);
+            pane(s, q, [*a, *b, hi - 0.42, hi - 0.36], white);
+        }
+    }
+}
+
+/// Rooms side by side on so many floors, an open corridor along their front, under one roof: its
+/// front along x from zero, its depth along y.
+pub(crate) fn rooms(long: f64, deep: f64, floors: usize, top: Top) -> Solid {
+    const HIGH: f64 = 3.6;
+    const T: f64 = 0.2;
+    let (cream, white, concrete) = (stuff::named("Cream Plaster"), stuff::named("White Plaster"), stuff::named("Concrete"));
+    let n = (long / 4.0).round().max(1.0) as usize;
+    let wide = long / n as f64;
+    // A shallow one has no corridor.
+    let front = if deep > 5.5 { 2.0 } else { 0.0 };
+    let mut s = block([-0.4, -0.4, 0.0], [long + 0.4, deep + 0.4, 0.45], concrete);
+    for floor in 0..floors {
+        let z = 0.45 + floor as f64 * HIGH;
+        let up = z + HIGH - 0.2;
+        s.append(&block([0.0, 0.0, up], [long, deep, z + HIGH], white));
+        // Fronts: a door and a window to a bay. Backs: a window.
+        let (mut fronts, mut backs) = (Vec::new(), Vec::new());
+        for k in 0..n {
+            let x = k as f64 * wide;
+            if wide >= 3.2 {
+                fronts.push(([x + 0.45, x + 1.4, z, z + 2.2], true));
+                fronts.push(([x + 1.85, x + wide - 0.4, z + 0.9, z + 2.3], false));
+            } else {
+                fronts.push(([x + 0.5, x + wide - 0.5, z, z + 2.2], true));
+            }
+            backs.push(([x + wide * 0.25, x + wide * 0.75, z + 0.9, z + 2.3], false));
+        }
+        // (An opening down to the floor is a notch in the wall: it stops a hair above it.)
+        fronts.iter_mut().filter(|h| h.1).for_each(|h| h.0[2] += 0.02);
+        pierced(&mut s, [0.0, long], [front, front + T], [z, up], &fronts, cream);
+        pierced(&mut s, [0.0, long], [deep - T, deep], [z, up], &backs, cream);
+        for x in [0.0, long - T] {
+            s.append(&block([x, front + T, z], [x + T, deep - T, up], cream));
+        }
+        // A room is two bays.
+        for k in (2..n).step_by(2) {
+            let x = k as f64 * wide;
+            s.append(&block([x - 0.07, front + T, z], [x + 0.07, deep - T, up], cream));
+        }
+        if front > 0.0 {
+            for k in 0..=n {
+                let x = (k as f64 * wide).clamp(0.15, long - 0.15);
+                s.append(&block([x - 0.15, 0.0, z], [x + 0.15, 0.3, up], white));
+            }
+            if floor > 0 {
+                s.append(&block([0.0, 0.08, z], [long, 0.2, z + 1.0], white));
+            }
+        }
+    }
+    let z = 0.45 + floors as f64 * HIGH;
+    let ring = [[0.0, 0.0, z], [long, 0.0, z], [long, deep, z], [0.0, deep, z]];
+    let What::Roof { rise, over, .. } = What::roof(ring.to_vec(), top) else { return s };
+    s.append(&roofed(&ring, top, rise, over));
+    s
+}
+
 fn stand(m: &mut Model, name: &str, s: Solid) {
     if let Some([lo, hi]) = s.bounds(&s.used()) {
         let c = mid(lo, hi);
@@ -907,6 +1045,30 @@ mod tests {
         let s = &m.designs[&m.parts[2].of].solid;
         // Eighteen steps, each full to the ground.
         assert!((volume(s) - 1.2 * 5.0 * 3.06 * 19.0 / 36.0).abs() < 1e-6 && s.faces.len() == 40);
+    }
+
+    #[test]
+    fn a_building_of_rooms_goes_up_whole() {
+        let mut m = Model::default();
+        let what =
+            What::Building { from: [5.0, 0.0, 0.0], to: [45.0, 0.0, 0.0], inward: [0.0, 1.0, 0.0], deep: 9.0, floors: 3, top: Top::Hip };
+        build(&mut m, None, &what);
+        let s = m.world(None).solid;
+        let [lo, hi] = s.bounds(&s.used()).unwrap();
+        assert!((hi[0] - lo[0] - 41.2).abs() < 1e-6 && hi[2] > 13.0 && s.faces.len() < 2500, "{lo:?} {hi:?} {}", s.faces.len());
+        for f in s.faces.keys() {
+            let p = s.plane(*f).unwrap();
+            assert!(s.faces[f].rings.iter().flatten().all(|k| p.off(s.p(*k)).abs() < 1e-6));
+        }
+        // Wall, doorway, and room.
+        let on = |x: f64, z: f64| {
+            s.faces.iter().any(|(k, f)| {
+                f.paint == stuff::named("Cream Plaster")
+                    && s.plane(*k).is_some_and(|p| p.off([x, 2.0, z]).abs() < 1e-6 && s.covers(*k, &p, [x, 2.0, z]))
+            })
+        };
+        assert!(on(5.2, 1.5) && !on(5.9, 1.5) && !on(8.0, 2.0) && on(8.0, 0.7));
+        assert!(What::size(&mut what.clone(), &[4.0], Some('s')) && !What::size(&mut what.clone(), &[40.0], Some('s')));
     }
 
     #[test]

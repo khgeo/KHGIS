@@ -8,6 +8,7 @@
 //! and the picture, [`land`] the ground and the sun, and [`share`] the files.
 
 mod build;
+mod detail;
 mod eye;
 mod land;
 mod model;
@@ -94,6 +95,7 @@ pub struct State {
     /// A wall's height and thickness, and the slope of a pond's sides.
     wall: Option<[f64; 2]>,
     slope: Option<f64>,
+    floors: Option<usize>,
     sun: Option<Hour>,
     cut: Option<Cut>,
     lands: land::Lands,
@@ -313,6 +315,7 @@ impl State {
                 match what {
                     What::Kit { size, .. } => self.kit_size = Some(*size),
                     What::Dig { slope, .. } => self.slope = Some(*slope),
+                    What::Building { floors, .. } => self.floors = Some(*floors),
                     _ => {}
                 }
             }
@@ -426,7 +429,14 @@ impl State {
 
 pub(crate) fn kept(app: &RustGisApp) -> Option<Value> {
     let s = &app.ui.model3d;
-    (!s.models.is_empty()).then(|| json!({"models": s.models.iter().map(|m| json!(m.tidy())).collect::<Vec<_>>()}))
+    if s.models.is_empty() {
+        return None;
+    }
+    let mut v = json!({"models": s.models.iter().map(|m| json!(m.tidy())).collect::<Vec<_>>()});
+    if let Some((details, sets)) = detail::kept(&s.models) {
+        (v["details"], v["sets"]) = (details, sets);
+    }
+    Some(v)
 }
 
 pub fn keep_in_project(app: &mut RustGisApp) {
@@ -445,7 +455,9 @@ pub fn keep_in_project(app: &mut RustGisApp) {
 pub fn follow_project(app: &mut RustGisApp) {
     let v = app.session.project.tool_settings.get(KEY).cloned().unwrap_or_default();
     let read = v["models"].as_array().into_iter().flatten().filter_map(|m| serde_json::from_value::<Model>(m.clone()).ok());
-    let models: Vec<Model> = read.take(MOST_MODELS).map(|m| m.tidy()).collect();
+    let mut models: Vec<Model> = read.take(MOST_MODELS).collect();
+    detail::follow(&mut models, &v);
+    let models: Vec<Model> = models.iter().map(Model::tidy).collect();
     let version = app.ui.model3d.version + 1;
     app.ui.model3d = State { models, version, fit: true, ..State::default() };
 }
@@ -571,33 +583,54 @@ fn pick_file(app: &mut RustGisApp) {
 
 /// Stands a `.glb` or `.obj` in the model.
 pub(crate) fn open_file(app: &mut RustGisApp, name: &str, bytes: &[u8]) -> Result<Value, String> {
-    let s = share::read(bytes)?;
     let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let stem = stem.rsplit_once('.').map_or(stem, |n| n.0).to_string();
-    let n = s.faces.len();
+    let scene = share::scene(bytes)?;
+    // Little and plain, it is faces at once; else it stays as it came, its things apart.
+    let small = scene.things.iter().map(|t| t.triangles.len()).sum::<usize>() < 3000 && scene.pictures.is_empty();
     let st = &mut app.ui.model3d;
     if st.models.is_empty() {
         st.add(Model { name: stem.clone(), ..Model::default() });
     }
     st.enter(None);
-    let mut at = 0;
-    st.change(|m| at = m.stand(&stem, s, model::Place::shift([0.0; 3])));
-    st.set_tool(Tool::Move);
-    st.picked = Picked { parts: [at].into(), ..Picked::default() };
-    st.fit = true;
-    Ok(json!({"name": stem, "faces": n}))
+    let mut parts = BTreeSet::new();
+    if small {
+        let s = share::read(bytes)?;
+        st.change(|m| {
+            parts.insert(m.stand(&stem, s, model::Place::shift([0.0; 3])));
+        });
+    } else {
+        let more = detail::model(scene, &stem);
+        st.change(|m| {
+            if m.solid.faces.is_empty() && m.parts.is_empty() {
+                m.name.clone_from(&stem);
+            }
+            parts = m.take_in(more);
+        });
+    }
+    // One thing is put in its place next; many stand as they are.
+    let n = parts.len();
+    if n == 1 {
+        st.set_tool(Tool::Move);
+        st.picked = Picked { parts, ..Picked::default() };
+    } else {
+        st.set_tool(Tool::Select);
+    }
+    (st.fit, st.drawn) = (true, view::Drawn::default());
+    st.version += 1;
+    Ok(json!({"name": stem, "things": n}))
 }
 
 // ------------------------------------------------------------------------------- what goes out
 
 /// All of the model as one solid.
-fn whole(app: &RustGisApp) -> Result<(String, Solid), String> {
+fn whole(app: &RustGisApp) -> Result<(String, World), String> {
     let m = app.ui.model3d.model().ok_or(tl!("There is no 3D model yet."))?;
-    let s = m.world(None).solid;
-    if s.faces.is_empty() {
+    let w = m.world(None);
+    if w.solid.faces.is_empty() && w.looks.is_empty() {
         return Err(tl!("There is no 3D model yet.").to_string());
     }
-    Ok((m.name.clone(), s))
+    Ok((m.name.clone(), w))
 }
 
 /// The model as it can stand on the map, whose ground can't be dug: what is dug is a patch of water,
@@ -620,22 +653,56 @@ fn above_ground(s: &Solid) -> Solid {
 /// The model stood on the map, as a point layer's own 3D model.
 fn to_map(app: &mut RustGisApp) -> Result<(), String> {
     use base64::Engine as _;
-    let (name, s) = whole(app)?;
-    let s = above_ground(&s);
-    if s.faces.is_empty() {
-        return Err(tl!("There is no 3D model yet.").to_string());
-    }
+    let (name, w) = whole(app)?;
+    let s = above_ground(&w.solid);
     let origin = match app.ui.model3d.model().and_then(|m| m.origin) {
         Some(o) => o,
         None => map_middle(app).ok_or(tl!("The map shows no place to stand the model at."))?,
     };
-    let [lo, hi] = s.bounds(&s.used()).ok_or(tl!("There is no 3D model yet."))?;
-    // The layer stands a model with its middle on its point.
+    let [lo, hi] = w.bounds().ok_or(tl!("There is no 3D model yet."))?;
+    // The layer stands a model with its middle on its point, its foot on the ground.
     let [east, north] = degrees(origin[1]);
-    let at = [origin[0] + (lo[0] + hi[0]) / 2.0 / east, origin[1] + (lo[1] + hi[1]) / 2.0 / north];
-    let data = base64::engine::general_purpose::STANDARD.encode(share::glb(&s, &name, 1.0));
-    app.run("layer.modelLayer", json!({"name": format!("{name} 3D"), "data": data, "modelName": name, "at": at}))?;
+    let at = |lo: V3, hi: V3| [origin[0] + (lo[0] + hi[0]) / 2.0 / east, origin[1] + (lo[1] + hi[1]) / 2.0 / north];
+    let encode = |s: &Solid, looks: &[detail::Seen]| base64::engine::general_purpose::STANDARD.encode(share::glb(s, looks, &name, 1.0));
+    let title = format!("{name} 3D");
+    if w.looks.is_empty() {
+        let [lo, hi] = s.bounds(&s.used()).ok_or(tl!("There is no 3D model yet."))?;
+        app.run("layer.modelLayer", json!({"name": title, "data": encode(&s, &[]), "modelName": name, "at": at(lo, hi)}))?;
+    } else {
+        // So many triangles to a model, all of them on one layer: as one they would be too many.
+        // What doesn't stand on the ground goes with the faces.
+        let foot = |l: &detail::Seen| l.corners().iter().map(|c| c[2]).fold(f64::INFINITY, f64::min);
+        let (low, high): (Vec<detail::Seen>, Vec<detail::Seen>) = w.looks.iter().cloned().partition(|l| foot(l).abs() < 0.3);
+        const MOST: usize = 50_000;
+        let mut all: Vec<(Solid, Vec<detail::Seen>)> = Vec::new();
+        let mut n = MOST;
+        for l in low {
+            n += l.detail.tris.len();
+            if n > MOST {
+                n = l.detail.tris.len();
+                all.push((Solid::default(), Vec::new()));
+            }
+            all.last_mut().into_iter().for_each(|a| a.1.push(l.clone()));
+        }
+        if !s.faces.is_empty() || !high.is_empty() {
+            all.push((s, high));
+        }
+        let mut places = Vec::new();
+        let mut models = Vec::new();
+        for (k, (s, looks)) in all.into_iter().enumerate() {
+            let w = World { solid: s, looks, ..World::default() };
+            let Some([lo, hi]) = w.bounds() else { continue };
+            let own = format!("{name} {}", k + 1);
+            places.push(json!({"at": at(lo, hi), "model": own}));
+            models.push((own, encode(&w.solid, &w.looks)));
+        }
+        let id = app.run("layer.modelLayer", json!({"name": title, "places": places}))?["layer"].clone();
+        for (own, data) in models {
+            app.run("layer.modelImport", json!({"layer": id, "data": data, "name": own, "add": true}))?;
+        }
+    }
     // Near enough to see it, and tilted.
+    let at = at(lo, hi);
     let far = dist(lo, hi).max(20.0) * 1.6;
     let _ = app.run("map.goToXY", json!({"lon": at[0], "lat": at[1], "scale": (far * 4.0).max(300.0).round()}));
     let _ = app.run("map.setPitch", json!({"pitch": 55}));
@@ -656,7 +723,7 @@ enum To {
 }
 
 fn send(app: &mut RustGisApp, to: To) -> Result<(), String> {
-    let (name, s) = whole(app)?;
+    let (name, w) = whole(app)?;
     let clean: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') { c } else { ' ' }).collect();
     let file = clean.trim().to_string();
     use crate::document::{Block, FILE_SOURCE, Kind, save};
@@ -693,10 +760,10 @@ fn send(app: &mut RustGisApp, to: To) -> Result<(), String> {
             let png = picture(app, 2400, 1500)?;
             save(app, &format!("{file}.png"), "png", tl!("3D Model"), png);
         }
-        To::Glb => save(app, &format!("{file}.glb"), "glb", tl!("3D Model"), share::glb(&s, &name, share::LINEAR)),
-        To::Stl => save(app, &format!("{file}.stl"), "stl", tl!("3D Model"), share::stl(&s)),
+        To::Glb => save(app, &format!("{file}.glb"), "glb", tl!("3D Model"), share::glb(&w.solid, &w.looks, &name, share::LINEAR)),
+        To::Stl => save(app, &format!("{file}.stl"), "stl", tl!("3D Model"), share::stl(&w.solid, &w.looks)),
         To::Obj => {
-            let (o, m) = share::obj(&s, &file);
+            let (o, m) = share::obj(&w.solid, &w.looks, &file);
             save(app, &format!("{file}.obj"), "obj", tl!("3D Model"), o.into_bytes());
             save(app, &format!("{file}.mtl"), "mtl", tl!("3D Model"), m.into_bytes());
         }
@@ -727,11 +794,18 @@ fn makers(app: &mut RustGisApp, ui: &mut Ui) {
         app.ui.model3d.set_tool(Tool::Select);
         ui.close();
     }
+    // (The menu beside a model's name has its own, into that model.)
+    if app.ui.model3d.models.is_empty()
+        && ui.button(tl!("Open a 3D File…")).on_hover_text(tl!("A .glb or .obj, with its pictures")).clicked()
+    {
+        pick_file(app);
+        ui.close();
+    }
 }
 
 // -------------------------------------------------------------------------------------- the keys
 
-const TOOLS: [(Tool, &str, &str, &str, Key); 21] = [
+const TOOLS: [(Tool, &str, &str, &str, Key); 22] = [
     (
         Tool::Select,
         "m3_select",
@@ -749,6 +823,13 @@ const TOOLS: [(Tool, &str, &str, &str, Key); 21] = [
     (Tool::Rotate, "m3_rotate", "Rotate", "The middle, where to turn from, then to", Key::Q),
     (Tool::Scale, "m3_scale", "Scale", "Drag a grip of what is picked", Key::S),
     (Tool::Wall, "m3_wall", "Wall", "Click from corner to corner; Enter ends it. Type 3h for its height, 0.2t for its thickness", Key::W),
+    (
+        Tool::Building,
+        "m3_building",
+        "Building",
+        "Its front from end to end: rooms, corridor and roof. Then type 40,9 for its size, 3s for its floors",
+        Key::N,
+    ),
     (Tool::Roof, "m3_roof", "Roof", "Click a level face; then type its height, or 2.5,0.8 for the overhang too", Key::U),
     (Tool::Stairs, "m3_stairs", "Stairs", "From their foot to where they end; type their height, or 3,1.2 for the width too", Key::J),
     (Tool::Insert, "m3_door", "Doors, Windows, Trees…", "Click where it stands; then type 0.9,2.1 for its size", Key::I),

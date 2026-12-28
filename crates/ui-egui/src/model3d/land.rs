@@ -1,8 +1,8 @@
 //! The ground under a model: a satellite picture of the place, and its heights where asked for.
 
 use super::eye::{Eye, Ground, Sun};
-use super::model::{Hour, Land};
-use super::solid::{Solid, V3};
+use super::model::{Hour, Land, World};
+use super::solid::V3;
 use super::stuff::{self, Cloth};
 use crate::rslab::{Answer, fetch};
 
@@ -214,7 +214,7 @@ pub(crate) fn to_sun([lon, lat]: [f64; 2], h: Hour) -> V3 {
     [-ct * turn.sin(), lat.cos() * st - lat.sin() * ct * turn.cos(), lat.sin() * st + lat.cos() * ct * turn.cos()]
 }
 
-pub(crate) fn shine(s: &Solid, to: V3) -> Sun {
+pub(crate) fn shine(s: &World, to: V3) -> Sun {
     Sun::new(s, to, &|p| stuff::solid(p) < 1.0)
 }
 

@@ -587,16 +587,16 @@ pub fn read(bytes: &[u8], mtl: Option<&str>) -> Result<(Mesh3d, MeshReport)> {
 }
 
 /// From glTF's axes (y up, z toward the viewer) to the map's (z up, y north).
-fn axes(p: [f32; 3]) -> [f32; 3] {
+pub(crate) fn axes(p: [f32; 3]) -> [f32; 3] {
     [p[0], -p[2], p[1]]
 }
 
-type Mat4 = [f32; 16];
+pub(crate) type Mat4 = [f32; 16];
 
-const IDENTITY: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+pub(crate) const IDENTITY: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
 /// `a × b`, column-major as glTF writes them.
-fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
+pub(crate) fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
     let mut o = [0.0; 16];
     for c in 0..4 {
         for r in 0..4 {
@@ -606,7 +606,7 @@ fn mul(a: &Mat4, b: &Mat4) -> Mat4 {
     o
 }
 
-fn apply(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
+pub(crate) fn apply(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
     [
         m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
         m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
@@ -614,12 +614,12 @@ fn apply(m: &Mat4, p: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-fn floats(v: Option<&Json>) -> Vec<f32> {
+pub(crate) fn floats(v: Option<&Json>) -> Vec<f32> {
     v.and_then(Json::as_array).map(|a| a.iter().filter_map(Json::as_f64).map(|f| f as f32).collect()).unwrap_or_default()
 }
 
 /// A node's own transform: its matrix, else translation × rotation × scale.
-fn local(node: &Json) -> Mat4 {
+pub(crate) fn local(node: &Json) -> Mat4 {
     let m = floats(node.get("matrix"));
     if m.len() == 16 && m.iter().all(|v| v.is_finite()) {
         let mut o = [0.0; 16];
@@ -656,18 +656,18 @@ fn local(node: &Json) -> Mat4 {
     if o.iter().all(|v| v.is_finite()) { o } else { IDENTITY }
 }
 
-struct Glb<'a> {
-    json: Json,
-    bin: &'a [u8],
+pub(crate) struct Glb<'a> {
+    pub(crate) json: Json,
+    pub(crate) bin: &'a [u8],
 }
 
 impl Glb<'_> {
-    fn arr(&self, k: &str) -> &[Json] {
+    pub(crate) fn arr(&self, k: &str) -> &[Json] {
         self.json.get(k).and_then(Json::as_array).map_or(&[], Vec::as_slice)
     }
 
     /// An accessor's elements, each `width` numbers, as f32 (normalised integers to 0..1).
-    fn accessor(&self, i: usize, width: usize) -> Option<Vec<f32>> {
+    pub(crate) fn accessor(&self, i: usize, width: usize) -> Option<Vec<f32>> {
         let a = self.arr("accessors").get(i)?;
         let count = a.get("count")?.as_u64()? as usize;
         let comps = match a.get("type")?.as_str()? {
@@ -733,7 +733,7 @@ impl Glb<'_> {
     }
 
     /// Indices as integers (exact past f32's 2^24, which a capped model never reaches).
-    fn indices(&self, i: usize) -> Option<Vec<u32>> {
+    pub(crate) fn indices(&self, i: usize) -> Option<Vec<u32>> {
         Some(self.accessor(i, 1)?.into_iter().map(|v| v as u32).collect())
     }
 
@@ -813,8 +813,8 @@ fn to_rgba(c: [f32; 4]) -> [u8; 4] {
     c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-/// A glTF binary: its scene's meshes, each node's transform applied.
-pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
+/// A glTF binary's two parts.
+pub(crate) fn open_glb(bytes: &[u8]) -> Result<Glb<'_>> {
     let bad = |m: &str| DataError::Format(format!("not a readable .glb: {m}"));
     let u32_at = |i: usize| bytes.get(i..i + 4).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes);
     if u32_at(4) != Some(2) {
@@ -832,7 +832,13 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
         }
         at += 8 + len;
     }
-    let glb = Glb { json: json.ok_or_else(|| bad("no JSON chunk"))?, bin };
+    Ok(Glb { json: json.ok_or_else(|| bad("no JSON chunk"))?, bin })
+}
+
+/// A glTF binary: its scene's meshes, each node's transform applied.
+pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
+    let glb = open_glb(bytes)?;
+    let bad = |m: &str| DataError::Format(format!("not a readable .glb: {m}"));
     let mut mesh = Mesh3d::default();
     let mut report = MeshReport::default();
     let mut cache = std::collections::HashMap::new();
