@@ -687,6 +687,113 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 p.circle(x, y, 1.9, Some(p.acc), None);
             }
         }
+        "m3_model" | "m3_push" => {
+            // A box; pushed or pulled, its top on the way up.
+            let top = if name == "m3_push" { 5.0 } else { 0.0 };
+            let lid = [(12.0, 4.0 + top), (21.0, 8.0 + top), (12.0, 12.5 + top), (3.0, 8.0 + top)];
+            p.fill(&lid, if name == "m3_push" { p.acc } else { p.tint(70) });
+            p.closed(&lid, 1.4, ink);
+            p.line(&[(3.0, 8.0 + top), (3.0, 17.0), (12.0, 21.5), (21.0, 17.0), (21.0, 8.0 + top)], 1.4, ink);
+            p.line(&[(12.0, 12.5 + top), (12.0, 21.5)], 1.4, ink);
+            if name == "m3_push" {
+                p.line(&[(12.0, 12.0), (12.0, 1.5)], 1.8, ink);
+                p.line(&[(9.0, 4.5), (12.0, 1.5), (15.0, 4.5)], 1.8, ink);
+            }
+        }
+        "m3_select" => {
+            p.fill(&[(6.0, 3.0), (18.0, 13.5), (6.0, 18.5)], ink);
+            p.line(&[(11.0, 13.0), (14.5, 21.0)], 2.6, ink);
+        }
+        "m3_line" => {
+            p.line(&[(5.0, 19.0), (19.0, 5.0)], 1.8, ink);
+            p.circle(5.0, 19.0, 2.4, Some(p.acc), None);
+            p.circle(19.0, 5.0, 2.4, Some(p.acc), None);
+        }
+        "m3_rect" => {
+            p.rect(4.0, 6.0, 16.0, 12.0, Some(p.tint(50)), Some((1.7, ink)), 0.0);
+            p.circle(4.0, 18.0, 2.2, Some(p.acc), None);
+            p.circle(20.0, 6.0, 2.2, Some(p.acc), None);
+        }
+        "m3_circle" => {
+            p.circle(12.0, 12.0, 8.5, Some(p.tint(50)), Some((1.7, ink)));
+            p.circle(12.0, 12.0, 2.0, Some(p.acc), None);
+        }
+        "m3_polygon" => {
+            let six = [(20.5, 12.0), (16.2, 19.4), (7.8, 19.4), (3.5, 12.0), (7.8, 4.6), (16.2, 4.6)];
+            p.fill(&six, p.tint(50));
+            p.closed(&six, 1.7, ink);
+            p.circle(12.0, 12.0, 2.0, Some(p.acc), None);
+        }
+        "m3_offset" => {
+            p.rect(3.5, 3.5, 17.0, 17.0, None, Some((1.7, ink)), 0.0);
+            p.rect(8.0, 8.0, 8.0, 8.0, Some(p.tint(50)), Some((1.7, p.acc)), 0.0);
+        }
+        "m3_move" => {
+            p.line(&[(12.0, 3.0), (12.0, 21.0)], 1.7, ink);
+            p.line(&[(3.0, 12.0), (21.0, 12.0)], 1.7, ink);
+            for t in [
+                [(9.0, 6.0), (12.0, 2.5), (15.0, 6.0)],
+                [(9.0, 18.0), (12.0, 21.5), (15.0, 18.0)],
+                [(6.0, 9.0), (2.5, 12.0), (6.0, 15.0)],
+                [(18.0, 9.0), (21.5, 12.0), (18.0, 15.0)],
+            ] {
+                p.line(&t, 1.7, p.acc);
+            }
+        }
+        "m3_rotate" => {
+            p.arc(12.0, 12.0, 8.0, -50.0, 230.0, 1.9, ink);
+            p.fill(&[(13.5, 2.5), (20.5, 5.0), (15.0, 10.0)], p.acc);
+        }
+        "m3_scale" => {
+            p.rect(3.5, 11.0, 9.5, 9.5, Some(p.tint(50)), Some((1.7, ink)), 0.0);
+            p.line(&[(13.5, 10.5), (20.0, 4.0)], 1.8, p.acc);
+            p.line(&[(14.5, 4.0), (20.0, 4.0), (20.0, 9.5)], 1.8, p.acc);
+        }
+        "m3_tape" => {
+            p.circle(9.5, 10.0, 6.5, Some(p.acc), Some((1.4, ink)));
+            p.circle(9.5, 10.0, 2.2, Some(Color32::WHITE), None);
+            p.line(&[(9.5, 16.5), (21.5, 16.5), (21.5, 19.5)], 1.7, ink);
+            p.line(&[(13.5, 16.5), (13.5, 19.0)], 1.3, ink);
+            p.line(&[(17.5, 16.5), (17.5, 19.0)], 1.3, ink);
+        }
+        "m3_eraser" => {
+            let whole = [(9.5, 19.5), (3.5, 13.5), (13.5, 3.5), (20.5, 10.5), (11.5, 19.5)];
+            p.fill(&whole, Color32::WHITE);
+            p.fill(&[(8.5, 8.5), (13.5, 3.5), (20.5, 10.5), (15.5, 15.5)], Color32::from_rgb(238, 130, 150));
+            p.closed(&whole, 1.5, ink);
+            p.line(&[(6.0, 21.0), (20.0, 21.0)], 1.5, ink);
+        }
+        "m3_orbit" => {
+            p.circle(12.0, 12.0, 3.2, Some(p.acc), None);
+            let ring: Vec<(f32, f32)> =
+                (0..=32).map(|k| k as f32 / 32.0 * std::f32::consts::TAU).map(|a| (12.0 + 9.5 * a.cos(), 12.0 + 4.0 * a.sin())).collect();
+            p.line(&ring, 1.5, ink);
+            let ring: Vec<(f32, f32)> = ring.iter().map(|(x, y)| (*y, *x)).collect();
+            p.line(&ring, 1.5, ink);
+        }
+        "m3_pan" => {
+            // A hand held flat.
+            let hand = [(7.0, 21.0), (3.0, 13.5), (4.8, 12.3), (7.5, 14.8), (7.5, 5.5), (9.5, 5.5), (9.8, 11.0)];
+            p.line(&hand, 1.6, ink);
+            p.line(
+                &[
+                    (9.8, 11.0),
+                    (10.2, 3.5),
+                    (12.4, 3.5),
+                    (12.7, 10.5),
+                    (13.4, 4.5),
+                    (15.5, 4.8),
+                    (15.6, 11.0),
+                    (16.6, 7.0),
+                    (18.5, 7.5),
+                    (18.0, 15.0),
+                    (16.0, 21.0),
+                    (7.0, 21.0),
+                ],
+                1.6,
+                ink,
+            );
+        }
         "metro_map" => {
             // Two lines meeting at an interchange, with their stops.
             p.line(&[(2.0, 7.0), (9.0, 7.0), (15.0, 13.0), (22.0, 13.0)], 2.6, ink);

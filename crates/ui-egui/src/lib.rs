@@ -123,6 +123,7 @@ mod geelulc;
 mod matchcount;
 mod measure_units;
 mod metro;
+mod model3d;
 mod modelbuilder;
 mod modelspane;
 mod motionstudio;
@@ -1314,6 +1315,7 @@ pub struct UiState {
     pub(crate) hub: projecthub::State,
     pub(crate) plan: plan::State,
     pub(crate) metro: metro::State,
+    pub(crate) model3d: model3d::State,
     pub(crate) crops: cropmonitor::State,
     /// The Map Book tab.
     pub(crate) book: bookview::State,
@@ -1721,6 +1723,7 @@ impl Default for UiState {
             hub: projecthub::State::default(),
             plan: plan::State::default(),
             metro: metro::State::default(),
+            model3d: model3d::State::default(),
             crops: cropmonitor::State::default(),
             book: bookview::State::default(),
             stats: statistics::State::default(),
@@ -4353,6 +4356,7 @@ impl RustGisApp {
         projecthub::follow_project(self);
         plan::follow_project(self);
         metro::follow_project(self);
+        model3d::follow_project(self);
         cropmonitor::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
@@ -4429,6 +4433,7 @@ impl RustGisApp {
             projecthub::keep_in_project(self);
             plan::keep_in_project(self);
             metro::keep_in_project(self);
+            model3d::keep_in_project(self);
             cropmonitor::keep_in_project(self);
             self.ui.doc_tabs.forget_unsaved();
         }
@@ -6726,6 +6731,7 @@ impl RustGisApp {
             "ui.mapCrafts" => crafts::open(self, p),
             "ui.lifelike" => lifelike::open(self, p),
             "ui.cropMonitor" => doctabs::open(self, doctabs::Doc::CropMonitor),
+            "ui.model3d" => doctabs::open(self, doctabs::Doc::Model3d),
             "ui.metroMap" => doctabs::open(self, doctabs::Doc::Metro),
             "ui.mapBook" => doctabs::open(self, doctabs::Doc::Book),
             "ui.exportPresentation" => {

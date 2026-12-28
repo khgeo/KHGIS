@@ -215,6 +215,9 @@ fn items(app: &RustGisApp) -> Vec<Item> {
         let name = if m.title.trim().is_empty() { m.name.clone() } else { m.title.clone() };
         add("Metro Map", name, fmt("{n} stations", &[("n", &n(m.stations.len()))]), Go::Doc(Doc::Metro));
     }
+    for m in &app.ui.model3d.models {
+        add("3D Model", m.name.clone(), fmt("{n} faces", &[("n", &n(m.faces()))]), Go::Doc(Doc::Model3d));
+    }
     if !app.ui.dash.cards.is_empty() {
         let about = fmt("{n} cards", &[("n", &n(app.ui.dash.cards.len()))]);
         add("Dashboard", app.ui.dash.title.clone(), about, Go::Doc(Doc::Dashboard));

@@ -34,10 +34,12 @@ pub enum Doc {
     Book,
     /// Crops watched field by field from Sentinel-2.
     CropMonitor,
+    /// Buildings and other shapes built in 3D.
+    Model3d,
 }
 
 impl Doc {
-    pub const ALL: [Doc; 15] = [
+    pub const ALL: [Doc; 16] = [
         Doc::Contents,
         Doc::Plan,
         Doc::Table,
@@ -51,6 +53,7 @@ impl Doc {
         Doc::Presentation,
         Doc::Book,
         Doc::Metro,
+        Doc::Model3d,
         Doc::CropMonitor,
         Doc::Notebook,
     ];
@@ -72,6 +75,7 @@ impl Doc {
             Doc::Metro => "Metro Map",
             Doc::Book => "Map Book",
             Doc::CropMonitor => "Crop Monitor",
+            Doc::Model3d => "3D Model",
         }
     }
 
@@ -90,6 +94,7 @@ impl Doc {
             Doc::Metro => "metro_map",
             Doc::Book => "atlas",
             Doc::CropMonitor => "crop_monitor",
+            Doc::Model3d => "m3_model",
             Doc::Report | Doc::Presentation => "pane",
         }
     }
@@ -110,6 +115,7 @@ impl Doc {
             Doc::Plan => "Phases, tasks and milestones on a timeline: who does what by when, and how far it is",
             Doc::Book => "An atlas of layouts, turned page by page like a real book and printed as one",
             Doc::CropMonitor => "Crops watched field by field from Sentinel-2: health, growth stage and the season's curve",
+            Doc::Model3d => "Draw shapes on the ground or a face and push or pull them into buildings, in true metres",
             Doc::Metro => "A network, a course, a workflow or a timeline drawn as a metro map",
         }
     }
@@ -127,6 +133,7 @@ impl Doc {
             | Doc::Plan
             | Doc::Metro
             | Doc::CropMonitor
+            | Doc::Model3d
             | Doc::Book => None,
             Doc::Charts => Some(RightPane::Charts),
             Doc::Report => Some(RightPane::Report),
@@ -197,7 +204,7 @@ pub(crate) fn split(app: &mut RustGisApp, doc: Doc, below: bool) {
 /// A tab shown that keeps its own Undo and Redo (the Spreadsheet, the Document): the toolbar's
 /// Undo and Redo act on it, not on the project.
 pub(crate) fn owns_undo(app: &RustGisApp) -> bool {
-    works(app, Doc::Spreadsheet) || works(app, Doc::Document) || works(app, Doc::Plan) || works(app, Doc::Metro)
+    works(app, Doc::Spreadsheet) || works(app, Doc::Document) || works(app, Doc::Plan) || works(app, Doc::Metro) || works(app, Doc::Model3d)
 }
 
 /// Whether that tab has a change to undo (or redo).
@@ -208,6 +215,8 @@ pub(crate) fn can_undo(app: &RustGisApp, redo: bool) -> bool {
         app.ui.plan.can_undo(redo)
     } else if works(app, Doc::Metro) {
         app.ui.metro.can_undo(redo)
+    } else if works(app, Doc::Model3d) {
+        app.ui.model3d.can_undo(redo)
     } else {
         let b = &app.ui.sheet.book;
         if redo { !b.redo.is_empty() } else { !b.undo.is_empty() }
@@ -222,6 +231,8 @@ pub(crate) fn undo(app: &mut RustGisApp, redo: bool) {
         app.ui.plan.undo(redo);
     } else if works(app, Doc::Metro) {
         app.ui.metro.undo(redo);
+    } else if works(app, Doc::Model3d) {
+        app.ui.model3d.undo(redo);
     } else if redo {
         app.ui.sheet.book.redo();
     } else {
@@ -305,6 +316,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
         Doc::Contents => crate::projecthub::show(app, ui),
         Doc::Plan => crate::plan::show(app, ui),
         Doc::Metro => crate::metro::show(app, ui),
+        Doc::Model3d => crate::model3d::show(app, ui),
         Doc::Book => crate::bookview::show(app, ui),
         Doc::CropMonitor => crate::cropmonitor::show(app, ui),
         Doc::Table => {
@@ -344,6 +356,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
                             | Doc::Plan
                             | Doc::Metro
                             | Doc::CropMonitor
+                            | Doc::Model3d
                             | Doc::Book => {}
                         }
                     });
@@ -373,7 +386,7 @@ pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// What the Spreadsheet, Dashboard and Document hold, as the project keeps them, with their keys.
-fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 8] {
+fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 9] {
     [
         (crate::sheetview::KEY, crate::sheetview::kept(app)),
         (crate::dashboard::KEY, crate::dashboard::kept(app)),
@@ -382,6 +395,7 @@ fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 8] {
         (crate::statistics::KEY, crate::statistics::kept(app)),
         (crate::plan::KEY, crate::plan::kept(app)),
         (crate::metro::KEY, crate::metro::kept(app)),
+        (crate::model3d::KEY, crate::model3d::kept(app)),
         (crate::cropmonitor::KEY, crate::cropmonitor::kept(app)),
     ]
 }

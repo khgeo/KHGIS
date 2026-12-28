@@ -7471,3 +7471,55 @@ Zoom in until the map shows about one kilometre, then find its fields.	ពង្
 No new fields were found in this view.	រកមិនឃើញស្រែថ្មីក្នុងទិដ្ឋភាពនេះទេ។
 The field model sees no field here: try By Colour, or draw the field.	ម៉ូដែលរកមិនឃើញស្រែនៅទីនេះទេ៖ សាកល្បង តាមពណ៌ ឬគូសស្រែដោយដៃ។
 The field model couldn't run here: fields are traced by their colour.	ម៉ូដែលព្រំស្រែដំណើរការមិនបាននៅទីនេះទេ៖ គូសព្រំតាមពណ៌វិញ។
+3D Model	ម៉ូដែល 3D
+Draw shapes on the ground or a face and push or pull them into buildings, in true metres	គូររូបលើដី ឬលើផ្ទៃ រួចទាញឬរុញឱ្យទៅជាអគារ ជាម៉ែត្រពិត
+Build in 3D	សាងសង់ជា 3D
+Draw a shape, then push or pull it into a building.	គូររូបមួយ រួចទាញឬរុញវាឱ្យទៅជាអគារ។
+Empty Model	ម៉ូដែលទទេ
+New Model	ម៉ូដែលថ្មី
+Model {n}	ម៉ូដែល {n}
+From the Map	ពីផែនទី
+The buildings selected in the active layer, with their heights	អគារដែលបានជ្រើសក្នុងស្រទាប់សកម្ម ព្រមទាំងកម្ពស់
+Example House	ផ្ទះគំរូ
+Pick a polygon layer in the Layers pane first.	សូមជ្រើសស្រទាប់ពហុកោណក្នុងផ្ទាំងស្រទាប់ជាមុនសិន។
+Select the buildings to model, up to {n}.	សូមជ្រើសអគារដែលចង់ធ្វើម៉ូដែល រហូតដល់ {n}។
+These are too far apart for one model: select fewer.	រូបទាំងនេះនៅឆ្ងាយពីគ្នាពេក៖ សូមជ្រើសតិចជាងនេះ។
+Push/Pull	រុញ/ទាញ
+Tape Measure	ម៉ែត្រវាស់
+Eraser	ជ័រលុប
+Click a face or an edge; twice for its sides too, three times for all of it. Drag for a box	ចុចលើផ្ទៃឬគែម ពីរដងយកជ្រុងវាដែរ បីដងយកទាំងអស់ អូសដើម្បីគូសប្រអប់
+Click from place to place; a closed loop is a face	ចុចពីកន្លែងមួយទៅកន្លែងមួយ បើបិទជុំក្លាយជាផ្ទៃ
+Two corners, on the ground or on a face	ជ្រុងពីរ លើដីឬលើផ្ទៃ
+Its middle, then its edge	ចំណុចកណ្ដាល រួចគែម
+Its middle, then a corner; type 8s for eight sides	ចំណុចកណ្ដាល រួចជ្រុង វាយ 8s បើចង់បានប្រាំបីជ្រុង
+Drag a face to raise it, sink it or cut through	អូសផ្ទៃដើម្បីលើក បញ្ចុះ ឬចោះធ្លុះ
+Drag from a face's sides for a second outline in or out	អូសពីគែមផ្ទៃ ដើម្បីបានគែមទីពីរខាងក្នុងឬក្រៅ
+Drag what is picked, or an edge or a face; with Alt or Ctrl a copy, then type 4x for four	អូសអ្វីដែលបានជ្រើស ឬគែម ឬផ្ទៃ ចុច Alt ឬ Ctrl ដើម្បីចម្លង រួចវាយ 4x ដើម្បីបានបួន
+The middle, where to turn from, then to	ចំណុចកណ្ដាល ទិសចាប់ផ្ដើម រួចទិសបញ្ចប់
+Drag a grip of what is picked	អូសចំណុចកាន់នៃអ្វីដែលបានជ្រើស
+Between two places	រវាងកន្លែងពីរ
+Click or drag over edges	ចុចឬអូសលើគែម
+Drag to turn around; with any tool, drag with the middle button	អូសដើម្បីបង្វិលជុំវិញ ឬអូសដោយប៊ូតុងកណ្ដាលគ្រប់ពេល
+Drag to slide; with any tool, drag with the right button	អូសដើម្បីរំកិល ឬអូសដោយប៊ូតុងស្ដាំគ្រប់ពេល
+Front (South)	ខាងមុខ (ត្បូង)
+Back (North)	ខាងក្រោយ (ជើង)
+Left (West)	ខាងឆ្វេង (លិច)
+Right (East)	ខាងស្ដាំ (កើត)
+Perspective	ទិដ្ឋភាពជ្រៅ
+Just type while drawing, or right after: 5 or 5,3 in metres (also cm, mm), then Enter	គ្រាន់តែវាយលេខពេលកំពុងគូរ ឬបន្ទាប់ពីគូរ៖ 5 ឬ 5,3 ជាម៉ែត្រ (ឬ cm, mm) រួចចុច Enter
+Edge: {n}	គែម៖ {n}
+Face: {n}	ផ្ទៃ៖ {n}
+{n} edges	គែម {n}
+{n} faces	ផ្ទៃ {n}
+{n} faces, {a}	ផ្ទៃ {n}, {a}
+volume {v}	មាឌ {v}
+Corner Point	ចំណុចជ្រុង
+Midpoint	ចំណុចពាក់កណ្ដាល
+On Edge	លើគែម
+East-West	កើត-លិច
+North-South	ជើង-ត្បូង
+Straight Up	ត្រង់ឡើងលើ
+In Line	តាមបន្ទាត់
+Even with a Face	ស្មើនឹងផ្ទៃមួយ
+Origin	ចំណុចសូន្យ
+Rotate	បង្វិល

@@ -844,6 +844,39 @@ people in **Who** are parted by commas, and the list above shows one person's ta
 writes a calendar file (`.ics`) for a phone's calendar. In Project Contents, **Put What Is Missing in the Plan**
 makes tasks of what Ready to Share still lacks.
 
+## 3D models
+
+**Project › 3D Model** (also under **＋**) builds in 3D by drawing a flat shape and pushing or pulling it, in true
+metres. Red is east, green north and blue up. A project keeps its models.
+
+Begin with an **Empty Model**, the **Example House**, or **From the Map**: the buildings selected in the active
+polygon layer, to true size, and already raised when the layer has an **Extrusion**.
+
+| Tool | Key | What it does |
+| --- | --- | --- |
+| Select | Space | A click picks a face or an edge, two its sides too, three all of it. A box dragged to the right picks what is all within; to the left, whatever it touches. Shift adds. Delete removes |
+| Line | L | From place to place. A closed loop is a face; a line across a face parts it |
+| Rectangle, Circle, Polygon | R, C, G | On the ground or on any face |
+| Push/Pull | P | Raises a face, sinks it, or opens a hole where it is even with the far side |
+| Offset | F | A second outline within a face, or around it |
+| Move | M | What is picked, or the edge or face dragged: raise the line along a flat roof and it is a gable. With Alt or Ctrl, a copy |
+| Rotate, Scale | Q, S | About a middle; by a grip |
+| Tape Measure | T | Between two places |
+| Eraser | E | Edges, and the faces they closed |
+
+Click and click, or drag. The pointer finds corners, midpoints and edges, and keeps to an axis when near one; the arrow
+keys hold it to one (right: east, left: north, up).
+
+**Exact sizes**: just type while drawing or right after, then Enter. `5` is a length, a height or a radius; `5,3` a
+rectangle; `30` an angle; `8s` a polygon's sides; `4x` after a copy makes four. Sizes are in metres unless `cm` or `mm`
+follows.
+
+Turn with the middle button, slide with the right, and scroll to come nearer; or use **Orbit** (O) and **Pan** (H).
+**View** has the top and the four sides, and parallel lines without **Perspective**. Shift+Z shows all of it. The line
+under the picture gives an edge's length, a face's area, and the volume of what is closed.
+
+So far a model stays in its tab: colours and materials, exports, and placing it on the map are not there yet.
+
 ## Metro maps
 
 **Project › Metro Map** (also under **＋**) draws a map in the style of a metro's: stations on a grid, joined by
