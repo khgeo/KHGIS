@@ -98,6 +98,13 @@ impl Plane {
 pub(crate) struct Face {
     /// The outer ring, then its holes', as numbers of points.
     pub rings: Vec<Vec<u32>>,
+    /// What it is made of ([`super::stuff`]); 0 is nothing yet.
+    #[serde(default, skip_serializing_if = "none")]
+    pub paint: u32,
+}
+
+fn none(v: &u32) -> bool {
+    *v == 0
 }
 
 type Edge = (u32, u32);
@@ -115,15 +122,16 @@ pub(crate) struct Solid {
     pub points: Vec<V3>,
     pub edges: BTreeSet<Edge>,
     pub faces: BTreeMap<u32, Face>,
-    next: u32,
+    pub(super) next: u32,
 }
 
 /// Which regions of a plane are to be faces.
 enum Rule<'a> {
     /// Those that were, and those these new edges close.
     Drawn(&'a BTreeSet<Edge>),
-    /// Those that were, except within this outline, where it is the other way about.
-    Turned(&'a [Vec<V2>]),
+    /// Those that were, except within this outline, where it is the other way about; new ones are
+    /// of this paint.
+    Turned(&'a [Vec<V2>], u32),
     /// Those any part of which was.
     Joined,
 }
@@ -272,17 +280,17 @@ impl Solid {
             let rings: Option<Vec<Vec<u32>>> = f.rings.iter().map(|r| r.iter().map(|k| to.get(k).copied()).collect()).collect();
             let Some(rings) = rings else { continue };
             if !rings.is_empty() && rings.iter().all(|r| r.len() > 2 && ring_edges(r).all(|e| out.edges.contains(&e))) {
-                out.faces.insert(*id, Face { rings });
+                out.faces.insert(*id, Face { rings, paint: f.paint });
                 out.next = out.next.max(id + 1);
             }
         }
         out
     }
 
-    fn face(&mut self, rings: Vec<Vec<u32>>) -> u32 {
+    pub(super) fn face(&mut self, rings: Vec<Vec<u32>>, paint: u32) -> u32 {
         let id = self.next;
         self.next += 1;
-        self.faces.insert(id, Face { rings });
+        self.faces.insert(id, Face { rings, paint });
         id
     }
 
@@ -394,6 +402,17 @@ impl Solid {
         self.ring_plane(self.faces.get(&id)?.rings.first()?)
     }
 
+    /// A place well inside a face.
+    pub(crate) fn middle(&self, id: u32) -> Option<V3> {
+        let p = self.plane(id)?;
+        inside(&self.flat(id, &p)).map(|q| p.up(q))
+    }
+
+    /// The face through a place, across `n`.
+    pub(crate) fn face_at(&self, q: V3, n: V3) -> Option<u32> {
+        self.faces.keys().copied().find(|k| self.plane(*k).is_some_and(|p| p.has(q) && len(cross(p.n, n)) < 1e-6 && self.covers(*k, &p, q)))
+    }
+
     /// Whether a face, in its plane, has a place in it.
     pub(crate) fn covers(&self, id: u32, plane: &Plane, q: V3) -> bool {
         within(&self.flat(id, plane), plane.flat(q))
@@ -426,6 +445,7 @@ impl Solid {
         let on: BTreeSet<u32> = self.used().into_iter().filter(|k| plane.has(self.p(*k))).collect();
         let was: Vec<u32> = self.faces.iter().filter(|(_, f)| f.rings.iter().flatten().all(|k| on.contains(k))).map(|(k, _)| *k).collect();
         let old: Vec<Vec<Vec<V2>>> = was.iter().map(|k| self.flat(*k, plane)).collect();
+        let paints: Vec<u32> = was.iter().map(|k| self.faces[k].paint).collect();
         // The edges that part the plane: not those that end in the open, or join two parts alone.
         let mut next: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         for e in self.edges.iter().filter(|e| on.contains(&e.0) && on.contains(&e.1)) {
@@ -504,14 +524,18 @@ impl Solid {
             let all: Vec<usize> = std::iter::once(o).chain(holes).collect();
             let shape: Vec<Vec<V2>> = all.iter().map(|k| rings[*k].1.clone()).collect();
             let Some(p) = inside(&shape) else { continue };
-            let before = old.iter().any(|f| within(f, p));
+            let of = old.iter().position(|f| within(f, p));
+            let before = of.is_some();
+            // What it was part of, or what a part of it was.
+            let paint = of.or_else(|| marks.iter().position(|m| m.is_some_and(|m| within(&shape, m)))).map(|k| paints[k]);
             let yes = match rule {
                 Rule::Drawn(new) => before || all.iter().any(|k| ring_edges(&rings[*k].0).any(|e| new.contains(&e))),
-                Rule::Turned(q) => before != within(q, p),
+                Rule::Turned(q, _) => before != within(q, p),
                 Rule::Joined => before || marks.iter().flatten().any(|m| within(&shape, *m)),
             };
             if yes {
-                made.push(all.iter().map(|k| rings[*k].0.clone()).collect::<Vec<_>>());
+                let new = if let Rule::Turned(_, c) = rule { *c } else { 0 };
+                made.push((all.iter().map(|k| rings[*k].0.clone()).collect::<Vec<_>>(), paint.unwrap_or(new)));
             }
         }
         // Those that stay the same keep their numbers.
@@ -521,7 +545,7 @@ impl Solid {
         };
         let mut gone: Vec<u32> = Vec::new();
         for k in was {
-            match made.iter().position(|m| same(m, &self.faces[&k].rings)) {
+            match made.iter().position(|m| same(&m.0, &self.faces[&k].rings)) {
                 Some(i) => {
                     made.remove(i);
                 }
@@ -531,8 +555,8 @@ impl Solid {
         for k in gone {
             self.faces.remove(&k);
         }
-        for m in made {
-            self.face(m);
+        for (m, paint) in made {
+            self.face(m, paint);
         }
     }
 
@@ -628,7 +652,7 @@ impl Solid {
 
     /// Whether a place is within the model: an odd number of faces both one way and the other (one
     /// way alone, a sheet with nothing behind it would pass for a wall).
-    fn holds(&self, p: V3) -> bool {
+    pub(crate) fn holds(&self, p: V3) -> bool {
         // (A way no face is likely to lie along.)
         let d = unit([0.3137, 0.2269, 0.9219]);
         let (mut fore, mut back) = (0, 0);
@@ -657,6 +681,7 @@ impl Solid {
         }
         let rings: Vec<Vec<V3>> = self.faces[&id].rings.iter().map(|r| self.ring(r)).collect();
         let shape = self.flat(id, &base);
+        let paint = self.faces[&id].paint;
         let Some(p) = inside(&shape).map(|q| base.up(q)) else { return };
         let up = mul(base.n, by);
         // A sheet with nothing either side of it stays, as the floor of what is pulled from it;
@@ -677,12 +702,12 @@ impl Solid {
             }
         }
         for (p, q) in &quads {
-            self.settle(p, &Rule::Turned(std::slice::from_ref(q)));
+            self.settle(p, &Rule::Turned(std::slice::from_ref(q), paint));
         }
         if !stays {
-            self.settle(&base, &Rule::Turned(&shape));
+            self.settle(&base, &Rule::Turned(&shape, paint));
         }
-        self.settle(&Plane { at: add(base.at, up), ..base }, &Rule::Turned(&shape));
+        self.settle(&Plane { at: add(base.at, up), ..base }, &Rule::Turned(&shape, paint));
         // The edges it left behind: gone where no face meets them, or one plane goes on over them.
         let mut left: Vec<[V3; 2]> = Vec::new();
         for r in &rings {
@@ -783,6 +808,7 @@ impl Solid {
     /// the line between them, and what isn't flat even so is cut into triangles.
     fn fold(&mut self, id: u32, which: &BTreeSet<u32>) {
         let Some(f) = self.faces.remove(&id) else { return };
+        let paint = f.paint;
         let r = f.rings[0].clone();
         let n = r.len();
         let holes_stay = !f.rings.iter().skip(1).flatten().any(|k| which.contains(k));
@@ -827,7 +853,7 @@ impl Solid {
                         new.push(e);
                     }
                 }
-                self.face(f);
+                self.face(f, paint);
             }
         }
         for e in new {
@@ -858,7 +884,7 @@ impl Solid {
             for r in &rings {
                 self.edges.extend(ring_edges(r));
             }
-            f2.insert(self.face(rings));
+            f2.insert(self.face(rings, f.paint));
         }
         (e2, f2)
     }
@@ -934,8 +960,27 @@ impl Solid {
         seen
     }
 
-    /// The room some faces close in, in cubic metres; none when they leave it open.
+    /// The room some faces close in, in cubic metres, or would with a flat lid (a pit); none when
+    /// they leave it open.
     pub(crate) fn volume(&self, of: &BTreeSet<u32>) -> Option<f64> {
+        self.closed(of).or_else(|| {
+            let mut s = Solid { points: self.points.clone(), next: self.next, ..Solid::default() };
+            s.faces = of.iter().filter_map(|k| Some((*k, self.faces.get(k)?.clone()))).collect();
+            s.edges = s.faces.values().flat_map(|f| &f.rings).flat_map(|r| ring_edges(r)).collect();
+            let rim: BTreeSet<Edge> = s.edges.iter().filter(|e| s.faces_at(**e).len() == 1).copied().collect();
+            let mut at = rim.iter().flat_map(|e| [e.0, e.1]).map(|k| s.p(k));
+            let (a, b) = (at.next()?, at.next()?);
+            let c = at.max_by(|p, q| len(cross(sub(b, a), sub(*p, a))).total_cmp(&len(cross(sub(b, a), sub(*q, a)))))?;
+            let lid = Plane::new(a, cross(sub(b, a), sub(c, a)));
+            if len(lid.n) < 0.5 || !rim.iter().all(|e| lid.has(s.p(e.0)) && lid.has(s.p(e.1))) {
+                return None;
+            }
+            s.settle(&lid, &Rule::Drawn(&rim));
+            s.closed(&s.faces.keys().copied().collect())
+        })
+    }
+
+    fn closed(&self, of: &BTreeSet<u32>) -> Option<f64> {
         let mut at: BTreeMap<Edge, usize> = BTreeMap::new();
         for r in of.iter().filter_map(|k| self.faces.get(k)).flat_map(|f| &f.rings) {
             for e in ring_edges(r) {
@@ -956,6 +1001,173 @@ impl Solid {
             sum += out * dot(p.at, p.n) * part.area(*id) / 3.0;
         }
         Some(sum.abs())
+    }
+
+    /// Faces of triangles: those beside each other in one plane and of one paint are one face.
+    pub(crate) fn from_triangles(points: &[V3], tris: &[[u32; 3]], paints: &[u32]) -> Solid {
+        let mut s = Solid::default();
+        let mut at: std::collections::HashMap<[i64; 3], u32> = std::collections::HashMap::new();
+        let mut of = Vec::with_capacity(points.len());
+        for p in points {
+            let k = *at.entry(p.map(|v| (v / NEAR / 2.0).round() as i64)).or_insert_with(|| {
+                s.points.push(*p);
+                s.points.len() as u32 - 1
+            });
+            of.push(k);
+        }
+        let paint = |k: usize| paints.get(k).copied().unwrap_or(0);
+        let tris: Vec<([u32; 3], u32, Plane)> = tris
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| {
+                let t = [of.get(t[0] as usize)?, of.get(t[1] as usize)?, of.get(t[2] as usize)?].map(|k| *k);
+                (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).then_some(())?;
+                Some((t, paint(i), s.ring_plane(&t)?))
+            })
+            .collect();
+        let mut beside: BTreeMap<Edge, Vec<usize>> = BTreeMap::new();
+        for (i, (t, _, _)) in tris.iter().enumerate() {
+            for e in ring_edges(t) {
+                beside.entry(e).or_default().push(i);
+            }
+        }
+        let mut seen = vec![false; tris.len()];
+        for start in 0..tris.len() {
+            if std::mem::replace(&mut seen[start], true) {
+                continue;
+            }
+            let (_, c, plane) = &tris[start];
+            let (mut group, mut next) = (vec![start], vec![start]);
+            while let Some(i) = next.pop() {
+                for e in ring_edges(&tris[i].0) {
+                    let Some(j) = beside[&e].iter().copied().find(|j| *j != i).filter(|_| beside[&e].len() == 2) else { continue };
+                    let (t, d, q) = &tris[j];
+                    let flat = len(cross(plane.n, q.n)) < 2e-3 && t.iter().all(|k| plane.off(s.p(*k)).abs() < NEAR * 4.0);
+                    if !seen[j] && d == c && flat {
+                        seen[j] = true;
+                        group.push(j);
+                        next.push(j);
+                    }
+                }
+            }
+            for f in s.outline(&group.iter().map(|k| tris[*k].0).collect::<Vec<_>>(), plane) {
+                for e in f.iter().flat_map(|r| ring_edges(r)) {
+                    s.edges.insert(e);
+                }
+                s.face(f, *c);
+            }
+        }
+        s
+    }
+
+    /// The rings around some triangles of a plane; the triangles themselves where those aren't plain.
+    fn outline(&self, tris: &[[u32; 3]], plane: &Plane) -> Vec<Vec<Vec<u32>>> {
+        let alone = || tris.iter().map(|t| vec![t.to_vec()]).collect();
+        let mut times: BTreeMap<Edge, usize> = BTreeMap::new();
+        for e in tris.iter().flat_map(|t| ring_edges(t).collect::<Vec<_>>()) {
+            *times.entry(e).or_default() += 1;
+        }
+        let mut next: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (e, _) in times.iter().filter(|t| *t.1 == 1) {
+            next.entry(e.0).or_default().push(e.1);
+            next.entry(e.1).or_default().push(e.0);
+        }
+        if next.is_empty() || next.values().any(|n| n.len() != 2) {
+            return alone();
+        }
+        let mut rings: Vec<(Vec<u32>, f64)> = Vec::new();
+        while let Some(start) = next.keys().next().copied() {
+            let (mut ring, mut from, mut k) = (Vec::new(), None, start);
+            while let Some(to) = next.remove(&k) {
+                ring.push(k);
+                let on = if Some(to[0]) == from { to[1] } else { to[0] };
+                (from, k) = (Some(k), on);
+            }
+            let flat: Vec<V2> = ring.iter().map(|k| plane.flat(self.p(*k))).collect();
+            rings.push((ring, area(&flat).abs()));
+        }
+        // One piece has one outer ring, the widest; the others are its holes.
+        rings.sort_by(|a, b| b.1.total_cmp(&a.1));
+        vec![rings.into_iter().map(|r| r.0).collect()]
+    }
+
+    /// Another's points, edges and faces put beside its own, not joined to them. Where its points
+    /// and its faces begin comes back.
+    pub(crate) fn append(&mut self, o: &Solid) -> (u32, u32) {
+        let (p, f) = (self.points.len() as u32, self.next);
+        self.points.extend_from_slice(&o.points);
+        self.edges.extend(o.edges.iter().map(|e| (e.0 + p, e.1 + p)));
+        for (id, g) in &o.faces {
+            let rings = g.rings.iter().map(|r| r.iter().map(|k| k + p).collect()).collect();
+            self.faces.insert(f + id, Face { rings, paint: g.paint });
+        }
+        self.next = f + o.next;
+        (p, f)
+    }
+
+    /// Another put in and joined where it touches.
+    pub(crate) fn join(&mut self, o: &Solid) {
+        let (p, _) = self.append(o);
+        let new: BTreeSet<u32> = (p..self.points.len() as u32).collect();
+        self.shift(&new, &|p| p);
+    }
+
+    /// All of it moved by a rule that keeps flat what is flat.
+    pub(crate) fn placed(&self, to: &dyn Fn(V3) -> V3) -> Solid {
+        Solid { points: self.points.iter().map(|p| to(*p)).collect(), ..self.clone() }
+    }
+
+    /// Some edges and faces taken out, as a model of their own. What others still need stays too.
+    pub(crate) fn take_out(&mut self, edges: &BTreeSet<Edge>, faces: &BTreeSet<u32>) -> Solid {
+        let mut out = Solid { points: self.points.clone(), next: self.next, ..Solid::default() };
+        for id in faces {
+            if let Some(f) = self.faces.remove(id) {
+                out.edges.extend(f.rings.iter().flat_map(|r| ring_edges(r)));
+                out.faces.insert(*id, f);
+            }
+        }
+        out.edges.extend(edges.iter().filter(|e| self.edges.contains(e)));
+        let bare: Vec<Edge> = out.edges.iter().filter(|e| self.faces_at(**e).is_empty()).copied().collect();
+        for e in bare {
+            self.edges.remove(&e);
+        }
+        out.tidy()
+    }
+
+    /// The rims of what is dug into level ground: the loops at its height with only sides below.
+    pub(crate) fn pits(&self) -> Vec<Vec<V3>> {
+        let mut at: BTreeMap<Edge, (usize, bool)> = BTreeMap::new();
+        for f in self.faces.values() {
+            let below = f.rings.iter().flatten().all(|k| self.p(*k)[2] < NEAR) && f.rings[0].iter().any(|k| self.p(*k)[2] < -NEAR);
+            for e in f.rings.iter().flat_map(|r| ring_edges(r)) {
+                let q = at.entry(e).or_insert((0, true));
+                *q = (q.0 + 1, q.1 && below);
+            }
+        }
+        let level = |k: u32| self.p(k)[2].abs() < NEAR;
+        let mut next: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (e, _) in at.iter().filter(|(e, q)| **q == (1, true) && level(e.0) && level(e.1)) {
+            next.entry(e.0).or_default().push(e.1);
+            next.entry(e.1).or_default().push(e.0);
+        }
+        let mut out = Vec::new();
+        while let Some(start) = next.keys().next().copied() {
+            let (mut ring, mut k) = (Vec::new(), start);
+            while let Some(to) = next.get_mut(&k).and_then(Vec::pop) {
+                ring.push(self.p(k));
+                if let Some(back) = next.get_mut(&to) {
+                    back.retain(|q| *q != k);
+                }
+                k = to;
+            }
+            next.retain(|_, to| !to.is_empty());
+            if k == start && ring.len() > 2 {
+                out.push(ring);
+            } else if ring.is_empty() {
+                next.remove(&start);
+            }
+        }
+        out
     }
 
     /// The box around some points.

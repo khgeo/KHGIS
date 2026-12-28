@@ -1603,6 +1603,8 @@ fn services(
                     .add_filter(rustgis_ui_egui::tl!("Pictures"), rustgis_ui_egui::rustgis_assistant::attach::EXTENSIONS)
             } else if marker.is_some() {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Pictures"), rustgis_ui_egui::MARKER_EXTENSIONS)
+            } else if purpose == "model" {
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("3D models"), &["glb", "obj"])
             } else if purpose == "picture" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Pictures"), &["png", "jpg", "jpeg"])
             } else {

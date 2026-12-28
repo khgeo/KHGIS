@@ -3454,6 +3454,15 @@ impl RustGisApp {
             }
             return r;
         }
+        // A 3D file while the 3D Model tab is shown is put in the model.
+        if model3d::takes(self, name) {
+            self.ui.pending_open = None;
+            let r = model3d::open_file(self, name, bytes);
+            if let Err(e) = &r {
+                self.session.notify(e.clone(), true);
+            }
+            return r;
+        }
         // A plugin package: ask before installing it.
         if lower.ends_with(".rgplugin") {
             pluginsui::received(self, bytes.to_vec(), None);

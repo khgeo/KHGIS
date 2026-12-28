@@ -7523,3 +7523,78 @@ In Line	តាមបន្ទាត់
 Even with a Face	ស្មើនឹងផ្ទៃមួយ
 Origin	ចំណុចសូន្យ
 Rotate	បង្វិល
+Gable Roof	ដំបូលជ្រុងពីរ
+Hip Roof	ដំបូលជ្រុងបួន
+Pyramid Roof	ដំបូលពីរ៉ាមីត
+Shed Roof	ដំបូលជម្រាលម្ខាង
+Flat with Parapet	ដំបូលរាបមានបង្កាន់
+Khmer Tiered Roof	ដំបូលខ្មែរជាន់ៗ
+Door	ទ្វារ
+Double Door	ទ្វារសន្លឹកពីរ
+Wide Window	បង្អួចធំ
+Round Column	សសរមូល
+Square Column	សសរជ្រុង
+Water Jar	ពាងទឹក
+Sugar Palm	ដើមត្នោត
+Coconut Palm	ដើមដូង
+Street Light	ភ្លើងបំភ្លឺផ្លូវ
+Depth	ជម្រៅ
+Light Wood	ឈើពណ៌ស្រាល
+Dark Wood	ឈើពណ៌ចាស់
+Glass	កញ្ចក់
+White Paint	ថ្នាំលាបស
+White Plaster	បាយអស
+Red Clay Tiles	ក្បឿងដីឥដ្ឋក្រហម
+Green Tiles	ក្បឿងបៃតង
+Stairs	ជណ្ដើរ
+Floor Tiles	ការ៉ូឥដ្ឋ
+Cream Plaster	បាយអលឿងស្រាល
+The satellite picture could not be read here: look at the connection.	អានរូបភាពផ្កាយរណបមិនបាន៖ សូមពិនិត្យអ៊ីនធឺណិត។
+This model has {n} triangles; up to {most} can be worked on here.	ម៉ូដែលនេះមានត្រីកោណ {n} នៅទីនេះធ្វើការបានត្រឹម {most}។
+There is nothing in this file to show.	គ្មានអ្វីក្នុងឯកសារនេះដើម្បីបង្ហាញទេ។
+Yellow Ochre	លឿងអូគ័រ
+Red Brick	ឥដ្ឋក្រហម
+Sandstone	ថ្មភក់
+Golden Tiles	ក្បឿងមាស
+Blue Metal Sheet	ស័ង្កសីខៀវ
+Zinc Sheet	ស័ង្កសី
+Thatch	ស្បូវ
+Paving	ឥដ្ឋការ៉ូផ្លូវ
+Grass	ស្មៅ
+Choose a Material	ជ្រើសសម្ភារៈ
+Choose a Roof	ជ្រើសដំបូល
+Choose What to Insert	ជ្រើសអ្វីដែលត្រូវដាក់
+Ground	ដី
+Add a 3D File…	បន្ថែមឯកសារ 3D…
+A .glb or .obj, put into this model	ឯកសារ .glb ឬ .obj ដាក់ក្នុងម៉ូដែលនេះ
+Any Colour	ពណ៌ណាក៏បាន
+No Material	គ្មានសម្ភារៈ
+Keep This View	រក្សាទិដ្ឋភាពនេះ
+With its sun and its section, to come back to	ព្រមទាំងព្រះអាទិត្យ និងមុខកាត់ ដើម្បីត្រឡប់មកវិញ
+Play the Views	ចាក់បង្ហាញទិដ្ឋភាព
+Shadows	ស្រមោល
+Level (Floor Plan)	កម្រិតរាប (ប្លង់ជាន់)
+From the Other Side	ពីម្ខាងទៀត
+Satellite Picture	រូបភាពផ្កាយរណប
+Across	ទទឹង
+With Its Heights	ព្រមទាំងកម្ពស់ដី
+Hills and slopes, to about 10 m; a pond can only be dug in level ground	ភ្នំ និងជម្រាល ត្រឹមប្រហែល 10 ម៉ែត្រ ស្រះជីកបានតែលើដីរាប
+Place at the Map's Middle	ដាក់នៅកណ្ដាលផែនទី
+Where the model stands on the Earth: its picture and its sun	ទីតាំងម៉ូដែលលើផែនដី៖ រូបភាព និងព្រះអាទិត្យរបស់វា
+The Map	ផែនទី
+Standing at its place, on a layer of its own	ឈរនៅទីតាំងវា ក្នុងស្រទាប់ផ្ទាល់ខ្លួន
+Picture (PNG)	រូបភាព (PNG)
+As it is seen here, larger	ដូចដែលឃើញនៅទីនេះ តែធំជាង
+With its materials, for Blender, SketchUp and the web	ព្រមទាំងសម្ភារៈ សម្រាប់ Blender, SketchUp និងគេហទំព័រ
+Shapes and colours, for most 3D programs	រូបរាង និងពណ៌ សម្រាប់កម្មវិធី 3D ភាគច្រើន
+Its shape alone, for a 3D printer	តែរូបរាង សម្រាប់ម៉ាស៊ីនបោះពុម្ព 3D
+{n} things	វត្ថុ {n}
+Close the Group	បិទក្រុម
+Edit the Group	កែក្រុម
+Make a Group	បង្កើតក្រុម
+Make Unique	ធ្វើឱ្យដាច់ដោយឡែក
+So that its copies don't change with it	ដើម្បីឱ្យច្បាប់ចម្លងមិនប្រែតាមវា
+Point at a wall for it to stand in.	ចង្អុលលើជញ្ជាំងដែលត្រូវដាក់វា។
+This is a group: double-click it with Select to change it inside.	នេះជាក្រុម៖ ចុចពីរដងដោយឧបករណ៍ជ្រើស ដើម្បីកែខាងក្នុង។
+Draw the pond's rim on level ground first, then dig in it.	គូសគែមស្រះលើដីរាបជាមុន រួចជីកក្នុងនោះ។
+Click a level face, such as the top of the walls.	ចុចលើផ្ទៃរាប ដូចជាផ្នែកលើនៃជញ្ជាំង។

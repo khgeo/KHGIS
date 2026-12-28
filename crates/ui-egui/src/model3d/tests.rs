@@ -1,3 +1,6 @@
+use egui::PointerButton;
+use egui_kittest::kittest::Queryable as _;
+
 use super::*;
 
 type Tab = egui_kittest::Harness<'static, RustGisApp>;
@@ -72,7 +75,7 @@ fn screen(h: &Tab, p: V3) -> Pos2 {
 }
 
 fn solid(h: &Tab) -> &Solid {
-    h.state().ui.model3d.solid().unwrap()
+    &h.state().ui.model3d.model().unwrap().solid
 }
 
 fn volume(h: &Tab) -> f64 {
@@ -145,9 +148,10 @@ fn a_room_is_drawn_with_the_mouse_and_exact_sizes() {
 fn lines_picks_moves_and_the_eraser() {
     let mut app = empty();
     app.ui.model3d.models[0].solid.draw_ring(&[[0.0, 0.0, 0.0], [6.0, 0.0, 0.0], [6.0, 4.0, 0.0], [0.0, 4.0, 0.0]]);
-    let id = *app.ui.model3d.solid().unwrap().faces.keys().next().unwrap();
-    let up = app.ui.model3d.solid().unwrap().plane(id).unwrap().n[2];
+    let id = *app.ui.model3d.model().unwrap().solid.faces.keys().next().unwrap();
+    let up = app.ui.model3d.model().unwrap().solid.plane(id).unwrap().n[2];
     app.ui.model3d.models[0].solid.push(id, 3.0 * up);
+    app.ui.model3d.version += 1;
     let mut h = shown(app, (1100.0, 700.0));
     // A line over the top, from middle to middle.
     key(&mut h, Key::L);
@@ -178,9 +182,9 @@ fn lines_picks_moves_and_the_eraser() {
         }
     }
     h.run_steps(2);
-    let st = &h.state().ui.model3d;
+    let st = &mut h.state_mut().ui.model3d;
     assert_eq!((st.picked.faces.len(), st.picked.edges.len()), (7, 15));
-    assert!(about(st).contains("90.00 m³"), "{}", about(st));
+    assert!(view::about(st).contains("90.00 m³"), "{}", view::about(st));
     // A copy beside it, twice over.
     h.state_mut().ui.model3d.tool = Tool::Move;
     let of = h.state().ui.model3d.picked.clone();
@@ -193,6 +197,7 @@ fn lines_picks_moves_and_the_eraser() {
     assert_eq!(solid(&h).faces.len(), 21);
     // The ridge rubbed out takes the slopes with it.
     h.state_mut().ui.model3d.picked.clear();
+    h.state_mut().ui.model3d.fit = true;
     key(&mut h, Key::E);
     let p = screen(&h, [2.0, 2.0, 4.5]);
     click(&mut h, p);
@@ -205,7 +210,7 @@ fn lines_picks_moves_and_the_eraser() {
 fn models_are_kept_and_come_from_the_map() {
     let mut app = RustGisApp::with_sample();
     assert!(kept(&app).is_none());
-    app.ui.model3d.add(Model { name: "House".into(), origin: None, solid: tools::house() });
+    app.ui.model3d.add(Model { name: "House".into(), solid: tools::house(), ..Model::default() });
     assert!(crate::doctabs::tools_unsaved(&app));
     keep_in_project(&mut app);
     let was = app.ui.model3d.models.clone();
@@ -236,17 +241,235 @@ fn the_tab_draws_wide_and_narrow() {
     let mut app = RustGisApp::with_sample();
     let h = shown(RustGisApp::with_sample(), (500.0, 300.0));
     assert!(egui_kittest::kittest::Queryable::query_by_label(&h, "Empty Model").is_some());
-    app.ui.model3d.add(Model { name: "House".into(), origin: None, solid: tools::house() });
+    app.ui.model3d.add(Model { name: "House".into(), solid: tools::house(), ..Model::default() });
     for w in [1100.0, 400.0] {
         let mut a = RustGisApp::with_sample();
         a.ui.model3d.add(app.ui.model3d.models[0].clone());
         let mut h = shown(a, (w, 700.0));
         h.run_steps(3);
         shot(&mut h, &format!("house{w}"));
-        assert!(h.state().ui.model3d.drawn.as_ref().unwrap().lines.len() > 60);
+        assert!(h.state().ui.model3d.drawn.lines.len() > 60);
         h.state_mut().ui.model3d.pick_all();
         h.state_mut().ui.model3d.tool = Tool::Scale;
         h.run_steps(3);
         shot(&mut h, &format!("scale{w}"));
     }
+}
+
+#[test]
+fn every_menu_of_the_bar_opens() {
+    let mut h = house((900.0, 700.0));
+    let p = pos2(450.0, 420.0);
+    click(&mut h, p);
+    h.state_mut().ui.model3d.cut = Some(Cut { axis: 1, at: 3.0, turned: false });
+    for (name, shows) in [
+        ("Choose a Material", "No Material"),
+        ("Choose a Roof", "Khmer Tiered Roof"),
+        ("Choose What to Insert", "Water Jar"),
+        ("View", "Keep This View"),
+        ("Sun", "Day"),
+        ("Section", "From the Other Side"),
+        ("Ground", "Place at the Map's Middle"),
+        ("Send to ▾", "glTF (.glb)"),
+    ] {
+        h.get_by_label(name).click();
+        h.run_steps(3);
+        assert!(h.query_all_by_label_contains(shows).next().is_some(), "{name}");
+        shot(&mut h, &format!("menu {}", name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()));
+        h.event(egui::Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+        h.run_steps(3);
+    }
+    // The other button's menu, on the roof.
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerMoved(p));
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: p,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    h.run_steps(3);
+    assert!(h.query_by_label("Make Unique").is_some());
+    shot(&mut h, "menu context");
+}
+
+#[test]
+fn a_pond_and_stairs_with_the_mouse() {
+    let mut app = empty();
+    app.ui.model3d.models[0].solid.draw_ring(&[[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 12.0, 0.0], [0.0, 12.0, 0.0]]);
+    app.ui.model3d.version += 1;
+    let mut h = shown(app, (1100.0, 700.0));
+    key(&mut h, Key::D);
+    let p = screen(&h, [8.0, 5.0, 0.0]);
+    click(&mut h, p);
+    say(&mut h, "2,1.5");
+    assert!((volume(&h) - 312.0).abs() < 1e-6, "{}", volume(&h));
+    let said = h.state().ui.model3d.last.as_ref().unwrap().says().1;
+    assert!(said.contains("312.0 m³"), "{said}");
+    let s = above_ground(solid(&h));
+    assert!(s.faces.len() == 1 && (s.area(*s.faces.keys().next().unwrap()) - 240.0).abs() < 1e-9);
+    h.state_mut().ui.model3d.camera.far *= 1.6;
+    key(&mut h, Key::J);
+    let p = screen(&h, [-6.0, -2.0, 0.0]);
+    click(&mut h, p);
+    let p = screen(&h, [-2.0, -2.0, 0.0]);
+    click(&mut h, p);
+    say(&mut h, "2.4,1");
+    let w = h.state_mut().ui.model3d.world();
+    let hi = w.solid.bounds(&w.edges_of(&[0].into()).into_iter().flat_map(|e| [e.0, e.1]).collect()).unwrap()[1];
+    assert!((hi[2] - 2.4).abs() < 1e-6, "{hi:?}");
+    shot(&mut h, "pond");
+}
+
+/// A model opened in the tab with the sun out, looked at from the south-east.
+fn house(size: (f32, f32)) -> Tab {
+    let mut app = RustGisApp::with_sample();
+    app.ui.model3d.add(Model { name: "House".into(), ..build::example() });
+    app.ui.model3d.sun = Some(Hour { day: land::day_of(12, 28), hour: 15.0 });
+    shown(app, size)
+}
+
+#[test]
+fn the_example_is_lit_cut_walked_through_and_sent_out() {
+    let mut h = house((1200.0, 760.0));
+    shot(&mut h, "example");
+    let parts = h.state().ui.model3d.model().unwrap().parts.len();
+    assert!(parts > 20 && h.state().ui.model3d.model().unwrap().faces() > 800);
+    // A floor plan: looked at from above, cut level.
+    let st = &mut h.state_mut().ui.model3d;
+    st.keep_view();
+    st.cut = Some(Cut { axis: 2, at: 1.9, turned: false });
+    (st.camera.round, st.camera.above, st.camera.flat, st.fit) = (-std::f64::consts::FRAC_PI_2, 1.2, false, true);
+    shot(&mut h, "plan");
+    let st = &mut h.state_mut().ui.model3d;
+    st.keep_view();
+    assert_eq!((st.model().unwrap().views.len(), st.model().unwrap().views[1].cut.is_some()), (2, true));
+    // Back to the first by itself.
+    st.fly(0, false);
+    h.run_steps(10);
+    let st = &mut h.state_mut().ui.model3d;
+    assert!(st.flight.is_none() && st.cut.is_none() && (st.camera.above - 0.5).abs() < 1e-9);
+    // Walking: on the ground, then up on the porch.
+    st.set_tool(Tool::Walk);
+    assert!((st.camera.target[2] - 1.6).abs() < 0.2 && !st.camera.flat, "{:?}", st.camera);
+    st.camera = Camera { round: -std::f64::consts::FRAC_PI_2, above: 0.0, far: 0.5, flat: false, target: [3.2, -3.4, 1.6] };
+    shot(&mut h, "walk");
+    h.event(egui::Event::Key { key: Key::ArrowUp, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    h.run_steps(8);
+    let c = h.state().ui.model3d.camera;
+    assert!(c.target[1] > -2.4 && (c.target[2] - 2.05).abs() < 0.1, "{c:?}");
+    // And out: a picture, and to the map.
+    let png = view::photo(&mut h.state_mut().ui.model3d, 600, 400).unwrap();
+    assert!(png.starts_with(b"\x89PNG"));
+    h.state_mut().ui.model3d.tool = Tool::Select;
+    to_map(h.state_mut()).unwrap();
+    let app = h.state();
+    let l = app.session.map().layers.iter().find(|l| l.name == "House 3D").unwrap();
+    assert_eq!(l.dataset.features.len(), 1);
+    let mesh = l.model.as_ref().unwrap().mesh.as_ref().unwrap();
+    assert!(mesh.triangles > 1000 && (4.0..14.0).contains(&mesh.height), "{} {}", mesh.triangles, mesh.height);
+}
+
+#[test]
+fn walls_a_roof_a_door_and_paint_with_the_mouse() {
+    let mut h = shown(empty(), (1100.0, 700.0));
+    key(&mut h, Key::W);
+    // Four walls, the last closing on the first.
+    let at = |h: &Tab, x: f64, y: f64| screen(h, [x, y, 0.0]);
+    let p = at(&h, 2.0, 2.0);
+    click(&mut h, p);
+    for (x, y) in [(10.0, 2.0), (10.0, 8.0), (2.0, 8.0)] {
+        let p = at(&h, x, y);
+        click(&mut h, p);
+    }
+    shot(&mut h, "walls");
+    let p = at(&h, 2.0, 2.0);
+    click(&mut h, p);
+    let near = |a: f64, b: f64, by: f64| (a - b).abs() < by;
+    assert!(near(volume(&h), 28.0 * 0.2 * 3.0, 0.6), "{}", volume(&h));
+    assert!(h.state().ui.model3d.act.is_none());
+    // A roof over them, by a click on their top, then half as high again.
+    h.state_mut().ui.model3d.top = Top::Hip;
+    key(&mut h, Key::U);
+    let p = screen(&h, [6.3, 2.0, 3.0]);
+    click(&mut h, p);
+    assert_eq!(h.state().ui.model3d.model().unwrap().parts.len(), 1);
+    say(&mut h, "2.5,0.8");
+    let w = h.state_mut().ui.model3d.world();
+    let hi = w.solid.bounds(&w.solid.used()).unwrap()[1];
+    assert!(near(hi[2], 3.0 + 0.14 + 2.5, 1e-6) && near(hi[0], 10.9, 0.05), "{hi:?}");
+    // A door in the near wall, a little wider.
+    key(&mut h, Key::I);
+    let p = screen(&h, [4.0, 1.9, 1.2]);
+    click(&mut h, p);
+    say(&mut h, "1,2.1");
+    let m = h.state().ui.model3d.model().unwrap();
+    assert_eq!((m.parts.len(), m.designs[&m.parts[1].of].name.as_str()), (2, "Door"));
+    assert!(near(volume(&h), 28.0 * 0.2 * 3.0 - 1.0 * 2.1 * 0.2, 0.6));
+    // Bricks on the walls: with Shift on all of them.
+    key(&mut h, Key::B);
+    h.state_mut().ui.model3d.paint = stuff::named("Red Brick");
+    let p = screen(&h, [8.0, 1.9, 1.0]);
+    click(&mut h, p);
+    let bricks = |h: &Tab| solid(h).faces.values().filter(|f| f.paint == stuff::named("Red Brick")).count();
+    assert_eq!(bricks(&h), 1);
+    shot(&mut h, "painted");
+    // The door taken as one thing, copied with its place, and undone.
+    key(&mut h, Key::Space);
+    let p = screen(&h, [4.0, 1.92, 0.5]);
+    click(&mut h, p);
+    assert_eq!(h.state().ui.model3d.picked.parts.len(), 1, "{:?}", h.state().ui.model3d.picked);
+    key(&mut h, Key::Delete);
+    assert_eq!(h.state().ui.model3d.model().unwrap().parts.len(), 1);
+    h.state_mut().ui.model3d.undo(false);
+    assert_eq!(h.state().ui.model3d.model().unwrap().parts.len(), 2);
+}
+
+#[test]
+fn a_group_is_changed_inside_wherever_it_stands() {
+    let mut app = empty();
+    let st = &mut app.ui.model3d;
+    st.models[0].solid = tools::house();
+    st.version += 1;
+    st.pick_all();
+    st.group();
+    let of = st.picked.clone();
+    assert_eq!((of.parts.len(), st.model().unwrap().solid.faces.len()), (1, 0));
+    st.commit(&Act::Move { of, from: [0.0; 3], to: [16.0, 0.0, 0.0], copy: true, times: 1 });
+    st.fit = true;
+    let mut h = shown(app, (1100.0, 700.0));
+    let p = screen(&h, [3.0, -0.6, 5.0]);
+    h.event(egui::Event::PointerMoved(p));
+    h.run_steps(2);
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            let e = egui::Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            h.input_mut().events.push(e);
+        }
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().ui.model3d.within, Some(0));
+    // Its roof painted is painted on both.
+    h.state_mut().ui.model3d.paint = stuff::named("Golden Tiles");
+    key(&mut h, Key::B);
+    click(&mut h, p);
+    shot(&mut h, "within");
+    key(&mut h, Key::Space);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().ui.model3d.within, None);
+    let w = h.state_mut().ui.model3d.world();
+    assert_eq!(w.solid.faces.values().filter(|f| f.paint == stuff::named("Golden Tiles")).count(), 2);
+}
+
+#[test]
+fn a_file_dropped_on_the_tab_stands_in_the_model() {
+    let mut app = empty();
+    crate::doctabs::open(&mut app, crate::doctabs::Doc::Model3d);
+    assert!(takes(&app, "Chair.GLB") && !takes(&app, "a.csv"));
+    let b = share::glb(&tools::house(), "x");
+    open_file(&mut app, "dir/My house.glb", &b).unwrap();
+    let m = app.ui.model3d.model().unwrap();
+    assert_eq!((m.parts.len(), m.designs[&0].name.as_str()), (1, "My house"));
+    assert!(open_file(&mut app, "bad.glb", b"glTF").is_err());
 }

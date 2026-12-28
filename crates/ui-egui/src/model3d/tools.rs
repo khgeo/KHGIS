@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use super::build::What;
 use super::eye::Eye;
 use super::solid::{NEAR, Plane, Solid, V3, add, cross, dist, dot, len, mid, mul, sub, turned, unit};
 
@@ -21,8 +22,15 @@ pub(crate) enum Tool {
     Scale,
     Tape,
     Eraser,
+    Paint,
+    Wall,
+    Roof,
+    Stairs,
+    Insert,
+    Dig,
     Orbit,
     Pan,
+    Walk,
 }
 
 /// What is picked.
@@ -30,11 +38,12 @@ pub(crate) enum Tool {
 pub(crate) struct Picked {
     pub edges: BTreeSet<(u32, u32)>,
     pub faces: BTreeSet<u32>,
+    pub parts: BTreeSet<usize>,
 }
 
 impl Picked {
     pub(crate) fn is_empty(&self) -> bool {
-        self.edges.is_empty() && self.faces.is_empty()
+        self.edges.is_empty() && self.faces.is_empty() && self.parts.is_empty()
     }
     pub(crate) fn clear(&mut self) {
         *self = Picked::default();
@@ -49,6 +58,7 @@ impl Picked {
         Picked {
             edges: s.edges.iter().filter(|e| on.contains(&e.0)).copied().collect(),
             faces: s.faces.iter().filter(|(_, f)| f.rings[0].iter().any(|k| on.contains(k))).map(|(k, _)| *k).collect(),
+            parts: BTreeSet::new(),
         }
     }
 }
@@ -170,22 +180,69 @@ pub(crate) fn step(eye: &Eye, p: V3) -> f64 {
     [50.0, 10.0, 5.0, 1.0, 0.5, 0.1, 0.05, 0.01].into_iter().find(|s| *s <= m).unwrap_or(0.001)
 }
 
-fn round(v: f64, step: f64) -> f64 {
+pub(crate) fn round(v: f64, step: f64) -> f64 {
     (v / step).round() * step
 }
 
 /// An act under way, or the last one done, which typing a size changes.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
-    Line { from: V3, to: V3 },
-    Rectangle { plane: PlaneOf, a: f64, b: f64 },
-    Round { plane: PlaneOf, r: f64, sides: usize },
-    Push { face: u32, hit: V3, n: V3, by: f64, stops: Vec<f64> },
-    Offset { face: u32, by: f64 },
-    Move { of: Picked, from: V3, to: V3, copy: bool, times: usize },
-    Rotate { of: Picked, plane: PlaneOf, start: Option<V3>, angle: f64, copy: bool, times: usize },
-    Scale { of: Picked, base: V3, grip: V3, ways: [bool; 3], k: f64 },
-    Tape { from: V3, to: V3 },
+    Line {
+        from: V3,
+        to: V3,
+    },
+    Rectangle {
+        plane: PlaneOf,
+        a: f64,
+        b: f64,
+    },
+    Round {
+        plane: PlaneOf,
+        r: f64,
+        sides: usize,
+    },
+    Push {
+        face: u32,
+        hit: V3,
+        n: V3,
+        by: f64,
+        stops: Vec<f64>,
+    },
+    Offset {
+        face: u32,
+        by: f64,
+    },
+    Move {
+        of: Picked,
+        from: V3,
+        to: V3,
+        copy: bool,
+        times: usize,
+    },
+    Rotate {
+        of: Picked,
+        plane: PlaneOf,
+        start: Option<V3>,
+        angle: f64,
+        copy: bool,
+        times: usize,
+    },
+    Scale {
+        of: Picked,
+        base: V3,
+        grip: V3,
+        ways: [bool; 3],
+        k: f64,
+    },
+    Tape {
+        from: V3,
+        to: V3,
+    },
+    /// Something put up whole: a wall, a roof, stairs, a door.
+    Build {
+        what: What,
+        typed: bool,
+    },
 }
 
 /// A plane an act keeps to.
@@ -215,8 +272,8 @@ pub(crate) fn canvas(s: &Solid, eye: &Eye, q: &Snap) -> Plane {
 /// A number and what it is of: `8s` for sides, `5x` for times.
 fn read(text: &str) -> (Vec<f64>, Option<char>) {
     let t = text.trim().to_lowercase().replace(" m", "m").replace(" c", "c");
-    let what = t.chars().last().filter(|c| matches!(c, 's' | 'x' | '*'));
-    let t = t.trim_end_matches(['s', 'x', '*']).replace([';', 'x', '*', ' '], ",");
+    let what = t.chars().last().filter(|c| matches!(c, 's' | 'x' | '*' | 'h' | 't'));
+    let t = t.trim_end_matches(['s', 'x', '*', 'h', 't']).replace([';', 'x', '*', ' '], ",");
     let one = |s: &str| {
         let (n, k) =
             [("mm", 0.001), ("cm", 0.01), ("m", 1.0)].iter().find_map(|(u, k)| s.strip_suffix(u).map(|n| (n, *k))).unwrap_or((s, 1.0));
@@ -253,19 +310,20 @@ impl Act {
                     s.draw_ring(&r);
                 }
             }
-            Act::Move { of, from, to, copy, times } => {
-                let d = sub(*to, *from);
-                repeat(s, of, *copy, *times, &|p, k| add(p, mul(d, k)));
-            }
-            Act::Rotate { of, plane, angle, copy, times, .. } => {
-                let (o, n) = (plane.0.at, plane.0.n);
-                repeat(s, of, *copy, *times, &|p, k| add(o, turned(sub(p, o), n, angle * k)));
-            }
-            Act::Scale { of, base, ways, k, .. } => {
-                let f = ways.map(|w| if w { *k } else { 1.0 });
-                s.shift(&of.points(s), &|p| [0, 1, 2].map(|i| base[i] + (p[i] - base[i]) * f[i]));
-            }
-            Act::Tape { .. } => {}
+            Act::Move { of, copy, times, .. } => repeat(s, of, *copy, *times, &|p, k| self.moved(p, k)),
+            Act::Rotate { of, copy, times, .. } => repeat(s, of, *copy, *times, &|p, k| self.moved(p, k)),
+            Act::Scale { of, .. } => s.shift(&of.points(s), &|p| self.moved(p, 1.0)),
+            Act::Tape { .. } | Act::Build { .. } => {}
+        }
+    }
+
+    /// Where a move, a turn or a scaling takes a place, so many times over.
+    pub(crate) fn moved(&self, p: V3, k: f64) -> V3 {
+        match self {
+            Act::Move { from, to, .. } => add(p, mul(sub(*to, *from), k)),
+            Act::Rotate { plane, angle, .. } => add(plane.0.at, turned(sub(p, plane.0.at), plane.0.n, angle * k)),
+            Act::Scale { base, ways, k, .. } => [0, 1, 2].map(|i| if ways[i] { base[i] + (p[i] - base[i]) * k } else { p[i] }),
+            _ => p,
         }
     }
 
@@ -278,6 +336,7 @@ impl Act {
             Act::Push { by, .. } | Act::Offset { by, .. } => by.abs() > NEAR,
             Act::Rotate { start, angle, .. } => start.is_some() && angle.abs() > 1e-5,
             Act::Scale { k, .. } => (k - 1.0).abs() > 1e-6,
+            Act::Build { what, .. } => what.ready(),
         }
     }
 
@@ -285,6 +344,7 @@ impl Act {
     pub(crate) fn from(&self) -> Option<V3> {
         match self {
             Act::Line { from, .. } | Act::Move { from, .. } | Act::Tape { from, .. } => Some(*from),
+            Act::Build { what, .. } => what.from(),
             _ => None,
         }
     }
@@ -368,6 +428,7 @@ impl Act {
                     *k = 0.05;
                 }
             }
+            Act::Build { what, typed } => return what.follow(s, eye, [x, y], q, *typed),
         }
         None
     }
@@ -382,6 +443,10 @@ impl Act {
             (Act::Round { sides, .. }, Some('s')) => *sides = (v.round() as i64).clamp(3, 120) as usize,
             (Act::Move { copy, times, .. } | Act::Rotate { copy, times, .. }, Some('x' | '*')) => {
                 (*copy, *times) = (true, (v.round() as i64).clamp(1, 200) as usize);
+            }
+            (Act::Build { what: w, typed }, _) => {
+                *typed = w.size(&n, what);
+                return *typed;
             }
             (_, Some(_)) => return false,
             (Act::Line { from, to } | Act::Move { from, to, .. } | Act::Tape { from, to }, _) => {
@@ -407,6 +472,13 @@ impl Act {
         true
     }
 
+    /// What follows from its sizes, in the model as it was before.
+    pub(crate) fn measure(&mut self, s: &Solid) {
+        if let Act::Build { what, .. } = self {
+            what.measure(s);
+        }
+    }
+
     /// Its size in words, and what it is.
     pub(crate) fn says(&self) -> (&'static str, String) {
         match self {
@@ -417,6 +489,7 @@ impl Act {
             Act::Push { by, .. } | Act::Offset { by, .. } => ("Distance", metres(*by)),
             Act::Rotate { angle, .. } => ("Angle", format!("{:.1}°", angle.to_degrees())),
             Act::Scale { k, .. } => ("Scale", format!("{k:.2}")),
+            Act::Build { what, .. } => what.says(),
         }
     }
 }
@@ -430,7 +503,7 @@ pub(crate) fn metres(v: f64) -> String {
 }
 
 /// Where a line goes: to a firm place, or a round length along a direction.
-fn straight(from: V3, q: &Snap, eye: &Eye) -> V3 {
+pub(crate) fn straight(from: V3, q: &Snap, eye: &Eye) -> V3 {
     match q.kind {
         Kind::Along(_) => {
             let d = sub(q.p, from);
@@ -447,7 +520,7 @@ fn repeat(s: &mut Solid, of: &Picked, copy: bool, times: usize, to: &dyn Fn(V3, 
     }
     for k in 1..=times {
         let (edges, faces) = s.copy(&of.edges, &of.faces);
-        let new = Picked { edges, faces }.points(s);
+        let new = Picked { edges, faces, ..Picked::default() }.points(s);
         s.shift(&new, &|p| to(p, k as f64));
     }
 }
@@ -491,6 +564,7 @@ pub(crate) fn grips([lo, hi]: [V3; 2]) -> Vec<(V3, V3, [bool; 3])> {
 }
 
 /// A small house, made with the tools' own acts.
+#[cfg(test)]
 pub(crate) fn house() -> Solid {
     let mut s = Solid::default();
     let ring = |x0: f64, y0: f64, x1: f64, y1: f64, z: f64| [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]];

@@ -112,6 +112,11 @@ pub fn add_file(app: &mut RustGisApp, path: &str) -> Result<Value, String> {
     {
         return crate::cropmonitor::open_backup(app, &bytes);
     }
+    // A 3D file while the 3D Model tab is shown is put in the model.
+    if crate::model3d::takes(app, path.trim()) {
+        let bytes = std::fs::read(path.trim()).map_err(|e| format!("{}: {e}", path.trim()))?;
+        return crate::model3d::open_file(app, path.trim(), &bytes);
+    }
     // A drawing asks for its coordinate system and whether its blocks are drawn first.
     if rustgis_engine::data::dxf::is_dxf_name(path) {
         return crate::dialogs::open_dxf_path(app, path);

@@ -861,21 +861,42 @@ polygon layer, to true size, and already raised when the layer has an **Extrusio
 | Offset | F | A second outline within a face, or around it |
 | Move | M | What is picked, or the edge or face dragged: raise the line along a flat roof and it is a gable. With Alt or Ctrl, a copy |
 | Rotate, Scale | Q, S | About a middle; by a grip |
+| Wall | W | From corner to corner, 3 m high and 20 cm thick. The first corner again closes a room; Enter or a double-click ends it |
+| Roof | U | A click on a level face, such as the top of the walls: gable, hip, pyramid, shed, flat with a parapet, or Khmer in tiers |
+| Stairs | J | From their foot to their head; the steps are worked out |
+| Insert | I | Doors and windows in a wall, columns, a fence, a water jar, trees and palms, a person, a car |
+| Pond | D | Digs a level face to a depth, with sloping banks, and gives the earth to be moved |
+| Materials | B | Bricks, tiles, wood, plaster, metal sheet, water, or any colour. With Shift, everywhere the same material is |
 | Tape Measure | T | Between two places |
-| Eraser | E | Edges, and the faces they closed |
+| Eraser | E | Edges, and the faces they closed; or a whole group |
+| Walk | K | At eye height, indoors and up the stairs: hold the button and move, or the arrow keys |
 
 Click and click, or drag. The pointer finds corners, midpoints and edges, and keeps to an axis when near one; the arrow
 keys hold it to one (right: east, left: north, up).
 
 **Exact sizes**: just type while drawing or right after, then Enter. `5` is a length, a height or a radius; `5,3` a
-rectangle; `30` an angle; `8s` a polygon's sides; `4x` after a copy makes four. Sizes are in metres unless `cm` or `mm`
+rectangle; `30` an angle; `8s` a polygon's sides; `4x` after a copy makes four. A wall also takes `3h` for its height and
+`0.1t` its thickness; a roof its height, then how far it hangs over; a door its width and height; a pond its depth, then
+how far the bank runs for each metre down. Sizes are in metres unless `cm` or `mm`
 follows.
 
 Turn with the middle button, slide with the right, and scroll to come nearer; or use **Orbit** (O) and **Pan** (H).
 **View** has the top and the four sides, and parallel lines without **Perspective**. Shift+Z shows all of it. The line
 under the picture gives an edge's length, a face's area, and the volume of what is closed.
 
-So far a model stays in its tab: colours and materials, exports, and placing it on the map are not there yet.
+**Groups**. A roof, a door or a tree is one thing: a click picks it whole. **Make a Group** (Ctrl+G, or the right
+button's menu) does the same with what is picked. A double-click opens a group to change it inside, and its copies change
+with it; **Make Unique** parts one from the rest.
+
+**Sun** casts the shadows of any day and hour at the model's place. **Section** cuts the model open, upright or level as a
+floor plan. **Ground** lays the satellite picture under it, with the ground's heights if wanted; these come from about
+30 m apart, so they show hills and not a field's own level. **View › Keep This View** keeps where you look from with its
+sun and section, and **Play the Views** goes from one to the next.
+
+**Send to ▾** stands the model on the map as a layer of its own, puts a picture of it on a layout, in the Document or on a
+slide, and saves PNG, glTF, OBJ and STL. The map's ground can't be dug, so a pond is a level patch there. SketchUp's own
+`.skp` can't be read or written: use glTF or OBJ between the two. **＋ › Add a 3D File…**, or a drop on the tab, puts a
+`.glb` or `.obj` in the model, up to 12,000 triangles.
 
 ## Metro maps
 
