@@ -68200,6 +68200,12 @@ fn a_model_layer_takes_clicks_as_models_and_fields_take_a_rupa_model() {
     assert_eq!(l.name, "3D Pagoda");
     let m = l.model.clone().unwrap();
     assert!(m.mesh.is_some() && m.kind_field.is_none() && m.rotation_field.as_deref() == Some("turn"));
+    // Stood at a place at once, editing or not.
+    s.run("edit.enable", &json!({"on": false})).unwrap();
+    let out = s.run("layer.modelLayer", &json!({"data": data, "modelName": "Shrine", "at": [104.9, 11.5]})).unwrap();
+    let l = s.map().layer(out["layer"].as_u64().unwrap() as u32).unwrap();
+    assert_eq!((l.dataset.features.len(), l.dataset.value(0, 3).to_string().as_str()), (1, "0"));
+    assert!(s.run("layer.modelLayer", &json!({"at": [400, 0]})).is_err());
     // A file that isn't a model leaves no layer behind.
     let layers = s.map().layers.len();
     assert!(s.run("layer.modelLayer", &json!({"data": "bm90IGEgbW9kZWw=", "modelName": "Junk"})).is_err());

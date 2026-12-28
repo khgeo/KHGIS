@@ -276,6 +276,14 @@ fn every_menu_of_the_bar_opens() {
         h.run_steps(3);
         assert!(h.query_all_by_label_contains(shows).next().is_some(), "{name}");
         shot(&mut h, &format!("menu {}", name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()));
+        if name == "Sun" {
+            // It stays open while its light is set.
+            h.get_by_label("Shadows").click();
+            h.run_steps(3);
+            h.get_by_label("Shadows").click();
+            h.run_steps(3);
+            assert!(h.state().ui.model3d.sun.is_some() && h.query_by_label("Shadows").is_some());
+        }
         h.event(egui::Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
         h.run_steps(3);
     }
@@ -363,7 +371,10 @@ fn the_example_is_lit_cut_walked_through_and_sent_out() {
     let png = view::photo(&mut h.state_mut().ui.model3d, 600, 400).unwrap();
     assert!(png.starts_with(b"\x89PNG"));
     h.state_mut().ui.model3d.tool = Tool::Select;
+    h.state_mut().run("edit.enable", json!({"on": false})).unwrap();
     to_map(h.state_mut()).unwrap();
+    let c = &h.state().session.map().camera;
+    assert!((c.pitch - 55.0).abs() < 0.1 && h.state().ui.doc_tabs.active.is_none());
     let app = h.state();
     let l = app.session.map().layers.iter().find(|l| l.name == "House 3D").unwrap();
     assert_eq!(l.dataset.features.len(), 1);

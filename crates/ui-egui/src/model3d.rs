@@ -634,14 +634,7 @@ fn to_map(app: &mut RustGisApp) -> Result<(), String> {
     let [east, north] = degrees(origin[1]);
     let at = [origin[0] + (lo[0] + hi[0]) / 2.0 / east, origin[1] + (lo[1] + hi[1]) / 2.0 / north];
     let data = base64::engine::general_purpose::STANDARD.encode(share::glb(&s, &name));
-    let r = app.run("layer.modelLayer", json!({"name": format!("{name} 3D"), "data": data, "modelName": name}))?;
-    let id = r["layer"].clone();
-    let point = json!({"type": "Feature", "properties": {"model": name, "turn": 0}, "geometry": {"type": "Point", "coordinates": at}});
-    let text = json!({"type": "FeatureCollection", "features": [point]}).to_string();
-    app.run("edit.paste", json!({"layer": id, "text": text}))?;
-    if let Some(l) = id.as_u64().and_then(|k| u32::try_from(k).ok()).and_then(|k| app.session.map_mut().layer_mut(k)) {
-        l.selection.clear();
-    }
+    app.run("layer.modelLayer", json!({"name": format!("{name} 3D"), "data": data, "modelName": name, "at": at}))?;
     // Near enough to see it, and tilted.
     let far = dist(lo, hi).max(20.0) * 1.6;
     let _ = app.run("map.goToXY", json!({"lon": at[0], "lat": at[1], "scale": (far * 8.0).max(300.0).round()}));

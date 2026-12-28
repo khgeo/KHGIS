@@ -88,6 +88,12 @@ fn chooser(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui)) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!(name)));
 }
 
+/// A menu that stays open while things in it are set.
+fn stays(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui)) {
+    let menu = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    egui::containers::menu::MenuButton::new(tl!(name)).config(menu).ui(ui, add);
+}
+
 pub(crate) fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.horizontal_wrapped(|ui| {
         models(app, ui);
@@ -152,10 +158,10 @@ pub(crate) fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             st.fit = true;
         }
         ui.separator();
-        ui.menu_button(tl!("View"), |ui| views(st, ui));
-        ui.menu_button(tl!("Sun"), |ui| sunshine(st, ui));
-        ui.menu_button(tl!("Section"), |ui| section(st, ui));
-        ui.menu_button(tl!("Ground"), |ui| grounds(app, ui));
+        stays(ui, "View", |ui| views(st, ui));
+        stays(ui, "Sun", |ui| sunshine(st, ui));
+        stays(ui, "Section", |ui| section(st, ui));
+        stays(ui, "Ground", |ui| grounds(app, ui));
         ui.menu_button(tl!("Send to ▾"), |ui| out(app, ui));
     });
 }
@@ -730,9 +736,11 @@ pub(crate) fn stand_up(st: &mut State) {
 
 fn walk(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect) {
     let (dt, keys, wheel) = ui.input(|i| {
-        let k = |a: Key| f64::from(u8::from(i.key_down(a)));
+        // (A tap may be over before it is seen held.)
+        let k = |a: Key| f64::from(u8::from(i.key_down(a) || i.key_pressed(a)));
         let keys = [k(Key::ArrowRight) - k(Key::ArrowLeft), k(Key::ArrowUp) - k(Key::ArrowDown)];
-        (f64::from(i.stable_dt).min(0.1), keys, f64::from(i.smooth_scroll_delta().y))
+        let tap = [Key::ArrowUp, Key::ArrowDown, Key::ArrowLeft, Key::ArrowRight].iter().any(|a| i.key_pressed(*a));
+        (f64::from(i.stable_dt).clamp(if tap { 0.06 } else { 0.0 }, 0.1), keys, f64::from(i.smooth_scroll_delta().y))
     });
     // Away from where the button went down: ahead and back, and to turn.
     let pull = if r.dragged_by(PointerButton::Primary) {

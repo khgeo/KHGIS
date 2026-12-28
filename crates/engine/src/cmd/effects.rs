@@ -244,7 +244,7 @@ pub fn commands() -> Vec<C> {
         C::new("layer.modelLayer", "New 3D Model Layer", "Edit › 3D Models", model_layer)
             .roles(&[])
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
-            .params(r#"{"name"?: the new layer's, "path"?: "*.glb|*.obj" (a model of one's own: Rupa 3D Studio's, SketchUp's, Blender's), "data"?: base64 of such a file, "modelName"?: text (the imported model's name), "design"?: {"plant": cashew|mango|tamarind|pine|rice|sugarPalm|coconut|cassava|bokChoy, "growth"?: as layer.model's, "seed"?: number (another tree of the same design), "branching"?: 0.4 to 2 (× the species'), "leaves"?: 0 to 2.5 (×), "leafSize"?: 0.4 to 2.5 (×), "gnarl"?: 0 to 3 (× how crooked the branches grow), "fruit"?: 0 to 1, "leafColor"?: #RRGGBB, "barkColor"?: #RRGGBB} (a plant of one's own design, as Rupa 3D Studio's tree panel shapes it, on every point)} → an empty point layer to place 3D models on by clicking: fields model, growth, height and turn, each point's model from its model field (tree, rice, cashew, car…; growth a rice stage or a tree's age, height in metres, turn in degrees clockwise from north), or every point the imported model; with a feature template, Place, that edit.template changes"#),
+            .params(r#"{"name"?: the new layer's, "path"?: "*.glb|*.obj" (a model of one's own: Rupa 3D Studio's, SketchUp's, Blender's), "data"?: base64 of such a file, "modelName"?: text (the imported model's name), "at"?: [longitude, latitude] (a first point, placed at once), "design"?: {"plant": cashew|mango|tamarind|pine|rice|sugarPalm|coconut|cassava|bokChoy, "growth"?: as layer.model's, "seed"?: number (another tree of the same design), "branching"?: 0.4 to 2 (× the species'), "leaves"?: 0 to 2.5 (×), "leafSize"?: 0.4 to 2.5 (×), "gnarl"?: 0 to 3 (× how crooked the branches grow), "fruit"?: 0 to 1, "leafColor"?: #RRGGBB, "barkColor"?: #RRGGBB} (a plant of one's own design, as Rupa 3D Studio's tree panel shapes it, on every point)} → an empty point layer to place 3D models on by clicking: fields model, growth, height and turn, each point's model from its model field (tree, rice, cashew, car…; growth a rice stage or a tree's age, height in metres, turn in degrees clockwise from north), or every point the imported model; with a feature template, Place, that edit.template changes"#),
         C::new("layer.buildings3d", "Buildings in 3D", "Style › Extrusion", buildings3d)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -788,7 +788,14 @@ fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
         Field::new(MODEL_FIELDS[2], FieldType::Double),
         Field::new(MODEL_FIELDS[3], FieldType::Double),
     ];
-    let ds = Dataset::new(name, GeometryType::Point, fields);
+    let mut ds = Dataset::new(name, GeometryType::Point, fields);
+    if let Some(at) = p.get("at").filter(|v| !v.is_null()) {
+        let c = |k: usize, most: f64| at.get(k).and_then(Value::as_f64).filter(|v| v.abs() <= most);
+        let (Some(lon), Some(lat)) = (c(0, 180.0), c(1, 90.0)) else { return Err("at must be [longitude, latitude]".into()) };
+        let kind = if imported { rustgis_data::Value::Null } else { rustgis_data::Value::Text("tree".into()) };
+        let attrs = vec![kind, rustgis_data::Value::Null, rustgis_data::Value::Null, rustgis_data::Value::Float(0.0)];
+        ds.push(Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(lon, lat))), attrs);
+    }
     let before = s.active_layer;
     let id = super::layer::add_dataset(s, ds);
     let model = PointModel {
