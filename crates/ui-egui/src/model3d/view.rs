@@ -820,7 +820,7 @@ fn menu(st: &mut State, r: &egui::Response) {
             st.tool = Tool::Select;
             ui.close();
         }
-        if ui.add_enabled(some && whole, egui::Button::new(tl!("Make a Group")).shortcut_text(short("G"))).clicked() {
+        if ui.add_enabled(some && whole, egui::Button::new(tl!("Make a Group")).shortcut_text(short(ui, "G"))).clicked() {
             st.group();
             ui.close();
         }
@@ -889,8 +889,8 @@ fn menu(st: &mut State, r: &egui::Response) {
     });
 }
 
-fn short(key: &str) -> String {
-    if cfg!(target_os = "macos") { format!("⌘{key}") } else { format!("Ctrl+{key}") }
+fn short(ui: &Ui, key: &str) -> String {
+    if ui.ctx().os().is_mac() { format!("⌘{key}") } else { format!("Ctrl+{key}") }
 }
 
 /// What the pointer's button does with the tool in hand.

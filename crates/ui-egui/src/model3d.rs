@@ -847,6 +847,10 @@ pub(crate) fn keys(app: &mut RustGisApp, ctx: &egui::Context) {
     if !crate::doctabs::works(app, crate::doctabs::Doc::Model3d) || ctx.text_edit_focused() || app.ui.model3d.models.is_empty() {
         return;
     }
+    // An open menu has the keys.
+    if egui::Popup::is_any_open(ctx) {
+        return;
+    }
     let st = &mut app.ui.model3d;
     // Sizes: figures begin one, and letters only go on with it.
     let typing = !st.typed.is_empty();
