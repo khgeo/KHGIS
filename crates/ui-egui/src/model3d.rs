@@ -702,7 +702,8 @@ fn to_map(app: &mut RustGisApp) -> Result<(), String> {
         // So many triangles to a model, all of them on one layer: as one they would be too many.
         // What doesn't stand on the ground goes with the faces.
         let foot = |l: &detail::Seen| l.corners().iter().map(|c| c[2]).fold(f64::INFINITY, f64::min);
-        let (low, high): (Vec<detail::Seen>, Vec<detail::Seen>) = w.looks.iter().cloned().partition(|l| foot(l).abs() < 0.3);
+        let (low, high): (Vec<detail::Seen>, Vec<detail::Seen>) =
+            w.looks.iter().map(detail::Seen::on_ground).filter(|l| !l.detail.tris.is_empty()).partition(|l| foot(l).abs() < 0.3);
         const MOST: usize = 50_000;
         let mut all: Vec<(Solid, Vec<detail::Seen>)> = Vec::new();
         let mut n = MOST;

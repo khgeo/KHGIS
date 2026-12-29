@@ -445,6 +445,22 @@ impl Seen {
         std::array::from_fn(|k| self.place.to([0, 1, 2].map(|i| if (k >> i) & 1 == 1 { hi[i] } else { lo[i] })))
     }
 
+    /// It for a map, whose ground can't be dug and stands what is lowest on it: what lies deep under
+    /// the ground, such as a block of soil a scene stands on, is left out, and the rest comes up to it.
+    pub(crate) fn on_ground(&self) -> Seen {
+        if self.corners().iter().all(|p| p[2] > -0.05) {
+            return self.clone();
+        }
+        let d = &self.detail;
+        let points: Vec<V3> = d.points.iter().map(|p| self.place.to(p.map(f64::from))).collect();
+        let (tris, skins): (Vec<[u32; 3]>, Vec<u16>) =
+            d.tris.iter().zip(&d.skins).filter(|(t, _)| t.iter().any(|k| points[*k as usize][2] > -1.5)).map(|(t, s)| (*t, *s)).unzip();
+        let up = |p: &V3| [p[0], p[1], if p[2] < 0.0 { p[2] * 1e-3 } else { p[2] }].map(|v| v as f32);
+        let points = points.iter().map(up).collect();
+        let detail = Arc::new(Detail::new(points, d.uvs.clone(), tris, skins, d.set.clone()));
+        Seen { detail, place: Place::shift([0.0; 3]), ..self.clone() }
+    }
+
     /// The highest floor under a place that is no higher than `reach`.
     pub(crate) fn floor(&self, x: f64, y: f64, reach: f64) -> Option<f64> {
         let c = self.corners();
@@ -705,6 +721,18 @@ pub(crate) mod tests {
         let d = &m.designs[&m.parts[0].of];
         assert!(n > 20 && d.solid.faces.len() == n && d.looks.len() == 1, "{n}");
         assert!(to_faces(&mut m, 0).is_err(), "nothing plain is left");
+    }
+
+    #[test]
+    fn a_scene_on_a_block_of_soil_comes_down_to_the_maps_ground() {
+        let mut s = super::super::build::block([-20.0, -20.0, -7.0], [60.0, 20.0, 0.0], stuff::of_color([90, 60, 30]));
+        s.append(&super::super::build::block([0.0, 0.0, 0.0], [10.0, 8.0, 6.0], stuff::of_color([240, 220, 180])));
+        let m = model(scene3d::read(&share::glb(&s, &[], "Soil", share::LINEAR)).unwrap(), "Soil");
+        let l = m.world(None).looks[0].on_ground();
+        let z: Vec<f64> = l.corners().iter().map(|c| c[2]).collect();
+        assert!(z.iter().all(|z| *z > -0.01) && z.iter().any(|z| (z - 6.0).abs() < 0.01), "{z:?}");
+        assert!(l.detail.tris.len() > 12 && l.detail.tris.len() < m.world(None).looks[0].detail.tris.len());
+        assert!(l.on_ground().detail == l.detail, "once is enough");
     }
 
     #[test]
