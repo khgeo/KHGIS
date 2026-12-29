@@ -848,6 +848,8 @@ impl Shot {
     fn ground(&mut self, scene: &Scene<'_>, eye: &Eye, g: &Ground) {
         const UP: V3 = [0.0, 0.0, 1.0];
         let h = g.half;
+        // (What came with a ground of its own at the same height hides this one.)
+        let low = if scene.looks.is_empty() { 0.0 } else { -0.04 };
         let from = Plane { at: [-h, -h, 0.0], n: UP, u: [1.0, 0.0, 0.0], v: [0.0, 1.0, 0.0] };
         let skin = |plane: Plane| Skin {
             n: if eye.faces(&plane) { plane.n } else { mul(plane.n, -1.0) },
@@ -858,15 +860,15 @@ impl Shot {
             solid: 1.0,
         };
         let Some((n, z)) = &g.high else {
-            let mut sides = clipped(&[[-h, -h, 0.0], [h, -h, 0.0], [h, h, 0.0], [-h, h, 0.0]], eye);
+            let mut sides = clipped(&[[-h, -h, low], [h, -h, low], [h, h, low], [-h, h, low]], eye);
             for pit in scene.solid.pits() {
                 sides.extend(clipped(&pit, eye));
             }
-            return self.lay(scene, eye, &sides, &skin(Plane::new([0.0; 3], UP)));
+            return self.lay(scene, eye, &sides, &skin(Plane::new([0.0, 0.0, low], UP)));
         };
         let at = |i: usize, j: usize| {
             let k = |v: usize| -h + 2.0 * h * v as f64 / (n - 1) as f64;
-            [k(i), k(j), f64::from(z[j * n + i])]
+            [k(i), k(j), f64::from(z[j * n + i]) + low]
         };
         for j in 0..n - 1 {
             for i in 0..n - 1 {

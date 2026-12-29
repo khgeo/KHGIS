@@ -475,6 +475,31 @@ impl Seen {
     }
 }
 
+/// A board with a picture on its front: its foot's middle at zero, its front toward y.
+pub(crate) fn sign(name: &str, png: Vec<u8>, wide: f64, high: f64, clear: bool) -> Design {
+    let (x, z, t) = ((wide / 2.0) as f32, high as f32, if clear { 0.0 } else { 0.06f32 });
+    let front = Skin3d { name: "sign".into(), color: [1.0; 4], picture: Some(0), clear: if clear { Clear::Holes } else { Clear::No } };
+    let back = Skin3d { name: "board".into(), color: [0.85, 0.86, 0.88, 1.0], picture: None, clear: Clear::No };
+    let set = Arc::new(Set::new(vec![front, back], vec![png]));
+    // (Seen from its front, its left is at greater x.)
+    let mut points = vec![[x, t, 0.0], [-x, t, 0.0], [-x, t, z], [x, t, z]];
+    let mut uvs = vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+    let mut tris = vec![[0, 1, 2], [0, 2, 3]];
+    if !clear {
+        for k in 0..8u32 {
+            let near = |b: u32| k >> b & 1 == 1;
+            points.push([if near(0) { x } else { -x }, if near(1) { t - 0.002 } else { 0.0 }, if near(2) { z } else { 0.0 }]);
+            uvs.push([0.0; 2]);
+        }
+        for [a, b, c, d] in [[0u32, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]] {
+            tris.extend([[a, b, c], [a, c, d]].map(|t| t.map(|k| k + 4)));
+        }
+    }
+    let skins = (0..tris.len()).map(|k| u16::from(k > 1)).collect();
+    let d = Arc::new(Detail::new(points, uvs, tris, skins, set));
+    Design { name: name.into(), solid: Solid::default(), looks: vec![Look::new(d, Place::shift([0.0; 3]))] }
+}
+
 /// A model of a file's things.
 pub(crate) fn model(scene: Scene3d, name: &str) -> Model {
     let set = Arc::new(Set::new(scene.skins, scene.pictures));

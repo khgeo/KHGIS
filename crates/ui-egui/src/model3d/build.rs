@@ -795,8 +795,8 @@ fn on_path(path: &[V3], closed: bool, q: V3) -> f64 {
 }
 
 /// Stands something made where it is to be, its design's zero under its middle.
-/// A wall along x with openings in it: each from where to where along it and up, and what fills it.
-fn pierced(s: &mut Solid, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64; 2], holes: &[([f64; 4], bool)], paint: u32) {
+/// A wall along x with openings in it: each from where to where along it and up, and what fills it: a door (`true`), a window or nothing.
+fn pierced(s: &mut Solid, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64; 2], holes: &[([f64; 4], Option<bool>)], paint: u32) {
     let first = s.points.len() as u32;
     let ring = |s: &mut Solid, y: f64, [a, b, lo, hi]: [f64; 4]| -> Vec<u32> {
         let k = s.points.len() as u32;
@@ -823,10 +823,11 @@ fn pierced(s: &mut Solid, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64
     }
     let pane = |s: &mut Solid, y: f64, r: [f64; 4], paint: u32| {
         let r = ring(s, y, r);
-        s.face(vec![r], paint);
+        put(s, r, paint);
     };
     let y = (y0 + y1) / 2.0;
     for ([a, b, lo, hi], door) in holes {
+        let Some(door) = door else { continue };
         if *door {
             pane(s, y, [*a, *b, *lo, *hi], stuff::named("Dark Wood"));
             continue;
@@ -842,7 +843,30 @@ fn pierced(s: &mut Solid, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64
     }
 }
 
-/// Rooms side by side on so many floors, an open corridor along their front, under one roof: its
+/// Stairs up one floor in two flights with a landing between, in a well from `x0` to `x1`, their
+/// foot and head at `y0`.
+fn flights(s: &mut Solid, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], z: f64, high: f64, paint: u32) {
+    let mid = (x0 + x1) / 2.0;
+    let n = (high / 2.0 / 0.165).round();
+    let turn = (y1 - 1.3).max(y0 + n * 0.2);
+    let (run, up) = ((turn - y0) / n, high / 2.0 / n);
+    let flight = |x: [f64; 2], from: f64, way: f64, z: f64| {
+        let mut side = Vec::new();
+        for k in 0..n as usize {
+            let k = k as f64;
+            let (y, h) = (from + way * run * k, z + up * k);
+            side.extend([[x[0], y, h], [x[0], y, h + up]]);
+        }
+        let (y, h) = (from + way * run * n, z + up * n);
+        side.extend([[x[0], y, h], [x[0], y, h - 0.25], [x[0], from + way * run, z]]);
+        prism(&side, [x[1] - x[0], 0.0, 0.0], paint)
+    };
+    s.append(&flight([x0, mid - 0.06], y0, 1.0, z));
+    s.append(&block([x0, turn, z + high / 2.0 - 0.15], [x1, y1, z + high / 2.0], paint));
+    s.append(&flight([mid + 0.06, x1], turn, -1.0, z + high / 2.0));
+}
+
+/// Rooms side by side on so many floors, stairs at their far end, an open corridor along their front, under one roof: its
 /// front along x from zero, its depth along y.
 pub(crate) fn rooms(long: f64, deep: f64, floors: usize, top: Top) -> Solid {
     const HIGH: f64 = 3.6;
@@ -852,32 +876,45 @@ pub(crate) fn rooms(long: f64, deep: f64, floors: usize, top: Top) -> Solid {
     let wide = long / n as f64;
     // A shallow one has no corridor.
     let front = if deep > 5.5 { 2.0 } else { 0.0 };
+    // Stairs in the last bay, where there is more than one floor and room for them.
+    let well = if floors > 1 && deep > 7.0 && n > 2 && wide > 2.8 { n - 1 } else { n };
+    let open = well as f64 * wide;
     let mut s = block([-0.4, -0.4, 0.0], [long + 0.4, deep + 0.4, 0.45], concrete);
     for floor in 0..floors {
         let z = 0.45 + floor as f64 * HIGH;
         let up = z + HIGH - 0.2;
-        s.append(&block([0.0, 0.0, up], [long, deep, z + HIGH], white));
+        // Over the stairs the floor is open, but for the roof's.
+        if well < n && floor + 1 < floors {
+            s.append(&block([0.0, 0.0, up], [open, deep, z + HIGH], white));
+            s.append(&block([open, 0.0, up], [long, front + 0.6, z + HIGH], white));
+            flights(&mut s, [open + 0.1, long - T], [front + 0.6, deep - T], z, HIGH, concrete);
+        } else {
+            s.append(&block([0.0, 0.0, up], [long, deep, z + HIGH], white));
+        }
         // Fronts: a door and a window to a bay. Backs: a window.
         let (mut fronts, mut backs) = (Vec::new(), Vec::new());
         for k in 0..n {
             let x = k as f64 * wide;
-            if wide >= 3.2 {
-                fronts.push(([x + 0.45, x + 1.4, z, z + 2.2], true));
-                fronts.push(([x + 1.85, x + wide - 0.4, z + 0.9, z + 2.3], false));
+            if k == well {
+                // The way to the stairs.
+                fronts.push(([x + 0.3, x + wide - 0.4, z, z + 2.6], None));
+            } else if wide >= 3.2 {
+                fronts.push(([x + 0.45, x + 1.4, z, z + 2.2], Some(true)));
+                fronts.push(([x + 1.85, x + wide - 0.4, z + 0.9, z + 2.3], Some(false)));
             } else {
-                fronts.push(([x + 0.5, x + wide - 0.5, z, z + 2.2], true));
+                fronts.push(([x + 0.5, x + wide - 0.5, z, z + 2.2], Some(true)));
             }
-            backs.push(([x + wide * 0.25, x + wide * 0.75, z + 0.9, z + 2.3], false));
+            backs.push(([x + wide * 0.25, x + wide * 0.75, z + 0.9, z + 2.3], Some(false)));
         }
         // (An opening down to the floor is a notch in the wall: it stops a hair above it.)
-        fronts.iter_mut().filter(|h| h.1).for_each(|h| h.0[2] += 0.02);
+        fronts.iter_mut().filter(|h| h.1 != Some(false)).for_each(|h| h.0[2] += 0.02);
         pierced(&mut s, [0.0, long], [front, front + T], [z, up], &fronts, cream);
         pierced(&mut s, [0.0, long], [deep - T, deep], [z, up], &backs, cream);
         for x in [0.0, long - T] {
             s.append(&block([x, front + T, z], [x + T, deep - T, up], cream));
         }
         // A room is two bays.
-        for k in (2..n).step_by(2) {
+        for k in (2..n).step_by(2).filter(|k| *k + 1 < well).chain((well < n).then_some(well)) {
             let x = k as f64 * wide;
             s.append(&block([x - 0.07, front + T, z], [x + 0.07, deep - T, up], cream));
         }
@@ -1060,6 +1097,9 @@ mod tests {
             let p = s.plane(*f).unwrap();
             assert!(s.faces[f].rings.iter().flatten().all(|k| p.off(s.p(*k)).abs() < 1e-6));
         }
+        // Kept with a project, nothing of it is lost: its doors and windows neither.
+        let doors = |s: &Solid| s.faces.values().filter(|f| f.paint == stuff::named("Dark Wood")).count();
+        assert_eq!((s.tidy().faces.len(), doors(&s.tidy())), (s.faces.len(), 27));
         // Wall, doorway, and room.
         let on = |x: f64, z: f64| {
             s.faces.iter().any(|(k, f)| {

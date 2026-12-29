@@ -29,6 +29,7 @@ pub(crate) enum Tool {
     Insert,
     Dig,
     Building,
+    Sign,
     Orbit,
     Pan,
     Walk,

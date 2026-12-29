@@ -862,10 +862,11 @@ polygon layer, to true size, and already raised when the layer has an **Extrusio
 | Move | M | What is picked, or the edge or face dragged: raise the line along a flat roof and it is a gable. With Alt or Ctrl, a copy |
 | Rotate, Scale | Q, S | About a middle; by a grip |
 | Wall | W | From corner to corner, 3 m high and 20 cm thick. The first corner again closes a room; Enter or a double-click ends it |
-| Building | N | A long building of rooms, with doors, windows, a corridor and the roof chosen under Roof: its front from end to end. `40,9` is its length and depth, `3s` its floors |
+| Building | N | A long building of rooms, with doors, windows, a corridor, stairs in the last bay when it has more than one floor and is over 7 m deep, and the roof chosen under Roof: its front from end to end. `40,9` is its length and depth, `3s` its floors |
 | Roof | U | A click on a level face, such as the top of the walls: gable, hip, pyramid, shed, flat with a parapet, or Khmer in tiers |
 | Stairs | J | From their foot to their head; the steps are worked out |
 | Insert | I | Doors and windows in a wall, columns, a fence, a water jar, trees and palms, a person, a car |
+| Sign | A | Write it in the menu beside the tool, in Khmer or any other script, then click the wall it goes on, or the ground |
 | Pond | D | Digs a level face to a depth, with sloping banks, and gives the earth to be moved |
 | Materials | B | Bricks, tiles, wood, plaster, metal sheet, water, or any colour. With Shift, everywhere the same material is |
 | Tape Measure | T | Between two places |
@@ -890,9 +891,12 @@ button's menu) does the same with what is picked. A double-click opens a group t
 with it; **Make Unique** parts one from the rest.
 
 **Sun** casts the shadows of any day and hour at the model's place. **Section** cuts the model open, upright or level as a
-floor plan. **Ground** lays the satellite picture under it, with the ground's heights if wanted; these come from about
-30 m apart, so they show hills and not a field's own level. **View › Keep This View** keeps where you look from with its
+floor plan. **Ground** lays the satellite picture under it, or **The Map as It Is Now**: a picture of the map's own layers, your drone image with them, which the project keeps. The ground's heights, if
+wanted, come from about 30 m apart, so they show hills and not a field's own level. **View › Keep This View** keeps where you look from with its
 sun and section, and **Play the Views** goes from one to the next.
+
+**Ground** also has the model's **Place**, a latitude and a longitude such as `11.930555, 104.713915` for its zero, and
+**Turn All of It**, by degrees clockwise.
 
 **Send to ▾** stands the model on the map as a layer of its own, puts a picture of it on a layout, in the Document or on a
 slide, and saves PNG, glTF, OBJ and STL. The map's ground can't be dug, so a pond is a level patch there. SketchUp's own

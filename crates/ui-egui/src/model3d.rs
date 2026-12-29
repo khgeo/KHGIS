@@ -46,6 +46,19 @@ const MOST_TAKEN: usize = 200;
 /// How far the ground reaches from the model's zero, in metres.
 const LANDS: [f64; 5] = [50.0, 100.0, 250.0, 500.0, 1000.0];
 
+/// What a sign says, how high it is, and its colours (one of [`BOARDS`]).
+struct Sign {
+    text: String,
+    high: f64,
+    board: usize,
+}
+
+impl Default for Sign {
+    fn default() -> Self {
+        Sign { text: String::new(), high: 0.6, board: 0 }
+    }
+}
+
 /// Going from one view to the next.
 struct Flight {
     from: Camera,
@@ -96,6 +109,10 @@ pub struct State {
     wall: Option<[f64; 2]>,
     slope: Option<f64>,
     floors: Option<usize>,
+    sign: Sign,
+    /// The place being typed, and how far the model is to be turned.
+    typed_place: Option<String>,
+    turn: f64,
     sun: Option<Hour>,
     cut: Option<Cut>,
     lands: land::Lands,
@@ -355,6 +372,19 @@ impl State {
         self.last = None;
     }
 
+    /// Turns all of the model about its zero, so many degrees clockwise.
+    fn turn_all(&mut self, degrees: f64) {
+        self.enter(None);
+        let w = self.world();
+        let parts = (0..self.model().map_or(0, |m| m.parts.len())).collect();
+        let of = Picked { edges: w.own.edges.clone(), faces: w.own.faces.keys().copied().collect(), parts };
+        let plane = tools::PlaneOf(Plane::new([0.0; 3], UP));
+        let a = Act::Rotate { of, plane, start: Some([1.0, 0.0, 0.0]), angle: -degrees.to_radians(), copy: false, times: 1 };
+        self.change(|m| m.act(None, &a));
+        self.sift();
+        self.last = None;
+    }
+
     fn explode(&mut self) {
         let of = std::mem::take(&mut self.picked.parts);
         if self.within.is_none() && !of.is_empty() {
@@ -544,7 +574,7 @@ fn from_map(app: &mut RustGisApp) -> Result<(), String> {
     // The place's own picture under them.
     let far = s.bounds(&s.used()).map_or(50.0, |[lo, hi]| lo.iter().chain(&hi).take(5).fold(0.0f64, |a, v| a.max(v.abs())));
     let half = LANDS.into_iter().find(|h| *h > far * 1.4).unwrap_or(1000.0);
-    let land = Some(Land { half, high: false });
+    let land = Some(Land { half, high: false, own: None });
     app.ui.model3d.add(Model { name, origin: Some(origin), solid: s.tidy(), land, ..Model::default() });
     app.ui.model3d.set_tool(Tool::Push);
     Ok(())
@@ -805,7 +835,7 @@ fn makers(app: &mut RustGisApp, ui: &mut Ui) {
 
 // -------------------------------------------------------------------------------------- the keys
 
-const TOOLS: [(Tool, &str, &str, &str, Key); 22] = [
+const TOOLS: [(Tool, &str, &str, &str, Key); 23] = [
     (
         Tool::Select,
         "m3_select",
@@ -833,6 +863,7 @@ const TOOLS: [(Tool, &str, &str, &str, Key); 22] = [
     (Tool::Roof, "m3_roof", "Roof", "Click a level face; then type its height, or 2.5,0.8 for the overhang too", Key::U),
     (Tool::Stairs, "m3_stairs", "Stairs", "From their foot to where they end; type their height, or 3,1.2 for the width too", Key::J),
     (Tool::Insert, "m3_door", "Doors, Windows, Trees…", "Click where it stands; then type 0.9,2.1 for its size", Key::I),
+    (Tool::Sign, "m3_sign", "Sign", "Write it in the menu beside the tool, then click a wall or the ground", Key::A),
     (Tool::Dig, "m3_dig", "Pond", "Draw its rim, then drag down in it; type 2,1.5 for the depth and the slope of the sides", Key::D),
     (Tool::Paint, "m3_paint", "Materials", "Click or drag over faces; with Shift all of the same material", Key::B),
     (Tool::Tape, "m3_tape", "Tape Measure", "Between two places", Key::T),
@@ -951,7 +982,8 @@ pub(crate) fn keys(app: &mut RustGisApp, ctx: &egui::Context) {
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let want = app.ui.model3d.model().and_then(|m| Some((m.origin?, m.land?)));
-    if let Some(e) = app.ui.model3d.lands.poll(want) {
+    let own = app.ui.model3d.model().and_then(|m| m.photo.clone());
+    if let Some(e) = app.ui.model3d.lands.poll(want, own.as_ref()) {
         app.session.notify(tl!(e).to_string(), true);
     }
     if app.ui.model3d.lands.waiting() {

@@ -787,6 +787,12 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             }
             p.rect(10.6, 16.5, 2.8, 4.5, Some(p.acc), None, 0.0);
         }
+        "m3_sign" => {
+            p.rect(2.5, 5.0, 19.0, 9.0, Some(p.acc), Some((1.4, ink)), 1.0);
+            p.line(&[(6.0, 9.5), (18.0, 9.5)], 1.8, ink);
+            p.line(&[(7.0, 14.0), (7.0, 21.0)], 1.5, ink);
+            p.line(&[(17.0, 14.0), (17.0, 21.0)], 1.5, ink);
+        }
         "m3_roof" => {
             p.fill(&[(12.0, 4.0), (22.0, 13.0), (2.0, 13.0)], p.acc);
             p.closed(&[(12.0, 4.0), (22.0, 13.0), (2.0, 13.0)], 1.5, ink);

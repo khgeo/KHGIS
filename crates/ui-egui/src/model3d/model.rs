@@ -120,6 +120,24 @@ pub(crate) struct Land {
     /// With its heights, not level.
     #[serde(default)]
     pub high: bool,
+    /// With the model's own picture of it, by its number; none: the satellite's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<u32>,
+}
+
+/// A picture of the ground taken from the map: a square about a place, north up.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Photo {
+    pub at: [f64; 2],
+    pub half: f64,
+    /// A JPEG file, in base64.
+    pub file: std::sync::Arc<str>,
+}
+
+impl Photo {
+    pub(crate) fn number(&self) -> u32 {
+        self.file.bytes().step_by(7).fold(self.file.len() as u32, |a, b| a.rotate_left(5) ^ u32::from(b)).wrapping_mul(0x9e37_79b1)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -137,6 +155,8 @@ pub(crate) struct Model {
     pub views: Vec<View>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub land: Option<Land>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo: Option<Photo>,
 }
 
 /// A model with all that stands in it as one: first what is worked on, its numbers its own, then
@@ -214,6 +234,9 @@ impl Model {
         out.parts.retain(|p| has.contains_key(&p.of));
         out.views.retain(|v| v.target.iter().chain([&v.round, &v.above, &v.far]).all(|v| v.is_finite()) && v.far > 0.0);
         out.land = self.land.filter(|l| l.half.is_finite() && (1.0..=5000.0).contains(&l.half));
+        if out.photo.is_none() {
+            out.land.iter_mut().for_each(|l| l.own = None);
+        }
         out.origin = self.origin.filter(|o| o.iter().all(|v| v.is_finite()) && o[0].abs() <= 180.0 && o[1].abs() < 85.0);
         out
     }

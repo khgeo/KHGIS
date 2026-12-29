@@ -1,12 +1,14 @@
 //! The ground under a model: a satellite picture of the place, and its heights where asked for.
 
 use super::eye::{Eye, Ground, Sun};
-use super::model::{Hour, Land, World};
+use super::model::{Hour, Land, Photo, World};
 use super::solid::V3;
 use super::stuff::{self, Cloth};
 use crate::rslab::{Answer, fetch};
 
 const TILE: usize = 256;
+/// The most pixels to a side of a picture taken from the map.
+const OWN: usize = 4096;
 /// The picture's side as it is kept, a power of two.
 const SIDE: usize = 1024;
 /// Heights to a side, and the zoom they are read at (about 10 m).
@@ -92,7 +94,8 @@ pub(crate) struct Lands {
 
 struct Coming {
     of: ([f64; 2], Land),
-    picture: Sheet,
+    /// (None where the model has its own.)
+    picture: Option<Sheet>,
     high: Option<Sheet>,
 }
 
@@ -102,7 +105,7 @@ impl Lands {
     }
 
     /// Follows what a model asks for. What went wrong comes back, to be said.
-    pub(crate) fn poll(&mut self, want: Option<([f64; 2], Land)>) -> Option<&'static str> {
+    pub(crate) fn poll(&mut self, want: Option<([f64; 2], Land)>, own: Option<&Photo>) -> Option<&'static str> {
         let Some(of) = want else {
             *self = Lands::default();
             return None;
@@ -124,25 +127,77 @@ impl Lands {
                 };
                 Sheet::ask(of.0, of.1.half, HIGH_ZOOM, &url)
             });
-            self.coming = Some(Coming { of, picture: photo(of, z), high });
+            self.coming = Some(Coming { of, picture: of.1.own.is_none().then(|| photo(of, z)), high });
         }
         let c = self.coming.as_mut()?;
-        let (a, b) = (c.picture.poll(), c.high.as_mut().is_none_or(Sheet::poll));
+        let (a, b) = (c.picture.as_mut().is_none_or(Sheet::poll), c.high.as_mut().is_none_or(Sheet::poll));
         if !a || !b {
             return None;
         }
-        if c.picture.come * 2 < c.picture.tiles.len() {
+        if c.picture.as_ref().is_some_and(|p| p.come * 2 < p.tiles.len()) {
             (self.coming, self.failed) = (None, Some(of));
             return Some("The satellite picture could not be read here: look at the connection.");
         }
-        if c.picture.z > 15 && c.picture.plain() {
-            c.picture = photo(of, c.picture.z - 1);
+        if let Some(p) = c.picture.as_mut().filter(|p| p.z > 15 && p.plain()) {
+            *p = photo(of, p.z - 1);
             return None;
         }
         let c = self.coming.take()?;
-        self.here = Some((of, lay(&c)));
+        self.here = Some((of, lay(&c, own)));
         None
     }
+}
+
+fn opened(p: &Photo) -> Option<image::RgbImage> {
+    use base64::Engine as _;
+    let b = base64::engine::general_purpose::STANDARD.decode(p.file.as_bytes()).ok()?;
+    Some(image::load_from_memory(&b).ok()?.to_rgb8()).filter(|i| i.width() > 0 && i.height() > 0)
+}
+
+/// The map as it is drawn, straight down on a square of the ground: any layers, the user's own
+/// drone picture with them. (Layers that stand up in 3D are left out.)
+pub(crate) fn take(app: &mut crate::RustGisApp, at: [f64; 2], half: f64) -> Result<Photo, String> {
+    use base64::Engine as _;
+    use rustgis_engine::geom::Coord;
+    let mut side = ((2.0 * half / 0.12) as usize).next_power_of_two().clamp(1024, OWN);
+    let [east, north] = super::degrees(at[1]);
+    let s = &mut app.session;
+    let was = s.map().camera;
+    let outside = || tl!("The map shows no place to stand the model at.").to_string();
+    let on = |x: f64, y: f64| s.map().to_map(Coord::new(at[0] + x / east, at[1] + y / north)).ok_or_else(outside);
+    let (mid, right, up) = (on(0.0, 0.0)?, on(half, 0.0)?, on(0.0, half)?);
+    // North up whatever the map's own system is turned.
+    let bearing = (right.y - mid.y).atan2(right.x - mid.x).to_degrees();
+    let wide = (right.x - mid.x).hypot(right.y - mid.y) + (up.x - mid.x).hypot(up.y - mid.y);
+    let m = s.map_mut();
+    let hidden: Vec<u32> = m.layers.iter().filter(|l| l.visible && (l.model.is_some() || l.extrusion.is_some())).map(|l| l.id).collect();
+    let show = |m: &mut rustgis_engine::map::Map, on: bool| {
+        for k in &hidden {
+            if let Some(l) = m.layer_mut(*k) {
+                l.visible = on;
+            }
+        }
+    };
+    show(m, false);
+    m.camera.center = mid;
+    m.camera.set_pitch(0.0);
+    m.camera.set_bearing(-bearing);
+    let png = loop {
+        s.map_mut().camera.res = wide / side as f64;
+        let png = rustgis_engine::cmd::share::map_png(s, Some(side as f64), Some(side as f64), Some(96.0));
+        // (Too fine for a large image to be read at once: coarser, then.)
+        if png.is_ok() || side <= 512 {
+            break png;
+        }
+        side /= 2;
+    };
+    let m = s.map_mut();
+    show(m, true);
+    m.camera = was;
+    let im = image::load_from_memory(&png?).map_err(|e| e.to_string())?.to_rgb8();
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88).encode_image(&im).map_err(|e| e.to_string())?;
+    Ok(Photo { at, half, file: base64::engine::general_purpose::STANDARD.encode(out).into() })
 }
 
 fn photo(of: ([f64; 2], Land), z: u32) -> Sheet {
@@ -152,18 +207,38 @@ fn photo(of: ([f64; 2], Land), z: u32) -> Sheet {
 }
 
 /// What came, laid out in metres about the model's zero.
-fn lay(c: &Coming) -> Ground {
+fn lay(c: &Coming, own: Option<&Photo>) -> Ground {
     let (origin, land) = c.of;
     let [east, north] = super::degrees(origin[1]);
     let half = land.half;
     let lonlat = |x: f64, y: f64| [origin[0] + x / east, origin[1] + y / north];
-    let whole = (0..SIDE * SIDE)
-        .map(|i| {
+    let (side, whole) = match (&c.picture, own.and_then(|p| Some((p, opened(p)?)))) {
+        (Some(picture), _) => {
             let k = |v: usize| (v as f64 + 0.5) / SIDE as f64 * 2.0 * half - half;
-            let [x, y] = c.picture.at(lonlat(k(i % SIDE), -k(i / SIDE)));
-            c.picture.pixel(x, y)
-        })
-        .collect();
+            let at = |i: usize| {
+                let [x, y] = picture.at(lonlat(k(i % SIDE), -k(i / SIDE)));
+                picture.pixel(x, y)
+            };
+            (SIDE, (0..SIDE * SIDE).map(at).collect())
+        }
+        (None, Some((p, im))) => {
+            // As it was taken, about this place and to this size.
+            let n = (im.width() as usize).next_power_of_two().clamp(256, OWN);
+            let (dx, dy) = ((origin[0] - p.at[0]) * east, (origin[1] - p.at[1]) * north);
+            let (w, h) = (f64::from(im.width()), f64::from(im.height()));
+            let at = |i: usize| {
+                let k = |v: usize| (v as f64 + 0.5) / n as f64 * 2.0 * half - half;
+                let (u, v) = ((k(i % n) + dx) / p.half, (-k(i / n) + dy) / p.half);
+                if u.abs() > 1.0 || v.abs() > 1.0 {
+                    return [226, 228, 220];
+                }
+                let x = ((u + 1.0) / 2.0 * w).min(w - 1.0) as u32;
+                im.get_pixel(x, ((1.0 - v) / 2.0 * h).min(h - 1.0) as u32).0
+            };
+            (n, (0..n * n).map(at).collect())
+        }
+        (None, None) => (1, vec![[226, 228, 220]]),
+    };
     let high = c.high.as_ref().filter(|h| h.come == h.tiles.len()).map(|h| {
         let read = |x: f64, y: f64| {
             let [r, g, b] = h.pixel(x, y).map(f64::from);
@@ -190,7 +265,7 @@ fn lay(c: &Coming) -> Ground {
         let z: Vec<f32> = (0..raw.len()).map(soft).collect();
         (HEIGHTS, z)
     });
-    Ground { half, cloth: Cloth::new(2.0 * half as f32, SIDE, whole), high }
+    Ground { half, cloth: Cloth::new(2.0 * half as f32, side, whole), high }
 }
 
 // ------------------------------------------------------------------------------------- the sun
@@ -258,14 +333,14 @@ mod tests {
     fn a_picture_is_laid_in_metres() {
         // One tile's worth, white north of the model's zero and black south of it.
         let origin = [104.9, 11.5];
-        let land = Land { half: 50.0, high: false };
+        let land = Land { half: 50.0, high: false, own: None };
         let z = 18;
         let p = world(origin, z);
         let (x, y) = ((p[0] / 256.0).floor() as i64 - 1, (p[1] / 256.0).floor() as i64 - 1);
         let mut s = Sheet { z, x, y, w: 3, h: 3, tiles: vec![None], rgb: Vec::new(), come: 1 };
         let line = s.at(origin)[1];
         s.rgb = (0..768 * 768).map(|i| if ((i / 768) as f64) < line { [255; 3] } else { [0; 3] }).collect();
-        let g = lay(&Coming { of: (origin, land), picture: s, high: None });
+        let g = lay(&Coming { of: (origin, land), picture: Some(s), high: None }, None);
         // (The ground's cloth begins at its south-west corner.)
         assert_eq!((g.cloth.at(0, 50.0, 60.0), g.cloth.at(0, 50.0, 40.0)), ([255; 3], [0; 3]));
         assert_eq!((g.z(0.0, 0.0), g.z(60.0, 0.0)), (Some(0.0), None));

@@ -582,3 +582,55 @@ fn a_building_with_two_clicks() {
     h.state_mut().ui.model3d.picked.clear();
     shot(&mut h, "building");
 }
+
+#[test]
+fn a_model_is_placed_turned_signed_and_stands_on_its_own_picture() {
+    let mut app = RustGisApp::with_sample();
+    app.ui.model3d.add(Model { name: "Test".into(), ..Model::default() });
+    let st = &mut app.ui.model3d;
+    let what = What::Building { from: [0.0; 3], to: [24.0, 0.0, 0.0], inward: [0.0, 1.0, 0.0], deep: 9.0, floors: 2, top: Top::Gable };
+    st.change(|m| {
+        m.origin = Some([10.0, 8.0]);
+        build::build(m, None, &what);
+    });
+    let photo = land::take(&mut app, [10.0, 8.0], 50.0).unwrap();
+    let n = photo.number();
+    app.ui.model3d.change(|m| {
+        (m.land, m.photo) = (Some(Land { half: 50.0, high: false, own: Some(n) }), Some(photo));
+    });
+    // The map is as it was, and all of it kept in the project.
+    keep_in_project(&mut app);
+    let before = app.ui.model3d.model().unwrap().tidy();
+    follow_project(&mut app);
+    assert!(before == *app.ui.model3d.model().unwrap() && before.land.unwrap().own == Some(n));
+    let mut h = shown(app, (1100.0, 700.0));
+    h.run_steps(3);
+    assert!(h.state().ui.model3d.lands.here.is_some());
+    // A sign over its rooms, on the wall that is clicked.
+    let st = &mut h.state_mut().ui.model3d;
+    st.sign.text = "High School".into();
+    st.set_tool(Tool::Sign);
+    let p = screen(&h, [12.0, 0.08, 4.6]);
+    click(&mut h, p);
+    let m = h.state().ui.model3d.model().unwrap();
+    assert_eq!(m.parts.len(), 2);
+    let at = m.parts[1].place;
+    assert!((at.y[1] + 1.0).abs() < 1e-6 && at.at[1] < 0.1 && (at.at[2] - 4.3).abs() < 0.3, "{at:?}");
+    shot(&mut h, "sign");
+    // A quarter clockwise: what ran east runs south.
+    h.state_mut().ui.model3d.turn_all(90.0);
+    let [lo, hi] = h.state_mut().ui.model3d.world().bounds().unwrap();
+    assert!(lo[1] < -24.0 && hi[1] < 1.0 && (at.at[0] - 12.0).abs() < 0.5, "{lo:?} {hi:?}");
+    // Up its stairs, on foot.
+    let mut m = Model::default();
+    let what = What::Building { from: [0.0; 3], to: [24.0, 0.0, 0.0], inward: [0.0, 1.0, 0.0], deep: 9.0, floors: 2, top: Top::Gable };
+    build::build(&mut m, None, &what);
+    let w = m.world(None);
+    let mut z = 0.45;
+    for (x, y0, y1) in [(20.8, 2.0, 7.9), (22.9, 7.9, 1.0)] {
+        for k in 0..=60 {
+            z = view::floor(&w, None, [x, y0 + (y1 - y0) * f64::from(k) / 60.0, z + 1.6]);
+        }
+    }
+    assert!((z - 4.05).abs() < 1e-6, "{z}");
+}

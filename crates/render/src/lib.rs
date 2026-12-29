@@ -75,6 +75,34 @@ pub fn jpeg(img: &Pixmap, quality: u8) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// A line of text on a board of its own colour (none: on nothing), `high` pixels high, as a PNG
+/// with its size.
+pub fn sign_png(text: &str, high: u32, ink: Rgba, board: Option<Rgba>) -> Option<(Vec<u8>, u32, u32)> {
+    let high = high.clamp(16, 1024);
+    let px = high as f32 * 0.62;
+    let width = (text::measure(text, px / 1.33, true) + high as f32 * 0.6).ceil().clamp(8.0, 8192.0) as u32;
+    let mut c = Canvas::new(width, high)?;
+    text::text_at(&mut c, text, width as f32 / 2.0, high as f32 / 2.0, px, ink, true, text::Align::Center, false);
+    let pm = c.into_pixmap();
+    let mut out = Vec::with_capacity(pm.data().len());
+    for p in pm.pixels() {
+        let q = p.demultiply();
+        match board {
+            Some(b) => {
+                let a = f32::from(q.alpha()) / 255.0;
+                let on = |i: u8, b: u8| (f32::from(i) * a + f32::from(b) * (1.0 - a)).round() as u8;
+                out.extend([on(q.red(), b.r()), on(q.green(), b.g()), on(q.blue(), b.b()), 255]);
+            }
+            // (What is clear has the ink's colour, so no dark rim comes of making it small.)
+            None => out.extend([ink.r(), ink.g(), ink.b(), q.alpha()]),
+        }
+    }
+    let im = image::RgbaImage::from_raw(width, high, out)?;
+    let mut file = std::io::Cursor::new(Vec::new());
+    im.write_to(&mut file, image::ImageFormat::Png).ok()?;
+    Some((file.into_inner(), width, high))
+}
+
 /// How wide `text` is in the built-in sans face at `size` points, in points.
 pub fn text_width(text: &str, size: f32, bold: bool) -> f32 {
     text::measure(text, size, bold)

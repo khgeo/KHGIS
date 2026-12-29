@@ -92,6 +92,14 @@ fn chooser(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui)) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!(name)));
 }
 
+/// A tool's menu that stays open while it is written in.
+fn stays_open(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui)) {
+    let b = egui::Button::new(RichText::new("▾").size(10.0)).frame(false).min_size(vec2(9.0, 20.0));
+    let menu = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let r = egui::containers::menu::MenuButton::from_button(b).config(menu).ui(ui, add).0;
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!(name)));
+}
+
 /// A menu that stays open while things in it are set.
 fn stays(ui: &mut Ui, name: &'static str, add: impl FnOnce(&mut Ui)) {
     let menu = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
@@ -104,7 +112,7 @@ pub(crate) fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.separator();
         let st = &mut app.ui.model3d;
         for (i, (tool, icon, name, tip, key)) in TOOLS.into_iter().enumerate() {
-            if matches!(i, 1 | 5 | 10 | 16 | 19) {
+            if matches!(i, 1 | 5 | 10 | 17 | 20) {
                 ui.separator();
             }
             let on = st.tool == tool;
@@ -127,6 +135,7 @@ pub(crate) fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 st.set_tool(tool);
             }
             match tool {
+                Tool::Sign => stays_open(ui, "Write a Sign", |ui| signs(st, ui)),
                 Tool::Paint => chooser(ui, "Choose a Material", |ui| materials(st, ui)),
                 Tool::Roof => chooser(ui, "Choose a Roof", |ui| {
                     for (top, name) in Top::ALL {
@@ -379,22 +388,114 @@ fn section(st: &mut State, ui: &mut Ui) {
     }
 }
 
+/// A sign's board and letters: a name, the board (none: letters alone) and the letters.
+pub(crate) const BOARDS: [(&str, Option<[u8; 3]>, [u8; 3]); 5] = [
+    ("Blue", Some([22, 62, 140]), [255, 255, 255]),
+    ("White", Some([250, 250, 248]), [22, 62, 140]),
+    ("Red", Some([170, 30, 36]), [255, 214, 90]),
+    ("Letters Alone, Blue", None, [22, 62, 140]),
+    ("Letters Alone, Gold", None, [196, 146, 40]),
+];
+
+fn signs(st: &mut State, ui: &mut Ui) {
+    let r = ui.add(egui::TextEdit::singleline(&mut st.sign.text).hint_text(tl!("What it says")).desired_width(200.0));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("What it says")));
+    for (k, (name, ..)) in BOARDS.into_iter().enumerate() {
+        ui.radio_value(&mut st.sign.board, k, tl!(name));
+    }
+    ui.horizontal(|ui| {
+        ui.label(tl!("Height"));
+        ui.add(egui::DragValue::new(&mut st.sign.high).range(0.1..=5.0).speed(0.01).suffix(" m"));
+    });
+    if st.tool != Tool::Sign {
+        st.set_tool(Tool::Sign);
+    }
+    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+        ui.close();
+    }
+}
+
+/// Stands the sign where the pointer is: against a wall, or on the ground facing the eye.
+fn put_sign(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &Snap) {
+    let text = st.sign.text.trim().to_string();
+    if text.is_empty() {
+        return st.say(ui.ctx(), tl!("Write what it says first, in the menu beside the tool."));
+    }
+    // Which way the wall there looks: a face's own, else by what is seen beside it.
+    let seen = || {
+        let at = |i: f64, j: f64| look_at(st, eye, [x + i, y + j]).map(|l| l.2);
+        let (a, b, c) = (at(-3.0, 0.0)?, at(3.0, 0.0)?, at(0.0, -4.0)?);
+        Some(unit(cross(sub(b, a), sub(c, a))))
+    };
+    let n = q.face.and_then(|f| w.solid.plane(f)).map(|p| p.n).or_else(seen).filter(|n| n[2].abs() < 0.3);
+    let back = if q.part.is_some() || q.face.is_some() { n } else { None };
+    let toward = back.unwrap_or(mul(eye.fore, -1.0));
+    let mut out = unit([toward[0], toward[1], 0.0]);
+    if dot(out, eye.fore) > 0.0 {
+        out = mul(out, -1.0);
+    }
+    let (_, board, ink) = BOARDS[st.sign.board.min(BOARDS.len() - 1)];
+    use rustgis_engine::map::Rgba;
+    let color = |c: [u8; 3]| Rgba::rgb(c[0], c[1], c[2]);
+    let Some((png, pw, ph)) = rustgis_engine::render::sign_png(&text, 160, color(ink), board.map(color)) else { return };
+    // On the web a script's letters come when first asked for.
+    let missing = rustgis_engine::render::fonts::peek_missing_text();
+    if missing.iter().any(|(_, c)| c.iter().any(|c| text.contains(*c))) {
+        ui.ctx().request_repaint();
+        return st.say(ui.ctx(), tl!("Its letters are still being fetched: click again in a moment."));
+    }
+    let high = st.sign.high;
+    let wide = high * f64::from(pw) / f64::from(ph);
+    let design = super::detail::sign(&text, png, wide, high, board.is_none());
+    let mut at = add(q.p, mul(out, 0.03));
+    at[2] = if back.is_some() { q.p[2] - high / 2.0 } else { q.p[2] };
+    let place = super::model::Place { x: cross(UP, mul(out, -1.0)), y: out, z: UP, at };
+    st.enter(None);
+    let mut made = 0;
+    st.change(|m| {
+        let of = m.designs.keys().next_back().map_or(0, |k| k + 1);
+        m.designs.insert(of, design);
+        m.parts.push(super::model::Part { of, place });
+        made = m.parts.len() - 1;
+    });
+    st.picked.parts = [made].into();
+}
+
+/// Two numbers with a comma or a space between: a latitude and a longitude.
+fn read_place(text: &str) -> Option<[f64; 2]> {
+    let v: Vec<f64> = text.split([',', ' ', ';']).filter(|s| !s.is_empty()).map(|s| s.parse().ok()).collect::<Option<_>>()?;
+    let [lat, lon] = v[..] else { return None };
+    (lat.abs() < 85.0 && lon.abs() <= 180.0).then_some([lon, lat])
+}
+
 fn grounds(app: &mut RustGisApp, ui: &mut Ui) {
     let middle = super::map_middle(app);
-    let st = &mut app.ui.model3d;
-    let Some(m) = st.model() else { return };
+    let Some(m) = app.ui.model3d.model() else { return };
     let (mut origin, mut now) = (m.origin, m.land);
     let was = (origin, now);
-    let mut on = now.is_some();
-    if ui.checkbox(&mut on, tl!("Satellite Picture")).changed() {
-        now = on.then_some(Land { half: 100.0, high: false });
+    let mut take = false;
+    let mine = now.is_some_and(|l| l.own.is_some());
+    let size = now.map_or(100.0, |l| l.half);
+    if ui.radio(now.is_none(), tl!("None")).clicked() {
+        now = None;
+    }
+    if ui.radio(now.is_some() && !mine, tl!("Satellite Picture")).clicked() {
+        now = Some(Land { half: size, high: now.is_some_and(|l| l.high), own: None });
         origin = origin.or(middle);
+    }
+    if ui
+        .radio(mine, tl!("The Map as It Is Now"))
+        .on_hover_text(tl!("A picture of the map's own layers, such as your drone image; click again to take a new one"))
+        .clicked()
+    {
+        (take, origin) = (true, origin.or(middle));
     }
     if let Some(l) = &mut now {
         ui.horizontal(|ui| {
             ui.label(tl!("Across"));
             for h in LANDS {
-                ui.selectable_value(&mut l.half, h, format!("{:.0}", h * 2.0));
+                // (A picture of its own is taken again to the new size.)
+                take |= ui.selectable_value(&mut l.half, h, format!("{:.0}", h * 2.0)).changed() && mine;
             }
             ui.label("m");
         });
@@ -402,18 +503,44 @@ fn grounds(app: &mut RustGisApp, ui: &mut Ui) {
             .on_hover_text(tl!("Hills and slopes, to about 10 m; a pond can only be dug in level ground"));
     }
     ui.separator();
-    if let Some([lon, lat]) = origin {
-        ui.label(format!("{lat:.5}, {lon:.5}"));
-    }
-    if ui
-        .button(tl!("Place at the Map's Middle"))
-        .on_hover_text(tl!("Where the model stands on the Earth: its picture and its sun"))
-        .clicked()
-    {
+    let st = &mut app.ui.model3d;
+    ui.horizontal(|ui| {
+        ui.label(tl!("Place")).on_hover_text(tl!("Where the model stands on the Earth: its picture and its sun"));
+        let shown = origin.map_or_else(String::new, |[lon, lat]| format!("{lat:.6}, {lon:.6}"));
+        let text = st.typed_place.get_or_insert_with(|| shown.clone());
+        let r = ui.add(egui::TextEdit::singleline(text).hint_text("11.930555, 104.713915").desired_width(150.0));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Latitude, Longitude")));
+        if r.lost_focus() {
+            if *text != shown {
+                origin = read_place(text).or(origin);
+            }
+            st.typed_place = None;
+        } else if !r.has_focus() {
+            st.typed_place = None;
+        }
+    });
+    if ui.button(tl!("Place at the Map's Middle")).clicked() {
         origin = middle.or(origin);
     }
-    if (origin, now) != was {
-        st.change(|m| (m.origin, m.land) = (origin, now));
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::DragValue::new(&mut st.turn).range(-360.0..=360.0).speed(0.1).max_decimals(2).suffix("°"));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tl!("Degrees Clockwise")));
+        if ui.button(tl!("Turn All of It")).on_hover_text(tl!("Clockwise about its zero, where the coloured lines meet")).clicked() {
+            let by = st.turn;
+            st.turn_all(by);
+        }
+    });
+    if take && let Some(at) = origin {
+        let half = now.map_or(size, |l| l.half);
+        match land::take(app, at, half) {
+            Ok(p) => {
+                let l = Land { half, high: now.is_some_and(|l| l.high), own: Some(p.number()) };
+                app.ui.model3d.change(|m| (m.origin, m.land, m.photo) = (origin, Some(l), Some(p)));
+            }
+            Err(e) => app.session.notify(e, true),
+        }
+    } else if (origin, now) != was {
+        app.ui.model3d.change(|m| (m.origin, m.land) = (origin, now));
     }
 }
 
@@ -735,7 +862,7 @@ fn fly(st: &mut State, ui: &Ui, r: &egui::Response) {
 const EYES: f64 = 1.6;
 
 /// The floor under a place that can be stepped on from where one stands.
-fn floor(w: &World, g: Option<&super::eye::Ground>, at: V3) -> f64 {
+pub(crate) fn floor(w: &World, g: Option<&super::eye::Ground>, at: V3) -> f64 {
     let s = &w.solid;
     let ground = g.and_then(|g| g.z(at[0], at[1])).unwrap_or(0.0);
     let reach = at[2] - EYES + 0.6;
@@ -929,6 +1056,7 @@ fn pointer(st: &mut State, ui: &Ui, r: &egui::Response, rect: Rect, eye: &Eye, w
                 }
                 st.finish();
             }
+            None if st.tool == Tool::Sign => put_sign(st, ui, eye, w, local(rect, p), &q),
             None => {
                 st.act = begin(st, ui, eye, w, local(rect, p), &q);
                 (st.last, st.pressed) = (None, st.act.is_some().then_some(p));
@@ -1159,7 +1287,7 @@ fn begin(st: &mut State, ui: &Ui, eye: &Eye, w: &World, [x, y]: [f64; 2], q: &Sn
             };
             Act::Scale { of: st.picked.clone(), base, grip, ways, k: 1.0 }
         }
-        Tool::Select | Tool::Eraser | Tool::Paint | Tool::Insert | Tool::Orbit | Tool::Pan | Tool::Walk => return None,
+        Tool::Select | Tool::Eraser | Tool::Paint | Tool::Insert | Tool::Sign | Tool::Orbit | Tool::Pan | Tool::Walk => return None,
     })
 }
 
