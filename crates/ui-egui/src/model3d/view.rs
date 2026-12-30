@@ -11,6 +11,7 @@ use super::detail::Seen;
 use super::eye::{Camera, Eye, Scene, Shot, Sun};
 use super::land;
 use super::model::{Cut, Hour, Land, World};
+use super::room::Room;
 use super::solid::{self, NEAR, Plane, Solid, V3, add, cross, dist, dot, len, mul, sub, unit};
 use super::stuff;
 use super::tools::{self, AXES, Act, Kind, Picked, PlaneOf, Snap, Tool, UP, metres};
@@ -47,6 +48,7 @@ struct Made {
     sun: Option<Hour>,
     cut: Option<Cut>,
     ground: bool,
+    room: Option<f32>,
     /// How many times coarser than the screen.
     coarse: u8,
 }
@@ -54,14 +56,14 @@ struct Made {
 #[derive(Default)]
 pub(crate) struct Drawn {
     of: Option<Made>,
-    world: World,
+    pub(super) world: World,
     image: Option<egui::TextureHandle>,
     /// The picture's depths, by which what isn't faces is met.
-    shot: Option<(Shot, Eye)>,
+    pub(super) shot: Option<(Shot, Eye)>,
     /// The lines in sight: from, to, and how they are drawn.
     pub lines: Vec<([Pos2; 2], Line)>,
     /// Seconds the last fine picture took.
-    took: f64,
+    pub(super) took: f64,
     sun: Option<((u64, usize, Option<usize>, Hour), Sun)>,
 }
 
@@ -79,6 +81,9 @@ pub(crate) enum Line {
     Axis(usize),
     /// Where a section cuts.
     Cut,
+    /// Of what is light, in the Hologram Room, and of the glass there.
+    Light,
+    Glass,
 }
 
 // --------------------------------------------------------------------------------------- the bar
@@ -176,7 +181,27 @@ pub(crate) fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         stays(ui, "Section", |ui| section(st, ui));
         stays(ui, "Ground", |ui| grounds(app, ui));
         ui.menu_button(tl!("Send to ▾"), |ui| out(app, ui));
+        room(&mut app.ui.model3d, ui);
     });
+}
+
+/// The Hologram Room, on and off, and how much of the model is light there.
+fn room(st: &mut State, ui: &mut Ui) {
+    let on = st.room.is_some();
+    let b = ui.selectable_label(on, tl!("Room")).on_hover_text(tl!("Hologram Room: the model on a table, as it is and as light"));
+    if b.clicked() {
+        st.room = if on { None } else { Some(0.5) };
+        if !on {
+            st.camera.flat = false;
+            (st.camera.round, st.camera.above) = (-1.15, 0.34);
+        }
+        (st.fit, st.flight) = (true, None);
+    }
+    if let Some(light) = &mut st.room {
+        ui.spacing_mut().slider_width = 90.0;
+        let r = ui.add(egui::Slider::new(light, 0.0..=1.0).show_value(false)).on_hover_text(tl!("From real to light"));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tl!("From real to light")));
+    }
 }
 
 fn models(app: &mut RustGisApp, ui: &mut Ui) {
@@ -683,6 +708,7 @@ pub(crate) fn canvas(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     if st.fit {
         st.fit = false;
         let b = w.bounds().unwrap_or([[0.0, 0.0, 0.0], [14.0, 10.0, 4.0]]);
+        let b = room_of(st, &w).map_or(b, |r| r.shown());
         st.camera.fit(b, size[0], size[1]);
     }
     fly(st, ui, &r);
@@ -1439,10 +1465,16 @@ fn taken(st: &State, w: &World, eye: &Eye, paint: super::eye::Paint<'_>, sun: Op
     Shot::take(&Scene { solid: &w.solid, paint, ground, sun, bounds: w.bounds(), looks: &w.looks, look: &look }, eye)
 }
 
+/// The room about the model, when it is looked at in one.
+fn room_of(st: &State, w: &World) -> Option<Room> {
+    st.room.map(|light| Room::of(w, st.lands.here.as_ref().map(|h| &h.1), light))
+}
+
 /// The model as it is, or as the act under way would make it.
 fn picture(st: &mut State, ui: &Ui, rect: Rect, q: Option<&Snap>) {
     let size = [rect.width() as usize, rect.height() as usize];
     let w = st.world();
+    let w0 = w.clone();
     let under = match (st.tool, &st.act) {
         (Tool::Push | Tool::Offset | Tool::Dig, None) => q.and_then(|q| q.face).filter(|f| w.face_of(*f).is_none()),
         (Tool::Roof, None) => q.and_then(|q| q.face),
@@ -1463,11 +1495,12 @@ fn picture(st: &mut State, ui: &Ui, rect: Rect, q: Option<&Snap>) {
         sun: st.sun,
         cut: st.cut,
         ground: st.lands.here.is_some(),
+        room: st.room,
         coarse: 1,
     };
     let was = st.drawn.of.as_ref();
     // While something moves, a slow picture is made coarser; then it is made again in full.
-    let moves = was.is_some_and(|d| d.camera != of.camera || d.act != of.act || d.sun != of.sun || d.cut != of.cut);
+    let moves = was.is_some_and(|d| d.camera != of.camera || d.act != of.act || d.sun != of.sun || d.cut != of.cut || d.room != of.room);
     let by = if st.drawn.took > SLOW * 4.0 { 3 } else { 2 };
     if st.drawn.took > SLOW && (moves || was.is_some_and(|d| *d == Made { coarse: by, ..of.clone() }) && ui.input(|i| i.pointer.any_down()))
     {
@@ -1503,6 +1536,16 @@ fn picture(st: &mut State, ui: &Ui, rect: Rect, q: Option<&Snap>) {
         p.image(i.id(), Rect::from_min_size(rect.min, vec2(size[0] as f32, size[1] as f32)), all, Color32::WHITE);
     }
     draw(&|k| if k == Line::Grid { None } else { stroke_of(k) });
+    // Sparks rise from what is light.
+    if let (Some(r), Some((shot, eye))) = (room_of(st, &w0), &st.drawn.shot) {
+        let by = vec2(size[0] as f32 / shot.w.max(1) as f32, size[1] as f32 / shot.h.max(1) as f32);
+        let time = ui.input(|i| i.time);
+        p.extend(r.sparks(time).filter_map(|(at, wide, [a, b, c, d])| {
+            let [x, y] = shot.clear(eye, at)?;
+            Some(Shape::circle_filled(rect.min + vec2(x * by.x, y * by.y), wide, Color32::from_rgba_unmultiplied(a, b, c, d)))
+        }));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(66));
+    }
 }
 
 fn stroke_of(k: Line) -> Option<Stroke> {
@@ -1514,6 +1557,8 @@ fn stroke_of(k: Line) -> Option<Stroke> {
         Line::Outline => Stroke::new(1.8, INK),
         Line::Soft => Stroke::new(1.0, INK.gamma_multiply(0.12)),
         Line::Picked => Stroke::new(2.2, BLUE),
+        Line::Light => Stroke::new(0.8, Color32::from_rgba_unmultiplied(170, 240, 250, 90)),
+        Line::Glass => Stroke::new(1.0, Color32::from_rgba_unmultiplied(150, 236, 244, 150)),
         Line::Cut => Stroke::new(2.4, Color32::from_rgb(20, 22, 28)),
     })
 }
@@ -1554,13 +1599,17 @@ fn make(st: &mut State, ui: &Ui, rect: Rect, of: Made, now: std::sync::Arc<World
     } else {
         st.drawn.sun = None;
     }
-    let shot = taken(st, &world, &eye, &paint, st.drawn.sun.as_ref().map(|d| &d.1), of.within.is_some());
+    let mut shot = taken(st, &world, &eye, &paint, st.drawn.sun.as_ref().map(|d| &d.1), of.within.is_some());
+    let room = room_of(st, &world);
+    if let Some(r) = &room {
+        r.dress(&mut shot, &eye, st.lands.here.as_ref().map(|h| &h.1));
+    }
     let image = egui::ColorImage::from_rgba_unmultiplied([shot.w, shot.h], &shot.rgba);
     match &mut st.drawn.image {
         Some(i) => i.set(image, egui::TextureOptions::LINEAR),
         None => st.drawn.image = Some(ui.ctx().load_texture("model3d", image, egui::TextureOptions::LINEAR)),
     }
-    let mut lines = lines(&world, &eye, &shot, &of.picked, of.within, of.ground);
+    let mut lines = lines(&world, &eye, &shot, &of.picked, of.within, of.ground, room.as_ref());
     if of.coarse > 1 {
         let by = [of.size[0] as f32 / shot.w.max(1) as f32, of.size[1] as f32 / shot.h.max(1) as f32];
         for (l, _) in &mut lines {
@@ -1584,11 +1633,28 @@ fn box_edges([a, b]: [V3; 2]) -> Vec<[V3; 2]> {
 }
 
 /// The lines in sight: the ground's grid, the axes and the edges.
-fn lines(w: &World, eye: &Eye, shot: &Shot, picked: &Picked, within: Option<usize>, ground: bool) -> Vec<([Pos2; 2], Line)> {
+fn lines(
+    w: &World,
+    eye: &Eye,
+    shot: &Shot,
+    picked: &Picked,
+    within: Option<usize>,
+    ground: bool,
+    room: Option<&Room>,
+) -> Vec<([Pos2; 2], Line)> {
     let s = &w.solid;
     let mut out = Vec::new();
-    let mut put = |a: V3, b: V3, kind: Line| out.extend(shot.seen(eye, a, b).into_iter().map(|l| (l.map(|q| pos2(q[0], q[1])), kind)));
-    if eye.fore[2] < -0.05 && !ground {
+    let mut put = |a: V3, b: V3, kind: Line| {
+        // What is light has lines of light.
+        let ink = matches!(kind, Line::Plain | Line::Fine | Line::Outline | Line::Soft);
+        let kind = if ink && room.is_some_and(|r| r.light(solid::mid(a, b))) { Line::Light } else { kind };
+        out.extend(shot.seen(eye, a, b).into_iter().map(|l| (l.map(|q| pos2(q[0], q[1])), kind)));
+    };
+    if let Some(r) = room {
+        for [a, b] in box_edges(r.glass()) {
+            put(a, b, Line::Glass);
+        }
+    } else if eye.fore[2] < -0.05 && !ground {
         let mid = [eye.at[0] + eye.fore[0] * eye.at[2].abs().min(400.0), eye.at[1] + eye.fore[1] * eye.at[2].abs().min(400.0), 0.0];
         let grain = eye.grain(mid);
         let gap = [1.0, 5.0, 10.0, 50.0, 100.0, 500.0, 1000.0].into_iter().find(|g| g * grain > 14.0).unwrap_or(5000.0);
@@ -1606,7 +1672,7 @@ fn lines(w: &World, eye: &Eye, shot: &Shot, picked: &Picked, within: Option<usiz
             }
         }
     }
-    for (k, d) in AXES.iter().enumerate() {
+    for (k, d) in AXES.iter().enumerate().filter(|_| room.is_none()) {
         put([0.0; 3], mul(*d, 2000.0), Line::Axis(k));
     }
     for [a, b] in &shot.cuts {
@@ -1675,7 +1741,17 @@ pub(crate) fn photo(st: &mut State, w: usize, h: usize) -> Result<Vec<u8>, Strin
     let eye = eye_of(st, w as f64, h as f64);
     let origin = st.model().and_then(|m| m.origin).unwrap_or(land::HOME);
     let sun = st.sun.map(|h| land::to_sun(origin, h)).filter(|to| to[2] > 0.0).map(|to| land::shine(&world, to));
-    let shot = taken(st, &world, &eye, &|_, p| (p, None), sun.as_ref(), false);
+    let mut shot = taken(st, &world, &eye, &|_, p| (p, None), sun.as_ref(), false);
+    let room = room_of(st, &world);
+    if let Some(r) = &room {
+        r.dress(&mut shot, &eye, st.lands.here.as_ref().map(|h| &h.1));
+        for (p, wide, c) in r.sparks(0.0) {
+            if let Some([x, y]) = shot.clear(&eye, p) {
+                let wide = wide * w as f32 / 700.0;
+                super::share::ink(&mut shot.rgba, w, h, [[x - wide / 2.0, y], [x + wide / 2.0, y]], wide, c);
+            }
+        }
+    }
     let line = eye.horizon().unwrap_or(if eye.fore[2] < -0.02 { 0.0 } else { h as f64 }).clamp(0.0, h as f64);
     let mut out = vec![255u8; w * h * 4];
     for y in 0..h {
@@ -1694,7 +1770,7 @@ pub(crate) fn photo(st: &mut State, w: usize, h: usize) -> Result<Vec<u8>, Strin
         }
     }
     let wide = w as f32 / 1000.0;
-    for (l, k) in lines(&world, &eye, &shot, &Picked::default(), None, st.lands.here.is_some()) {
+    for (l, k) in lines(&world, &eye, &shot, &Picked::default(), None, st.lands.here.is_some(), room.as_ref()) {
         if matches!(k, Line::Axis(_) | Line::Grid) {
             continue;
         }
@@ -1715,6 +1791,7 @@ fn marks(st: &mut State, ui: &Ui, rect: Rect, eye: &Eye, q: Option<&(Pos2, Snap)
     let line = |a: V3, b: V3| eye.line(a, b).map(|l| l.map(|q| rect.min + vec2(q[0] as f32, q[1] as f32)));
     let north = [0.0, st.camera.far * 0.45, 0.0];
     if eye.fore[2] < -0.05
+        && st.room.is_none()
         && s.clear(eye, north)
         && let Some(n) = to(north)
     {

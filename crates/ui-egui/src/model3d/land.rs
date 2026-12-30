@@ -274,7 +274,7 @@ fn lay(c: &Coming, own: Option<&Photo>) -> Ground {
     let [east, north] = super::degrees(origin[1]);
     let half = land.half;
     let lonlat = |x: f64, y: f64| [origin[0] + x / east, origin[1] + y / north];
-    let (side, whole) = match (&c.picture, own.and_then(|p| Some((p, opened(p)?)))) {
+    let (side, whole): (usize, Vec<[u8; 3]>) = match (&c.picture, own.and_then(|p| Some((p, opened(p)?)))) {
         (Some(picture), _) => {
             let k = |v: usize| (v as f64 + 0.5) / SIDE as f64 * 2.0 * half - half;
             let at = |i: usize| {
@@ -327,7 +327,32 @@ fn lay(c: &Coming, own: Option<&Photo>) -> Ground {
         let z: Vec<f32> = (0..raw.len()).map(soft).collect();
         (HEIGHTS, z)
     });
-    Ground { half, cloth: Cloth::new(2.0 * half as f32, side, whole), high }
+    let bare = c.of.1.own.and_then(|_| empty(side, &whole));
+    Ground { half, cloth: Cloth::new(2.0 * half as f32, side, whole), high, bare }
+}
+
+/// Where a picture of the map is empty: what is as good as white, in from its sides.
+fn empty(side: usize, rgb: &[[u8; 3]]) -> Option<(usize, Vec<bool>)> {
+    let n = side.min(512);
+    let by = side / n.max(1);
+    let white = |i: usize| {
+        let c = rgb[(i / n * by + by / 2) * side + i % n * by + by / 2];
+        let (a, b) = (c.iter().min().copied().unwrap_or(0), c.iter().max().copied().unwrap_or(0));
+        a > 222 && b - a < 16
+    };
+    let mut out = vec![false; n * n];
+    let mut next: Vec<usize> = (0..n).flat_map(|k| [k, (n - 1) * n + k, k * n, k * n + n - 1]).collect();
+    while let Some(i) = next.pop() {
+        if out[i] || !white(i) {
+            continue;
+        }
+        out[i] = true;
+        let (x, y) = (i % n, i / n);
+        next.extend(
+            [(x > 0).then(|| i - 1), (x + 1 < n).then(|| i + 1), (y > 0).then(|| i - n), (y + 1 < n).then(|| i + n)].into_iter().flatten(),
+        );
+    }
+    out.contains(&true).then_some((n, out))
 }
 
 // ------------------------------------------------------------------------------------- the sun

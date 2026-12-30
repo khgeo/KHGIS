@@ -655,3 +655,47 @@ fn a_model_is_placed_turned_signed_and_stands_on_its_own_picture() {
     }
     assert!((z - 4.05).abs() < 1e-6, "{z}");
 }
+
+#[test]
+fn the_hologram_room_is_only_another_look() {
+    let mut app = empty();
+    let what = What::Building { from: [0.0; 3], to: [24.0, 0.0, 0.0], inward: [0.0, 1.0, 0.0], deep: 9.0, floors: 2, top: Top::Gable };
+    app.ui.model3d.change(|m| build::build(m, None, &what));
+    let before = app.ui.model3d.model().unwrap().clone();
+    let mut h = shown(app, (1100.0, 700.0));
+    h.get_by_label("Room").click();
+    h.run_steps(3);
+    let st = &h.state().ui.model3d;
+    assert_eq!(st.room, Some(0.5));
+    assert!(*st.model().unwrap() == before, "the model is as it was");
+    // A pixel for each of the picture's, all of it filled; its colours part light, part not.
+    let (shot, eye) = st.drawn.shot.as_ref().unwrap();
+    assert!(shot.rgba.chunks(4).all(|c| c[3] == 255));
+    let (w, g) = (&st.drawn.world, st.lands.here.as_ref().map(|h| &h.1));
+    let r = room::Room::of(w, g, 0.5);
+    assert!(!r.light([1.0, 4.0, 1.0]) && r.light([23.0, 4.0, 1.0]));
+    assert!(shot.clear(eye, [12.0, -0.5, 5.0]).is_some() && r.sparks(0.0).count() > 100);
+    self::shot(&mut h, "room");
+    // As a picture too.
+    let png = view::photo(&mut h.state_mut().ui.model3d, 640, 400).unwrap();
+    assert!(png.len() > 10_000);
+    h.get_by_label("Room").click();
+    h.run_steps(3);
+    assert!(h.state().ui.model3d.room.is_none());
+}
+
+#[test]
+fn an_empty_picture_is_not_on_the_table() {
+    let mut g = eye::Ground { half: 100.0, cloth: stuff::Cloth::new(200.0, 1, vec![[90, 120, 80]]), high: None, bare: None };
+    assert!(!g.is_bare(0.0, 0.0));
+    // (Its north-west quarter shows nothing.)
+    g.bare = Some((2, vec![true, false, false, false]));
+    assert!(g.is_bare(-50.0, 50.0) && !g.is_bare(50.0, 50.0) && !g.is_bare(-50.0, -50.0));
+    // All of a ground with nothing on it is on the table; under a model, what is about it.
+    let mut m = Model::default();
+    assert!((room::Room::of(&m.world(None), Some(&g), 0.0).glass()[1][0] - 100.0).abs() < 5.0);
+    let what = What::Building { from: [0.0; 3], to: [24.0, 0.0, 0.0], inward: [0.0, 1.0, 0.0], deep: 9.0, floors: 2, top: Top::Hip };
+    build::build(&mut m, None, &what);
+    let r = room::Room::of(&m.world(None), Some(&g), 0.0);
+    assert!(r.glass()[1][0] < 40.0 && !r.light([24.0, 4.0, 1.0]) && r.sparks(1.0).count() < 60);
+}

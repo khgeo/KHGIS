@@ -13,6 +13,7 @@ mod eye;
 mod land;
 mod model;
 mod nature;
+mod room;
 mod share;
 mod solid;
 mod stuff;
@@ -119,6 +120,8 @@ pub struct State {
     /// A picture of the map that is still being taken for its ground.
     taking: Option<land::Taking>,
     flight: Option<Flight>,
+    /// The Hologram Room, and how much of the model is light in it: 0 to 1.
+    room: Option<f32>,
     drawn: view::Drawn,
     renaming: bool,
     /// Something to say, and until when.

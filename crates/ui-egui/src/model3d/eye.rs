@@ -161,6 +161,10 @@ impl Eye {
         (self.scale.is_none() && z > 1e-3).then(|| self.size[1] / 2.0 - self.focal * dot(ahead, self.up) / z)
     }
 
+    pub(crate) fn flat(&self) -> bool {
+        self.scale.is_some()
+    }
+
     /// The place seen at a pixel this near.
     fn place(&self, x: f64, y: f64, q: f64) -> V3 {
         let (x, y) = (x - self.size[0] / 2.0, self.size[1] / 2.0 - y);
@@ -264,9 +268,18 @@ pub(crate) struct Ground {
     pub cloth: Cloth,
     /// Heights over it, so many to a side, from its south-west corner; none: level.
     pub high: Option<(usize, Vec<f32>)>,
+    /// Where its picture is empty: so many squares to a side, from its north-west corner.
+    pub bare: Option<(usize, Vec<bool>)>,
 }
 
 impl Ground {
+    /// Whether its picture shows nothing at a place.
+    pub(crate) fn is_bare(&self, x: f64, y: f64) -> bool {
+        let Some((n, all)) = &self.bare else { return false };
+        let k = |v: f64| (((v + self.half) / (2.0 * self.half) * *n as f64).max(0.0) as usize).min(n - 1);
+        all.get(k(-y) * n + k(x)).copied().unwrap_or(false)
+    }
+
     /// How high it lies at a place.
     pub(crate) fn z(&self, x: f64, y: f64) -> Option<f64> {
         let (u, v) = ((x + self.half) / (2.0 * self.half), (y + self.half) / (2.0 * self.half));
@@ -548,6 +561,25 @@ impl Shot {
             out.look(Some(scene), eye, l, Some((scene.look)(l)), true);
         }
         out
+    }
+
+    /// The place a pixel shows, if any.
+    pub(crate) fn place(&self, eye: &Eye, x: usize, y: usize) -> Option<V3> {
+        let q = *self.near.get(y * self.w + x)?;
+        (q > NOTHING).then(|| eye.place(x as f64 + 0.5, y as f64 + 0.5, f64::from(q)))
+    }
+
+    pub(crate) fn nothing(&mut self, x: usize, y: usize) {
+        self.near[y * self.w + x] = NOTHING;
+    }
+
+    /// Whether nothing stands before a place that is in the picture.
+    pub(crate) fn clear(&self, eye: &Eye, p: V3) -> Option<[f32; 2]> {
+        let [x, y, q] = eye.see(p)?;
+        if x < 0.0 || y < 0.0 || x as usize >= self.w || y as usize >= self.h {
+            return None;
+        }
+        (self.near[y as usize * self.w + x as usize] < q as f32).then_some([x as f32, y as f32])
     }
 
     /// The look a pixel shows, the skin of it, and the place seen.

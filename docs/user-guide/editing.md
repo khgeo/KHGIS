@@ -908,6 +908,10 @@ came with). The right button's menu goes further: **Take Apart** gives each sepa
 own, and **Make Faces of It** turns what is plain, such as walls, into faces to push and pull, up to 8,000 triangles at a
 time; what has pictures stays as it is. Large models turn more coarsely while they move.
 
+**Room** shows the model on a table in a room over a city, one side as it is and the other as light; the slider beside it
+moves the line between them. A ground with its heights glows with a line at each step of height. All tools work there as
+they do outside it, **View › Top** looks straight down, and **Send to › Picture (PNG)** keeps the room in the picture.
+
 ## Metro maps
 
 **Project › Metro Map** (also under **＋**) draws a map in the style of a metro's: stations on a grid, joined by
