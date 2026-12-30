@@ -396,6 +396,10 @@ impl Room {
                     if place.is_none() || t < far - 1e-6 * far.abs() {
                         let k = if place.is_none() { f32::from(a) / 255.0 } else { 0.0 };
                         (c, far) = (mix(back, own, k), t);
+                        // (A little past it, for what lies on it.)
+                        if t.is_finite() {
+                            shot.hide(eye, x, y, add(o, mul(d, t + 0.002 * self.unit)));
+                        }
                     } else if a < 255 {
                         c = mix(back, c, f32::from(a) / 255.0);
                     }

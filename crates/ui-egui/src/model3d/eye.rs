@@ -579,8 +579,18 @@ impl Shot {
         self.land.get(y * self.w + x).copied().unwrap_or(false)
     }
 
+    /// Something else is seen at a pixel, at this place: lines behind it are hidden.
+    pub(crate) fn hide(&mut self, eye: &Eye, x: usize, y: usize, p: V3) {
+        if let Some([_, _, q]) = eye.see(p) {
+            self.near[y * self.w + x] = q as f32;
+        }
+    }
+
     pub(crate) fn nothing(&mut self, x: usize, y: usize) {
         self.near[y * self.w + x] = NOTHING;
+        if let Some(l) = self.land.get_mut(y * self.w + x) {
+            *l = false;
+        }
     }
 
     /// Whether nothing stands before a place that is in the picture.

@@ -676,6 +676,13 @@ fn the_hologram_room_is_only_another_look() {
     assert!(!r.light([1.0, 4.0, 1.0]) && r.light([23.0, 4.0, 1.0]));
     assert!(shot.clear(eye, [12.0, -0.5, 5.0]).is_some() && r.sparks(0.0).count() > 100);
     self::shot(&mut h, "room");
+    // What is within the table isn't seen through its side.
+    let st = &mut h.state_mut().ui.model3d;
+    (st.camera.above, st.camera.round) = (0.02, -std::f64::consts::FRAC_PI_2);
+    h.run_steps(2);
+    let st = &h.state().ui.model3d;
+    let (shot, eye) = st.drawn.shot.as_ref().unwrap();
+    assert!(shot.clear(eye, [12.0, 4.0, -1.0]).is_none() && shot.clear(eye, [12.0, -0.5, 5.0]).is_some());
     // As a picture too.
     let png = view::photo(&mut h.state_mut().ui.model3d, 640, 400).unwrap();
     assert!(png.len() > 10_000);
@@ -717,9 +724,12 @@ fn an_empty_picture_is_not_on_the_table() {
     let level = eye::Ground { high: None, half: 100.0, cloth: stuff::Cloth::new(200.0, 1, vec![[90, 120, 80]]), bare: None };
     // (On the table of the level ground the hills reach past, all past it goes.)
     room::Room::of(&w, Some(&level), 0.0).dress(&mut s, &eye, Some(&g));
+    let mut some = false;
     for (x, y) in (0..300).flat_map(|x| (0..200).map(move |y| (x, y))) {
-        if let Some(p) = s.place(&eye, x, y) {
+        if let Some(p) = s.place(&eye, x, y).filter(|_| s.is_land(x, y)) {
+            some = true;
             assert!(p[0] < 60.0 && p[1] < 60.0 && p[0] > -40.0, "{p:?}");
         }
     }
+    assert!(some);
 }
