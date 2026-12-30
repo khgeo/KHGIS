@@ -215,6 +215,7 @@ pub(crate) fn taking(app: &mut crate::RustGisApp, ctx: &egui::Context) {
 pub(crate) fn take(app: &mut crate::RustGisApp, at: [f64; 2], half: f64) -> Result<Photo, String> {
     use base64::Engine as _;
     use rustgis_engine::geom::Coord;
+    use rustgis_engine::render::{View, render_placed};
     let mut side = ((2.0 * half / 0.12) as usize).next_power_of_two().clamp(1024, OWN);
     let [east, north] = super::degrees(at[1]);
     let s = &mut app.session;
@@ -238,19 +239,24 @@ pub(crate) fn take(app: &mut crate::RustGisApp, at: [f64; 2], half: f64) -> Resu
     m.camera.center = mid;
     m.camera.set_pitch(0.0);
     m.camera.set_bearing(-bearing);
-    let png = loop {
-        s.map_mut().camera.res = wide / side as f64;
-        let png = rustgis_engine::cmd::share::map_png(s, Some(side as f64), Some(side as f64), Some(96.0));
+    // (Its own view, whatever the size of the map's window; no scale bar or credits on the ground.)
+    let drawn = loop {
+        let m = s.map_mut();
+        m.camera.res = wide / side as f64;
+        let view = View { width: side as f64, height: side as f64, pixels_per_point: 1.0, camera: m.camera, sky: false };
+        let r = render_placed(m, &view);
         // (Too fine for a large image to be read at once: coarser, then.)
-        if png.is_ok() || side <= 512 || rustgis_engine::render::export_unfinished() {
-            break png;
+        if r.is_ok() || side <= 512 || rustgis_engine::render::export_unfinished() {
+            break r;
         }
         side /= 2;
     };
     let m = s.map_mut();
     show(m, true);
     m.camera = was;
-    let im = image::load_from_memory(&png?).map_err(|e| e.to_string())?.to_rgb8();
+    let pm = drawn?.pixmap;
+    let rgb = pm.pixels().iter().flat_map(|p| [p.red(), p.green(), p.blue()].map(|c| c.saturating_add(255 - p.alpha()))).collect();
+    let im = image::RgbImage::from_raw(pm.width(), pm.height(), rgb).ok_or_else(|| tl!("The picture could not be made.").to_string())?;
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88).encode_image(&im).map_err(|e| e.to_string())?;
     Ok(Photo { at, half, file: base64::engine::general_purpose::STANDARD.encode(out).into() })

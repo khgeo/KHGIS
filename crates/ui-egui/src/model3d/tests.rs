@@ -595,6 +595,9 @@ fn a_model_is_placed_turned_signed_and_stands_on_its_own_picture() {
     });
     let photo = land::take(&mut app, [10.0, 8.0], 50.0).unwrap();
     let n = photo.number();
+    // The same ground, whatever the size of the map's window.
+    app.session.view_size = (330.0, 575.0);
+    assert_eq!(land::take(&mut app, [10.0, 8.0], 50.0).unwrap().number(), n);
     app.ui.model3d.change(|m| {
         (m.land, m.photo) = (Some(Land { half: 50.0, high: false, own: Some(n) }), Some(photo));
     });
