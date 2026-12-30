@@ -10,6 +10,11 @@
 use egui::epaint::{Mesh, Primitive, Vertex, WHITE_UV};
 use egui::{Color32, Pos2, Rect, Sense, Shape, Stroke, TextureHandle, Ui, Vec2, pos2, vec2};
 use rustgis_engine::Tool;
+use rustgis_engine::geom::Coord;
+use rustgis_engine::map::Camera;
+use rustgis_engine::map::view::{Terrain, TerrainEncoding, TerrainSource};
+use rustgis_engine::render::View;
+use rustgis_engine::render::hologram::{Relief, Things, relief};
 use serde_json::{Value, json};
 
 use crate::model3d::city;
@@ -22,8 +27,11 @@ const LIGHT: Color32 = Color32::from_rgb(0x7A, 0xEC, 0xFF);
 const AMBER: Color32 = Color32::from_rgb(0xFF, 0xB0, 0x3A);
 /// The longest side of a piece of a picture folded as one: longer, its middle would be out of place.
 const PIECE: f32 = 44.0;
-/// The table's slope to the eye: flat as a desk, and upright.
-const LOW: f64 = 0.92;
+/// The table's slope to the eye as it lies; lower with things standing on it, to see them stand.
+const LOW: f32 = 0.92;
+const LOWER: f32 = 0.70;
+/// How high the map floats over the table, of the table's width.
+const AFLOAT: f32 = 0.085;
 
 type Matrix = [f64; 9];
 
@@ -35,6 +43,105 @@ struct Region {
     quad: [Pos2; 4],
     to: Matrix,
     back: Matrix,
+    /// The map's own surface, raised over the table and in relief.
+    raised: Option<std::sync::Arc<Surface>>,
+}
+
+/// The table's plane before the eye, over the map as it is flat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Plane {
+    map: Rect,
+    /// The plane's angle to the line of sight; a quarter turn is face on, as flat.
+    turn: f64,
+    focal: f64,
+}
+
+impl Plane {
+    fn new(map: Rect, high: f32, turn: f32) -> Plane {
+        Plane { map, turn: f64::from(turn), focal: f64::from(high) * 1.7 }
+    }
+
+    /// Where a place of the flat map is, `up` points over the table; and how near, one over its
+    /// distance. The map's near edge stays where it is flat.
+    fn at(&self, p: Pos2, up: f32) -> (Pos2, f64) {
+        let w = f64::from(self.map.width()).max(1.0);
+        let x = f64::from(p.x - self.map.center().x) / w;
+        let (s, t) = (f64::from(self.map.bottom() - p.y) / w, f64::from(up) / w);
+        let (sin, cos) = self.turn.sin_cos();
+        let z = (self.focal / w + s * cos - t * sin).max(0.02);
+        let q = pos2(
+            (f64::from(self.map.center().x) + self.focal * x / z) as f32,
+            (f64::from(self.map.bottom()) - self.focal * (s * sin + t * cos) / z) as f32,
+        );
+        (q, 1.0 / z)
+    }
+
+    fn corners(&self, up: f32) -> [Pos2; 4] {
+        let m = self.map;
+        [m.left_top(), m.right_top(), m.right_bottom(), m.left_bottom()].map(|p| self.at(p, up).0)
+    }
+}
+
+/// The map's surface: how high it floats, and its hills.
+#[derive(Debug)]
+struct Surface {
+    plane: Plane,
+    lift: f32,
+    hills: Option<Hills>,
+}
+
+impl Surface {
+    fn up(&self, p: Pos2) -> f32 {
+        self.lift + self.hills.as_ref().map_or(0.0, |h| h.at(p))
+    }
+
+    fn at(&self, p: Pos2) -> Pos2 {
+        self.plane.at(p, self.up(p)).0
+    }
+}
+
+/// The ground's heights over the map as it is flat, in points.
+#[derive(Clone, Debug)]
+struct Hills {
+    /// The map's picture, under its tabs.
+    map: Rect,
+    across: usize,
+    down: usize,
+    up: Vec<f32>,
+}
+
+impl Hills {
+    /// `r` with its lowest ground at the table, so stretched that hills can be told from plains
+    /// over a wide country and are as they are close by; `ground` metres to a point.
+    fn new(r: &Relief, ground: f64, map: Rect) -> Option<Hills> {
+        let mut low = r.metres.clone();
+        low.sort_by(f32::total_cmp);
+        let of = |k: f64| low.get((low.len() as f64 * k) as usize).copied().unwrap_or(0.0);
+        // (A stray low or high reading isn't the ground's.)
+        let (floor, top) = (of(0.01), of(0.995));
+        let wide = f64::from(map.width()) * ground;
+        let natural = f64::from(top - floor) / ground.max(1e-9);
+        if natural < 0.05 {
+            return None;
+        }
+        let k = (f64::from(map.width()) * 0.12 / natural).clamp(1.0, (wide / 5000.0).clamp(1.0, 25.0));
+        let most = map.width() * 0.3;
+        let up = r.metres.iter().map(|m| (f64::from(m - floor).max(0.0) / ground * k) as f32).map(|v| v.min(most)).collect();
+        Some(Hills { map, across: r.across, down: r.down, up })
+    }
+
+    fn at(&self, p: Pos2) -> f32 {
+        let map = self.map;
+        let x = ((p.x - map.left()) / map.width()).clamp(0.0, 1.0) * (self.across - 1) as f32;
+        let y = ((p.y - map.top()) / map.height()).clamp(0.0, 1.0) * (self.down - 1) as f32;
+        let (i, j) = ((x as usize).min(self.across - 2), (y as usize).min(self.down - 2));
+        let (fx, fy) = (x - i as f32, y - j as f32);
+        let v = |i: usize, j: usize| self.up.get(j * self.across + i).copied().unwrap_or(0.0);
+        let up = (v(i, j) * (1.0 - fx) + v(i + 1, j) * fx) * (1.0 - fy) + (v(i, j + 1) * (1.0 - fx) + v(i + 1, j + 1) * fx) * fy;
+        // Down to the table's edge, where the map's own buttons and scale are.
+        let edge = (p.x - map.left()).min(map.right() - p.x).min(p.y - map.top()).min(map.bottom() - p.y);
+        up * smooth(4.0, 64.0, edge)
+    }
 }
 
 fn apply(m: &Matrix, p: Pos2) -> Pos2 {
@@ -86,11 +193,33 @@ impl Region {
         let unit = [b.0 - a.0 + g * b.0, d.0 - a.0 + h * d.0, a.0, b.1 - a.1 + g * b.1, d.1 - a.1 + h * d.1, a.1, g, h, 1.0];
         let (w, t) = (f64::from(flat.width()), f64::from(flat.height()));
         let to = times(&unit, &[1.0 / w, 0.0, -f64::from(flat.min.x) / w, 0.0, 1.0 / t, -f64::from(flat.min.y) / t, 0.0, 0.0, 1.0]);
-        Some(Region { flat, quad, to, back: inverse(&to)? })
+        Some(Region { flat, quad, to, back: inverse(&to)?, raised: None })
+    }
+
+    /// The map on `s`.
+    fn on(s: Surface) -> Option<Region> {
+        let r = Region::new(s.plane.map, s.plane.corners(s.lift))?;
+        Some(Region { raised: Some(std::sync::Arc::new(s)), ..r })
     }
 
     fn at(&self, p: Pos2) -> Pos2 {
-        apply(&self.to, p)
+        match &self.raised {
+            Some(s) => s.at(p),
+            None => apply(&self.to, p),
+        }
+    }
+
+    /// The place of the flat interface that is at `p` in the room.
+    fn from(&self, p: Pos2) -> Pos2 {
+        let mut q = apply(&self.back, p);
+        if self.raised.as_ref().is_some_and(|s| s.hills.is_some()) {
+            // Up a hill, the ground under the pointer is nearer than the plain's.
+            for _ in 0..8 {
+                let off = self.at(q) - apply(&self.to, q);
+                q = apply(&self.back, p - off);
+            }
+        }
+        q
     }
 
     fn holds(&self, p: Pos2) -> bool {
@@ -139,6 +268,37 @@ pub struct State {
     /// Menus and tips put back by where they were opened.
     shifted: Vec<(egui::LayerId, Vec2)>,
     room: Option<([usize; 2], TextureHandle)>,
+    /// Hills, buildings and 3D models stand up from the map.
+    solid: bool,
+    /// The map floats over the table.
+    afloat: bool,
+    /// How the map was tilted before it was laid on the table: its pitch, and walking on it.
+    was: Option<(f64, bool)>,
+    /// What stands on the map, and for what it was gathered.
+    things: Option<(Gathered, Things)>,
+    shot: Option<Shot>,
+    /// When the view last changed.
+    stirred: f64,
+}
+
+/// What the things standing on a map were gathered for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Gathered {
+    map: u64,
+    revision: u64,
+    center: Coord,
+    res: f64,
+    size: Vec2,
+}
+
+/// The things standing on the map, painted; and for what.
+struct Shot {
+    of: (Gathered, f64, Plane, f32, u64, bool),
+    rect: Rect,
+    things: TextureHandle,
+    shade: Option<TextureHandle>,
+    /// How long it took, in seconds: painted finely, and coarsely.
+    took: [f64; 2],
 }
 
 impl Default for State {
@@ -155,6 +315,12 @@ impl Default for State {
             moved: Vec2::ZERO,
             shifted: Vec::new(),
             room: None,
+            solid: true,
+            afloat: false,
+            was: None,
+            things: None,
+            shot: None,
+            stirred: 0.0,
         }
     }
 }
@@ -163,7 +329,7 @@ impl State {
     /// Where a pointer at `p` in the room is on the flat interface, and who has it.
     fn find(&self, p: Pos2) -> (Pos2, Held) {
         if let Some(i) = self.regions.iter().rposition(|r| r.holds(p)) {
-            return (apply(&self.regions[i].back, p), Held::Region(i));
+            return (self.regions[i].from(p), Held::Region(i));
         }
         // On a wall or the floor, where flat there is a panel; else on what isn't folded.
         if self.regions.iter().any(|r| r.flat.contains(p)) { (NOWHERE, Held::Nothing) } else { (p, Held::Over) }
@@ -186,7 +352,7 @@ impl State {
             let (at, who) = match self.held {
                 // Held on to: a drag off the table's edge goes on along its plane.
                 Some(Held::Region(i)) => match self.regions.get(i) {
-                    Some(r) => (apply(&r.back, raw), Held::Region(i)),
+                    Some(r) => (r.from(raw), Held::Region(i)),
                     None => (raw, Held::Over),
                 },
                 Some(Held::Over) => (raw, Held::Over),
@@ -210,6 +376,7 @@ pub(crate) fn switch(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
     if on && app.chrome.is_some() {
         return Err(tl!("The Command Room needs a larger window: open KHGIS on a computer.").into());
     }
+    stand_down(app);
     let st = &mut app.command_room;
     st.on = on;
     (st.held, st.down, st.moved) = (None, 0, Vec2::ZERO);
@@ -296,6 +463,14 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     // Room about the table where no panel stands beside it.
     let aside = |d: &Option<Rect>| if d.is_some() { 12 } else { 30 };
     let margin = egui::Margin { left: aside(&docks[0]), right: aside(&docks[1]), top: 0, bottom: 0 };
+    let upright = app.session.active_layout.is_some();
+    let solid = app.command_room.solid && !upright && !app.session.map().projection.is_globe();
+    if solid {
+        lie_down(app)
+    } else {
+        stand_down(app)
+    }
+    app.session.map_mut().view.ground_only = solid;
     egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(margin)).show(ui, |ui| {
         map = ui.max_rect();
         ui.painter().rect_filled(map, 0.0, t.canvas);
@@ -304,13 +479,20 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
         crate::qgisui::swap_staged(app);
     });
 
+    app.session.map_mut().view.ground_only = false;
+
     // ---- where each part is in the room
+    let hills = if solid { hills(app, &ctx, map, on_show(app, map)) } else { None };
     let st = &mut app.command_room;
     // A page or a table is worked on upright.
-    let upright = app.session.active_layout.is_some();
     let raised = ctx.animate_value_with_time(egui::Id::unique("command_raise"), if upright { 1.0 } else { st.raised }, 0.35);
     let desk_rect = desk.response.rect;
-    let table = Region::new(map, on_table(map, whole.height(), raised));
+    let low = ctx.animate_value_with_time(egui::Id::unique("command_low"), if solid { LOWER } else { LOW }, 0.35);
+    let plane = Plane::new(map, whole.height(), low + (std::f32::consts::FRAC_PI_2 - low) * raised);
+    let lift =
+        ctx.animate_value_with_time(egui::Id::unique("command_lift"), if st.afloat && solid { map.width() * AFLOAT } else { 0.0 }, 0.5);
+    let table = Region::new(map, plane.corners(0.0));
+    let sheet = Region::on(Surface { plane, lift, hills });
     let wall_rect = wall.response.rect;
     let (cx, wide) = (wall_rect.center().x, wall_rect.width() * 0.5);
     let hang = |k: f32, y: f32| pos2(cx + wide * k, y);
@@ -348,7 +530,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 ],
             )
         }),
-        table.clone(),
+        sheet.clone(),
         {
             let r = desk_rect;
             Region::new(
@@ -376,6 +558,10 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     p.image(back, whole, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
     if let Some(m) = &table {
         table_of_light(&p, m, desk_rect);
+        if lift > 1.0 {
+            under(&p, m, lift / (map.width() * AFLOAT));
+            hang_up(&p, plane, lift, 0..2);
+        }
     }
     ctx.graphics_mut(|g| {
         let list = g.entry(layer);
@@ -383,8 +569,22 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
             list.add(clip.unwrap_or(whole), shape);
         }
     });
-    if let Some(m) = &table {
+    if let Some(m) = table.as_ref().filter(|_| lift <= 1.0) {
         rays(&p, m, raised);
+    }
+    if let Some(s) = sheet.as_ref().and_then(|s| s.raised.clone()) {
+        if lift > 1.0 {
+            hang_up(&p, plane, lift, 2..4);
+            lit(&p, plane.corners(lift).to_vec(), 0.9);
+        }
+        if solid {
+            // Between the panels, under the wall's keys.
+            let clear = Rect::from_min_max(
+                pos2(docks[0].map_or(whole.left(), |d| d.right() - 6.0), wall_rect.bottom() - 4.0),
+                pos2(docks[1].map_or(whole.right(), |d| d.left() + 6.0), map.bottom() + 6.0),
+            );
+            standing(app, &ctx, &p, &s, clear);
+        }
     }
     for g in &glass {
         lit(&p, g.outline(1.0, 12.0), 0.9);
@@ -392,19 +592,207 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     shift_menus(app, &ctx, whole);
 }
 
-/// The table's corners: the map's near edge where it is flat, its far edge away.
-fn on_table(map: Rect, high: f32, raised: f32) -> [Pos2; 4] {
-    // The plane's angle to the line of sight; a quarter turn is face on, as flat.
-    let turn = LOW + (std::f64::consts::FRAC_PI_2 - LOW) * f64::from(raised);
-    let (w, h) = (f64::from(map.width()).max(1.0), f64::from(map.height()));
-    let focal = f64::from(high) * 1.7;
-    let near = focal / w;
-    let far = near + h / w * turn.cos();
-    let up = focal * h / w * turn.sin() / far;
-    let half = focal / far / 2.0;
-    let (cx, y) = (f64::from(map.center().x), f64::from(map.bottom()));
-    let at = |x: f64, y: f64| pos2(x as f32, y as f32);
-    [at(cx - half, y - up), at(cx + half, y - up), map.right_bottom(), map.left_bottom()]
+/// The map laid flat on the table, how it was tilted kept.
+fn lie_down(app: &mut RustGisApp) {
+    let m = app.session.map_mut();
+    if m.camera.pitch == 0.0 && !m.view.first_person {
+        return;
+    }
+    let was = (m.camera.pitch, m.view.first_person);
+    m.camera.pitch = 0.0;
+    m.view.first_person = false;
+    app.command_room.was.get_or_insert(was);
+    app.map.invalidate();
+}
+
+/// The map tilted as it was before it was laid on the table.
+fn stand_down(app: &mut RustGisApp) {
+    if let Some((pitch, walking)) = app.command_room.was.take() {
+        let m = app.session.map_mut();
+        m.camera.set_pitch(pitch);
+        m.view.first_person = walking;
+        app.map.invalidate();
+    }
+}
+
+/// Where the map's picture is, of the part of the window it has: under its tabs.
+fn on_show(app: &RustGisApp, map: Rect) -> Rect {
+    app.map.picture_rect().map(|r| r.intersect(map)).filter(|r| r.width() > 10.0 && r.height() > 10.0).unwrap_or(map)
+}
+
+/// The hills under the map, while it shows enough ground for them.
+fn hills(app: &mut RustGisApp, ctx: &egui::Context, map: Rect, seen: Rect) -> Option<Hills> {
+    let m = app.session.map_mut();
+    let ground = m.ground_res();
+    let wide = f64::from(map.width()) * ground;
+    // Close by, elevation tiles are coarser than what is seen; a DEM of the map's own isn't.
+    if !(wide > 900.0 || m.view.terrain.is_some()) || wide > 9e6 {
+        return None;
+    }
+    let from = Terrain {
+        source: TerrainSource::Tiles { url: crate::mapview::TERRAIN_TILES.into(), encoding: TerrainEncoding::Terrarium },
+        exaggeration: 1.0,
+        block: None,
+        water: None,
+    };
+    let across = 110usize;
+    let down = ((across as f32 * seen.height() / seen.width().max(1.0)) as usize).clamp(8, 160);
+    let cam = m.camera;
+    let r = relief(m, &cam, (f64::from(seen.width()), f64::from(seen.height())), (across, down), from)?;
+    if r.pending {
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
+    Hills::new(&r, ground, seen)
+}
+
+/// The buildings and 3D models, standing on the map; painted again when the view has changed.
+fn standing(app: &mut RustGisApp, ctx: &egui::Context, p: &egui::Painter, s: &std::sync::Arc<Surface>, clear: Rect) {
+    let map = on_show(app, s.plane.map);
+    let now = ctx.input(|i| i.time);
+    let (revision, id) = (app.session.revision, app.session.map().instance_id());
+    let cam = app.session.map().camera;
+    let want = Gathered { map: id, revision, center: cam.center, res: cam.res, size: map.size() };
+    let st = &mut app.command_room;
+    // Gathered with some to spare all round, so that a pan doesn't gather each frame.
+    let near = |g: &Gathered| {
+        let off = (g.center.x - want.center.x).abs().max((g.center.y - want.center.y).abs());
+        (g.map, g.revision, g.size) == (want.map, want.revision, want.size)
+            && g.res == want.res
+            && off < want.res * f64::from(map.height()) * 0.25
+    };
+    if st.things.as_ref().is_none_or(|t| !near(&t.0)) {
+        let view = View {
+            width: f64::from(map.width()),
+            height: f64::from(map.height()),
+            pixels_per_point: 1.0,
+            camera: Camera { pitch: 0.0, ..cam },
+            sky: false,
+        };
+        let things = Things::of(app.session.map_mut(), &view);
+        app.command_room.things = Some((want, things));
+    }
+    let st = &mut app.command_room;
+    let Some((_, things)) = st.things.as_ref().filter(|t| !t.1.is_empty()) else {
+        st.shot = None;
+        return;
+    };
+    // (Hills by what they add up to: they settle as their tiles come.)
+    let rough = s.hills.as_ref().map_or(0, |h| h.up.iter().map(|v| f64::from(*v)).sum::<f64>().to_bits());
+    let of = |fine: bool| (want, cam.bearing, s.plane, s.lift, rough, fine);
+    if st.shot.as_ref().is_none_or(|h| h.of != of(h.of.5) || h.rect != clear) {
+        st.stirred = now;
+    }
+    // While it moves, a heavy scene is painted coarser and without shadows.
+    let took = st.shot.as_ref().map_or([0.0; 2], |h| h.took);
+    let settled = now - st.stirred > 0.2;
+    let fine = settled || took[0] < 0.03;
+    // Heavier still, a pan moves the picture there is until it settles.
+    let slid = st.shot.as_ref().filter(|h| {
+        let (g, bearing, plane, lift, ..) = h.of;
+        !settled
+            && took[0].max(took[1]) > 0.05
+            && h.rect == clear
+            && (g.res, bearing, plane, lift) == (want.res, cam.bearing, s.plane, s.lift)
+            && g != want
+    });
+    let slid = slid.map(|h| h.of.0.center);
+    if slid.is_none() && st.shot.as_ref().is_none_or(|h| h.of != of(fine) || h.rect != clear) {
+        let began = web_time::Instant::now();
+        let k = if fine { ctx.pixels_per_point().clamp(1.0, 1.6) } else { 0.5 };
+        let size = ((clear.width() * k) as u32, (clear.height() * k) as u32);
+        let (w, h) = (f64::from(map.width()), f64::from(map.height()));
+        let to = |c: Coord| {
+            let (x, y) = cam.to_screen(c, w, h);
+            map.min + vec2(x as f32, y as f32)
+        };
+        let ground = app.session.map().ground_res().max(1e-9);
+        let on = |c: Coord| map.contains(to(c));
+        let eye = |c: Coord, z: f64, lean: f64| {
+            let q = to(c) + vec2(1.0, 0.62) * (lean * z / ground) as f32;
+            let up = s.up(q) + ((1.0 - lean) * z / ground) as f32;
+            let (at, near) = s.plane.at(q, up);
+            let at = (at - clear.min) * k;
+            (at.x.is_finite() && at.y.is_finite()).then_some((at.x, at.y, near))
+        };
+        let picture = |lean: f64| things.picture(size, on, &|c, z| eye(c, z, lean));
+        let load = |name: &str, pm: rustgis_engine::render::Pixmap| {
+            let c = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
+            ctx.load_texture(name, c, egui::TextureOptions::LINEAR)
+        };
+        let Some(drawn) = picture(0.0) else { return };
+        // Their shadows: the same things laid down away from the light.
+        let shade = fine.then(|| picture(1.0)).flatten().map(|mut pm| {
+            for q in pm.data_mut().as_chunks_mut::<4>().0 {
+                *q = [0, 0, 0, (u16::from(q[3]) * 96 / 255) as u8];
+            }
+            load("command_shade", pm)
+        });
+        st.shot = Some(Shot {
+            of: of(fine),
+            rect: clear,
+            things: load("command_things", drawn),
+            shade,
+            took: if fine { [began.elapsed().as_secs_f64(), took[1]] } else { [took[0], began.elapsed().as_secs_f64()] },
+        });
+    }
+    if !settled {
+        ctx.request_repaint_after(std::time::Duration::from_millis(210));
+    }
+    if let Some(h) = &st.shot {
+        let by = slid.map_or(Vec2::ZERO, |c| {
+            let (x, y) = cam.to_screen(c, f64::from(map.width()), f64::from(map.height()));
+            let q = map.min + vec2(x as f32, y as f32);
+            s.plane.at(q, s.lift).0 - s.plane.at(map.center(), s.lift).0
+        });
+        let p = &p.with_clip_rect(clear);
+        let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+        // A shadow falls on the map alone.
+        if let Some(d) = &h.shade {
+            let quad = s.plane.corners(s.lift);
+            let mut m = Mesh::with_texture(d.id());
+            m.vertices.extend(quad.map(|q| Vertex {
+                pos: q,
+                uv: ((q - by - h.rect.min) / h.rect.size()).to_pos2(),
+                color: Color32::WHITE,
+            }));
+            m.indices.extend([0, 1, 2, 0, 2, 3]);
+            p.add(Shape::mesh(m));
+        }
+        p.image(h.things.id(), h.rect.translate(by), whole, Color32::WHITE);
+    }
+}
+
+/// The table under a map that floats: dark glass with a grid, and the map's shadow.
+fn under(p: &egui::Painter, m: &Region, k: f32) {
+    let r = m.flat;
+    p.add(Shape::convex_polygon(m.quad.to_vec(), Color32::from_rgba_unmultiplied(6, 26, 34, (230.0 * k) as u8), Stroke::NONE));
+    let ink = Stroke::new(1.0, LIGHT.gamma_multiply(0.28 * k));
+    let gap = r.width() / 14.0;
+    for i in 1..14 {
+        let x = r.left() + gap * i as f32;
+        p.line_segment([m.at(pos2(x, r.top())), m.at(pos2(x, r.bottom()))], ink);
+    }
+    for i in 1..(r.height() / gap) as usize + 1 {
+        let y = r.bottom() - gap * i as f32;
+        if y > r.top() {
+            p.line_segment([m.at(pos2(r.left(), y)), m.at(pos2(r.right(), y))], ink);
+        }
+    }
+    for (more, a) in [(0.0, 60u8), (14.0, 60), (30.0, 60)] {
+        let q = r.shrink(more + 6.0);
+        let dark = [q.left_top(), q.right_top(), q.right_bottom(), q.left_bottom()].map(|c| m.at(c)).to_vec();
+        p.add(Shape::convex_polygon(dark, Color32::from_black_alpha((f32::from(a) * k) as u8), Stroke::NONE));
+    }
+}
+
+/// Lines of light from the table's corners up to the floating map's.
+fn hang_up(p: &egui::Painter, plane: Plane, lift: f32, which: std::ops::Range<usize>) {
+    let (low, high) = (plane.corners(0.0), plane.corners(lift));
+    for (a, b) in low.iter().zip(&high).skip(which.start).take(which.len()) {
+        for (wide, much) in [(5.0, 0.12), (1.2, 0.8)] {
+            p.line_segment([*a, *b], Stroke::new(wide, LIGHT.gamma_multiply(much)));
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------ folding
@@ -445,22 +833,47 @@ fn cut(mut shape: Vec<Point>, r: Rect) -> Vec<Point> {
 }
 
 /// Adds a triangle folded by `r`, a picture's in pieces small enough to look right.
-fn lay(r: &Region, t: [Point; 3], out: &mut Mesh, deep: u8) {
+/// With `still`, its pieces stay where they are flat, for [`over_hills`].
+fn lay(r: &Region, t: [Point; 3], out: &mut Mesh, deep: u8, still: bool) {
     let picture = t[0].uv != t[1].uv || t[0].uv != t[2].uv;
-    if picture && deep < 14 {
+    if picture && deep < 20 {
         let long = |i: usize| (t[i].p - t[(i + 1) % 3].p).length_sq();
         let i = (0..3).max_by(|a, b| long(*a).total_cmp(&long(*b))).unwrap_or(0);
-        if long(i) > PIECE * PIECE {
+        // Over hills, in pieces that follow them.
+        let piece = if r.raised.as_ref().is_some_and(|s| s.hills.is_some()) { 12.0 } else { PIECE };
+        if long(i) > piece * piece {
             let (a, b, c) = (t[i], t[(i + 1) % 3], t[(i + 2) % 3]);
             let m = between(&a, &b, 0.5);
-            lay(r, [a, m, c], out, deep + 1);
-            lay(r, [m, b, c], out, deep + 1);
+            lay(r, [a, m, c], out, deep + 1, still);
+            lay(r, [m, b, c], out, deep + 1, still);
             return;
         }
     }
     let n = out.vertices.len() as u32;
-    out.vertices.extend(t.map(|v| Vertex { pos: r.at(v.p), uv: v.uv, color: v.c }));
+    out.vertices.extend(t.map(|v| Vertex { pos: if still { v.p } else { r.at(v.p) }, uv: v.uv, color: v.c }));
     out.indices.extend([n, n + 1, n + 2]);
+}
+
+/// The pieces of a picture from `from` on, laid over hills: the far ones first, so that a near hill
+/// hides what is behind it, and each lit by the way it faces.
+fn over_hills(s: &Surface, m: &mut Mesh, from: usize) {
+    let mut pieces: Vec<[Vertex; 3]> = m.vertices.split_off(from).as_chunks::<3>().0.to_vec();
+    m.indices.truncate(m.indices.len().saturating_sub(pieces.len() * 3));
+    pieces.sort_by_cached_key(|t| (t.iter().map(|v| v.pos.y).sum::<f32>() * 16.0) as i64);
+    for t in pieces {
+        let n = m.vertices.len() as u32;
+        m.vertices.extend(t.map(|v| {
+            let q = v.pos;
+            let up = |d: Vec2| s.up(q + d);
+            // Lit from the upper left.
+            let slope = (up(vec2(5.0, 0.0)) - up(vec2(-5.0, 0.0)) + up(vec2(0.0, 5.0)) - up(vec2(0.0, -5.0))) / 10.0;
+            let k = (1.0 - slope.max(0.0) * 0.55).clamp(0.5, 1.0);
+            let [red, green, blue, a] = v.color.to_array();
+            let dim = |c: u8| (f32::from(c) * k) as u8;
+            Vertex { pos: s.at(q), color: Color32::from_rgba_premultiplied(dim(red), dim(green), dim(blue), a), ..v }
+        }));
+        m.indices.extend([n, n + 1, n + 2]);
+    }
 }
 
 /// What was painted flat, folded into the room; with its own clip where it stays as it was.
@@ -488,13 +901,19 @@ fn fold(flat: Vec<egui::ClippedPrimitive>, regions: &[Region]) -> Vec<(Option<Re
                 continue;
             };
             let round = Rect::from_points(&[a.p, b.p, c.p]);
+            let from = now.vertices.len();
+            let hills = r.raised.as_ref().filter(|s| s.hills.is_some() && round.area() > 4000.0 && a.uv != b.uv);
+            let high = hills.is_some();
             if clip.contains_rect(round) {
-                lay(r, [a, b, c], &mut now, 0);
+                lay(r, [a, b, c], &mut now, 0, high);
             } else if clip.intersects(round) {
                 let shape = cut(vec![a, b, c], clip);
                 for k in 1..shape.len().saturating_sub(1) {
-                    lay(r, [shape[0], shape[k], shape[k + 1]], &mut now, 0);
+                    lay(r, [shape[0], shape[k], shape[k + 1]], &mut now, 0, high);
                 }
+            }
+            if let Some(s) = hills {
+                over_hills(s, &mut now, from);
             }
         }
         if !still.is_empty() {
@@ -695,6 +1114,9 @@ fn on_the_desk(app: &mut RustGisApp, ui: &mut Ui) {
     enum To {
         Tool(Tool),
         Run(&'static str, Value),
+        /// Things stand up from the map; the map floats over the table.
+        Solid,
+        Float,
         Gap,
     }
     let xy = if crate::coordwindow::selected(app).is_some() { "feature" } else { "point" };
@@ -714,12 +1136,15 @@ fn on_the_desk(app: &mut RustGisApp, ui: &mut Ui) {
         ("zoom_in", tl!("Closer"), To::Run("map.zoomIn", Value::Null)),
         ("zoom_out", tl!("Farther"), To::Run("map.zoomOut", Value::Null)),
         ("zoom_full", tl!("Whole"), To::Run("map.zoomFull", Value::Null)),
+        ("", "", To::Gap),
+        ("local_scene", tl!("3D"), To::Solid),
+        ("up", tl!("Float"), To::Float),
     ];
     let gap = 14.0;
     let n = keys.iter().filter(|k| !matches!(k.2, To::Gap)).count() as f32;
     let slide = if r.width() > 620.0 { 132.0 } else { 0.0 };
-    let wide = ((r.width() - slide - gap * 2.0) / n).clamp(19.0, 66.0);
-    let mut x = r.center().x - (wide * n + gap * 2.0 + slide) / 2.0;
+    let wide = ((r.width() - slide - gap * 3.0) / n).clamp(19.0, 66.0);
+    let mut x = r.center().x - (wide * n + gap * 3.0 + slide) / 2.0;
     for (icon, name, to) in keys {
         if matches!(to, To::Gap) {
             x += gap;
@@ -727,8 +1152,19 @@ fn on_the_desk(app: &mut RustGisApp, ui: &mut Ui) {
         }
         let q = Rect::from_min_size(pos2(x, r.min.y), vec2(wide - 3.0, r.height()));
         x += wide;
-        let on = matches!(to, To::Tool(t) if app.session.tool == t);
-        if key(ui, q, icon, name, name, on, true) {
+        let st = &app.command_room;
+        let on = match to {
+            To::Tool(t) => app.session.tool == t,
+            To::Solid => st.solid,
+            To::Float => st.afloat && st.solid,
+            _ => false,
+        };
+        let tip = match to {
+            To::Solid => tl!("Hills, buildings and 3D models stand up from the map"),
+            To::Float => tl!("The map floats in the air over the table"),
+            _ => name,
+        };
+        if key(ui, q, icon, name, tip, on, true) {
             match to {
                 To::Tool(t) => {
                     if t.edits() && !editing {
@@ -738,6 +1174,15 @@ fn on_the_desk(app: &mut RustGisApp, ui: &mut Ui) {
                     go(app, "tool.set", json!({"tool": t.code()}));
                 }
                 To::Run(id, p) => go(app, id, p),
+                To::Solid => {
+                    app.command_room.solid ^= true;
+                    app.map.invalidate();
+                }
+                To::Float => {
+                    app.command_room.afloat = !on;
+                    app.command_room.solid = true;
+                    app.map.invalidate();
+                }
                 To::Gap => {}
             }
         }
@@ -928,7 +1373,7 @@ mod tests {
     #[test]
     fn a_fold_is_undone() {
         let flat = Rect::from_min_max(pos2(200.0, 100.0), pos2(900.0, 600.0));
-        let r = Region::new(flat, on_table(flat, 760.0, 0.0)).unwrap();
+        let r = Region::new(flat, Plane::new(flat, 760.0, LOW).corners(0.0)).unwrap();
         for (p, q) in [(flat.left_top(), 0), (flat.right_top(), 1), (flat.right_bottom(), 2), (flat.left_bottom(), 3)] {
             assert!(near(r.at(p), r.quad[q]), "{:?} {:?}", r.at(p), r.quad[q]);
         }
@@ -936,14 +1381,14 @@ mod tests {
         assert!(near(apply(&r.back, r.at(p)), p));
         assert!(r.quad[0].x > flat.min.x + 30.0 && r.quad[0].y > flat.min.y + 60.0, "it leans away: {:?}", r.quad);
         // Raised, it is the map as it is flat.
-        let up = on_table(flat, 760.0, 1.0);
+        let up = Plane::new(flat, 760.0, std::f32::consts::FRAC_PI_2).corners(0.0);
         assert!(near(up[0], flat.left_top()) && near(up[1], flat.right_top()), "{up:?}");
     }
 
     #[test]
     fn a_pointer_on_the_table_is_on_the_map_and_a_drag_stays_with_it() {
         let flat = Rect::from_min_max(pos2(200.0, 100.0), pos2(900.0, 600.0));
-        let r = Region::new(flat, on_table(flat, 760.0, 0.0)).unwrap();
+        let r = Region::new(flat, Plane::new(flat, 760.0, LOW).corners(0.0)).unwrap();
         let (on, off) = (r.at(pos2(500.0, 300.0)), pos2(210.0, 110.0));
         let mut st = State { on: true, regions: vec![r], ..State::default() };
         let ctx = egui::Context::default();
@@ -970,6 +1415,93 @@ mod tests {
         let [(None, Shape::Mesh(m))] = &out[..] else { panic!("{out:?}") };
         let b = m.calc_bounds();
         assert!(b.min.x >= -0.01 && b.max.x <= 100.01 && (b.max.y - 60.0).abs() < 0.01 && b.min.y > 15.0, "{b:?}");
+    }
+
+    /// Trees and buildings stand up from the map, over the table's far edge.
+    #[test]
+    fn things_stand_up_from_the_table() {
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        app.ui.qgis_layout = true;
+        let (x, y) = (11_677_000.0, 1_292_000.0);
+        let at = |dx: f64, dy: f64| {
+            let c = rustgis_engine::geom::merc_to_lonlat(Coord::new(x + dx, y + dy));
+            json!([c.x, c.y])
+        };
+        let trees: Vec<Value> = (0..40)
+            .map(|i| {
+                let (k, a) = (f64::from(i), f64::from(i) * 2.4);
+                json!({"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": at(a.cos() * (22.0 + k), a.sin() * (14.0 + k * 0.5))}})
+            })
+            .collect();
+        let block = |dx: f64, dy: f64, w: f64, h: f64, up: f64| json!({"type": "Feature", "properties": {"h": up}, "geometry": {"type": "Polygon", "coordinates": [[at(dx, dy), at(dx + w, dy), at(dx + w, dy + h), at(dx, dy + h), at(dx, dy)]]}});
+        let blocks = [block(-16.0, -4.0, 12.0, 9.0, 9.0), block(2.0, 0.0, 14.0, 8.0, 14.0), block(-40.0, 26.0, 10.0, 10.0, 22.0)];
+        for (name, f) in [("Blocks", json!(blocks)), ("Trees", json!(trees))] {
+            app.run("layer.addDataText", json!({"fileName": format!("{name}.geojson"), "name": name, "text": json!({"type": "FeatureCollection", "features": f}).to_string()})).unwrap();
+        }
+        let m = app.session.map_mut();
+        for l in &mut m.layers {
+            if l.name == "Trees" {
+                l.model = Some(rustgis_engine::map::models::PointModel {
+                    kind: rustgis_engine::map::models::ModelKind::Mango,
+                    ..Default::default()
+                });
+            } else {
+                l.extrusion = Some(rustgis_engine::map::effects::Extrusion { field: Some("h".into()), ..Default::default() });
+            }
+        }
+        m.camera.center = Coord::new(x, y + 6.0);
+        m.camera.res = 0.115;
+        m.camera.pitch = 60.0;
+        app.run("ui.commandRoom", json!({"on": true})).unwrap();
+        let mut h = room(app);
+        h.run_steps(20);
+        assert_eq!(h.state().session.map().camera.pitch, 0.0, "it lies on the table");
+        let n = h.state().command_room.things.as_ref().unwrap().1.places().count();
+        assert_eq!(n, 43);
+        let shot = h.state().command_room.shot.as_ref().unwrap();
+        eprintln!("painted in {:.0} ms", shot.took[0] * 1000.0);
+        if let Ok(dir) = std::env::var("MODEL_SHOTS") {
+            h.render().unwrap().save(format!("{dir}/table-3d.png")).unwrap();
+            h.state_mut().command_room.afloat = true;
+            h.run_steps(60);
+            h.render().unwrap().save(format!("{dir}/table-float.png")).unwrap();
+        }
+        assert!(!h.state().session.map().view.ground_only);
+        h.state_mut().run("ui.commandRoom", json!({"on": false})).unwrap();
+        assert_eq!(h.state().session.map().camera.pitch, 60.0, "tilted again as it was");
+    }
+
+    /// Hills rise under the picture and a pointer on one is over its ground.
+    #[test]
+    fn hills_rise_and_a_pointer_finds_their_ground() {
+        let flat = Rect::from_min_max(pos2(200.0, 100.0), pos2(900.0, 600.0));
+        let hill = |i: usize, j: usize| (-((i as f32 - 20.0) / 8.0).powi(2) - ((j as f32 - 14.0) / 7.0).powi(2)).exp() * 700.0;
+        let metres: Vec<f32> = (0..30).flat_map(|j| (0..40).map(move |i| hill(i, j))).collect();
+        let r = Relief { across: 40, down: 30, metres, pending: false };
+        let hills = Hills::new(&r, 30.0, flat).unwrap();
+        let top = pos2(200.0 + 700.0 * 20.0 / 39.0, 100.0 + 500.0 * 14.0 / 29.0);
+        assert!(hills.at(top) > 25.0 && hills.at(flat.left_top() + vec2(1.0, 1.0)) == 0.0);
+        let region = Region::on(Surface { plane: Plane::new(flat, 760.0, LOWER), lift: 0.0, hills: Some(hills) }).unwrap();
+        assert!(region.at(top).y < apply(&region.to, top).y - 10.0, "it stands up");
+        for p in [top, top + vec2(20.0, 60.0), pos2(300.0, 500.0)] {
+            assert!((region.from(region.at(p)) - p).length() < 3.0, "{p}: {}", region.from(region.at(p)));
+        }
+    }
+
+    fn room(app: RustGisApp) -> egui_kittest::Harness<'static, RustGisApp> {
+        egui_kittest::Harness::builder()
+            .with_size(vec2(1470.0, 800.0))
+            .with_max_steps(64)
+            .with_accessibility_check(false)
+            .with_context_setup(|ctx| crate::theme::install_fonts(ctx, &[], None))
+            .build_ui_state(
+                |ui, app: &mut RustGisApp| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                },
+                app,
+            )
     }
 
     /// The whole of it, over a small map.
@@ -999,7 +1531,7 @@ mod tests {
         }
         assert!(h.state().command_room.regions.len() >= 4);
         // A right-click on the table opens the map's menu there, not where the map is flat.
-        let at = pos2(1040.0, 420.0);
+        let at = pos2(1040.0, 560.0);
         let press = |pressed| egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Secondary,

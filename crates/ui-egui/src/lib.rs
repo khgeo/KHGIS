@@ -8982,6 +8982,10 @@ impl RustGisApp {
         fieldmenu::play(self, &ctx);
         // Before the shortcuts: a key acts on the pane this frame's press is in.
         inuse::follow(self, &ctx);
+        // (Set only while the Command Room draws its map: an undo may bring back a map kept then.)
+        if self.session.map().view.ground_only {
+            self.session.map_mut().view.ground_only = false;
+        }
         if slideshow::show(self, ui) {
             return;
         }

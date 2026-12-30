@@ -604,6 +604,11 @@ the map lies on a table of light, and every tool works on it there as it does fl
   and which way is north.
 - **On the table's edge**: the map's tools; the one in use is amber. **Raise the table** turns it to
   the eye, up to face on, for close work.
+- **3D** (on to begin with): 3D models, trees and extruded buildings stand up from the table with
+  their shadows, and hills rise where the map shows more than about a kilometre of ground (from the
+  map's own terrain, else elevation tiles; stretched over wide country so they can be seen). A map
+  tilted before is laid flat on the table, and tilted again when you leave.
+- **Float**: the whole map hovers in the air over the table.
 - The menus stay at the top. **Leave** goes back to the plain interface; KHGIS opens in the one used
   last.
 

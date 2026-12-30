@@ -639,6 +639,10 @@ pub struct ViewSettings {
     /// project starts with ordinary navigation, so the keys aren't captured unexpectedly.
     #[serde(skip)]
     pub first_person: bool,
+    /// Only the ground is drawn: 3D models are left out and extruded buildings are footprints, as
+    /// the interface stands them over it itself. Session-only, and set only while it draws.
+    #[serde(skip)]
+    pub ground_only: bool,
 }
 
 /// An animation keyframe: a view, and the seconds taken to reach it from the previous one.

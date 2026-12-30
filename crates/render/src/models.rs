@@ -649,7 +649,7 @@ pub(crate) fn fill_textured(
 
 /// One triangle (metres east, north and up) in colour `col`, shaded by the way it faces the light
 /// as [`posed`] shades a model's; `None` for one with no area.
-fn lit(t: [[f64; 3]; 3], col: Rgba) -> Option<([[f64; 3]; 3], Rgba)> {
+pub(crate) fn lit(t: [[f64; 3]; 3], col: Rgba) -> Option<([[f64; 3]; 3], Rgba)> {
     let [a, b, c] = t;
     let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];

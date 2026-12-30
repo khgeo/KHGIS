@@ -784,6 +784,11 @@ impl MapView {
             self.drag = None;
         }
     }
+    /// Where the map's picture was drawn, last.
+    pub(crate) fn picture_rect(&self) -> Option<Rect> {
+        self.view_rect.map(|r| r.0)
+    }
+
     pub fn sketch_len(&self) -> usize {
         self.sketch.len()
     }

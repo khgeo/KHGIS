@@ -4561,6 +4561,7 @@ impl Map {
             fast: _,
             navigator: _,
             first_person: _,
+            ground_only: _,
         } = view;
         if let Some(view::Terrain { source, exaggeration: _, block: _, water: _ }) = terrain {
             match source {

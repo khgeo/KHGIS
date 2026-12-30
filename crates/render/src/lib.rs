@@ -21,6 +21,7 @@ mod glyphs;
 pub mod gpu_scene;
 mod gradient_fill;
 mod guide_labels;
+pub mod hologram;
 pub mod khmer;
 mod label_places;
 pub mod layout;
@@ -6528,6 +6529,8 @@ fn render_frame(
                 let extrude = layer.extrusion.as_ref().filter(|_| layer.geometry_type() == GeometryType::Polygon && globe.is_none());
                 let point_model = layer.model.as_ref().filter(|_| layer.geometry_type() == GeometryType::Point);
                 let model = point_model.filter(|_| globe.is_none());
+                // Not on a drape's ground, nor where another view stands them over it.
+                let stands = !matches!(labels_to, Labels::Shared) && !map.view.ground_only;
                 if let (Some(model), Some(g)) = (point_model, globe.as_ref()) {
                     // Standing on the globe, each on its point, far ones first.
                     if !matches!(labels_to, Labels::Shared) {
@@ -6540,7 +6543,7 @@ fn render_frame(
                     // drawn here leaning as extruded buildings do.
                     if matches!(labels_to, Labels::Tilted(..)) {
                         drawn_here = false;
-                    } else if !matches!(labels_to, Labels::Shared) {
+                    } else if stands {
                         let px_per_m = view.pixels_per_point / (map_ground_res(view, &flat) * body);
                         let mpu = |c: Coord| flat.ground_per_unit(c) * body;
                         let scene = models::scene(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
@@ -6568,7 +6571,7 @@ fn render_frame(
                     // Stood up facing the viewer over the tilted view (`upright_markers`); its labels
                     // still come from here.
                     drawn_here = false;
-                } else if let Some(x) = extrude.filter(|_| !matches!(labels_to, Labels::Shared)) {
+                } else if let Some(x) = extrude.filter(|_| stands) {
                     let px_per_m = view.pixels_per_point / (map_ground_res(view, &flat) * body);
                     // City objects with their own 3D shapes stand as those, leaning as the rest do.
                     let (city, rows) = models::city_meshes(ds_ptr, x, &geoms, &rows, |c| flat.ground_per_unit(c) * body);
