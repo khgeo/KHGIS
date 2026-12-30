@@ -1696,7 +1696,7 @@ fn selection_row(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
     if resp.clicked() {
         click_layer(app, ui, l.id);
     }
-    resp.context_menu(|ui| layer_menu(app, ui, l, false));
+    resp.context_menu(|ui| crate::widgets::scrolling(ui, None, |ui| layer_menu(app, ui, l, false)));
 }
 
 /// "{n} selected", a Selection view row's hover text.
@@ -2731,7 +2731,7 @@ fn layer_row(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, scale: f64, reorder: 
         None => tip,
     };
     let resp = resp.on_hover_text(tip);
-    resp.context_menu(|ui| layer_menu(app, ui, l, reorder));
+    resp.context_menu(|ui| crate::widgets::scrolling(ui, None, |ui| layer_menu(app, ui, l, reorder)));
     // Legend classes.
     if l.expanded
         && let Some(entries) = &raster_legend
@@ -3275,7 +3275,7 @@ fn catalog(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                         if resp.clicked() {
                             let _ = app.run("map.activate", json!({"name": m}));
                         }
-                        resp.context_menu(|ui| map_menu(app, ui, m));
+                        resp.context_menu(|ui| crate::widgets::scrolling(ui, None, |ui| map_menu(app, ui, m)));
                         dragging
                     });
                     fill_dragged_row(ui, fill, row.inner, row.response.rect, t);

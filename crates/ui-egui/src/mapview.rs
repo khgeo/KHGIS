@@ -811,6 +811,16 @@ impl MapView {
         self.sketch.push(c);
     }
 
+    pub(crate) fn insert_sketch_point(&mut self, i: usize, c: Coord) {
+        self.sketch.insert(i.min(self.sketch.len()), c);
+    }
+
+    pub(crate) fn remove_sketch_point(&mut self, i: usize) {
+        if i < self.sketch.len() {
+            self.sketch.remove(i);
+        }
+    }
+
     /// The measurements kept on the map: each one's points and whether it is an area.
     pub fn measurements(&self) -> &[(Vec<Coord>, bool)] {
         &self.measured
@@ -3269,7 +3279,7 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         && !app.ws.radial.is_open()
         && let Some(c) = app.map.menu_lonlat
     {
-        resp.context_menu(|ui| crate::mapmenu::show(app, ui, c));
+        resp.context_menu(|ui| crate::widgets::scrolling(ui, None, |ui| crate::mapmenu::show(app, ui, c)));
     }
     cancel_changed_selection(app, rect);
 
@@ -4018,7 +4028,7 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
 
 /// Finishes the sketch (a double-click): ends a measurement, adds the drawn feature, or runs Cut
 /// Polygon or Reshape on the drawn line, then clears the sketch.
-fn finish_sketch(app: &mut RustGisApp) {
+pub(crate) fn finish_sketch(app: &mut RustGisApp) {
     let tool = app.session.tool;
     let pts = app.map.sketch.clone();
     match tool {
@@ -4325,6 +4335,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     crate::digitize::draw(app, ui, p, rect);
     crate::digitize::bar(app, ui, rect);
     crate::cadtools::draw(app, ui, p, rect);
+    crate::coordwindow::draw(app, p, rect);
     crate::cadtools::bar(app, ui, rect);
     crate::shapeconvert::draw(app, p, rect);
     // The navigator: a compass, zoom buttons and a pan pad in the top-left corner.

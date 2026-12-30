@@ -1519,6 +1519,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.mapCrafts", "Drawn and Stitched Maps", "View › Drawn and Stitched Maps"),
     ("ui.pane.charts", "Chart Gallery", "Vector › Chart Gallery"),
     ("ui.pane.pointClouds", "Point Cloud Studio", "Analyze › Point Clouds"),
+    ("ui.coordinates", "Create by Coordinates", "Edit › Features › Create"),
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),
     ("ui.pane.geeCode", "Earth Engine Code (JavaScript)", "Raster › Earth Engine Code"),
     ("ui.geeLink", "Copy Link to the Earth Engine Script", "Raster › Earth Engine Code"),

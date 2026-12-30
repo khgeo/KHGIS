@@ -37,6 +37,7 @@ mod connectionui;
 #[cfg(not(target_arch = "wasm32"))]
 mod connectui;
 mod coordreadout;
+mod coordwindow;
 mod copernicusui;
 mod crspicker;
 mod cswui;
@@ -2080,6 +2081,8 @@ pub struct RustGisApp {
     pub(crate) digitize: digitize::State,
     /// The CAD drawing tools.
     pub(crate) cad: cadtools::State,
+    /// The Coordinates window.
+    pub(crate) coords: coordwindow::State,
     pub(crate) globe: globeopts::State,
     /// The AI Assistant's conversation and settings.
     pub assistant: assistant::AssistantState,
@@ -2449,6 +2452,7 @@ impl RustGisApp {
             docs: docpanes::DocState::default(),
             digitize: Default::default(),
             cad: Default::default(),
+            coords: Default::default(),
             globe: Default::default(),
             assistant: assistant::AssistantState::default(),
             fonts_frames: 0,
@@ -5190,6 +5194,18 @@ impl RustGisApp {
                 self.ui.open_right(RightPane::GeeLulc);
             }
             "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
+            // The Coordinates window: "kind" point, line, polygon, or feature (the selected one's nodes).
+            "ui.coordinates" => {
+                use rustgis_engine::data::GeometryType as G;
+                let kind = match p["kind"].as_str().unwrap_or("point") {
+                    "point" => Some(G::Point),
+                    "line" => Some(G::Polyline),
+                    "polygon" => Some(G::Polygon),
+                    "feature" => None,
+                    k => return Err(format!("unknown kind '{k}': point, line, polygon or feature")),
+                };
+                coordwindow::open(self, kind, None)?;
+            }
             // A script's link: with "url" it is opened, else the script open is copied as one.
             "ui.geeLink" => match p["url"].as_str() {
                 Some(url) => geecode::open_link(self, url)?,
@@ -8999,6 +9015,7 @@ impl RustGisApp {
         graphicformat::save_draft(self);
         dialogs::show(self, &ctx);
         geecode::windows(self, &ctx);
+        coordwindow::window(self, &ctx);
         layerchooser::show(self, &ctx);
         analysispane::script_details(self, &ctx);
         mapview::confirm_delete(self, &ctx);

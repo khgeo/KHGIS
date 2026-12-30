@@ -19,7 +19,7 @@ use rustgis_engine::analysis::{ParamKind, ToolSpec};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, regular, semibold};
-use crate::widgets::{enabled, menu_item, menu_row, submenu_row};
+use crate::widgets::{enabled, menu_item, menu_row, scrolling, submenu_row};
 use crate::{RightPane, RustGisApp, icons};
 
 /// The preference naming the layout: `qgis` or `ribbon`.
@@ -270,18 +270,20 @@ fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
                 menus.add_space(2.0);
             }
             egui::MenuBar::new().ui(&mut menus, |ui| {
-                ui.menu_button(tl!("Project"), |ui| project_menu(app, ui));
-                ui.menu_button(tl!("Edit"), |ui| edit_menu(app, ui));
-                ui.menu_button(tl!("View"), |ui| view_menu(app, ui));
-                ui.menu_button(tl!("Layer"), |ui| layer_menu(app, ui));
-                ui.menu_button(tl!("Settings"), |ui| settings_menu(app, ui));
-                ui.menu_button(tl!("Plugins"), |ui| plugins_menu(app, ui));
-                ui.menu_button(tl!("Vector"), |ui| tools_menu(app, ui, false));
-                ui.menu_button(tl!("Raster"), |ui| tools_menu(app, ui, true));
-                ui.menu_button(tl!("Web"), |ui| web_menu(app, ui));
-                ui.menu_button(tl!("Processing"), |ui| processing_menu(app, ui));
-                ui.menu_button(tl!("Cambodia"), |ui| cambodia_menu(app, ui));
-                ui.menu_button(tl!("Help"), |ui| help_menu(app, ui));
+                // Under the bar, never over it.
+                let below = Some(ui.max_rect().bottom());
+                ui.menu_button(tl!("Project"), |ui| scrolling(ui, below, |ui| project_menu(app, ui)));
+                ui.menu_button(tl!("Edit"), |ui| scrolling(ui, below, |ui| edit_menu(app, ui)));
+                ui.menu_button(tl!("View"), |ui| scrolling(ui, below, |ui| view_menu(app, ui)));
+                ui.menu_button(tl!("Layer"), |ui| scrolling(ui, below, |ui| layer_menu(app, ui)));
+                ui.menu_button(tl!("Settings"), |ui| scrolling(ui, below, |ui| settings_menu(app, ui)));
+                ui.menu_button(tl!("Plugins"), |ui| scrolling(ui, below, |ui| plugins_menu(app, ui)));
+                ui.menu_button(tl!("Vector"), |ui| scrolling(ui, below, |ui| tools_menu(app, ui, false)));
+                ui.menu_button(tl!("Raster"), |ui| scrolling(ui, below, |ui| tools_menu(app, ui, true)));
+                ui.menu_button(tl!("Web"), |ui| scrolling(ui, below, |ui| web_menu(app, ui)));
+                ui.menu_button(tl!("Processing"), |ui| scrolling(ui, below, |ui| processing_menu(app, ui)));
+                ui.menu_button(tl!("Cambodia"), |ui| scrolling(ui, below, |ui| cambodia_menu(app, ui)));
+                ui.menu_button(tl!("Help"), |ui| scrolling(ui, below, |ui| help_menu(app, ui)));
             });
             ui.advance_cursor_after_rect(full);
         });
@@ -1083,6 +1085,9 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             crate::digitize::toolbar(app, ui);
             crate::cadtools::toolbar(app, ui);
             tool_button(ui, app, "vertices", "Vertex Tool", Tool::EditVertices);
+            let typed = if crate::coordwindow::selected(app).is_some() { "feature" } else { "point" };
+            let on = app.coords.open;
+            button(ui, app, "goto_xy", "Create or Edit by Coordinates", "ui.coordinates", json!({"kind": typed}), on);
             button(ui, app, "delete", "Delete Selected", "edit.delete", Value::Null, false);
             button(ui, app, "cut", "Cut Features", "ui.cut", Value::Null, false);
             button(ui, app, "copy", "Copy Features", "ui.copy", Value::Null, false);
@@ -2152,6 +2157,44 @@ fn bridge_contents(app: &mut RustGisApp, ui: &mut Ui) {
 #[cfg(test)]
 mod toolbar_tests {
     use super::*;
+
+    /// A menu taller than the window stays under the menu bar and scrolls to its last row.
+    #[test]
+    fn a_tall_menu_scrolls_under_the_bar() {
+        use egui_kittest::kittest::Queryable as _;
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        app.ui.qgis_layout = true;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(1000.0, 460.0))
+            .with_max_steps(64)
+            .with_context_setup(|ctx| crate::theme::install_fonts(ctx, &[], None))
+            .build_ui_state(|ui, app: &mut RustGisApp| menu_bar(app, ui), app);
+        h.run_steps(3);
+        h.get_by_label("View").click();
+        h.run_steps(6);
+        if let Ok(dir) = std::env::var("MODEL_SHOTS") {
+            h.render().unwrap().save(format!("{dir}/view-menu.png")).unwrap();
+        }
+        assert!(h.get_by_label("Identify Features").rect().top() > 28.0, "under the bar");
+        assert!(h.query_by_label("Refresh").is_none_or(|r| r.rect().top() > 460.0), "past the window's end");
+        h.hover_at(egui::pos2(300.0, 300.0));
+        for _ in 0..40 {
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                source: egui::MouseWheelSource::Wheel,
+                delta: vec2(0.0, -60.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: Default::default(),
+            });
+            h.step();
+        }
+        h.run_steps(6);
+        if let Ok(dir) = std::env::var("MODEL_SHOTS") {
+            h.render().unwrap().save(format!("{dir}/view-menu-end.png")).unwrap();
+        }
+        let last = h.get_by_label("Refresh").rect();
+        assert!(last.bottom() < 460.0, "{last}");
+    }
 
     #[test]
     fn toolbars_move_between_rows_and_onto_rows_of_their_own() {

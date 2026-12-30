@@ -165,6 +165,16 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
         ui.separator();
     }
     submenu_row(ui, "point_tool", tl!("Create Here"), |ui| create_here(app, ui, c));
+    if crate::coordwindow::selected(app).is_some()
+        && menu_row(ui, "vertices", tl!("Edit Coordinates…"), "", true)
+            .on_hover_text(tl!("The selected feature's nodes, each to be typed"))
+            .clicked()
+    {
+        if let Err(e) = crate::coordwindow::open(app, None, None) {
+            app.session.notify(e, true);
+        }
+        ui.close();
+    }
     if menu_row(ui, "identify", tl!("What's Here"), "", true).on_hover_text(tl!("What the layers hold at this place")).clicked() {
         crate::mapview::identify_at(app, c);
         if app.map.popup.is_none() {
@@ -266,17 +276,23 @@ fn draw_from(app: &mut RustGisApp, tool: &str, c: Coord) {
     app.map.start_sketch(c);
 }
 
-/// A line or an area drawn from `c` on: in the active layer where it is one, else in a new one.
-fn draw_feature(app: &mut RustGisApp, of: GeometryType, c: Coord) {
+/// Takes up the tool that draws a line or an area: in the active layer where it is one, else in a
+/// new one.
+pub(crate) fn take_up(app: &mut RustGisApp, of: GeometryType) -> Result<(), String> {
     let (template, tool) = if of == GeometryType::Polyline { ("lines", "createLine") } else { ("polygons", "createPolygon") };
-    if drawn_in(app, of).is_none()
-        && let Err(e) = app.run("layer.template", json!({"template": template}))
-    {
-        app.session.notify(e, true);
-        return;
+    if drawn_in(app, of).is_none() {
+        app.run("layer.template", json!({"template": template}))?;
     }
     editing(app);
-    draw_from(app, tool, c);
+    app.run("tool.set", json!({"tool": tool})).map(|_| ())
+}
+
+/// A line or an area drawn from `c` on.
+fn draw_feature(app: &mut RustGisApp, of: GeometryType, c: Coord) {
+    match take_up(app, of) {
+        Ok(()) => app.map.start_sketch(c),
+        Err(e) => app.session.notify(e, true),
+    }
 }
 
 /// The corners of a square `side` metres across about `c`, its sides north and east.
@@ -332,6 +348,15 @@ fn create_here(app: &mut RustGisApp, ui: &mut Ui, c: Coord) {
             }
             ui.close();
         }
+    }
+    if menu_row(ui, "goto_xy", tl!("By Coordinates…"), "", true)
+        .on_hover_text(tl!("Type where a point, or each node of a line or polygon, is"))
+        .clicked()
+    {
+        if let Err(e) = crate::coordwindow::open(app, Some(GeometryType::Point), Some(c)) {
+            app.session.notify(e, true);
+        }
+        ui.close();
     }
     submenu_row(ui, "g_rect", tl!("Sample Plot"), |ui| {
         ui.set_min_width(130.0);

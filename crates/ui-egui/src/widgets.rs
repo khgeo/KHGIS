@@ -778,6 +778,14 @@ pub(crate) fn selectable_menu_row(ui: &mut Ui, icon: &str, label: &str, selected
     response
 }
 
+/// A menu's rows, scrolled when they are taller than the window has room for: under `below` (the
+/// bottom of the bar the menu hangs from), or in the whole window's height.
+pub fn scrolling<R>(ui: &mut Ui, below: Option<f32>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let window = ui.ctx().content_rect();
+    let room = window.bottom() - below.unwrap_or(window.top()) - 28.0;
+    egui::ScrollArea::vertical().id_salt("menu_rows").max_height(room.max(120.0)).show(ui, add).inner
+}
+
 /// A menu row with an icon that opens a submenu of `add`'s rows, at least [`SUBMENU_MIN_W`]
 /// wide: in a menu of [`menu_item`] rows, as tall as they are.
 pub fn submenu_row(ui: &mut Ui, icon: &str, label: &str, add: impl FnOnce(&mut Ui)) {
@@ -785,8 +793,10 @@ pub fn submenu_row(ui: &mut Ui, icon: &str, label: &str, add: impl FnOnce(&mut U
         .min_size(vec2(0.0, 24.0))
         .right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
     let (resp, _) = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-        ui.set_min_width(SUBMENU_MIN_W);
-        add(ui);
+        scrolling(ui, None, |ui| {
+            ui.set_min_width(SUBMENU_MIN_W);
+            add(ui);
+        });
     });
     menu_icon(ui, &resp, icon);
 }
@@ -795,8 +805,10 @@ pub fn submenu_row(ui: &mut Ui, icon: &str, label: &str, add: impl FnOnce(&mut U
 /// plain buttons, as tall as they are (a menu of [`menu_item`] rows uses [`submenu_row`]).
 pub fn submenu(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) -> Response {
     ui.menu_button(label, |ui| {
-        ui.set_min_width(SUBMENU_MIN_W);
-        add(ui);
+        scrolling(ui, None, |ui| {
+            ui.set_min_width(SUBMENU_MIN_W);
+            add(ui);
+        });
     })
     .response
 }

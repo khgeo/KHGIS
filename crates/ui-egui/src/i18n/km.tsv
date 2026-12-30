@@ -7653,3 +7653,39 @@ Link copied. It is long, so some chat apps may cut it: send it by mail or in a f
 Link copied. Anyone who opens it gets this script in KHGIS.	បានចម្លងតំណ។ អ្នកដែលបើកវានឹងទទួលបានស្គ្រីបនេះក្នុង KHGIS។
 Copy Link to the Earth Engine Script	ចម្លងតំណទៅស្គ្រីប Earth Engine
 Is {name} one of the Imports in Google's Code Editor? Click the icon beside Imports there, copy the code it shows, and paste it at the top of this script.	តើ {name} ជា Imports ក្នុង Code Editor របស់ Google ឬ? សូមចុចរូបតំណាងក្បែរ Imports នៅទីនោះ ចម្លងកូដដែលវាបង្ហាញ រួចបិទភ្ជាប់នៅដើមស្គ្រីបនេះ។
+Type where a point, or each node of a line or polygon, is	វាយបញ្ចូលទីតាំងចំណុច ឬចំណុចកែងនីមួយៗនៃបន្ទាត់ ឬពហុកោណ
+Edit Coordinates…	កែកូអរដោនេ…
+The selected feature's nodes, each to be typed	ចំណុចកែងរបស់ធាតុដែលបានជ្រើស អាចវាយកែម្តងមួយៗ
+Coordinates	កូអរដោនេ
+Create by Coordinates	បង្កើតតាមកូអរដោនេ
+Create or Edit by Coordinates	បង្កើត ឬកែតាមកូអរដោនេ
+Select one feature first.	សូមជ្រើសធាតុមួយជាមុនសិន។
+Give the first node's place first.	សូមបញ្ចូលទីតាំងចំណុចទីមួយជាមុនសិន។
+These numbers name no place in this system.	លេខទាំងនេះមិនមែនជាទីតាំងក្នុងប្រព័ន្ធនេះទេ។
+No line holds two numbers of this system.	គ្មានជួរណាមានលេខពីររបស់ប្រព័ន្ធនេះទេ។
+At most {n} places at a time.	យ៉ាងច្រើន {n} ទីតាំងក្នុងម្តង។
+{n} places added.	បានបន្ថែម {n} ទីតាំង។
+Lines left out: {n}.	ជួរដែលរំលង៖ {n}។
+This feature's nodes can't be listed.	មិនអាចបង្ហាញចំណុចកែងរបស់ធាតុនេះទេ។
+{layer}, feature {n}	{layer} ធាតុទី {n}
+Type a system's code, such as EPSG:32648.	វាយលេខកូដប្រព័ន្ធ ដូចជា EPSG:32648។
+Latitude, longitude	រយៈទទឹង រយៈបណ្ដោយ
+X, Y	X, Y
+ΔX, ΔY	ΔX, ΔY
+The node's own coordinates	កូអរដោនេរបស់ចំណុចនោះ
+Metres from the last node, and the bearing in degrees from north	ចម្ងាយជាម៉ែត្រពីចំណុចចុងក្រោយ និងទិសជាដឺក្រេពីទិសជើង
+Metres east and north of the last node	ម៉ែត្រទៅកើត និងទៅជើងពីចំណុចចុងក្រោយ
+X (east)	X (កើត)
+Y (north)	Y (ជើង)
+Metres	ម៉ែត្រ
+Bearing °	ទិស °
+East, m	កើត, m
+North, m	ជើង, m
+Add (Enter)	បន្ថែម (Enter)
+Add a node halfway to the next one	បន្ថែមចំណុចនៅពាក់កណ្ដាលទៅចំណុចបន្ទាប់
+Delete this node	លុបចំណុចនេះ
+From the node before: length, and bearing from north	ពីចំណុចមុន៖ ប្រវែង និងទិសពីទិសជើង
+Add all	បន្ថែមទាំងអស់
+Paste a list…	បិទភ្ជាប់បញ្ជី…
+Rows from Excel or a GPS: a name if there is one, then two numbers	ជួរពី Excel ឬ GPS៖ ឈ្មោះបើមាន បន្ទាប់មកលេខពីរ
+KHGIS knows no shift from this system to WGS 84 here: places may be some hundreds of metres off.	KHGIS មិនស្គាល់ការកែតម្រូវពីប្រព័ន្ធនេះទៅ WGS 84 នៅទីនេះទេ៖ ទីតាំងអាចខុសរាប់រយម៉ែត្រ។

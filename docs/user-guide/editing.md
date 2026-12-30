@@ -20,6 +20,24 @@ an existing layer has no such field. Each addition, including a new layer, is on
 The same operation is available through Command Search and `edit.addPoint`, for example:
 `edit.addPoint {"x":14.3,"y":-41.2,"name":"Survey"}`.
 
+**By Coordinates…**, in the map's right-click menu under **Create Here** (and `ui.coordinates`, or
+the button beside the Vertex Tool), makes a **Point**, a **Line** or a **Polygon** by typing where
+each node is. The boxes start with the place clicked.
+
+- Choose the system: the UTM zone there (WGS 84), latitude and longitude (`11.55` or `11°33′N`),
+  or another by its code (`EPSG:32647`). Two numbers pasted in the first box fill both. A system
+  with no known shift to WGS 84 there, as Indian 1960 (`EPSG:3148`) over Cambodia, says so: its
+  places may be some hundreds of metres off.
+- A line's next node can also be a **Distance** and a bearing from north, or metres east and north
+  (**ΔX, ΔY**) of the last one. Clicks on the map add nodes to the same line.
+- Every node is listed and numbered on the map: type over its numbers, delete it, or put one
+  halfway to the next. The side before it shows its length and bearing. **Create** makes the
+  feature.
+- **Paste a list…** takes rows from Excel or a GPS: a name if there is one, then two numbers.
+
+With one feature selected, **Edit Coordinates…** in the right-click menu lists its own nodes the
+same way; each change is one undo step.
+
 **Edit › Create** draws new points, lines and polygons into the layer selected in Layers:
 click once for a point, or click each vertex and double-click to finish a line or polygon
 (++esc++ cancels). **Delete** (++delete++) removes the selected features across the map's layers.

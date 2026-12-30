@@ -730,7 +730,7 @@ pub(crate) enum PositionRead {
 /// decimal degrees (`-74.006`), or degrees, minutes and seconds with or without marks and a
 /// hemisphere letter before or after (`74°0′22″W`, `W 74 0 22`, `40 42 46.1 N`). A letter of the
 /// other axis (N in the longitude) is refused rather than taken as the other axis.
-pub(crate) fn read_axis(text: &str, latitude: bool) -> Result<f64, String> {
+pub fn read_axis(text: &str, latitude: bool) -> Result<f64, String> {
     let name = if latitude { "latitude" } else { "longitude" };
     let text = text.trim();
     if text.is_empty() {
