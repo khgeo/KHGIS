@@ -9,6 +9,7 @@
 
 mod chart;
 mod examples;
+mod link;
 
 use egui::{Color32, RichText, Ui, vec2};
 use serde_json::{Value, json};
@@ -17,6 +18,7 @@ use crate::scriptcolor::Palette;
 use crate::theme::Tokens;
 use crate::{GeeEvents, RightPane, RustGisApp, Slot};
 use examples::EXAMPLES;
+pub(crate) use link::{copy_link, open_link};
 
 /// Where the scripts and the account's settings are kept in this browser.
 const PREF: &str = "gee_code";
@@ -110,6 +112,8 @@ pub struct State {
     /// Run once signed in.
     then_run: bool,
     height: f32,
+    /// The link being pasted, in the Link menu.
+    link: String,
 }
 
 // ------------------------------------------------------------------------------ kept
@@ -225,6 +229,14 @@ fn view(app: &mut RustGisApp) -> Value {
 
 fn run(app: &mut RustGisApp, now: f64) {
     if app.services.gee.is_none() {
+        return;
+    }
+    // A link pasted where the script goes is opened, not run.
+    if link::google(&app.ui.gee_code.code) || app.ui.gee_code.code.trim().starts_with(&format!("{ONLINE}#gee=")) {
+        let text = std::mem::take(&mut app.ui.gee_code.code);
+        if let Err(e) = open_link(app, &text) {
+            app.session.notify(e, true);
+        }
         return;
     }
     let st = &mut app.ui.gee_code;
@@ -473,7 +485,14 @@ fn land(app: &mut RustGisApp, m: &Value) {
         "error" => {
             let line = m["line"].as_u64().map(|l| l as usize);
             st.bad_line = st.bad_line.or(line);
-            push(st, 0, Line::Error { text: text("text"), line });
+            let said = text("text");
+            // Drawn or imported in the Code Editor, a name isn't in the text copied from there.
+            let name = said.strip_suffix(" is not defined").and_then(|s| s.rsplit([' ', ':']).next()).map(str::to_string);
+            push(st, 0, Line::Error { text: said, line });
+            if let Some(name) = name {
+                let hint = "Is {name} one of the Imports in Google's Code Editor? Click the icon beside Imports there, copy the code it shows, and paste it at the top of this script.";
+                push(st, 0, Line::Note(crate::i18n::fmt(hint, &[("name", &name)])));
+            }
         }
         "note" => push(st, 0, Line::Note(tl!(text("text").as_str()).to_string())),
         "print" => {
@@ -731,6 +750,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
         });
         insert_menu(app, ui);
+        link::menu(app, ui);
         let who = if app.ui.gee_code.own { tl!("My account") } else { tl!("KHGIS bridge") };
         if ui.selectable_label(app.ui.gee_code.account, who).on_hover_text(tl!("How the script reaches Earth Engine")).clicked() {
             app.ui.gee_code.account ^= true;
@@ -1568,7 +1588,7 @@ mod tests {
             land(&mut app, &m);
         }
         let st = &app.ui.gee_code;
-        assert_eq!(st.lines.len(), 4);
+        assert_eq!(st.lines.len(), 5, "the name not found has a hint");
         assert!(matches!(&st.lines[1].1, Line::Said { kind, .. } if kind == "Image"));
         assert_eq!((st.bad_line, st.tasks[0].error.as_str(), st.layers.len()), (Some(7), "too large", 1));
         let tile = app.session.map().tiles.iter().find(|t| t.name == "NDVI").unwrap();

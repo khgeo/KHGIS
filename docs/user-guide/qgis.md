@@ -503,6 +503,16 @@ KHGIS in the browser.
   layer's features. **Scripts** saves yours in this browser, and the script open goes with the
   project. **Copy and open the Code Editor** takes it to Google's.
 
+- **Link › Get link** copies a link that opens this script, at this place on the map, in KHGIS in any
+  browser: `https://khgeo.github.io/KHGIS/#gee=…`. The script is inside the link itself, so nothing
+  is kept on a server; a very long script makes a long link. Opening one never runs it: read it,
+  then press **Run**. The script that was open goes to **Scripts**.
+- **Links of Google's Code Editor** (`https://code.earthengine.google.com/…`): only Google's own page
+  can read them, for the account signed in there. Set up **Link › Send to KHGIS button…** once (a
+  button dragged to the bookmarks bar); then open the link and click it, and the script opens in
+  KHGIS. Things drawn or imported there are kept apart from the script: click the icon beside
+  **Imports** first, or copy the code it shows and paste it at the top.
+
 Not here: `require` of other scripts, `Map.drawingTools`, more than four maps at once and
 `Export.map`.
 

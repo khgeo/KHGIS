@@ -5650,6 +5650,7 @@ dependencies = [
  "egui_kittest",
  "image",
  "log",
+ "miniz_oxide 0.9.1",
  "pollster",
  "rfd",
  "rustgis-assistant",

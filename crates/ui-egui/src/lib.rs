@@ -5190,6 +5190,11 @@ impl RustGisApp {
                 self.ui.open_right(RightPane::GeeLulc);
             }
             "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
+            // A script's link: with "url" it is opened, else the script open is copied as one.
+            "ui.geeLink" => match p["url"].as_str() {
+                Some(url) => geecode::open_link(self, url)?,
+                None => return geecode::copy_link(self).map(|link| serde_json::json!({"url": link})),
+            },
             "ui.pane.geeCode" => toggle_right(&mut self.ui, RightPane::GeeCode),
             "ui.pane.sitePlanner" => toggle_right(&mut self.ui, RightPane::SitePlanner),
             "ui.pane.console" => toggle_right(&mut self.ui, RightPane::Console),

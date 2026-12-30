@@ -7638,3 +7638,18 @@ Degrees Clockwise	ដឺក្រេតាមទ្រនិចនាឡិក�
 Turn All of It	បង្វិលទាំងអស់
 Clockwise about its zero, where the coloured lines meet	តាមទ្រនិចនាឡិកា ជុំវិញចំណុចសូន្យ ដែលបន្ទាត់ពណ៌ជួបគ្នា
 White	ពណ៌ស
+Get link	យកតំណ
+A link that opens this script in KHGIS, in any browser	តំណដែលបើកស្គ្រីបនេះក្នុង KHGIS លើកម្មវិធីរុករកណាមួយ
+Paste a KHGIS or GEE link	បិទភ្ជាប់តំណ KHGIS ឬ GEE
+Send to KHGIS button…	ប៊ូតុង Send to KHGIS…
+Brings a script from Google's Code Editor in one click	យកស្គ្រីបពី Code Editor របស់ Google ដោយចុចតែម្តង
+This link was cut short: copy the whole link again.	តំណនេះត្រូវបានកាត់ខ្លី៖ សូមចម្លងតំណទាំងមូលម្តងទៀត។
+The script is open. Read it, then press Run.	ស្គ្រីបបានបើកហើយ។ សូមអានវា រួចចុច ដំណើរការ។
+Only Google's page can read this link. There, press Send to KHGIS in your bookmarks bar, or copy the code and paste it here.	មានតែទំព័ររបស់ Google ទេដែលអាចអានតំណនេះ។ នៅទីនោះ សូមចុច Send to KHGIS លើរបារចំណាំ ឬចម្លងកូដមកបិទភ្ជាប់នៅទីនេះ។
+Paste a KHGIS script link or a link of Google's Code Editor.	សូមបិទភ្ជាប់តំណស្គ្រីប KHGIS ឬតំណរបស់ Code Editor របស់ Google។
+Write a script first.	សូមសរសេរស្គ្រីបជាមុនសិន។
+This script is too long for a link: download it as a .js file.	ស្គ្រីបនេះវែងពេកសម្រាប់តំណ៖ សូមទាញយកជាឯកសារ .js។
+Link copied. It is long, so some chat apps may cut it: send it by mail or in a file.	បានចម្លងតំណ។ វាវែង ដូច្នេះកម្មវិធីជជែកខ្លះអាចកាត់វា៖ សូមផ្ញើតាមអ៊ីមែល ឬក្នុងឯកសារ។
+Link copied. Anyone who opens it gets this script in KHGIS.	បានចម្លងតំណ។ អ្នកដែលបើកវានឹងទទួលបានស្គ្រីបនេះក្នុង KHGIS។
+Copy Link to the Earth Engine Script	ចម្លងតំណទៅស្គ្រីប Earth Engine
+Is {name} one of the Imports in Google's Code Editor? Click the icon beside Imports there, copy the code it shows, and paste it at the top of this script.	តើ {name} ជា Imports ក្នុង Code Editor របស់ Google ឬ? សូមចុចរូបតំណាងក្បែរ Imports នៅទីនោះ ចម្លងកូដដែលវាបង្ហាញ រួចបិទភ្ជាប់នៅដើមស្គ្រីបនេះ។

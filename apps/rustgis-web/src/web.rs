@@ -246,6 +246,14 @@ pub fn start() {
                     // `?embed` starts blank and receives its project over postMessage; startup
                     // address parameters run only in standalone visits.
                     if allow_links {
+                        // `#gee=…`: an Earth Engine script, opened in its pane to be read and run. Taken
+                        // off the address, so a reload keeps what was changed since.
+                        if fragment.starts_with("#gee=") {
+                            if let Err(e) = app.run("ui.geeLink", serde_json::json!({"url": fragment})) {
+                                app.session.notify(e, true);
+                            }
+                            drop_hash();
+                        }
                         // `?project=<url>` opens a native project or imports a GeoLibre map asynchronously.
                         // Keep this startup path exclusive: other links could otherwise add data
                         // to different maps depending on when the import completes.
@@ -400,6 +408,15 @@ fn query() -> String {
 /// The page address's fragment (`#…`), as MapLibre's map links carry a position.
 fn hash() -> String {
     web_sys::window().and_then(|w| w.location().hash().ok()).unwrap_or_default()
+}
+
+/// Takes the fragment off the page's address.
+fn drop_hash() {
+    let Some(w) = web_sys::window() else { return };
+    let path = format!("{}{}", w.location().pathname().unwrap_or_default(), query());
+    if let Ok(h) = w.history() {
+        let _ = h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path));
+    }
 }
 
 /// Reads dropped files asynchronously (browsers can't read them synchronously) into the inbox,
