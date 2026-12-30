@@ -987,8 +987,13 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     land::taking(app, ui.ctx());
     let want = app.ui.model3d.model().and_then(|m| Some((m.origin?, m.land?)));
     let own = app.ui.model3d.model().and_then(|m| m.photo.clone());
+    let lay = app.ui.model3d.lands.here.as_ref().map(|h| h.0);
     if let Some(e) = app.ui.model3d.lands.poll(want, own.as_ref()) {
         app.session.notify(tl!(e).to_string(), true);
+    }
+    // (A ground that comes later than it was asked for is drawn at once, not when the view next moves.)
+    if app.ui.model3d.lands.here.as_ref().map(|h| h.0) != lay {
+        app.ui.model3d.version += 1;
     }
     if app.ui.model3d.lands.waiting() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));

@@ -619,6 +619,14 @@ fn a_model_is_placed_turned_signed_and_stands_on_its_own_picture() {
     assert!(st.taking.is_none() && l.half == 100.0 && l.own.is_some_and(|k| k == st.model().unwrap().photo.as_ref().unwrap().number()));
     st.undo(false);
     assert_eq!(st.model().unwrap().land.unwrap().own, Some(n));
+    // A picture put in without a step of its own is seen without the view moving.
+    h.run_steps(3);
+    let seen = h.state().ui.model3d.version;
+    h.state_mut().ui.model3d.models[0].land = Some(Land { half: 25.0, high: false, own: Some(n) });
+    h.run_steps(3);
+    assert!(h.state().ui.model3d.version > seen);
+    h.state_mut().ui.model3d.models[0].land = Some(Land { half: 50.0, high: false, own: Some(n) });
+    h.run_steps(3);
     // A sign over its rooms, on the wall that is clicked.
     let st = &mut h.state_mut().ui.model3d;
     st.sign.text = "High School".into();
