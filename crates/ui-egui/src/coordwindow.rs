@@ -226,8 +226,8 @@ fn make(app: &mut RustGisApp, of: GeometryType) -> Result<(), String> {
 /// The nodes of a feature, in longitude/latitude.
 fn nodes_of(app: &RustGisApp, (layer, row): (u32, usize)) -> Option<Vec<(VertexId, Coord)>> {
     let l = app.session.map().layer(layer)?;
-    let f = l.dataset.features.get(row)?;
-    let g = l.dataset.feature_to_lonlat(f.id, f.geometry.as_ref()?).ok()?;
+    let f = l.dataset.features.row(row)?;
+    let g = l.dataset.feature_to_lonlat(f.id(), f.geometry()?).ok()?;
     let v = g.vertices();
     (v.len() <= MOST).then_some(v)
 }
