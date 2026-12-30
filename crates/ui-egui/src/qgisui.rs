@@ -2199,6 +2199,12 @@ mod toolbar_tests {
         }
         let last = h.get_by_label("Refresh").rect();
         assert!(last.bottom() < 460.0, "{last}");
+        // In a taller window, more of it.
+        h.set_size(vec2(1000.0, 800.0));
+        h.run_steps(6);
+        let menu = h.ctx.memory(|m| m.areas().visible_layer_ids().into_iter().find(|l| l.order == egui::Order::Foreground)).unwrap();
+        let tall = h.ctx.memory(|m| m.area_rect(menu.id)).unwrap();
+        assert!(tall.height() > 680.0 && tall.top() > 20.0 && tall.bottom() <= 800.0, "{tall}");
     }
 
     #[test]

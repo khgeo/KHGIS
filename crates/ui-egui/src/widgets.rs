@@ -782,8 +782,10 @@ pub(crate) fn selectable_menu_row(ui: &mut Ui, icon: &str, label: &str, selected
 /// bottom of the bar the menu hangs from), or in the whole window's height.
 pub fn scrolling<R>(ui: &mut Ui, below: Option<f32>, add: impl FnOnce(&mut Ui) -> R) -> R {
     let window = ui.ctx().content_rect();
-    let room = window.bottom() - below.unwrap_or(window.top()) - 28.0;
-    egui::ScrollArea::vertical().id_salt("menu_rows").max_height(room.max(120.0)).show(ui, add).inner
+    let room = (window.bottom() - below.unwrap_or(window.top()) - 28.0).max(120.0);
+    // A menu starts with less room than the window has.
+    ui.set_max_height(room);
+    egui::ScrollArea::vertical().id_salt("menu_rows").max_height(room).show(ui, add).inner
 }
 
 /// A menu row with an icon that opens a submenu of `add`'s rows, at least [`SUBMENU_MIN_W`]
