@@ -6693,6 +6693,7 @@ impl RustGisApp {
             "ui.pane.profile" => toggle_right(&mut self.ui, RightPane::Profile),
             "ui.layerExplorer" => explodeview::toggle(self),
             "ui.commandRoom" => return commandroom::switch(self, p),
+            "ui.layoutGallery" => return layoutview::wall::switch(self, p),
             "ui.layerRoom" => explodeview::toggle_room(self),
             "ui.pane.timeSeries" => toggle_right(&mut self.ui, RightPane::TimeSeries),
             "ui.pane.diagnostics" => toggle_right(&mut self.ui, RightPane::Diagnostics),

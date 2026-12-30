@@ -99,7 +99,7 @@ fn drawn_from(app: &RustGisApp, li: usize) -> u64 {
 
 /// Page `li`'s small picture, drawn when it has none or it changed: one page a frame, while
 /// nothing is being dragged.
-fn thumb(app: &mut RustGisApp, ui: &Ui, li: usize, drew: &mut bool) -> Option<egui::TextureId> {
+pub(super) fn thumb(app: &mut RustGisApp, ui: &Ui, li: usize, drew: &mut bool) -> Option<egui::TextureId> {
     let layout = app.session.project.layouts.get(li)?;
     let (id, w, h) = (layout.instance_id(), layout.width, layout.height);
     let (now, idle) = ui.input(|i| (i.time, !i.pointer.any_down()));

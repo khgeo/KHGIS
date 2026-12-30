@@ -413,7 +413,7 @@ layout.moveElements layout? elements dx? dy?
 layout.movePage layout? to
 layout.new name? page? orientation? width? height? template?
 layout.outOfFrame layout? element? style? layer? buffer? zoom? room?
-layout.page layout? page? orientation? width? height? decimal? color?
+layout.page layout? page? orientation? width? height? scaleItems? decimal? color?
 layout.pageNumbers layout? on? text? place? size? from?
 layout.parcelSheet layer? parcelField? title? fields? scale? lang? name?
 layout.publication profile? extent? crs? name? title? subtitle? sources? reference? note? author? headings? locator? decimal? colorbar? veil? contextInLegend? northArrow? grid? scaleBar? legend? legendBox? style? paper? kicker? figures? accent? arrangement? coverage?

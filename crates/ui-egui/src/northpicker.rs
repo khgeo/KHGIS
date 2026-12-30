@@ -9,7 +9,7 @@ const SHOWN: f32 = 44.0;
 const ACROSS: usize = 6;
 
 /// The thumbnails' texture, made the first time a list opens.
-fn texture(ctx: &egui::Context) -> egui::TextureHandle {
+pub(crate) fn texture(ctx: &egui::Context) -> egui::TextureHandle {
     let id = egui::Id::unique("north_arrow_thumbnails");
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return t;

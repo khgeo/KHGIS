@@ -468,21 +468,30 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     crate::timebar::show(app, ui);
     crate::motionstudio::timeline(app, ui);
     crate::rssignal::show(app, ui);
-    let desk =
-        egui::Panel::bottom("command_desk").exact_size(76.0).show_separator_line(false).frame(bare).show(ui, |ui| on_the_desk(app, ui));
-    let mut map = ui.available_rect_before_wrap();
-    // Room about the table where no panel stands beside it.
-    let aside = |d: &Option<Rect>| if d.is_some() { 12 } else { 30 };
-    let margin = egui::Margin { left: aside(&docks[0]), right: aside(&docks[1]), top: 0, bottom: 0 };
     // (A document, a table, a tool with a tab of its own.)
     let page = app.ui.doc_tabs.active.is_some() || app.mb.shown() || app.ws.catalog_view || app.ws.explode.open;
+    // A layout hangs on the wall of the gallery, its own table before it.
+    let gallery = app.session.active_layout.is_some() && !page && crate::layoutview::wall::wanted(app);
+    let desk = (!gallery).then(|| {
+        egui::Panel::bottom("command_desk").exact_size(76.0).show_separator_line(false).frame(bare).show(ui, |ui| on_the_desk(app, ui))
+    });
+    let mut map = ui.available_rect_before_wrap();
+    // Room about the table where no panel stands beside it.
+    let aside = |d: &Option<Rect>| match d {
+        _ if gallery => 0,
+        Some(_) => 12,
+        None => 30,
+    };
+    let margin = egui::Margin { left: aside(&docks[0]), right: aside(&docks[1]), top: 0, bottom: 0 };
     let upright = app.session.active_layout.is_some() || page;
     let solid = app.command_room.solid && !upright && crate::mapviews::slots(app).is_empty() && !app.session.map().projection.is_globe();
     let tilted = lie_down(app, solid);
     app.session.map_mut().view.ground_only = solid;
     egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(margin)).show(ui, |ui| {
         map = ui.max_rect();
-        ui.painter().rect_filled(map, 0.0, t.canvas);
+        if !gallery {
+            ui.painter().rect_filled(map, 0.0, t.canvas);
+        }
         crate::qgisui::swap_staged(app);
         crate::mapview::show(app, ui);
         crate::qgisui::swap_staged(app);
@@ -498,13 +507,19 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let st = &mut app.command_room;
     // A page or a table is worked on upright.
     let raised = ctx.animate_value_with_time(egui::Id::unique("command_raise"), if upright { 1.0 } else { st.raised }, 0.35);
-    let desk_rect = desk.response.rect;
+    // (The gallery's view may be too small to hang anything in.)
+    let gallery = gallery && app.layout.wall.on;
+    let desk_rect = desk.map_or(Rect::from_min_max(map.left_bottom(), map.right_bottom()), |d| d.response.rect);
     let low = ctx.animate_value_with_time(egui::Id::unique("command_low"), if solid { LOWER } else { LOW }, 0.35);
     let plane = Plane::new(map, whole.height(), low + (std::f32::consts::FRAC_PI_2 - low) * raised);
     let lift =
         ctx.animate_value_with_time(egui::Id::unique("command_lift"), if st.afloat && solid { map.width() * AFLOAT } else { 0.0 }, 0.5);
     let table = Region::new(map, plane.corners(0.0));
-    let sheet = Region::on(Surface { plane, lift, hills });
+    let sheet = if gallery {
+        Region::new(map, [map.left_top(), map.right_top(), map.right_bottom(), map.left_bottom()])
+    } else {
+        Region::on(Surface { plane, lift, hills })
+    };
     let wall_rect = wall.response.rect;
     let (cx, wide) = (wall_rect.center().x, wall_rect.width() * 0.5);
     let hang = |k: f32, y: f32| pos2(cx + wide * k, y);
@@ -568,7 +583,15 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let p = ctx.layer_painter(layer).with_clip_rect(whole);
     let back = picture(&ctx, &mut app.command_room.room, whole, ppp);
     p.image(back, whole, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
-    if let Some(m) = &table {
+    if gallery {
+        crate::layoutview::wall::scene(app, &p, whole);
+        // The keys are read on a pale wall.
+        p.rect_filled(
+            Rect::from_min_max(pos2(whole.left(), wall_rect.top()), pos2(whole.right(), wall_rect.bottom())),
+            0.0,
+            Color32::from_rgba_unmultiplied(8, 26, 34, 190),
+        );
+    } else if let Some(m) = &table {
         table_of_light(&p, m, desk_rect);
         if lift > 1.0 {
             under(&p, m, lift / (map.width() * AFLOAT));
@@ -581,7 +604,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
             list.add(clip.unwrap_or(whole), shape);
         }
     });
-    if let Some(m) = table.as_ref().filter(|_| lift <= 1.0) {
+    if let Some(m) = table.as_ref().filter(|_| lift <= 1.0 && !gallery) {
         rays(&p, m, raised);
     }
     if let Some(s) = sheet.as_ref().and_then(|s| s.raised.clone()) {
@@ -1069,7 +1092,7 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
         Pane(RightPane),
         Run(&'static str),
     }
-    let keys: [(&str, &str, To); 13] = [
+    let keys: [(&str, &str, To); 14] = [
         ("contents", tl!("Layers"), To::Layers),
         ("add_data", tl!("Add Data"), To::Run("ui.addData")),
         ("symbology", tl!("Styling"), To::Pane(RightPane::Symbology)),
@@ -1081,6 +1104,7 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
         ("m3_model", tl!("3D Model"), To::Run("ui.model3d")),
         ("explode_layers", tl!("Layer Room"), To::Run("ui.layerRoom")),
         ("new_layout", tl!("Layout"), To::Run("khgis.autoLayout")),
+        ("gallery", tl!("Gallery"), To::Run("ui.layoutGallery")),
         ("save", tl!("Save"), To::Run("ui.save")),
         ("back", tl!("Leave"), To::Run("ui.commandRoom")),
     ];
@@ -1104,6 +1128,7 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
                     (app.command_room.right, app.command_room.last_right) = (true, app.ui.right);
                 }
                 To::Run("khgis.autoLayout") => go(app, "khgis.autoLayout", json!({"lang": crate::qgisui::lang()})),
+                To::Run("ui.layoutGallery") => go(app, "ui.layoutGallery", json!({"on": true})),
                 To::Run(id) => go(app, id, Value::Null),
             }
         }
@@ -1115,7 +1140,7 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
         ring(ui, pos2(r.max.x - 40.0, r.center().y), 28.0, turn, scale);
         let said = format!("1:{}", grouped(scale.round() as u64));
         // Where the keys leave it room.
-        let clear = r.max.x - 150.0 > r.center().x + wide * 6.5;
+        let clear = r.max.x - 150.0 > r.center().x + wide * 7.0;
         if clear {
             ui.painter().text(pos2(r.max.x - 74.0, r.center().y), egui::Align2::RIGHT_CENTER, said, regular(11.5), LIGHT);
         }

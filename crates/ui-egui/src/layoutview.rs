@@ -25,6 +25,7 @@ mod section;
 mod snap;
 #[cfg(test)]
 mod tests;
+pub(crate) mod wall;
 
 pub(crate) use actions::locked_delete;
 use actions::*;
@@ -245,6 +246,8 @@ pub struct LayoutView {
     pub(crate) draw: draw::DrawState,
     /// The strip of its pages.
     pub(crate) pages: pages::PagesView,
+    /// The gallery wall it hangs on.
+    pub(crate) wall: wall::Wall,
     /// Zoom 100% asked for: the page at its printed size, set as the page is next drawn (which
     /// knows the size it fits).
     actual_size: bool,
@@ -259,6 +262,9 @@ impl LayoutView {
     pub fn zoom_full(&mut self) {
         self.zoom = 0.0;
         self.pan = egui::Vec2::ZERO;
+        if self.wall.on {
+            self.walk_to_page();
+        }
     }
 
     /// Zooms so the page box `(x, y, w, h)` (mm) fills the view with a little room round it, its
@@ -270,7 +276,7 @@ impl LayoutView {
         }
         let fit = ((area.width() - 48.0) / layout.width as f32).min((area.height() - 48.0) / layout.height as f32).max(0.05);
         let s = ((area.width() - 48.0) / w as f32).min((area.height() - 48.0) / h as f32) * 0.9;
-        self.zoom = (s / fit).clamp(0.2, 12.0);
+        self.zoom = (s / fit).clamp(self.least(), 12.0);
         let s = fit * self.zoom;
         self.pan = -vec2(((x + w / 2.0) - layout.width / 2.0) as f32, ((y + h / 2.0) - layout.height / 2.0) as f32) * s;
     }
@@ -278,7 +284,7 @@ impl LayoutView {
     /// Zoom In or Out by `k`, about the middle of the view.
     pub fn zoom_by(&mut self, k: f32) {
         let old = if self.zoom > 0.0 { self.zoom } else { 1.0 };
-        let new = (old * k).clamp(0.2, 12.0);
+        let new = (old * k).clamp(self.least(), 12.0);
         self.pan *= new / old;
         self.zoom = new;
     }
@@ -590,14 +596,19 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             ui.ctx().request_repaint();
         }
     }
-    let (strip, area) = pages::split(app, ui, li);
+    // In the gallery, all of the room is the view.
+    let whole = ui.available_rect_before_wrap();
+    let hung = wall::begin(app, ui, whole, &layout);
+    let (strip, area) = if hung { (None, whole) } else { pages::split(app, ui, li) };
     app.layout.view_area = Some(area);
     // A stable id: dragging an element selects it and opens the Format pane beside the page,
     // and an automatic id would change with it, losing the drag before it is dropped (#325).
     ui.advance_cursor_after_rect(ui.available_rect_before_wrap());
     let resp = ui.interact(area, ui.scope_id().with("layout_page"), Sense::click_and_drag());
     let painter = ui.painter_at(area);
-    painter.rect_filled(area, 0.0, if t.dark { Color32::from_gray(38) } else { Color32::from_rgb(0xD9, 0xDD, 0xE3) });
+    if !hung {
+        painter.rect_filled(area, 0.0, if t.dark { Color32::from_gray(38) } else { Color32::from_rgb(0xD9, 0xDD, 0xE3) });
+    }
     if std::mem::take(&mut app.layout.actual_size) {
         // 96 points to the inch: 3.78 points to the millimetre, as the page fits it now.
         app.layout.zoom = (96.0 / 25.4 / fit(area, &layout)).clamp(0.2, 12.0);
@@ -605,7 +616,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     }
     let (page, s) = page_rect(&app.layout, area, &layout);
     // The pages before and after; one opened is drawn from the next frame, where it lies.
-    if pages::beside(app, ui, &resp, area, li, page, s) {
+    if hung && wall::clicked(app, ui, &resp, li, page, s) {
+        return;
+    }
+    if !hung && pages::beside(app, ui, &resp, area, li, page, s) {
         return;
     }
     interact(app, ui, &resp, &layout, li, page, s);
@@ -727,7 +741,11 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         _ => app.layout.pan_preview = None,
     }
     // Shadow, page, elements.
-    painter.rect_filled(page.translate(vec2(3.0, 4.0)), 2.0, Color32::from_black_alpha(50));
+    if hung {
+        wall::behind(app, ui, area, li, page, s);
+    } else {
+        painter.rect_filled(page.translate(vec2(3.0, 4.0)), 2.0, Color32::from_black_alpha(50));
+    }
     // The page's colour (#2855), shown until the page's texture is drawn over it.
     painter.rect_filled(page, 0.0, layout.paper.map_or(Color32::WHITE, crate::theme::c32));
     let pointer = ui.input(|i| i.pointer.latest_pos());
@@ -842,7 +860,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             None => pointer.and_then(|p| handle_at(app, &layout, page, s, p)).map(|(_, h)| h),
             _ => None,
         };
-        if !matches!(app.layout.in_hand(), PageTool::Select | PageTool::Content) {
+        if from_afar(app, &layout, s) || !matches!(app.layout.in_hand(), PageTool::Select | PageTool::Content) {
             // No handles: a press goes to the tool, not to them.
         } else if e.locked {
             // No handles: a lock at the top-right corner says why.
@@ -864,7 +882,9 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         }
         // The name over the turned box's topmost corner.
         let top = [rt, rb, lb].into_iter().fold(lt, |a, p| if p.y < a.y - 0.5 { p } else { a });
-        painter.text(top + vec2(0.0, -4.0), Align2::LEFT_BOTTOM, &e.name, regular(11.0), accent);
+        if !from_afar(app, &layout, s) {
+            painter.text(top + vec2(0.0, -4.0), Align2::LEFT_BOTTOM, &e.name, regular(11.0), accent);
+        }
     }
     // A section line being dragged: where it will be, and its place.
     if let (Some(Drag::Section(id, i, line, start)), Some(p)) = (app.layout.drag, pointer)
@@ -900,12 +920,17 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, Color32::from_rgb(0x16, 0x9A, 0x5A))));
     }
     // The rulers, and room for them beside the notes drawn over the view.
-    let inset = if app.layout.no_rulers {
+    let inset = if app.layout.no_rulers || hung {
         0.0
     } else {
         rulers(&painter, area, page, s, &layout, pointer, &t);
         RULER
     };
+    if hung {
+        wall::before(app, ui, area, &layout, li, page, s);
+        pages::pill(app, ui, area, li, &t);
+        return;
+    }
     // Status: page size, zoom and hint.
     let hint = match app.layout.tool {
         Some("polygon") => tl!("Click the frame's corners, double-click to finish, Esc to stop").to_string(),

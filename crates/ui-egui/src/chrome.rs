@@ -1553,6 +1553,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.layerExplorer", "Layer Explorer", "View › Scene"),
     ("ui.commandRoom", "Command Room", "View › Scene"),
     ("ui.layerRoom", "Layer Room", "View › Scene"),
+    ("ui.layoutGallery", "Gallery: Layouts on the Wall at True Size", "Publish › Layout"),
 ];
 
 /// Command Search's interactive entry points. These collect input without changing the engine API.

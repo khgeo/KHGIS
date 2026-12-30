@@ -321,6 +321,11 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
         take_up(app, if nav { PageTool::Content } else { PageTool::Select });
         ui.close();
     }
+    let mut wall = crate::layoutview::wall::wanted(app);
+    if ui.checkbox(&mut wall, tl!("Gallery (Layouts on the Wall at True Size)")).clicked() {
+        let _ = app.run_by_user("ui.layoutGallery", json!({"on": wall}));
+        ui.close();
+    }
     let mut snap = !app.layout.no_snap;
     if ui.checkbox(&mut snap, tl!("Snap to Guides and Items")).clicked() {
         app.layout.no_snap = !snap;
@@ -492,6 +497,10 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                 }
                 if tbtn(ui, "zoom_out", "Zoom Out", true, false) {
                     app.layout.zoom_by(0.8);
+                }
+                let wall = crate::layoutview::wall::wanted(app);
+                if tbtn(ui, "gallery", "Gallery (Layouts on the Wall at True Size)", true, wall) {
+                    let _ = app.run_by_user("ui.layoutGallery", json!({"on": !wall}));
                 }
                 if tbtn(ui, "zoom_actual", "Zoom to 100%", true, false) {
                     app.layout.zoom_actual();

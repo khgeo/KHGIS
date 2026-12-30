@@ -21991,6 +21991,28 @@ fn a_globe_locator_over_imagery_shows_land() {
     assert_eq!(m.basemap, rustgis_map::Basemap::Atlas);
 }
 
+/// A page made larger with what is on it: places, texts and map scales go with the paper.
+#[test]
+fn a_page_grows_with_what_is_on_it() {
+    let mut s = world();
+    s.run("layout.new", &json!({"name": "Grows"})).unwrap();
+    s.run("layout.page", &json!({"page": "a4", "orientation": "landscape"})).unwrap();
+    let was = s.project.layouts[0].clone();
+    s.run("layout.page", &json!({"page": "a0", "orientation": "landscape", "scaleItems": true})).unwrap();
+    let now = &s.project.layouts[0];
+    assert_eq!((now.width, now.height), (1189.0, 841.0));
+    for (a, b) in was.elements.iter().zip(&now.elements) {
+        assert!((b.w / a.w - 4.0).abs() < 0.02 && (b.x / a.x - 4.0).abs() < 0.05, "{}: {} {}", a.name, a.x, b.x);
+        if let (rustgis_map::layout::ElementKind::MapFrame { scale: a, .. }, rustgis_map::layout::ElementKind::MapFrame { scale: b, .. }) =
+            (&a.kind, &b.kind)
+        {
+            assert!((a / b - 4.0).abs() < 0.02);
+        }
+    }
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.project.layouts[0].elements, was.elements);
+}
+
 /// A layout's page colour (#2855): set by layout.page, opaque #RRGGBB only, white or null giving
 /// the white page back; painted under every element in the PNG and SVG exports, kept by
 /// duplicate, undone in one step, and written only when it isn't white.

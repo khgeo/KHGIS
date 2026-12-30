@@ -9,6 +9,12 @@ use rustgis_engine::map::layout::{ElementKind, Layout, line_angle};
 pub(super) const HANDLE: f32 = 10.0;
 const HANDLE_PICK: f32 = 11.0;
 
+/// Whether the selected element is seen on the gallery's wall from so far that its handles would
+/// cover it.
+pub(super) fn from_afar(app: &RustGisApp, layout: &Layout, s: f32) -> bool {
+    app.layout.wall.on && app.layout.selected.and_then(|id| layout.element(id)).is_some_and(|e| e.w.max(e.h) as f32 * s < 46.0)
+}
+
 /// The selected element's resize handle at a screen point: the element and the handle (0..8
 /// clockwise from top-left), the nearest within reach. On a small element the reach shrinks, so
 /// its inside still moves it; outside, it keeps a floor, so a thin element's handles can still be
@@ -16,6 +22,9 @@ const HANDLE_PICK: f32 = 11.0;
 /// which often sits on a map (a credit, a turned source line) and sticks out over it. A locked
 /// element has none.
 pub(super) fn handle_at(app: &RustGisApp, layout: &Layout, page: Rect, s: f32, pos: Pos2) -> Option<(u32, usize)> {
+    if from_afar(app, layout, s) {
+        return None;
+    }
     let e = app.layout.selected.and_then(|id| layout.element(id)).filter(|e| !e.locked)?;
     if !matches!(e.kind, ElementKind::Text { .. }) && nav_frame(app, layout, page, s, pos).is_some() {
         return None;

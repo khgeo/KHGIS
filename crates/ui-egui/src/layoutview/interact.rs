@@ -92,7 +92,7 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
             app.layout.frame_zoom = Some((layout.name.clone(), id, k.clamp(1e-3, 1e3), to_mm(page, s, p), now));
         } else if scroll.abs() > 0.1 {
             let old = if app.layout.zoom > 0.0 { app.layout.zoom } else { 1.0 };
-            let new = (old * (scroll * 0.0028).exp()).clamp(0.2, 12.0);
+            let new = (old * (scroll * 0.0028).exp()).clamp(app.layout.least(), 12.0);
             // Keep the page point under the pointer fixed.
             let centre = resp.rect.center() + app.layout.pan;
             app.layout.pan += (p - centre) * (1.0 - new / old);
@@ -600,7 +600,7 @@ fn view_tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, layout: &
 fn zoom_about(app: &mut RustGisApp, ui: &Ui, area: Rect, page: Rect, s: f32, p: (f64, f64)) {
     let out = ui.input(|i| i.modifiers.alt || i.modifiers.shift);
     let old = if app.layout.zoom > 0.0 { app.layout.zoom } else { 1.0 };
-    let new = (old * if out { 1.0 / 1.5 } else { 1.5 }).clamp(0.2, 12.0);
+    let new = (old * if out { 1.0 / 1.5 } else { 1.5 }).clamp(app.layout.least(), 12.0);
     let under = to_screen(page, s, p);
     let centre = area.center() + app.layout.pan;
     app.layout.pan += (under - centre) * (1.0 - new / old);
@@ -612,7 +612,7 @@ fn zoom_about(app: &mut RustGisApp, ui: &Ui, area: Rect, page: Rect, s: f32, p: 
 fn zoom_to(app: &mut RustGisApp, area: Rect, layout: &Layout, s: f32, c: (f64, f64), new_s: f32) {
     let old = if app.layout.zoom > 0.0 { app.layout.zoom } else { 1.0 };
     let fit = s / old;
-    let zoom = (new_s / fit).clamp(0.2, 12.0);
+    let zoom = (new_s / fit).clamp(app.layout.least(), 12.0);
     let s2 = fit * zoom;
     // The page's middle sits at the view's middle plus the pan: put `c` there instead.
     let from_middle = egui::vec2((c.0 - layout.width / 2.0) as f32, (c.1 - layout.height / 2.0) as f32) * s2;

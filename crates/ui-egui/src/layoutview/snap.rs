@@ -131,7 +131,7 @@ pub(super) fn guide_at(l: &Layout, page: Rect, s: f32, pos: Pos2) -> Option<(boo
 
 /// Which ruler a screen point is on: Some(true) the left one (vertical guides), Some(false) the top.
 pub(super) fn ruler_at(lv: &LayoutView, area: Rect, p: Pos2) -> Option<bool> {
-    if lv.no_rulers || !area.contains(p) {
+    if lv.no_rulers || lv.wall.on || !area.contains(p) {
         return None;
     }
     let (left, top) = (p.x < area.left() + RULER, p.y < area.top() + RULER);

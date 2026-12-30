@@ -21,6 +21,16 @@ fn picture(
     Some(t)
 }
 
+/// A border's picture.
+pub(crate) fn border_picture(ui: &Ui, k: BorderKind) -> Option<egui::TextureId> {
+    picture(ui, ("border", k.code()), || border_image(k, 144, 96).map(|p| (144, 96, p.data().to_vec()))).map(|t| t.id())
+}
+
+/// A scale bar style's picture.
+pub(crate) fn bar_picture(ui: &Ui, k: ScaleBarStyle) -> Option<egui::TextureId> {
+    picture(ui, ("scale_bar", k.code()), || scale_bar_image(k, 288, 80).map(|p| (288, 80, p.data().to_vec()))).map(|t| t.id())
+}
+
 /// One picture as a button; whether it was picked.
 fn tile(ui: &mut Ui, size: Vec2, name: &str, on: bool, tex: Option<egui::TextureHandle>) -> bool {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());

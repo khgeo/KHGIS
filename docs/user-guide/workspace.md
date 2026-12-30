@@ -610,6 +610,7 @@ the map lies on a table of light, and every tool works on it there as it does fl
   that is tilted lies flat on the table, and keeps its tilt outside the room.
 - **Float**: the whole map hovers in the air over the table.
 - Documents, tables and tools with a tab of their own stand upright.
+- A layout hangs on the wall at its true size: the [Gallery](layouts.md#gallery).
 - The menus stay at the top. **Leave** goes back to the plain interface; KHGIS opens in the one used
   last.
 

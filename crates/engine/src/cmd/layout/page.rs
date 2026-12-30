@@ -9,7 +9,11 @@ pub(in crate::cmd::layout) fn page(s: &mut Session, p: &Value) -> CmdResult {
     let comma = decimal_mark(p)?;
     // The page's colour (#2855): absent keeps it, null or white gives the white page back.
     let paper = crate::cmd::opaque_color(p, "color")?;
+    let grow = b(p, "scaleItems") == Some(true);
     let l = s.project.layouts.get_mut(i).ok_or("no layout")?;
+    if grow {
+        l.grow_to(w, h);
+    }
     l.width = w;
     l.height = h;
     if let Some(comma) = comma {

@@ -2096,6 +2096,14 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.fill(&[(4.0, 19.0), (10.0, 11.0), (14.0, 16.0), (16.0, 13.0), (20.0, 19.0)], green);
             p.circle(16.0, 8.5, 2.0, Some(amber), None);
         }
+        "gallery" => {
+            // A framed map on a wall, someone before it.
+            p.rect(3.0, 3.5, 12.0, 9.0, Some(p.tint(50)), Some((1.8, ink)), 0.5);
+            p.line(&[(5.5, 10.0), (8.0, 6.5), (10.0, 8.5), (12.5, 6.0)], 1.3, green);
+            p.line(&[(2.0, 21.0), (22.0, 21.0)], 1.4, ink);
+            p.circle(18.5, 9.5, 2.0, Some(accent), None);
+            p.fill(&[(16.0, 12.5), (21.0, 12.5), (20.2, 20.5), (16.8, 20.5)], accent);
+        }
         "keep_tool" => {
             p.cursor(5.0, 4.0, 1.0);
             p.arc(15.0, 15.0, 5.0, 200.0, 520.0, 1.5, accent);

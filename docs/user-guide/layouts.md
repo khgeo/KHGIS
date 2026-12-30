@@ -1054,6 +1054,29 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   export it instead.
 
 
+## Gallery
+
+**View › Gallery** (`ui.layoutGallery`, also in a layout's View menu and toolbar) hangs the layout on
+the wall of a room at its true size, on a computer. In the
+[Command Room](workspace.md#command-room) a layout hangs there from the start. Everything on the page
+is edited there as it is flat.
+
+- **How large it is**: zooming is walking up to the wall, and the line over the table says how far
+  you stand. **Person** shows someone 1.65 m tall and a staff of 2 m beside the page; **Sizes** the
+  outlines of A5 to A0 round it. **Room** steps back to see it all, **Page** (or a double click)
+  walks up to it.
+- **A5 to A0** change the paper with everything on it: items, texts and lines grow or shrink with it,
+  and each map shows the same ground (`layout.page` with `scaleItems`). ⟲ turns the paper; what is on
+  it then keeps its shape, in the middle.
+- **Reading** outlines the texts too small to read from where you stand (capitals under 16 minutes of
+  arc: about 19 points at 1 m, 56 at 3 m).
+- **On the table** stand the items to add. A click adds one where its kind goes; a drag puts it where
+  you let go. Text, Scale Bar, North and Border open their kinds round the page, to click or drag;
+  they come as large as the paper asks for. A border goes round the item it is let go on.
+- **Every page of the project** hangs in the row, each with its name and size: click one to walk to
+  it. **Frame** picks what they hang in: black, wood, white, rods on a string, or nothing. The frame
+  isn't printed.
+
 ## Frames and scale bars with a style
 
 Pick a map frame and open **Border**: **Style** shows 25 borders as pictures, from plain lines,

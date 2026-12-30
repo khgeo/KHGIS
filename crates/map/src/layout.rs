@@ -559,6 +559,55 @@ impl Layout {
         Some((self.elements.iter().position(|e| e.id == id)?, self.elements.len()))
     }
 
+    /// Takes a paper of `width` × `height` mm with everything on it as much larger or smaller:
+    /// places, sizes, texts and lines, each map frame showing the ground it showed. On a paper of
+    /// another shape the items keep theirs, in the middle of the room there is.
+    pub fn grow_to(&mut self, width: f64, height: f64) {
+        let (w0, h0) = (self.width.max(1e-6), self.height.max(1e-6));
+        let k = (width / w0).min(height / h0);
+        let (dx, dy) = ((width - w0 * k) / 2.0, (height - h0 * k) / 2.0);
+        let text = |v: &mut f64| *v = layout_text_in_range(*v * k, *v);
+        for e in &mut self.elements {
+            (e.x, e.y, e.w, e.h) = (e.x * k + dx, e.y * k + dy, e.w * k, e.h * k);
+            if let Some(b) = &mut e.background {
+                b.width *= k;
+                b.radius *= k;
+                b.padding *= k;
+            }
+            if let Some(b) = e.look.as_mut().and_then(|l| l.border.as_mut()) {
+                b.width = (b.width * k).clamp(0.2, 40.0);
+            }
+            match &mut e.kind {
+                ElementKind::MapFrame { scale, grid, border_width, extent_width, .. } => {
+                    *scale /= k;
+                    *border_width *= k;
+                    *extent_width *= k;
+                    if let Some(g) = grid {
+                        text(&mut g.label_size);
+                    }
+                }
+                ElementKind::Text { size, letter_spacing, .. } => {
+                    *size = (*size * k).clamp(*crate::graphics::FONT_SIZE.start(), *crate::graphics::FONT_SIZE.end());
+                    *letter_spacing = (*letter_spacing * k).clamp(MIN_LETTER_SPACING, MAX_LETTER_SPACING);
+                }
+                ElementKind::ScaleBar { text_size, .. } | ElementKind::Legend { text_size, .. } | ElementKind::Table { text_size, .. } => {
+                    text(text_size);
+                }
+                ElementKind::Cells(c) => text(&mut c.text_size),
+                ElementKind::Rectangle { width, radius, .. } => {
+                    *width *= k;
+                    *radius *= k;
+                }
+                ElementKind::Ellipse { width, .. } | ElementKind::Line { width, .. } => *width *= k,
+                ElementKind::Path(p) => p.strokes.iter_mut().for_each(|s| s.width *= k),
+                _ => {}
+            }
+        }
+        self.guides.x.iter_mut().for_each(|x| *x = *x * k + dx);
+        self.guides.y.iter_mut().for_each(|y| *y = *y * k + dy);
+        (self.width, self.height) = (width, height);
+    }
+
     /// Moves element `id` in the drawing order: over every other, one place up, one down, or
     /// under every other. Its new place, or None when there's no such element.
     pub fn arrange(&mut self, id: u32, to: Arrange) -> Option<usize> {
