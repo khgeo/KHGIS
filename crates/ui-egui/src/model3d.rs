@@ -116,6 +116,8 @@ pub struct State {
     sun: Option<Hour>,
     cut: Option<Cut>,
     lands: land::Lands,
+    /// A picture of the map that is still being taken for its ground.
+    taking: Option<land::Taking>,
     flight: Option<Flight>,
     drawn: view::Drawn,
     renaming: bool,
@@ -982,6 +984,7 @@ pub(crate) fn keys(app: &mut RustGisApp, ctx: &egui::Context) {
 
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    land::taking(app, ui.ctx());
     let want = app.ui.model3d.model().and_then(|m| Some((m.origin?, m.land?)));
     let own = app.ui.model3d.model().and_then(|m| m.photo.clone());
     if let Some(e) = app.ui.model3d.lands.poll(want, own.as_ref()) {

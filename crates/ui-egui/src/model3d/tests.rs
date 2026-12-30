@@ -606,6 +606,16 @@ fn a_model_is_placed_turned_signed_and_stands_on_its_own_picture() {
     let mut h = shown(app, (1100.0, 700.0));
     h.run_steps(3);
     assert!(h.state().ui.model3d.lands.here.is_some());
+    // Asked for in the menu, it is taken in the tab's next frame, as one step to undo.
+    let st = &mut h.state_mut().ui.model3d;
+    let land = Land { half: 100.0, high: false, own: None };
+    st.taking = Some(land::Taking { at: [10.0, 8.0], land, model: st.at, so_far: None, next: 0.0, until: 45.0 });
+    h.run_steps(3);
+    let st = &mut h.state_mut().ui.model3d;
+    let l = st.model().unwrap().land.unwrap();
+    assert!(st.taking.is_none() && l.half == 100.0 && l.own.is_some_and(|k| k == st.model().unwrap().photo.as_ref().unwrap().number()));
+    st.undo(false);
+    assert_eq!(st.model().unwrap().land.unwrap().own, Some(n));
     // A sign over its rooms, on the wall that is clicked.
     let st = &mut h.state_mut().ui.model3d;
     st.sign.text = "High School".into();

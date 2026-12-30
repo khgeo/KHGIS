@@ -532,13 +532,10 @@ fn grounds(app: &mut RustGisApp, ui: &mut Ui) {
     });
     if take && let Some(at) = origin {
         let half = now.map_or(size, |l| l.half);
-        match land::take(app, at, half) {
-            Ok(p) => {
-                let l = Land { half, high: now.is_some_and(|l| l.high), own: Some(p.number()) };
-                app.ui.model3d.change(|m| (m.origin, m.land, m.photo) = (origin, Some(l), Some(p)));
-            }
-            Err(e) => app.session.notify(e, true),
-        }
+        let time = ui.input(|i| i.time);
+        let land = Land { half, high: now.is_some_and(|l| l.high), own: None };
+        app.ui.model3d.taking = Some(land::Taking { at, land, model: app.ui.model3d.at, so_far: None, next: time, until: time + 45.0 });
+        ui.ctx().request_repaint();
     } else if (origin, now) != was {
         app.ui.model3d.change(|m| (m.origin, m.land) = (origin, now));
     }

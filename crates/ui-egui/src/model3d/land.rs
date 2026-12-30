@@ -154,6 +154,62 @@ fn opened(p: &Photo) -> Option<image::RgbImage> {
     Some(image::load_from_memory(&b).ok()?.to_rgb8()).filter(|i| i.width() > 0 && i.height() > 0)
 }
 
+/// A picture of the map being taken: in a browser its tiles come after they are asked for, so it
+/// is taken again until it has them all.
+#[derive(Clone, Copy)]
+pub(crate) struct Taking {
+    pub at: [f64; 2],
+    pub land: Land,
+    /// Which of the open models it is for.
+    pub model: usize,
+    /// The picture it has so far.
+    pub so_far: Option<u32>,
+    pub next: f64,
+    pub until: f64,
+}
+
+/// Takes what was asked for once more, where it is time to.
+pub(crate) fn taking(app: &mut crate::RustGisApp, ctx: &egui::Context) {
+    let Some(mut t) = app.ui.model3d.taking else { return };
+    let now = ctx.input(|i| i.time);
+    if now < t.next {
+        return ctx.request_repaint_after(std::time::Duration::from_secs_f64((t.next - now).clamp(0.05, 2.0)));
+    }
+    // Undone, or given another ground or place meanwhile: no more of it.
+    let kept = |m: &super::model::Model| m.origin == Some(t.at) && m.land.is_some_and(|l| l.own == t.so_far && l.half == t.land.half);
+    if app.ui.model3d.at != t.model || t.so_far.is_some() && !app.ui.model3d.model().is_some_and(kept) {
+        app.ui.model3d.taking = None;
+        return;
+    }
+    let got = take(app, t.at, t.land.half);
+    let more = rustgis_engine::render::export_unfinished() && now < t.until;
+    match got {
+        Ok(p) => {
+            let n = p.number();
+            let first = t.so_far.replace(n).is_none();
+            let put = |m: &mut super::model::Model| {
+                let high = if first { t.land.high } else { m.land.is_some_and(|l| l.high) };
+                (m.origin, m.land, m.photo) = (Some(t.at), Some(Land { half: t.land.half, high, own: Some(n) }), Some(p));
+            };
+            let st = &mut app.ui.model3d;
+            if first {
+                st.change(put);
+            } else if let Some(m) = st.models.get_mut(st.at) {
+                // (One step to undo, however often it was taken.)
+                put(m);
+            }
+        }
+        Err(e) if !more => app.session.notify(e, true),
+        Err(_) => {}
+    }
+    t.next = now + 1.5;
+    app.ui.model3d.taking = more.then_some(t);
+    if more {
+        app.ui.model3d.say(ctx, tl!("The map's own tiles are still coming…"));
+        ctx.request_repaint_after(std::time::Duration::from_millis(1500));
+    }
+}
+
 /// The map as it is drawn, straight down on a square of the ground: any layers, the user's own
 /// drone picture with them. (Layers that stand up in 3D are left out.)
 pub(crate) fn take(app: &mut crate::RustGisApp, at: [f64; 2], half: f64) -> Result<Photo, String> {
@@ -186,7 +242,7 @@ pub(crate) fn take(app: &mut crate::RustGisApp, at: [f64; 2], half: f64) -> Resu
         s.map_mut().camera.res = wide / side as f64;
         let png = rustgis_engine::cmd::share::map_png(s, Some(side as f64), Some(side as f64), Some(96.0));
         // (Too fine for a large image to be read at once: coarser, then.)
-        if png.is_ok() || side <= 512 {
+        if png.is_ok() || side <= 512 || rustgis_engine::render::export_unfinished() {
             break png;
         }
         side /= 2;

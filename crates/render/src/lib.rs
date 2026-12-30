@@ -10098,6 +10098,8 @@ thread_local! {
     static NO_SHADOW_WAIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A frame drawn at full resolution had cast shadows still to come (see [`shadows_said`]).
     static SHADOWS_TO_COME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The last export had tiles or streamed data still to come (see [`export_unfinished`]).
+    static TILES_TO_COME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Why layers drawn on this thread were drawn without their cast shadows, each said once (see
     /// [`shadows_said`]).
     static SHADOW_NOTICES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -10633,13 +10635,22 @@ pub fn render_placed(map: &mut Map, view: &View) -> Result<Placed, String> {
     revisions.finish(map, None, Some(Placed { pixmap: r.pixmap, credits: r.attribution, gaps }), "could not draw the map")
 }
 
+/// Whether this thread's last export of a map was drawn, or refused, with some of its tiles or
+/// streamed data still on their way (the browser can't wait for them): drawn again later, it has
+/// more.
+pub fn export_unfinished() -> bool {
+    TILES_TO_COME.with(std::cell::Cell::get)
+}
+
 /// The map drawn whole for an export, or why it can't be written: a raster read in place whose
 /// tiles haven't come, or that is drawn from less than the view needs.
 fn render_exported(map: &mut Map, view: &View) -> Result<Rendered, String> {
+    TILES_TO_COME.with(|c| c.set(false));
     let revisions = archive_revisions([&*map]);
     let mut failed_source = None;
     let result = complete(map, view, false, &mut failed_source, &Env::default());
     let r = revisions.finish(map, failed_source, result, "could not draw the map")?;
+    TILES_TO_COME.with(|c| c.set(r.tiles_pending || r.data_pending || !r.pending_in_place.is_empty()));
     // A raster read in place drawn from less than the view needs isn't written: its tiles still
     // on their way (the browser can't wait; natively the wait ran out), or a coarser level or
     // tiles it couldn't read (`partial`).
