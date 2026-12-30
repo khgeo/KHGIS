@@ -997,6 +997,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     // (A ground that comes later than it was asked for is drawn at once, not when the view next moves.)
     if app.ui.model3d.lands.here.as_ref().map(|h| h.0) != lay {
         app.ui.model3d.version += 1;
+        // (The table is made to its ground.)
+        app.ui.model3d.fit |= app.ui.model3d.room.is_some();
     }
     if app.ui.model3d.lands.waiting() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));

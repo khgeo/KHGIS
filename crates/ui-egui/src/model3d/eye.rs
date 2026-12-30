@@ -346,7 +346,8 @@ impl Sun {
         let far = wide * 1.35;
         let c = Camera { target: mul(add(lo, hi), 0.5), round: to[1].atan2(to[0]), above: to[2].clamp(-1.0, 1.0).asin(), far, flat: true };
         let eye = c.over(W as f64, W as f64);
-        let mut shot = Shot { w: W, h: W, rgba: Vec::new(), near: vec![NOTHING; W * W], who: Vec::new(), cuts: Vec::new() };
+        let mut shot =
+            Shot { w: W, h: W, rgba: Vec::new(), near: vec![NOTHING; W * W], who: Vec::new(), cuts: Vec::new(), land: Vec::new() };
         for l in &world.looks {
             shot.look(None, &eye, l, None, false);
         }
@@ -404,6 +405,8 @@ pub(crate) struct Shot {
     who: Vec<u32>,
     /// Where a section cuts faces.
     pub cuts: Vec<[V3; 2]>,
+    /// Which pixels show the ground under the model.
+    land: Vec<bool>,
 }
 
 type Side = [[f64; 3]; 2];
@@ -508,7 +511,8 @@ fn cut_look(l: &Seen, n: V3, c: f64) -> Vec<[V3; 2]> {
 impl Shot {
     pub(crate) fn take(scene: &Scene<'_>, eye: &Eye) -> Shot {
         let (w, h) = (eye.size[0] as usize, eye.size[1] as usize);
-        let mut out = Shot { w, h, rgba: vec![0; w * h * 4], near: vec![NOTHING; w * h], who: vec![0; w * h], cuts: Vec::new() };
+        let mut out =
+            Shot { w, h, rgba: vec![0; w * h * 4], near: vec![NOTHING; w * h], who: vec![0; w * h], cuts: Vec::new(), land: Vec::new() };
         let s = scene.solid;
         let mut through: Vec<(f64, u32)> = Vec::new();
         for (id, f) in &s.faces {
@@ -531,7 +535,9 @@ impl Shot {
             out.look(Some(scene), eye, l, Some((scene.look)(l)), false);
         }
         if let Some(g) = scene.ground {
+            let before = out.near.clone();
             out.ground(scene, eye, g);
+            out.land = before.iter().zip(&out.near).map(|(a, b)| a != b).collect();
         } else if let Some(sun) = scene.sun.filter(|s| s.to[2] > 0.01) {
             out.shade_ground(s, scene.bounds, eye, sun);
         }
@@ -567,6 +573,10 @@ impl Shot {
     pub(crate) fn place(&self, eye: &Eye, x: usize, y: usize) -> Option<V3> {
         let q = *self.near.get(y * self.w + x)?;
         (q > NOTHING).then(|| eye.place(x as f64 + 0.5, y as f64 + 0.5, f64::from(q)))
+    }
+
+    pub(crate) fn is_land(&self, x: usize, y: usize) -> bool {
+        self.land.get(y * self.w + x).copied().unwrap_or(false)
     }
 
     pub(crate) fn nothing(&mut self, x: usize, y: usize) {

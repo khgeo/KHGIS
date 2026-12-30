@@ -697,5 +697,29 @@ fn an_empty_picture_is_not_on_the_table() {
     let what = What::Building { from: [0.0; 3], to: [24.0, 0.0, 0.0], inward: [0.0, 1.0, 0.0], deep: 9.0, floors: 2, top: Top::Hip };
     build::build(&mut m, None, &what);
     let r = room::Room::of(&m.world(None), Some(&g), 0.0);
-    assert!(r.glass()[1][0] < 40.0 && !r.light([24.0, 4.0, 1.0]) && r.sparks(1.0).count() < 60);
+    assert!(r.glass()[1][0] < 60.0 && !r.light([24.0, 4.0, 1.0]) && r.sparks(1.0).count() < 60);
+    // Hills are all on it, however small what stands there is; and no more of them than the table.
+    let n = 33;
+    let z = (0..n * n).map(|i| (i % n) as f32 * 6.0 - 96.0 + 9.0 * ((i / n) as f32).sin()).collect();
+    (g.high, g.bare) = (Some((n, z)), None);
+    let w = m.world(None);
+    let r = room::Room::of(&w, Some(&g), 0.0);
+    assert!((r.glass()[1][0] - 100.0).abs() < 5.0);
+    let mut c = Camera { round: -1.15, above: 0.34, ..Camera::default() };
+    c.fit(r.shown(), 300.0, 200.0);
+    let eye = c.over(300.0, 200.0);
+    let paint = |_: u32, p: u32| (p, None);
+    let look = |_: &detail::Seen| None;
+    let mut s = eye::Shot::take(
+        &eye::Scene { solid: &w.solid, paint: &paint, ground: Some(&g), sun: None, bounds: w.bounds(), looks: &w.looks, look: &look },
+        &eye,
+    );
+    let level = eye::Ground { high: None, half: 100.0, cloth: stuff::Cloth::new(200.0, 1, vec![[90, 120, 80]]), bare: None };
+    // (On the table of the level ground the hills reach past, all past it goes.)
+    room::Room::of(&w, Some(&level), 0.0).dress(&mut s, &eye, Some(&g));
+    for (x, y) in (0..300).flat_map(|x| (0..200).map(move |y| (x, y))) {
+        if let Some(p) = s.place(&eye, x, y) {
+            assert!(p[0] < 60.0 && p[1] < 60.0 && p[0] > -40.0, "{p:?}");
+        }
+    }
 }

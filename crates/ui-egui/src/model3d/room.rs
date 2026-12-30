@@ -121,9 +121,10 @@ impl Room {
                 (low, high) = z.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(f64::from(*z)), b.max(f64::from(*z))));
             }
             base = low;
-            // As much of the ground as the model is on, and some about it; all of it under none.
-            let on = b.map(|[lo, hi]| {
-                let more = ((hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.06).max(4.0);
+            // As much of the ground as the model is on, and some about it; all of it under none, and of hills.
+            let on = b.filter(|_| g.high.is_none()).map(|[lo, hi]| {
+                let long = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+                let more = (long * 0.06).max(long.min(30.0));
                 let cut = |v: f64| v.clamp(-g.half, g.half);
                 [[cut(lo[0] - more), cut(lo[1] - more)], [cut(hi[0] + more), cut(hi[1] + more)]]
             });
@@ -375,13 +376,10 @@ impl Room {
                 let mut c = own;
                 let mut a = a;
                 let mut place = shot.place(eye, x, y);
-                let on_ground = |p: V3| {
-                    let at = ground.and_then(|g| g.z(p[0], p[1]));
-                    at.is_some_and(|z| (p[2] - z).abs() < 0.03 + 0.004 * self.unit)
-                };
+                let on_ground = shot.is_land(x, y);
                 // The ground is only on the table.
                 let off = |p: V3| self.off(p[0], p[1], 0.0) > 0.0;
-                let gone = |p: V3| (off(p) || ground.is_some_and(|g| g.is_bare(p[0], p[1]))) && on_ground(p);
+                let gone = |p: V3| (off(p) || ground.is_some_and(|g| g.is_bare(p[0], p[1]))) && on_ground;
                 // (And so are the shadows on it.)
                 let shade = |z: f64| add(o, mul(d, z));
                 if place.map_or(a > 0 && a < 255 && (d[2] >= 0.0 || off(shade(-o[2] / d[2]))), gone) {
@@ -390,7 +388,7 @@ impl Room {
                 }
                 if let Some(p) = place {
                     far = dot(sub(p, o), d);
-                    c = self.turned(own, p, pixel(far), on_ground(p));
+                    c = self.turned(own, p, pixel(far), on_ground);
                 }
                 // (What the model stands on, or stands below, can hide it.)
                 if a < 255 || place.is_some_and(|p| p[2] < self.top - 0.002 * self.unit) {
