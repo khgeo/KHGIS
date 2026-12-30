@@ -286,7 +286,7 @@ fn glass_room(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, narrow: bool, t: &T
             }
         }
         if ui.button(tl!("Top")).on_hover_text(tl!("From straight above")).clicked() {
-            st.glass.from_above();
+            st.glass.look_down();
         }
         if ui.button("⛶").on_hover_text(tl!("Show All")).clicked() {
             st.glass.look_again();

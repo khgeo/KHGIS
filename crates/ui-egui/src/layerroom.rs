@@ -167,7 +167,7 @@ impl LayerRoom {
         self.camera = None;
     }
 
-    pub fn from_above(&mut self) {
+    pub fn look_down(&mut self) {
         if let Some(c) = &mut self.camera {
             (c.round, c.above) = (-std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2);
         }
@@ -246,7 +246,7 @@ impl LayerRoom {
         let mut out = vec![255u8; w * h * 4];
         // (Together they are the map as it is, not seen through so much glass.)
         let thick = (apart * 4.0).min(1.0) as f32;
-        for (i, px) in out.chunks_exact_mut(4).enumerate() {
+        for (i, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (o, d) = eye.ray((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
             let (mut c, mut left) = ([0.0f32; 3], 1.0f32);
             for (k, t, u, v) in through(o, d, n, apart) {
