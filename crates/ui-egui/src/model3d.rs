@@ -14,6 +14,10 @@ mod land;
 mod model;
 mod nature;
 mod room;
+pub(crate) use eye::{Camera, Eye};
+pub(crate) use room::Room;
+pub(crate) use share::{ink, png};
+pub(crate) use solid::{V3, add, mul};
 mod share;
 mod solid;
 mod stuff;
@@ -27,11 +31,10 @@ use std::sync::Arc;
 
 use build::{Kit, Top, What};
 use egui::{Key, Modifiers, Pos2, Rect, RichText, Sense, Ui, pos2, vec2};
-use eye::Camera;
 use model::{Cut, Hour, Land, Model, View, World};
 use rustgis_engine::data::{Dataset, Geometry};
 use serde_json::{Value, json};
-use solid::{NEAR, Plane, Solid, V3, add, cross, dist, dot, len, mul, sub, unit};
+use solid::{NEAR, Plane, Solid, cross, dist, dot, len, sub, unit};
 use tools::{AXES, Act, Picked, Tool, UP};
 
 use crate::RustGisApp;

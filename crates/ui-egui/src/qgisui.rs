@@ -470,6 +470,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "relief", "Drawn and Stitched Maps…", "ui.mapCrafts", json!({}));
     menu_item(ui, app, "models_3d", "3D Models (Place Trees, Crops and Rupa 3D Models)", "ui.pane.models3d", Value::Null);
     menu_item(ui, app, "explode_layers", "Layer Explorer (Layers Stacked Apart)", "ui.layerExplorer", Value::Null);
+    menu_item(ui, app, "explode_layers", "Layer Room (Layers as Sheets of Glass)", "ui.layerRoom", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
     menu_item(ui, app, "time_slider", "Temporal Controller", "ui.timeSlider", Value::Null);
     crate::qgismore::view(app, ui);

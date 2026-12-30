@@ -108,7 +108,8 @@ fn city(d: V3, pixel: f64) -> Rgb {
             c = mix(c, [90.0, 112.0, 112.0], 0.12);
         }
     }
-    c
+    // (The streets far below are in haze.)
+    mix(c, [44.0, 84.0, 98.0], 0.75 * smooth(-0.12, -0.55, rise))
 }
 
 impl Room {
@@ -169,6 +170,26 @@ impl Room {
             from: a[0] - 0.05 * long + (1.0 - f64::from(light)) * (c[0] - a[0] + 0.1 * long),
             deep,
             hills: ground.is_some_and(|g| g.high.is_some()),
+        }
+    }
+
+    /// A room about a square table so far from its middle to its sides, with all of what is on it
+    /// as it is, up to a height.
+    pub(crate) fn about(half: f64, peak: f64) -> Room {
+        let unit = half / 5.0;
+        let floor = -TABLE * unit;
+        Room {
+            lo: [-half; 2],
+            hi: [half; 2],
+            top: 0.0,
+            peak,
+            unit,
+            floor,
+            ceiling: (floor + 6.4 * unit).max(peak + 1.5 * unit),
+            half: 13.0 * unit,
+            from: f64::INFINITY,
+            deep: 0.0,
+            hills: false,
         }
     }
 
@@ -280,7 +301,7 @@ impl Room {
     }
 
     /// What is seen past the model, along a line of sight: how far, and its colour.
-    fn seen(&self, o: V3, d: V3, pixel: &dyn Fn(f64) -> f64) -> (f64, Rgb) {
+    pub(crate) fn seen(&self, o: V3, d: V3, pixel: &dyn Fn(f64) -> f64) -> (f64, Rgb) {
         if let Some(t) = self.table(o, d, pixel) {
             return t;
         }

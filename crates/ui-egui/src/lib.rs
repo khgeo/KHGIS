@@ -89,6 +89,7 @@ mod labelfonts;
 mod labelpane;
 mod layerchooser;
 mod layerprops;
+mod layerroom;
 mod layoutview;
 mod leelab;
 mod lifelike;
@@ -6654,6 +6655,7 @@ impl RustGisApp {
             "ui.pane.jobs" => toggle_right(&mut self.ui, RightPane::Jobs),
             "ui.pane.profile" => toggle_right(&mut self.ui, RightPane::Profile),
             "ui.layerExplorer" => explodeview::toggle(self),
+            "ui.layerRoom" => explodeview::toggle_room(self),
             "ui.pane.timeSeries" => toggle_right(&mut self.ui, RightPane::TimeSeries),
             "ui.pane.diagnostics" => toggle_right(&mut self.ui, RightPane::Diagnostics),
             "ui.pane.diagnosticLog" => toggle_right(&mut self.ui, RightPane::DiagnosticLog),

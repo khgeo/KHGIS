@@ -2,17 +2,20 @@
 //! in an oblique view in place of the map, the whole map at the bottom. Drag it to turn and tilt
 //! it, scroll to spread or close the stack, point at a slab to bring it forward, click one to lift
 //! it out; the settings at the side choose the place, the radius, the layers and the look, and Add
-//! to Layout puts the diagram on a page (`layout.addExploded`), where it follows its map frame.
+//! to Layout puts the diagram on a page (`layout.addExploded`), where it follows its map frame. The
+//! Layer Room (`layerroom`) shows the same layers as sheets of glass over a table.
 
 use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use rustgis_engine::geom::Coord;
 use rustgis_engine::map::layout::{EXPLODED_RADII, SlabShape};
 use rustgis_engine::render::layout::{
-    ExplodedLook, ExplodedPlaces, SlabPicture, SlabSource, compose_pixmap, distance_text, draw_slabs, slab_camera, slab_color, view_radius,
+    ExplodedLook, ExplodedPlaces, SlabPicture, SlabSource, compose_pixmap, distance_text, draw_clear_slabs, draw_slabs, slab_camera,
+    slab_color, view_radius,
 };
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
+use crate::layerroom::{LayerRoom, Stand};
 use crate::theme::{Tokens, regular, semibold};
 
 /// The height of the bar over the diagram (points).
@@ -28,6 +31,7 @@ struct SlabKey {
     radius: u64,
     imagery: bool,
     side: u32,
+    room: bool,
 }
 
 /// The slabs as drawn, and when.
@@ -79,6 +83,9 @@ pub struct ExplodeState {
     pub tour: Option<(usize, f32)>,
     /// The layers made see-through in the stack (layer id, opacity).
     pub opacity: Vec<(u32, f32)>,
+    /// Seen as sheets of glass in the Layer Room.
+    pub room: bool,
+    pub glass: LayerRoom,
 }
 
 impl Default for ExplodeState {
@@ -109,6 +116,8 @@ impl Default for ExplodeState {
             isolated: None,
             tour: None,
             opacity: Vec::new(),
+            room: false,
+            glass: LayerRoom::default(),
         }
     }
 }
@@ -121,6 +130,7 @@ pub fn toggle(app: &mut RustGisApp) {
         st.open = false;
         st.drawn = None;
         st.texture = None;
+        st.glass.rest();
         return;
     }
     st.open = true;
@@ -132,6 +142,28 @@ pub fn toggle(app: &mut RustGisApp) {
     st.lifted = None;
     st.plan = false;
     use_view_centre(app);
+}
+
+/// `ui.layerRoom`: the explorer's layers as sheets of glass in a room, or back to the map from it.
+pub fn toggle_room(app: &mut RustGisApp) {
+    let st = &mut app.ws.explode;
+    if st.open && !st.room {
+        enter(st, true);
+        return;
+    }
+    st.room = true;
+    st.glass.look_again();
+    toggle(app);
+}
+
+/// Into the room, or out of it to the diagram.
+fn enter(st: &mut ExplodeState, room: bool) {
+    st.room = room;
+    st.settings_open = false;
+    (st.plan, st.lifted, st.drawn) = (false, None, None);
+    if room {
+        st.glass.look_again();
+    }
 }
 
 /// The study area set to the map view's centre, its radius a third of the view's narrower side.
@@ -171,6 +203,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let paper = if t.dark { Color32::from_rgb(0x1E, 0x1F, 0x22) } else { Color32::from_rgb(0xF4, 0xF2, 0xED) };
     ui.painter().rect_filled(rect, 0.0, paper);
     let narrow = rect.width() < 720.0;
+    if app.ws.explode.room {
+        glass_room(app, ui, rect, narrow, t);
+        return;
+    }
     let (panel, diagram) = if narrow {
         let h = if app.ws.explode.settings_open { (rect.height() * 0.5).max(180.0) } else { 40.0 };
         let (top, bottom) = rect.split_top_bottom_at_y(rect.max.y - h);
@@ -181,6 +217,99 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     };
     settings(app, ui, panel, narrow, t);
     stack(app, ui, diagram, t);
+}
+
+/// The room with the layers in it, its few buttons over it, and the settings at its side when they
+/// are asked for.
+fn glass_room(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, narrow: bool, t: &Tokens) {
+    let mut canvas = rect;
+    if app.ws.explode.settings_open {
+        let (panel, rest) = if narrow {
+            let (top, bottom) = rect.split_top_bottom_at_y(rect.max.y - (rect.height() * 0.5).max(180.0));
+            (bottom, top)
+        } else {
+            rect.split_left_right_at_x(rect.min.x + 300.0)
+        };
+        canvas = rest;
+        settings(app, ui, panel, narrow, t);
+        if !app.ws.explode.room || !app.ws.explode.open {
+            return;
+        }
+    }
+    let st = &mut app.ws.explode;
+    let dt = ui.input(|i| i.stable_dt).min(0.1);
+    pace(st, ui, dt);
+    let ppp = ui.ctx().pixels_per_point();
+    let side = ((canvas.width().min(canvas.height() * 1.4) * ppp / 128.0).ceil() * 128.0).clamp(384.0, 1536.0);
+    let srcs = draw_sheets(app, ui, side, ppp);
+    let st = &mut app.ws.explode;
+    let smooth = |a: f32| a * a * (3.0 - 2.0 * a);
+    let opacity = opacities(st, &srcs);
+    let stand = Stand { apart: smooth(st.apart.clamp(0.0, 1.0)), opacity, alone: st.isolated, spin: st.spin };
+    if let Some(d) = &st.drawn {
+        st.glass.follow(ui.ctx(), &d.slabs, st.composite, d.generation);
+    }
+    if let Some(i) = st.glass.show(ui, canvas, &stand) {
+        st.isolated = if st.isolated == Some(i) { None } else { Some(i) };
+        st.tour = None;
+    }
+    let credit = st.drawn.as_ref().map(|d| d.attribution.join(", ")).unwrap_or_default();
+    if !credit.is_empty() {
+        let at = canvas.right_bottom() - vec2(8.0, 5.0);
+        ui.painter().text(at, egui::Align2::RIGHT_BOTTOM, credit, regular(10.0), Color32::from_white_alpha(150));
+    }
+    // Its bar.
+    let (mut save, mut leave, mut plain) = (false, false, false);
+    let at = Rect::from_min_size(canvas.min + vec2(8.0, 8.0), vec2(canvas.width() - 16.0, 28.0));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Min)));
+    egui::Frame::NONE.fill(t.pane).corner_radius(7.0).inner_margin(egui::Margin::symmetric(5, 3)).show(&mut child, |ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 1.0);
+        ui.spacing_mut().item_spacing = vec2(4.0, 3.0);
+        ui.spacing_mut().interact_size.y = 20.0;
+        ui.spacing_mut().slider_width = if narrow { 70.0 } else { 90.0 };
+        leave |= ui.button("←").on_hover_text(tl!("Back to the Map")).clicked();
+        if ui.selectable_label(st.settings_open, tl!("Layers")).clicked() {
+            st.settings_open = !st.settings_open;
+        }
+        let mut v = st.apart_to;
+        let r = ui.add(egui::Slider::new(&mut v, 0.0..=1.0).show_value(false)).on_hover_text(tl!("Flat on the table, or apart"));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tl!("Flat on the table, or apart")));
+        if r.changed() {
+            (st.apart, st.apart_to) = (v, v);
+        }
+        let touring = st.tour.is_some();
+        if ui.selectable_label(touring, "▶").on_hover_text(tl!("One layer after another, turning slowly")).clicked() {
+            st.tour = if touring { None } else { Some((usize::MAX, 0.0)) };
+            (st.spin, st.apart_to) = (!touring, 1.0);
+            if touring {
+                st.isolated = None;
+            }
+        }
+        if ui.button(tl!("Top")).on_hover_text(tl!("From straight above")).clicked() {
+            st.glass.from_above();
+        }
+        if ui.button("⛶").on_hover_text(tl!("Show All")).clicked() {
+            st.glass.look_again();
+            st.isolated = None;
+        }
+        save |= ui.button("PNG").on_hover_text(tl!("Save it as a picture")).clicked();
+        plain |= ui.button(tl!("Diagram")).on_hover_text(tl!("The Layer Explorer's plain diagram, to put on a layout")).clicked();
+    });
+    if plain {
+        enter(st, false);
+    }
+    if save {
+        crate::layerroom::save_picture(app, &stand);
+    }
+    if leave {
+        toggle(app);
+    }
+}
+
+/// How much of each layer shows, as it is set in the list (the whole map's stays).
+fn opacities(st: &ExplodeState, srcs: &[SlabSource]) -> Vec<f32> {
+    let of = |s: &SlabSource| st.opacity.iter().find(|(l, _)| s.layers == [*l]).map_or(1.0, |(_, o)| *o);
+    srcs.iter().map(|s| if s.whole { 1.0 } else { of(s) }).collect()
 }
 
 /// The settings: the place and radius, the layers, the look, and what to do with it.
@@ -234,7 +363,7 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, panel: Rect, narrow: bool, t: &To
         if let Some(c) = centre {
             ui.label(
                 egui::RichText::new(format!(
-                    "{:.4}° {} · {:.4}° {}",
+                    "{:.4}° {}, {:.4}° {}",
                     c.y.abs(),
                     if c.y < 0.0 { "S" } else { "N" },
                     c.x.abs(),
@@ -424,19 +553,8 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, panel: Rect, narrow: bool, t: &To
     });
 }
 
-/// The diagram: drawn, turned, tilted and spread by the pointer.
-fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
-    let ppp = ui.ctx().pixels_per_point();
-    let resp = ui.interact(rect, egui::Id::unique("layer_explorer_stack"), Sense::click_and_drag());
-    // The view switch over it: the stack, or the site plan.
-    let bar = Rect::from_min_size(rect.min + vec2(16.0, 12.0), vec2(rect.width() - 32.0, 30.0));
-    let st = &mut app.ws.explode;
-    let dt = ui.input(|i| i.stable_dt).min(0.1);
-    if let Some(a) = st.anim {
-        let a = a + dt / 1.1;
-        st.anim = (a < 1.0).then_some(a);
-        ui.ctx().request_repaint();
-    }
+/// Moves the stack apart or together, and the tour on.
+fn pace(st: &mut ExplodeState, ui: &Ui, dt: f32) {
     // Pulled apart or put together, over a second and a half.
     if st.apart != st.apart_to {
         let step = dt / 1.4;
@@ -458,6 +576,73 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
         });
         ui.ctx().request_repaint();
     }
+}
+
+/// Draws the slabs for this place, radius and size, and again while tiles come in.
+fn draw_sheets(app: &mut RustGisApp, ui: &Ui, side_px: f32, ppp: f32) -> Vec<SlabSource> {
+    let srcs = sources(app);
+    let side_pt = f64::from(side_px / ppp);
+    let st = &app.ws.explode;
+    let center = st.center.unwrap_or(app.session.map().camera.center);
+    let key = SlabKey {
+        map: app.session.map().instance_id(),
+        revision: app.session.revision,
+        sources: srcs.clone(),
+        center: (center.x.to_bits(), center.y.to_bits()),
+        radius: st.radius.to_bits(),
+        imagery: st.imagery,
+        side: side_px as u32,
+        room: st.room,
+    };
+    let stale = st.drawn.as_ref().is_none_or(|d| d.key != key || (d.pending && d.at.elapsed().as_secs_f32() > 0.8));
+    if stale && !srcs.is_empty() {
+        let radius = st.radius;
+        let (imagery, room) = (st.imagery, st.room);
+        let m = app.session.map_mut();
+        let around = rustgis_engine::map::Camera { center, ..m.camera };
+        let cam = slab_camera(m, &around, radius, side_pt);
+        let drawn = if room {
+            draw_clear_slabs(m, cam, (side_pt, f64::from(ppp)), &srcs, imagery)
+        } else {
+            draw_slabs(m, cam, (side_pt, f64::from(ppp)), &srcs, imagery, false)
+        };
+        match drawn {
+            Ok(d) => {
+                let st = &mut app.ws.explode;
+                st.generations += 1;
+                st.drawn = Some(Drawn {
+                    key,
+                    slabs: d.slabs,
+                    attribution: d.attribution,
+                    pending: d.pending,
+                    at: web_time::Instant::now(),
+                    generation: st.generations,
+                });
+            }
+            Err(e) => app.session.notify(e, true),
+        }
+    }
+    let st = &mut app.ws.explode;
+    if st.drawn.as_ref().is_some_and(|d| d.pending) {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));
+    }
+    srcs
+}
+
+/// The diagram: drawn, turned, tilted and spread by the pointer.
+fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
+    let ppp = ui.ctx().pixels_per_point();
+    let resp = ui.interact(rect, egui::Id::unique("layer_explorer_stack"), Sense::click_and_drag());
+    // The view switch over it: the stack, or the site plan.
+    let bar = Rect::from_min_size(rect.min + vec2(16.0, 12.0), vec2(rect.width() - 32.0, 30.0));
+    let st = &mut app.ws.explode;
+    let dt = ui.input(|i| i.stable_dt).min(0.1);
+    if let Some(a) = st.anim {
+        let a = a + dt / 1.1;
+        st.anim = (a < 1.0).then_some(a);
+        ui.ctx().request_repaint();
+    }
+    pace(st, ui, dt);
     if st.spin && !st.plan {
         st.rotation = (st.rotation + dt * 18.0 + 180.0).rem_euclid(360.0) - 180.0;
         ui.ctx().request_repaint();
@@ -490,67 +675,24 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
         st.plan = !st.plan;
         st.lifted = None;
     }
-    // The slabs drawn for this place, radius and size, and again while tiles come in.
-    let srcs = sources(app);
     let side_px = ((rect.width().min(rect.height()) * ppp * 0.75 / 128.0).ceil() * 128.0).clamp(256.0, 1536.0);
-    let side_pt = f64::from(side_px / ppp);
-    let st = &app.ws.explode;
-    let center = st.center.unwrap_or(app.session.map().camera.center);
-    let key = SlabKey {
-        map: app.session.map().instance_id(),
-        revision: app.session.revision,
-        sources: srcs.clone(),
-        center: (center.x.to_bits(), center.y.to_bits()),
-        radius: st.radius.to_bits(),
-        imagery: st.imagery,
-        side: side_px as u32,
-    };
-    let stale = st.drawn.as_ref().is_none_or(|d| d.key != key || (d.pending && d.at.elapsed().as_secs_f32() > 0.8));
-    if stale && !srcs.is_empty() {
-        let radius = st.radius;
-        let imagery = st.imagery;
-        let m = app.session.map_mut();
-        let around = rustgis_engine::map::Camera { center, ..m.camera };
-        let cam = slab_camera(m, &around, radius, side_pt);
-        match draw_slabs(m, cam, (side_pt, f64::from(ppp)), &srcs, imagery, false) {
-            Ok(d) => {
-                let st = &mut app.ws.explode;
-                st.generations += 1;
-                st.drawn = Some(Drawn {
-                    key,
-                    slabs: d.slabs,
-                    attribution: d.attribution,
-                    pending: d.pending,
-                    at: web_time::Instant::now(),
-                    generation: st.generations,
-                });
-            }
-            Err(e) => app.session.notify(e, true),
-        }
-    }
+    let srcs = draw_sheets(app, ui, side_px, ppp);
     let st = &mut app.ws.explode;
-    if st.drawn.as_ref().is_some_and(|d| d.pending) {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));
-    }
     // The stack composed for this view of it.
     let ink = if t.dark { rustgis_engine::map::Rgba::rgb(0xE6, 0xE3, 0xDC) } else { rustgis_engine::map::Rgba::rgb(0x2A, 0x2A, 0x2A) };
     let ease = |a: f32| 1.0 - (1.0 - a).powi(3);
     let smooth = |a: f32| a * a * (3.0 - 2.0 * a);
     let spread = st.anim.map_or(1.0, ease) * smooth(st.apart.clamp(0.0, 1.0));
-    // Each slab's opacity, as its layer's is set in the list (the whole map's stays).
-    let opacity: Vec<f32> = srcs
-        .iter()
-        .map(|s| if s.whole { 1.0 } else { st.opacity.iter().find(|(l, _)| s.layers == [*l]).map_or(1.0, |(_, o)| *o) })
-        .collect();
+    let opacity = opacities(&app.ws.explode, &srcs);
     let map_name = app.session.map().name.clone();
     let st = &mut app.ws.explode;
     let Some(drawn) = &st.drawn else {
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, tl!("Turn on a layer to explore it"), regular(14.0), t.text_dim);
         return;
     };
-    let mut caption = format!("{} · {} {}", map_name.to_uppercase(), tl!("radius"), distance_text(st.radius));
+    let mut caption = format!("{}, {} {}", map_name.to_uppercase(), tl!("radius"), distance_text(st.radius));
     if !drawn.attribution.is_empty() {
-        caption = format!("{caption} · {}", drawn.attribution.join(", "));
+        caption = format!("{caption}. {}", drawn.attribution.join(", "));
     }
     let look = ExplodedLook {
         spacing: if st.plan { 0.0 } else { st.spacing * spread },
@@ -613,6 +755,9 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
     if ui2.selectable_label(!st.plan, tl!("Exploded")).clicked() {
         st.plan = false;
     }
+    if ui2.selectable_label(false, tl!("Room")).on_hover_text(tl!("Layer Room: the layers as sheets of glass")).clicked() {
+        enter(st, true);
+    }
     if ui2.selectable_label(st.plan, tl!("Site plan")).clicked() {
         st.plan = true;
         st.lifted = None;
@@ -671,6 +816,7 @@ fn add_to_layout(app: &mut RustGisApp) {
     st.open = false;
     st.drawn = None;
     st.texture = None;
+    st.glass.rest();
     let _ = Value::Null;
 }
 
@@ -767,5 +913,54 @@ mod tests {
         let l = app.session.project.layouts.last().unwrap();
         assert!(l.elements.iter().any(|e| e.kind.is_exploded()));
         assert!(!app.ws.explode.open, "the explorer gave way to the layout");
+    }
+
+    /// The room has the same layers as sheets of glass, clear where a layer has nothing; a sheet's
+    /// name brings it forward, and Diagram goes back to the plain stack.
+    #[test]
+    fn the_layer_room_has_the_layers_as_glass() {
+        let mut h = harness();
+        let sheets = h.state().ws.explode.drawn.as_ref().map_or(0, |d| d.slabs.len());
+        toggle_room(h.state_mut());
+        for _ in 0..60 {
+            h.step();
+        }
+        let st = &h.state().ws.explode;
+        assert!(st.open && st.room && st.apart == 1.0);
+        let d = st.drawn.as_ref().unwrap();
+        assert_eq!(d.slabs.len(), sheets);
+        let clear = |s: &SlabPicture| s.pixmap.pixels().iter().filter(|p| p.alpha() < 250).count();
+        assert!(d.slabs[..sheets - 1].iter().any(|s| clear(s) > 1000), "a layer is clear where it has nothing");
+        assert_eq!(clear(&d.slabs[sheets - 1]), 0, "the whole map is whole");
+        assert_eq!(st.glass.count(), sheets);
+        // Straight down in the middle is the whole stack: a click there brings one forward, and
+        // again all of them.
+        let c = egui::pos2(700.0, 420.0);
+        for want in [true, false] {
+            for pressed in [true, false] {
+                h.event(egui::Event::PointerMoved(c));
+                h.event(egui::Event::PointerButton {
+                    pos: c,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                h.step();
+            }
+            h.step();
+            assert_eq!(h.state().ws.explode.isolated.is_some(), want);
+        }
+        let app = h.state_mut();
+        let n = app.ws.explode.drawn.as_ref().map_or(0, |d| d.slabs.len());
+        let png = app.ws.explode.glass.photo(600, &Stand { apart: 1.0, opacity: vec![1.0; n], alone: None, spin: false }).unwrap().unwrap();
+        assert!(png.len() > 20_000);
+        enter(&mut h.state_mut().ws.explode, false);
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(h.state().ws.explode.open && !h.state().ws.explode.places.centers.is_empty());
+        toggle_room(h.state_mut());
+        toggle(h.state_mut());
+        assert!(!h.state().ws.explode.open);
     }
 }

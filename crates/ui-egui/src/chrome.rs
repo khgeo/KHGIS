@@ -1549,6 +1549,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.reportProblem", "Report a Problem", "Help › Help"),
     ("ui.touchInterface", "Use the Touch Interface", "View › Interface"),
     ("ui.layerExplorer", "Layer Explorer", "View › Scene"),
+    ("ui.layerRoom", "Layer Room", "View › Scene"),
 ];
 
 /// Command Search's interactive entry points. These collect input without changing the engine API.

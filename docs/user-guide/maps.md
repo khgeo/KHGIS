@@ -538,6 +538,12 @@ a site. It opens on the centre of the map view, a third of the view around it.
   which follows its map frame. **Back to the Map** closes the explorer. On a narrow screen the settings
   open under the diagram.
 
+**View › Layer Room**, or **Room** over the diagram, shows the same layers as sheets of glass over a table in a room.
+The slider presses them flat, where they are the map again, or lifts them apart. Click a sheet or its name for that layer
+alone, with the map faint under it, and again for all. **▶** shows one after another, **Top** looks straight down,
+**Layers** has the settings above, and **PNG** saves the room as it is seen. Drag turns it, Shift+drag moves it and
+scrolling comes nearer.
+
 ## Basemaps
 
 

@@ -111,9 +111,9 @@ pub fn view_radius(map: &Map, camera: &rustgis_map::Camera, w: f64, h: f64) -> f
     map.ground_res_at(camera) * w.min(h) / 2.0
 }
 
-/// Runs `f` with only `layers` shown; unless `whole`, on white (no basemap, tiles or graticule),
+/// Runs `f` with only `layers` shown; unless `whole`, on `paper` (no basemap, tiles or graticule),
 /// and with aerial imagery under it when `imagery`; then puts the map back as it was.
-fn with_slab<R>(map: &mut Map, layers: &[u32], whole: bool, imagery: bool, f: impl FnOnce(&mut Map) -> R) -> R {
+fn with_slab<R>(map: &mut Map, layers: &[u32], (whole, on): (bool, Rgba), imagery: bool, f: impl FnOnce(&mut Map) -> R) -> R {
     let shown: Vec<bool> = map.layers.iter().map(|l| l.visible).collect();
     let tiles: Vec<bool> = map.tiles.iter().map(|t| t.visible).collect();
     let (basemap, paper, graticule) = (map.basemap, map.paper, map.graticule);
@@ -124,7 +124,7 @@ fn with_slab<R>(map: &mut Map, layers: &[u32], whole: bool, imagery: bool, f: im
         for t in &mut map.tiles {
             t.visible = false;
         }
-        (map.basemap, map.paper, map.graticule) = (rustgis_map::Basemap::Blank, None, false);
+        (map.basemap, map.paper, map.graticule) = (rustgis_map::Basemap::Blank, Some(on), false);
     }
     let added = imagery && whole;
     if added {
@@ -166,11 +166,50 @@ pub fn draw_slabs(
     imagery: bool,
     wait: bool,
 ) -> Result<DrawnSlabs, String> {
+    draw_on(map, camera, (side_pt, ppp), sources, imagery, wait, Rgba::rgb(255, 255, 255))
+}
+
+/// [`draw_slabs`] with nothing under each layer but the whole map's: what a layer doesn't cover is
+/// clear. Each is drawn on white and on black, and what differs is seen through.
+pub fn draw_clear_slabs(
+    map: &mut Map,
+    camera: rustgis_map::Camera,
+    (side_pt, ppp): (f64, f64),
+    sources: &[SlabSource],
+    imagery: bool,
+) -> Result<DrawnSlabs, String> {
+    let mut out = draw_on(map, camera, (side_pt, ppp), sources, imagery, false, Rgba::rgb(255, 255, 255))?;
+    let apart: Vec<SlabSource> = sources.iter().filter(|s| !s.whole).cloned().collect();
+    let dark = draw_on(map, camera, (side_pt, ppp), &apart, false, false, Rgba::rgb(0, 0, 0))?;
+    out.pending |= dark.pending;
+    let clear = out.slabs.iter_mut().zip(sources).filter(|(_, s)| !s.whole).map(|(p, _)| p);
+    for (light, dark) in clear.zip(&dark.slabs) {
+        for (l, d) in light.pixmap.pixels_mut().iter_mut().zip(dark.pixmap.pixels()) {
+            let (lc, dc) = ([l.red(), l.green(), l.blue()], [d.red(), d.green(), d.blue()]);
+            let through = lc.iter().zip(dc).map(|(l, d)| l.saturating_sub(d)).min().unwrap_or(0);
+            let a = 255 - through;
+            if let Some(c) = tiny_skia::PremultipliedColorU8::from_rgba(dc[0].min(a), dc[1].min(a), dc[2].min(a), a) {
+                *l = c;
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn draw_on(
+    map: &mut Map,
+    camera: rustgis_map::Camera,
+    (side_pt, ppp): (f64, f64),
+    sources: &[SlabSource],
+    imagery: bool,
+    wait: bool,
+    paper: Rgba,
+) -> Result<DrawnSlabs, String> {
     let view = View { width: side_pt, height: side_pt, pixels_per_point: ppp, camera, sky: false };
     let mut out = DrawnSlabs { slabs: Vec::new(), attribution: Vec::new(), pending: false };
     for s in sources {
         let mut failed = None;
-        let img = with_slab(map, &s.layers, s.whole, imagery, |m| {
+        let img = with_slab(map, &s.layers, (s.whole, paper), imagery, |m| {
             if wait {
                 crate::complete(m, &view, false, &mut failed, &Env::default())
             } else {
