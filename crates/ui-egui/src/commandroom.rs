@@ -119,6 +119,8 @@ impl Hills {
         let of = |k: f64| low.get((low.len() as f64 * k) as usize).copied().unwrap_or(0.0);
         // (A stray low or high reading isn't the ground's.)
         let (floor, top) = (of(0.01), of(0.995));
+        // The sea lies flat, whatever its floor.
+        let floor = if top > 0.0 { floor.max(0.0) } else { floor };
         let wide = f64::from(map.width()) * ground;
         let natural = f64::from(top - floor) / ground.max(1e-9);
         if natural < 0.05 {
@@ -140,7 +142,16 @@ impl Hills {
         let up = (v(i, j) * (1.0 - fx) + v(i + 1, j) * fx) * (1.0 - fy) + (v(i, j + 1) * (1.0 - fx) + v(i + 1, j + 1) * fx) * fy;
         // Down to the table's edge, where the map's own buttons and scale are.
         let edge = (p.x - map.left()).min(map.right() - p.x).min(p.y - map.top()).min(map.bottom() - p.y);
-        up * smooth(4.0, 64.0, edge)
+        // And level under what the map has in its corners (scale bar, compass, buttons), which would
+        // be stretched up a slope else.
+        let level = [
+            Rect::from_min_size(map.left_bottom() - vec2(0.0, 64.0), vec2(135.0, 64.0)),
+            Rect::from_min_size(map.left_top(), vec2(56.0, 60.0)),
+            Rect::from_min_size(map.right_top() - vec2(48.0, 0.0), vec2(48.0, 130.0)),
+            Rect::from_min_size(map.right_bottom() - vec2(44.0, 40.0), vec2(44.0, 40.0)),
+        ];
+        let off = level.iter().map(|r| r.distance_to_pos(p)).fold(f32::MAX, f32::min);
+        up * smooth(4.0, 64.0, edge) * smooth(0.0, 50.0, off)
     }
 }
 
@@ -272,8 +283,8 @@ pub struct State {
     solid: bool,
     /// The map floats over the table.
     afloat: bool,
-    /// How the map was tilted before it was laid on the table: its pitch, and walking on it.
-    was: Option<(f64, bool)>,
+    /// The tilted map that was drawn flat, last.
+    laid: Option<u64>,
     /// What stands on the map, and for what it was gathered.
     things: Option<(Gathered, Things)>,
     shot: Option<Shot>,
@@ -317,7 +328,7 @@ impl Default for State {
             room: None,
             solid: true,
             afloat: false,
-            was: None,
+            laid: None,
             things: None,
             shot: None,
             stirred: 0.0,
@@ -376,7 +387,7 @@ pub(crate) fn switch(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
     if on && app.chrome.is_some() {
         return Err(tl!("The Command Room needs a larger window: open KHGIS on a computer.").into());
     }
-    stand_down(app);
+    app.map.invalidate();
     let st = &mut app.command_room;
     st.on = on;
     (st.held, st.down, st.moved) = (None, 0, Vec2::ZERO);
@@ -463,13 +474,11 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     // Room about the table where no panel stands beside it.
     let aside = |d: &Option<Rect>| if d.is_some() { 12 } else { 30 };
     let margin = egui::Margin { left: aside(&docks[0]), right: aside(&docks[1]), top: 0, bottom: 0 };
-    let upright = app.session.active_layout.is_some();
-    let solid = app.command_room.solid && !upright && !app.session.map().projection.is_globe();
-    if solid {
-        lie_down(app)
-    } else {
-        stand_down(app)
-    }
+    // (A document, a table, a tool with a tab of its own.)
+    let page = app.ui.doc_tabs.active.is_some() || app.mb.shown() || app.ws.catalog_view || app.ws.explode.open;
+    let upright = app.session.active_layout.is_some() || page;
+    let solid = app.command_room.solid && !upright && crate::mapviews::slots(app).is_empty() && !app.session.map().projection.is_globe();
+    let tilted = lie_down(app, solid);
     app.session.map_mut().view.ground_only = solid;
     egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(margin)).show(ui, |ui| {
         map = ui.max_rect();
@@ -479,7 +488,10 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
         crate::qgisui::swap_staged(app);
     });
 
-    app.session.map_mut().view.ground_only = false;
+    // (Each: a click on a tab may have shown another.)
+    for m in &mut app.session.project.maps {
+        m.view.ground_only = false;
+    }
 
     // ---- where each part is in the room
     let hills = if solid { hills(app, &ctx, map, on_show(app, map)) } else { None };
@@ -589,29 +601,35 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     for g in &glass {
         lit(&p, g.outline(1.0, 12.0), 0.9);
     }
+    if let Some(was) = tilted {
+        tilt_again(app, was);
+    }
     shift_menus(app, &ctx, whole);
 }
 
-/// The map laid flat on the table, how it was tilted kept.
-fn lie_down(app: &mut RustGisApp) {
+/// The map laid flat on the table while it is drawn there; its id and how it is tilted otherwise,
+/// for [`tilt_again`], so that the project's own view stays as it is.
+fn lie_down(app: &mut RustGisApp, flat: bool) -> Option<(u64, f64, bool)> {
     let m = app.session.map_mut();
-    if m.camera.pitch == 0.0 && !m.view.first_person {
-        return;
+    let was = (m.instance_id(), m.camera.pitch, m.view.first_person);
+    let tilted = flat && (was.1 != 0.0 || was.2);
+    if tilted {
+        m.camera.pitch = 0.0;
+        m.view.first_person = false;
     }
-    let was = (m.camera.pitch, m.view.first_person);
-    m.camera.pitch = 0.0;
-    m.view.first_person = false;
-    app.command_room.was.get_or_insert(was);
-    app.map.invalidate();
+    let now = tilted.then_some(was.0);
+    if app.command_room.laid != now {
+        app.command_room.laid = now;
+        app.map.invalidate();
+    }
+    tilted.then_some(was)
 }
 
-/// The map tilted as it was before it was laid on the table.
-fn stand_down(app: &mut RustGisApp) {
-    if let Some((pitch, walking)) = app.command_room.was.take() {
-        let m = app.session.map_mut();
-        m.camera.set_pitch(pitch);
+/// A map drawn flat, tilted as it was.
+fn tilt_again(app: &mut RustGisApp, (id, pitch, walking): (u64, f64, bool)) {
+    if let Some(m) = app.session.project.maps.iter_mut().find(|m| m.instance_id() == id) {
+        m.camera.pitch = pitch;
         m.view.first_person = walking;
-        app.map.invalidate();
     }
 }
 
@@ -880,6 +898,8 @@ fn over_hills(s: &Surface, m: &mut Mesh, from: usize) {
 fn fold(flat: Vec<egui::ClippedPrimitive>, regions: &[Region]) -> Vec<(Option<Rect>, Shape)> {
     let mut out: Vec<(Option<Rect>, Shape)> = Vec::new();
     let mut now = Mesh::default();
+    // The map's tabs, before the hills behind them.
+    let mut tabs: Vec<Mesh> = Vec::new();
     for p in flat {
         let Primitive::Mesh(m) = p.primitive else { continue };
         let clip = p.clip_rect;
@@ -901,6 +921,18 @@ fn fold(flat: Vec<egui::ClippedPrimitive>, regions: &[Region]) -> Vec<(Option<Re
                 continue;
             };
             let round = Rect::from_points(&[a.p, b.p, c.p]);
+            if r.raised.as_ref().and_then(|s| s.hills.as_ref()).is_some_and(|h| mid.y < h.map.top()) {
+                if tabs.last().is_none_or(|t| t.texture_id != m.texture_id) {
+                    tabs.push(Mesh::with_texture(m.texture_id));
+                }
+                let shape = cut(vec![a, b, c], clip);
+                if let Some(out) = tabs.last_mut() {
+                    for k in 1..shape.len().saturating_sub(1) {
+                        lay(r, [shape[0], shape[k], shape[k + 1]], out, 0, false);
+                    }
+                }
+                continue;
+            }
             let from = now.vertices.len();
             let hills = r.raised.as_ref().filter(|s| s.hills.is_some() && round.area() > 4000.0 && a.uv != b.uv);
             let high = hills.is_some();
@@ -927,6 +959,7 @@ fn fold(flat: Vec<egui::ClippedPrimitive>, regions: &[Region]) -> Vec<(Option<Re
     if !now.is_empty() {
         out.push((None, Shape::mesh(now)));
     }
+    out.extend(tabs.into_iter().map(|m| (None, Shape::mesh(m))));
     out
 }
 
@@ -1455,7 +1488,8 @@ mod tests {
         app.run("ui.commandRoom", json!({"on": true})).unwrap();
         let mut h = room(app);
         h.run_steps(20);
-        assert_eq!(h.state().session.map().camera.pitch, 0.0, "it lies on the table");
+        assert!(h.state().command_room.laid.is_some(), "it lies on the table");
+        assert_eq!(h.state().session.map().camera.pitch, 60.0, "the project's own view stays");
         let n = h.state().command_room.things.as_ref().unwrap().1.places().count();
         assert_eq!(n, 43);
         let shot = h.state().command_room.shot.as_ref().unwrap();
@@ -1465,6 +1499,10 @@ mod tests {
             h.state_mut().command_room.afloat = true;
             h.run_steps(60);
             h.render().unwrap().save(format!("{dir}/table-float.png")).unwrap();
+            crate::doctabs::open(h.state_mut(), crate::doctabs::Doc::Model3d);
+            h.run_steps(60);
+            h.render().unwrap().save(format!("{dir}/table-page.png")).unwrap();
+            crate::doctabs::leave(h.state_mut());
         }
         assert!(!h.state().session.map().view.ground_only);
         h.state_mut().run("ui.commandRoom", json!({"on": false})).unwrap();
