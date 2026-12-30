@@ -594,6 +594,21 @@ shortcuts, macOS bindings and text-field undo behavior. **Help › Shortcuts** l
 bindings in the app. Feature editing is described in [Editing](editing.md); layout deletion,
 duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 
+## Command Room
+
+**View › Command Room** (`ui.commandRoom`) puts the whole of KHGIS in a room at dusk, on a computer:
+the map lies on a table of light, and every tool works on it there as it does flat.
+
+- **On the wall**: Layers, Add Data, Styling, Toolbox and the other workspaces. A panel opens as a
+  sheet of glass standing beside the table; its key closes it again. The ring shows the map's scale
+  and which way is north.
+- **On the table's edge**: the map's tools; the one in use is amber. **Raise the table** turns it to
+  the eye, up to face on, for close work.
+- The menus stay at the top. **Leave** goes back to the plain interface; KHGIS opens in the one used
+  last.
+
+The map is drawn by the processor in the room, so a very heavy map moves more slowly there.
+
 ## Views and tools
 
 - **Map Views** (the button at the right end of the map tabs; View › Map Views in the QGIS-style

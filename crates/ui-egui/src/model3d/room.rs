@@ -76,7 +76,7 @@ fn hue(h: f64) -> Rgb {
 }
 
 /// The city at dusk, which way one looks: how far round, and how far above level.
-fn city(d: V3, pixel: f64) -> Rgb {
+pub(crate) fn city(d: V3, pixel: f64) -> Rgb {
     let flat = d[0].hypot(d[1]).max(1e-9);
     let (round, rise) = (d[1].atan2(d[0]), d[2] / flat);
     let mut c = mix([240.0, 178.0, 130.0], [72.0, 124.0, 142.0], smooth(-0.02, 0.32, rise));

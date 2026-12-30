@@ -295,11 +295,16 @@ fn sync(app: &mut RustGisApp) {
 
 /// Draws both dock areas; returns their rects.
 pub fn show(app: &mut RustGisApp, ui: &mut Ui, frame: egui::Frame, t: &Tokens) -> [Option<Rect>; 2] {
+    show_sides(app, ui, frame, t, [true; 2])
+}
+
+/// [`show`], with only the sides asked for (left, right).
+pub(crate) fn show_sides(app: &mut RustGisApp, ui: &mut Ui, frame: egui::Frame, t: &Tokens, sides: [bool; 2]) -> [Option<Rect>; 2] {
     sync(app);
     app.ui.qgis.docks.drop = None;
     let dragging = egui::DragAndDrop::payload::<Dragging>(ui.ctx()).map(|d| d.0);
-    let left = area(app, ui, LEFT, frame, t, dragging);
-    let right = area(app, ui, RIGHT, frame, t, dragging);
+    let left = if sides[0] { area(app, ui, LEFT, frame, t, dragging) } else { None };
+    let right = if sides[1] { area(app, ui, RIGHT, frame, t, dragging) } else { None };
     // The window's edges take a panel to a side, also one with nothing docked yet.
     if dragging.is_some() {
         let room = ui.available_rect_before_wrap();

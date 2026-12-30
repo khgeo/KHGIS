@@ -160,7 +160,11 @@ pub fn load(app: &mut RustGisApp) {
         app.ui.open_right(RightPane::Symbology);
     }
     app.ui.qgis.live = load("qgis_style_live").as_deref() != Some("off");
+    let room = load("command_room").as_deref() == Some("on");
     crate::featureform::load(app);
+    if room && app.chrome.is_none() {
+        let _ = crate::commandroom::switch(app, &json!({"on": true}));
+    }
 }
 
 /// `ui.interface {"style": "qgis" | "ribbon"}`: switches the layout (no style: the other one).
@@ -220,7 +224,7 @@ pub fn top(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
-fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
+pub(crate) fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     egui::Panel::top("qgis_menu_bar")
         .exact_size(28.0)
@@ -471,6 +475,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "relief", "Lifelike Styles: Roads, Rivers, Fields…", "ui.lifelike", json!({}));
     menu_item(ui, app, "relief", "Drawn and Stitched Maps…", "ui.mapCrafts", json!({}));
     menu_item(ui, app, "models_3d", "3D Models (Place Trees, Crops and Rupa 3D Models)", "ui.pane.models3d", Value::Null);
+    menu_item(ui, app, "m3_model", "Command Room (the Map on a Table of Light)", "ui.commandRoom", Value::Null);
     menu_item(ui, app, "explode_layers", "Layer Explorer (Layers Stacked Apart)", "ui.layerExplorer", Value::Null);
     menu_item(ui, app, "explode_layers", "Layer Room (Layers as Sheets of Glass)", "ui.layerRoom", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
@@ -971,7 +976,7 @@ fn help_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "about", "About KHGIS", "ui.about", Value::Null);
 }
 
-fn lang() -> &'static str {
+pub(crate) fn lang() -> &'static str {
     if crate::i18n::current().code() == "km" { "km" } else { "en" }
 }
 

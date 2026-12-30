@@ -15,7 +15,7 @@ mod model;
 mod nature;
 mod room;
 pub(crate) use eye::{Camera, Eye};
-pub(crate) use room::Room;
+pub(crate) use room::{Room, city};
 pub(crate) use share::{ink, png};
 pub(crate) use solid::{V3, add, mul};
 mod share;

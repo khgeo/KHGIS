@@ -551,7 +551,8 @@ impl eframe::App for App {
         prefs::repaint_if_pending(ui.ctx());
     }
     #[cfg(not(target_os = "macos"))]
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.0.unfold_pointer(ctx, raw_input);
         self.0.drop_stale_clicks(raw_input);
     }
     /// macOS: the Edit items arrive as clipboard events and keys (Undo and Redo in a focused text
@@ -559,6 +560,7 @@ impl eframe::App for App {
     /// the shortcut editor is recording, the menu takes the keys it shows first: they go to it.
     #[cfg(target_os = "macos")]
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.0.unfold_pointer(ctx, raw_input);
         self.0.drop_stale_clicks(raw_input);
         append_documents(&mut self.0, &self.3, raw_input);
         let Some(bar) = &self.2.bar else { return };

@@ -1551,6 +1551,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.reportProblem", "Report a Problem", "Help › Help"),
     ("ui.touchInterface", "Use the Touch Interface", "View › Interface"),
     ("ui.layerExplorer", "Layer Explorer", "View › Scene"),
+    ("ui.commandRoom", "Command Room", "View › Scene"),
     ("ui.layerRoom", "Layer Room", "View › Scene"),
 ];
 

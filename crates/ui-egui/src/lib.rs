@@ -29,6 +29,7 @@ mod catalogsui;
 mod chartpane;
 mod chrome;
 mod comets;
+mod commandroom;
 mod completion;
 pub mod computerfonts;
 mod conflictsui;
@@ -2083,6 +2084,8 @@ pub struct RustGisApp {
     pub(crate) cad: cadtools::State,
     /// The Coordinates window.
     pub(crate) coords: coordwindow::State,
+    /// The Command Room, the interface folded into a room.
+    pub command_room: commandroom::State,
     pub(crate) globe: globeopts::State,
     /// The AI Assistant's conversation and settings.
     pub assistant: assistant::AssistantState,
@@ -2375,7 +2378,14 @@ impl RustGisApp {
     /// egui's wgpu render state from the host (`frame.wgpu_render_state()`), feeding the GPU
     /// map backend. Cheap to call every frame: the state is Arc-backed.
     pub fn set_render_state(&mut self, rs: Option<egui_wgpu::RenderState>) {
-        self.map.set_render_state(rs);
+        // In the Command Room the map is folded with the rest, which the graphics card's own isn't.
+        self.map.set_render_state(rs.filter(|_| !self.command_room.on));
+    }
+
+    /// The pointer as the interface is laid out, from where it is in the Command Room: each shell
+    /// calls it from its `raw_input_hook`.
+    pub fn unfold_pointer(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        self.command_room.unfold(ctx, &mut input.events);
     }
 
     /// The app around `session`, with no platform hooks (see [`Self::with_services`]).
@@ -2453,6 +2463,7 @@ impl RustGisApp {
             digitize: Default::default(),
             cad: Default::default(),
             coords: Default::default(),
+            command_room: Default::default(),
             globe: Default::default(),
             assistant: assistant::AssistantState::default(),
             fonts_frames: 0,
@@ -3933,6 +3944,11 @@ impl RustGisApp {
     /// The theme in use: the one named, else the first loaded theme of the current brightness,
     /// which can be a user theme, else the built-in of that brightness.
     pub fn current_theme(&self) -> theme::Theme {
+        if self.command_room.on
+            && let Some(base) = theme::Theme::builtin().into_iter().find(|t| t.dark)
+        {
+            return commandroom::theme(base);
+        }
         self.drawn().cloned().unwrap_or_else(|| {
             let builtin = theme::Theme::builtin();
             let wanted = builtin.iter().find(|t| t.dark == self.ui.dark).or_else(|| builtin.first());
@@ -6676,6 +6692,7 @@ impl RustGisApp {
             "ui.pane.jobs" => toggle_right(&mut self.ui, RightPane::Jobs),
             "ui.pane.profile" => toggle_right(&mut self.ui, RightPane::Profile),
             "ui.layerExplorer" => explodeview::toggle(self),
+            "ui.commandRoom" => return commandroom::switch(self, p),
             "ui.layerRoom" => explodeview::toggle_room(self),
             "ui.pane.timeSeries" => toggle_right(&mut self.ui, RightPane::TimeSeries),
             "ui.pane.diagnostics" => toggle_right(&mut self.ui, RightPane::Diagnostics),
@@ -8989,6 +9006,8 @@ impl RustGisApp {
             backstage::show(self, ui);
         } else if let Some(chrome) = self.chrome {
             phone_frame(self, ui, chrome);
+        } else if self.command_room.on {
+            commandroom::show(self, ui);
         } else {
             if self.ui.qgis_layout {
                 qgisui::top(self, ui);
