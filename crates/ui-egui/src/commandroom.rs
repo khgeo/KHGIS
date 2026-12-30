@@ -662,7 +662,11 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
         let turn = -app.session.map().camera.bearing as f32;
         ring(ui, pos2(r.max.x - 40.0, r.center().y), 28.0, turn, scale);
         let said = format!("1:{}", grouped(scale.round() as u64));
-        ui.painter().text(pos2(r.max.x - 74.0, r.center().y), egui::Align2::RIGHT_CENTER, said, regular(11.5), LIGHT);
+        // Where the keys leave it room.
+        let clear = r.max.x - 150.0 > r.center().x + wide * 6.5;
+        if clear {
+            ui.painter().text(pos2(r.max.x - 74.0, r.center().y), egui::Align2::RIGHT_CENTER, said, regular(11.5), LIGHT);
+        }
     }
 }
 
@@ -714,7 +718,7 @@ fn on_the_desk(app: &mut RustGisApp, ui: &mut Ui) {
     let gap = 14.0;
     let n = keys.iter().filter(|k| !matches!(k.2, To::Gap)).count() as f32;
     let slide = if r.width() > 620.0 { 132.0 } else { 0.0 };
-    let wide = ((r.width() - slide - gap * 2.0) / n).clamp(28.0, 66.0);
+    let wide = ((r.width() - slide - gap * 2.0) / n).clamp(19.0, 66.0);
     let mut x = r.center().x - (wide * n + gap * 2.0 + slide) / 2.0;
     for (icon, name, to) in keys {
         if matches!(to, To::Gap) {
