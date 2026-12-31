@@ -450,14 +450,14 @@ pub(crate) fn sizes(app: &mut RustGisApp, ui: &mut Ui, li: usize) {
     for (id, label, _, _) in rustgis_engine::map::layout::PAGES {
         if menu_row(ui, "", tl!(*label), "", true).clicked() {
             let o = if landscape { "landscape" } else { "portrait" };
-            let _ = app.run_by_user("layout.page", json!({"layout": li, "page": id, "orientation": o}));
+            wall::resize(app, li, json!({"page": id, "orientation": o}));
             ui.close();
         }
     }
     ui.separator();
     for (o, label) in [("portrait", "Portrait"), ("landscape", "Landscape")] {
         if menu_row(ui, "", tl!(label), "", true).clicked() {
-            let _ = app.run_by_user("layout.page", json!({"layout": li, "orientation": o}));
+            wall::resize(app, li, json!({"orientation": o}));
             ui.close();
         }
     }

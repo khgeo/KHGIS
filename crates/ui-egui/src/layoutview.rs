@@ -215,6 +215,8 @@ pub struct LayoutView {
     pub no_snap: bool,
     /// The rulers are hidden.
     pub no_rulers: bool,
+    /// A page given another size leaves what is on it as it is.
+    pub(crate) keep_items: bool,
     /// Map frames are navigated rather than moved: dragging one pans its map, the wheel zooms it.
     pub navigate: bool,
     /// A wheel zoom of a map frame shown but not yet applied (one undo step per gesture, not per

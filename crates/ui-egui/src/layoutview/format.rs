@@ -289,7 +289,7 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
                     let text = format!("{}  ({w} × {h} mm)", tl!(*label));
                     if ui.selectable_label(current.is_some_and(|c| c.0 == *id), text).clicked() {
                         let o = if landscape { "landscape" } else { "portrait" };
-                        let _ = app.run("layout.page", json!({"layout": li, "page": id, "orientation": o}));
+                        wall::resize(app, li, json!({"page": id, "orientation": o}));
                     }
                 }
             })
@@ -300,7 +300,7 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
         ui.horizontal(|ui| {
             for (o, label, on) in [("portrait", "Portrait", !landscape), ("landscape", "Landscape", landscape)] {
                 if ui.selectable_label(on, tl!(label)).clicked() && !on {
-                    let _ = app.run("layout.page", json!({"layout": li, "orientation": o}));
+                    wall::resize(app, li, json!({"orientation": o}));
                 }
             }
         });
@@ -311,7 +311,7 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
             Half { tag: "H", value: layout.height, drag: egui::Id::unique(("page_h", li)), suffix: "", name: "Height (mm)" },
         ];
         if let Some((i, v)) = pair_row(ui, "Size (mm)", halves, 1.0, 10.0..=5000.0) {
-            let _ = app.run("layout.page", json!({"layout": li, if i == 0 { "width" } else { "height" }: v}));
+            wall::resize(app, li, json!({if i == 0 { "width" } else { "height" }: v}));
         }
         let input_label = ui.label(tl!("Page color"));
         let paper = layout.paper.unwrap_or(rustgis_engine::map::Rgba::rgb(255, 255, 255));
@@ -326,8 +326,25 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
         }
         ui.end_row();
     });
+    let mut with = !app.layout.keep_items;
+    if ui
+        .checkbox(&mut with, tl!("Items grow with the page"))
+        .on_hover_text(tl!("Another page size makes everything on it as much larger or smaller"))
+        .changed()
+    {
+        app.layout.keep_items = !with;
+    }
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        let fit = egui::Button::new(tl!("Fit Items to Page"));
+        if ui
+            .add_enabled(!layout.elements.is_empty(), fit)
+            .on_hover_text(tl!("Makes everything on it as large as the page holds"))
+            .clicked()
+            && let Err(e) = app.run_by_user("layout.page", json!({"layout": li, "fitItems": true}))
+        {
+            app.session.notify(e, true);
+        }
         if ui.button(tl!("White Page")).clicked() {
             let _ = app.run("layout.page", json!({"layout": li, "color": null}));
         }

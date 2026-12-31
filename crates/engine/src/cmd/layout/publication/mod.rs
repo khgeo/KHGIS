@@ -950,7 +950,7 @@ pub(in crate::cmd::layout) fn publication(s: &mut Session, p: &Value) -> CmdResu
                         warnings.push(format!("{field} goes in the figure's caption, not on it: left out"));
                     }
                 }
-                let line = reference.iter().map(|t| fill(t)).collect::<Vec<_>>().join(" · ");
+                let line = reference.iter().map(|t| fill(t)).collect::<Vec<_>>().join(", ");
                 // A millimetre in from the paper's edges, which a journal may trim.
                 let lines = wrap(&line, page_w - 2.0, FIGURE_PT);
                 if lines.lines.len() > 1 {

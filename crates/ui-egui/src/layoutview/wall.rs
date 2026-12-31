@@ -9,7 +9,7 @@ use rustgis_engine::map::layout::{ArrowStyle, BorderKind, PAGES, ScaleBarStyle};
 use super::*;
 use crate::model3d::city;
 
-/// The wall, mm: how high it is, where a page's middle hangs, and the room past the end pages.
+/// The wall, mm: how high it is at least, where a page's middle hangs, and the room past the end pages.
 const HIGH: f32 = 3400.0;
 const HANG: f32 = 1550.0;
 const PAST: f32 = 2600.0;
@@ -48,6 +48,70 @@ impl Frame {
     ];
 }
 
+/// The wall's paint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Tone {
+    #[default]
+    Grey,
+    White,
+    Cream,
+    Green,
+    Blue,
+    Dark,
+}
+
+impl Tone {
+    const ALL: [(Tone, &'static str); 6] = [
+        (Tone::Grey, "Gray"),
+        (Tone::White, "White"),
+        (Tone::Cream, "Cream"),
+        (Tone::Green, "Green"),
+        (Tone::Blue, "Blue"),
+        (Tone::Dark, "Dark"),
+    ];
+
+    /// Up at the ceiling and down at the floor.
+    fn paint(self) -> (Color32, Color32) {
+        let c = Color32::from_rgb;
+        match self {
+            Tone::Grey => (c(0x86, 0x93, 0x98), c(0xA3, 0xAE, 0xB0)),
+            Tone::White => (c(0xC9, 0xCD, 0xCD), c(0xE3, 0xE5, 0xE3)),
+            Tone::Cream => (c(0xBE, 0xB1, 0x98), c(0xD9, 0xCD, 0xB6)),
+            Tone::Green => (c(0x4E, 0x6A, 0x5A), c(0x6A, 0x86, 0x75)),
+            Tone::Blue => (c(0x43, 0x62, 0x7E), c(0x5F, 0x7E, 0x98)),
+            Tone::Dark => (c(0x26, 0x2F, 0x34), c(0x36, 0x41, 0x47)),
+        }
+    }
+
+    /// What is written on it.
+    fn ink(self) -> Color32 {
+        match self {
+            Tone::Dark | Tone::Blue | Tone::Green => Color32::from_rgb(0xEC, 0xF2, 0xF2),
+            _ => INK,
+        }
+    }
+
+    /// How strongly a lamp shows on it.
+    fn lamp(self) -> u8 {
+        if self == Tone::Dark { 70 } else { 120 }
+    }
+}
+
+/// Papers beyond the A sizes: the name, width and height, mm.
+const PAPERS: [(&str, f64, f64); 8] = [
+    ("50 × 70 cm", 500.0, 700.0),
+    ("60 × 90 cm", 600.0, 900.0),
+    ("70 × 100 cm", 700.0, 1000.0),
+    ("100 × 100 cm", 1000.0, 1000.0),
+    ("B1", 707.0, 1000.0),
+    ("24 × 36 in", 609.6, 914.4),
+    ("Roll-up Banner, 85 × 200 cm", 850.0, 2000.0),
+    ("Wall Banner, 300 × 100 cm", 3000.0, 1000.0),
+];
+
+/// Units a paper is given in, mm in one, and its decimals.
+const UNITS: [(&str, f64, usize); 3] = [("mm", 1.0, 0), ("cm", 10.0, 1), ("in", 25.4, 2)];
+
 /// Where to walk to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Walk {
@@ -65,6 +129,20 @@ enum Fan {
     Bars,
     Arrows,
     Borders,
+}
+
+/// The window's picture, when it has come.
+type Picture = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<egui::ColorImage>>>>;
+
+/// A photo of the wall.
+#[derive(Default)]
+enum Photo {
+    #[default]
+    None,
+    /// The next frame, without what isn't in the room.
+    Asked,
+    /// Until the window's picture comes; the view in it, points, and pixels in one.
+    Taken(Picture, Rect, f32),
 }
 
 /// An item in the hand: what to add, how large (mm), and its picture.
@@ -88,6 +166,11 @@ pub(crate) struct Wall {
     person: bool,
     reading: bool,
     frame: Frame,
+    tone: Tone,
+    /// The size being typed, mm, and its unit in [`UNITS`].
+    custom: (f64, f64, usize),
+    /// A photo of the wall: asked for, then on its way.
+    photo: Photo,
     fan: Option<Fan>,
     carry: Option<Carry>,
     city: Option<egui::TextureHandle>,
@@ -104,6 +187,9 @@ impl Default for Wall {
             person: true,
             reading: false,
             frame: Frame::default(),
+            tone: Tone::default(),
+            custom: (0.0, 0.0, 1),
+            photo: Photo::None,
             fan: None,
             carry: None,
             city: None,
@@ -164,13 +250,18 @@ fn hang(l: &Layout) -> f32 {
     HANG.max(l.height as f32 / 2.0 + 150.0)
 }
 
+/// How high a wall a page of `h` mm asks for.
+fn high(h: f32) -> f32 {
+    HIGH.max(h + 600.0)
+}
+
 /// The zoom and pan a walk ends at.
 fn end(w: Walk, area: Rect, l: &Layout) -> (f32, Vec2) {
     let (pw, ph) = (l.width as f32, l.height as f32);
     match w {
         Walk::To(z, p) => (z, p),
         Walk::Room => {
-            let s = (area.height() / (HIGH + 550.0)).min(area.width() / (pw * 1.15 + 1700.0)).max(1e-3);
+            let s = (area.height() / (high(ph) + 550.0)).min(area.width() / (pw * 1.15 + 1700.0)).max(1e-3);
             let floor = area.bottom() - TABLE - area.height() * 0.07;
             (s / fit(area, l), vec2(0.0, floor - hang(l) * s - area.center().y))
         }
@@ -296,8 +387,9 @@ struct Room {
     eye: Pos2,
     /// How far one stands from the wall, mm.
     far: f32,
-    /// The wall's ends from the page's middle, mm.
+    /// The wall's ends from the page's middle, mm, and how high it is.
     ends: [f32; 2],
+    high: f32,
 }
 
 impl Room {
@@ -307,7 +399,14 @@ impl Room {
         let ends = all.iter().fold([0.0f32, 0.0], |[a, b], (_, r)| [a.min((r.left() - mid) / s), b.max((r.right() - mid) / s)]);
         let up = app.session.project.layouts.get(li).map_or(HANG, hang);
         let foot = pos2(mid, page.center().y + up * s);
-        Room { s, foot, eye: pos2(view.center().x, foot.y - 1600.0 * s), far: distance(view, s), ends: [ends[0] - PAST, ends[1] + PAST] }
+        Room {
+            s,
+            foot,
+            eye: pos2(view.center().x, foot.y - 1600.0 * s),
+            far: distance(view, s),
+            ends: [ends[0] - PAST, ends[1] + PAST],
+            high: app.session.project.layouts.iter().map(|l| high(l.height as f32)).fold(HIGH, f32::max),
+        }
     }
 
     /// The place `x` mm from the page's middle, `up` from the floor and `out` from the wall.
@@ -355,7 +454,8 @@ pub(crate) fn scene(app: &mut RustGisApp, p: &egui::Painter, view: Rect) {
     let seen = app.layout.view_area.unwrap_or(view);
     let r = Room::of(app, li, seen, page, s);
     let p = p.with_clip_rect(view);
-    let [a, b] = r.ends;
+    let ([a, b], high) = (r.ends, r.high);
+    let tone = app.layout.wall.tone;
     let c = Color32::from_rgb;
     p.rect_filled(view, 0.0, c(0x1B, 0x28, 0x2F));
     let out = r.far * 0.95;
@@ -364,10 +464,10 @@ pub(crate) fn scene(app: &mut RustGisApp, p: &egui::Painter, view: Rect) {
     let (dim, lit) = (c(0x3A, 0x4A, 0x51), c(0x6E, 0x80, 0x87));
     quad(&mut m, [r.at(a, 0.0, 0.0), r.at(b, 0.0, 0.0), r.at(b, 0.0, out), r.at(a, 0.0, out)], [lit, lit, dim, dim]);
     let (dim, lit) = (c(0x14, 0x1F, 0x25), c(0x2B, 0x3A, 0x42));
-    quad(&mut m, [r.at(a, HIGH, 0.0), r.at(b, HIGH, 0.0), r.at(b, HIGH, out), r.at(a, HIGH, out)], [lit, lit, dim, dim]);
+    quad(&mut m, [r.at(a, high, 0.0), r.at(b, high, 0.0), r.at(b, high, out), r.at(a, high, out)], [lit, lit, dim, dim]);
     // The wall.
-    let (top, low) = (c(0x86, 0x93, 0x98), c(0xA3, 0xAE, 0xB0));
-    quad(&mut m, [r.at(a, HIGH, 0.0), r.at(b, HIGH, 0.0), r.at(b, 0.0, 0.0), r.at(a, 0.0, 0.0)], [top, top, low, low]);
+    let (top, low) = tone.paint();
+    quad(&mut m, [r.at(a, high, 0.0), r.at(b, high, 0.0), r.at(b, 0.0, 0.0), r.at(a, 0.0, 0.0)], [top, top, low, low]);
     p.add(Shape::mesh(m));
     // Tiles.
     let seam = Stroke::new(1.0, Color32::from_rgba_unmultiplied(20, 34, 41, 90));
@@ -383,6 +483,14 @@ pub(crate) fn scene(app: &mut RustGisApp, p: &egui::Painter, view: Rect) {
     while z < out {
         p.line_segment([r.at(a, 0.0, z), r.at(b, 0.0, z)], seam);
         z += 1000.0;
+    }
+    // Panels of light in the ceiling, over the middle of the room and all along it.
+    let mid = (a + b) / 2.0;
+    let wide = ((b - a) / 2.0 - 900.0).clamp(600.0, 2300.0);
+    let mut z = 1100.0;
+    while z + 900.0 < r.far * 0.86 {
+        panel(&p, &r, [mid - wide, z, mid + wide, z + 900.0]);
+        z += 2600.0;
     }
     // The windows at both ends, where they are seen.
     let mut tex = app.layout.wall.city.take();
@@ -401,7 +509,7 @@ pub(crate) fn scene(app: &mut RustGisApp, p: &egui::Painter, view: Rect) {
             let k = 1.0 + (i as f32 / nz as f32).powi(2) * 19.0;
             let z = (r.far * (1.0 - 1.0 / k)).min(out);
             for j in 0..=ny {
-                let up = 500.0 + (HIGH - 700.0) * j as f32 / ny as f32;
+                let up = 500.0 + (high - 700.0) * j as f32 / ny as f32;
                 let (side, ahead) = (x - me, r.far - z);
                 let round = side.atan2(ahead);
                 let rise = (up - 1600.0) / side.hypot(ahead).max(1.0);
@@ -419,38 +527,29 @@ pub(crate) fn scene(app: &mut RustGisApp, p: &egui::Painter, view: Rect) {
         let mut low = Mesh::default();
         let (near, deep) = (c(0x2A, 0x3A, 0x42), c(0x1C, 0x29, 0x30));
         quad(&mut low, [r.at(x, 500.0, 0.0), r.at(x, 500.0, out), r.at(x, 0.0, out), r.at(x, 0.0, 0.0)], [near, deep, deep, near]);
-        quad(&mut low, [r.at(x, HIGH, 0.0), r.at(x, HIGH, out), r.at(x, HIGH - 200.0, out), r.at(x, HIGH - 200.0, 0.0)], [near; 4]);
+        quad(&mut low, [r.at(x, high, 0.0), r.at(x, high, out), r.at(x, high - 200.0, out), r.at(x, high - 200.0, 0.0)], [near; 4]);
         p.add(Shape::mesh(low));
         p.add(Shape::mesh(m));
         let mut z = 0.0;
         while z < out {
             let k = r.far / (r.far - z);
-            p.line_segment([r.at(x, 500.0, z), r.at(x, HIGH - 200.0, z)], Stroke::new((70.0 * s * k).max(1.0), near));
+            // (The room's corner, then the posts.)
+            let (from, to) = if z == 0.0 { (0.0, high) } else { (500.0, high - 200.0) };
+            p.line_segment([r.at(x, from, z), r.at(x, to, z)], Stroke::new((70.0 * s * k).max(1.0), near));
             z += 1600.0;
         }
-        p.line_segment([r.at(x, HIGH, 0.0), r.at(x, HIGH, out)], Stroke::new((22.0 * s).max(1.2), GLOW.gamma_multiply(0.8)));
+        p.line_segment([r.at(x, high, 0.0), r.at(x, high, out)], Stroke::new((22.0 * s).max(1.2), GLOW.gamma_multiply(0.8)));
     }
     app.layout.wall.city = tex;
-    // The ceiling's lights.
-    let mid = (r.eye.x - r.foot.x) / s;
-    for z in [900.0f32, 3400.0] {
-        if z + 900.0 < out {
-            let w = 1900.0;
-            let ring = [r.at(mid - w, HIGH, z), r.at(mid + w, HIGH, z), r.at(mid + w, HIGH, z + 800.0), r.at(mid - w, HIGH, z + 800.0)];
-            for (wide, much) in [(9.0, 0.10), (4.5, 0.22), (2.2, 0.95)] {
-                p.add(Shape::closed_line(ring.to_vec(), Stroke::new(wide, Color32::WHITE.gamma_multiply(much))));
-            }
-        }
-    }
-    // A lamp over each page.
+    // The light of its lamps on the wall round each page.
     let mut m = Mesh::default();
     for (_, q) in row(app, li, page, s).into_iter().filter(|(_, q)| q.expand(900.0 * s).intersects(view)) {
         let (cx, half) = (q.center() - vec2(0.0, q.height() * 0.12), vec2(q.width() * 0.5 + 420.0 * s, q.height() * 0.5 + 560.0 * s));
         let n = m.vertices.len() as u32;
         let warm = |a: u8| Color32::from_rgba_unmultiplied(255, 246, 222, a);
-        m.vertices.push(Vertex { pos: cx, uv: WHITE_UV, color: warm(120) });
+        m.vertices.push(Vertex { pos: cx, uv: WHITE_UV, color: warm(tone.lamp()) });
         let turns = 40u32;
-        for (k, a) in [(0.55f32, 74u8), (1.0, 0)] {
+        for (k, a) in [(0.55f32, (f32::from(tone.lamp()) * 0.62) as u8), (1.0, 0)] {
             for i in 0..turns {
                 let t = i as f32 / turns as f32 * std::f32::consts::TAU;
                 m.vertices.push(Vertex { pos: cx + vec2(t.cos() * half.x, t.sin() * half.y) * k, uv: WHITE_UV, color: warm(a) });
@@ -462,10 +561,63 @@ pub(crate) fn scene(app: &mut RustGisApp, p: &egui::Painter, view: Rect) {
             m.indices.extend([n, a, b, a, b, a + turns, b, a + turns, b + turns]);
         }
     }
-    let wall = Rect::from_two_pos(r.at(a, HIGH, 0.0), r.at(b, 0.0, 0.0));
+    let wall = Rect::from_two_pos(r.at(a, high, 0.0), r.at(b, 0.0, 0.0));
     p.with_clip_rect(view.intersect(wall)).add(Shape::mesh(m));
+    lamps(app, &p, &r, li, page, s, view);
     // Its foot.
     p.line_segment([r.at(a, 0.0, 0.0), r.at(b, 0.0, 0.0)], Stroke::new((26.0 * s).max(1.0), c(0x4A, 0x5A, 0x61)));
+}
+
+/// A panel of light in the ceiling: its frame lit, soft round it. `[x0, z0, x1, z1]`, mm.
+fn panel(p: &egui::Painter, r: &Room, [x0, z0, x1, z1]: [f32; 4]) {
+    let ring = |by: f32| [(x0 - by, z0 - by), (x1 + by, z0 - by), (x1 + by, z1 + by), (x0 - by, z1 + by)].map(|(x, z)| r.at(x, r.high, z));
+    let mut m = Mesh::default();
+    let mut band = |a: [Pos2; 4], b: [Pos2; 4], from: u8, to: u8| {
+        let (from, to) = (Color32::from_white_alpha(from), Color32::from_white_alpha(to));
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            quad(&mut m, [a[i], a[j], b[j], b[i]], [from, from, to, to]);
+        }
+    };
+    band(ring(-330.0), ring(-40.0), 0, 70);
+    band(ring(330.0), ring(40.0), 0, 70);
+    band(ring(-40.0), ring(40.0), 245, 245);
+    p.add(Shape::mesh(m));
+}
+
+/// Spots on a track in the ceiling, one or two to a page, each lighting it.
+fn lamps(app: &RustGisApp, p: &egui::Painter, r: &Room, li: usize, page: Rect, s: f32, view: Rect) {
+    let out = 760.0;
+    // Too near the wall to see them.
+    if r.far < out * 2.2 {
+        return;
+    }
+    let k = r.far / (r.far - out) * s;
+    let metal = Color32::from_rgb(0x12, 0x1A, 0x1F);
+    let all = row(app, li, page, s);
+    let mm = |x: f32| (x - page.center().x) / s;
+    let (from, to) = all.iter().fold((f32::MAX, f32::MIN), |(a, b), (_, q)| (a.min(mm(q.center().x)), b.max(mm(q.center().x))));
+    p.line_segment([r.at(from - 700.0, r.high - 20.0, out), r.at(to + 700.0, r.high - 20.0, out)], Stroke::new((36.0 * k).max(1.0), metal));
+    for (_, q) in all.into_iter().filter(|(_, q)| q.expand(900.0 * s).intersects(view)) {
+        let (mid, wide) = (mm(q.center().x), q.width() / s);
+        let at: &[f32] = if wide > 1300.0 { &[-0.25, 0.25] } else { &[0.0] };
+        for f in at {
+            let x = mid + f * wide;
+            let head = r.at(x, r.high - 170.0, out);
+            // Its beam to the page.
+            let half = wide / at.len() as f32 * 0.5 + 130.0;
+            let end = |dx: f32| pos2(page.center().x + (x + dx) * s, q.top() + q.height() * 0.3);
+            let (lit, none) = (Color32::from_rgba_unmultiplied(255, 246, 222, 46), Color32::TRANSPARENT);
+            let mut m = Mesh::default();
+            let w = 34.0 * k;
+            quad(&mut m, [head - vec2(w, 0.0), head + vec2(w, 0.0), end(half), end(-half)], [lit, lit, none, none]);
+            p.add(Shape::mesh(m));
+            p.line_segment([r.at(x, r.high - 20.0, out), head], Stroke::new((26.0 * k).max(1.0), metal));
+            let can = Rect::from_center_size(head - vec2(0.0, 40.0 * k), vec2(96.0, 130.0) * k);
+            p.rect_filled(can, 14.0 * k, metal);
+            p.add(Shape::ellipse_filled(pos2(head.x, can.bottom()), vec2(44.0, 15.0) * k, Color32::from_rgb(0xFF, 0xF4, 0xD6)));
+        }
+    }
 }
 
 /// A page's shadow on the wall and its frame.
@@ -525,7 +677,7 @@ pub(super) fn behind(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, p
     if !app.command_room.on {
         scene(app, &p, area);
     }
-    let frame = app.layout.wall.frame;
+    let (frame, ink) = (app.layout.wall.frame, app.layout.wall.tone.ink());
     let mut drew = false;
     for (k, q) in row(app, li, page, s) {
         if !q.expand(160.0 * s).intersects(area) {
@@ -547,25 +699,25 @@ pub(super) fn behind(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, p
         if q.width() > 60.0
             && let Some(l) = app.session.project.layouts.get(k)
         {
-            let mut job = egui::text::LayoutJob::simple(l.name.clone(), semibold(high), INK, f32::INFINITY);
-            job.append("\n", 0.0, egui::TextFormat::simple(regular(high), INK));
-            job.append(&said_size(l), 0.0, egui::TextFormat::simple(regular(high * 0.92), INK));
+            let mut job = egui::text::LayoutJob::simple(l.name.clone(), semibold(high), ink, f32::INFINITY);
+            job.append("\n", 0.0, egui::TextFormat::simple(regular(high), ink));
+            job.append(&said_size(l), 0.0, egui::TextFormat::simple(regular(high * 0.92), ink));
             job.wrap = egui::text::TextWrapping { max_width: q.width().max(120.0), max_rows: 2, ..Default::default() };
             job.halign = egui::Align::Center;
             let g = p.layout_job(job);
-            p.galley(pos2(q.center().x, q.bottom() + 40.0 * s + 4.0), g, INK);
+            p.galley(pos2(q.center().x, q.bottom() + 40.0 * s + 4.0), g, ink);
         }
     }
     let Some(layout) = app.session.project.layouts.get(li) else { return };
     if app.layout.wall.person {
         let r = Room::of(app, li, area, page, s);
-        staff(&p, &r, -(layout.width as f32) / 2.0 - 330.0);
-        person(&p, &r, layout.width as f32 / 2.0 + 500.0);
+        staff(&p, &r, ink, -(layout.width as f32) / 2.0 - 330.0);
+        person(&p, &r, ink, layout.width as f32 / 2.0 + 500.0);
     }
 }
 
 /// A measuring staff of 2 m on the wall.
-fn staff(p: &egui::Painter, r: &Room, x: f32) {
+fn staff(p: &egui::Painter, r: &Room, ink: Color32, x: f32) {
     let s = r.s;
     let at = |dx: f32, up: f32| r.at(x + dx, up, 0.0);
     p.rect_filled(Rect::from_two_pos(at(-22.0, 2000.0), at(22.0, 0.0)), 1.0, Color32::from_rgb(0xF4, 0xF1, 0xE6));
@@ -577,13 +729,13 @@ fn staff(p: &egui::Painter, r: &Room, x: f32) {
     }
     for (up, said) in [(1000.0, "1 m"), (2000.0, "2 m")] {
         if s * 100.0 > 6.0 {
-            p.text(at(-34.0, up), Align2::RIGHT_CENTER, said, regular((60.0 * s).clamp(9.0, 14.0)), INK);
+            p.text(at(-34.0, up), Align2::RIGHT_CENTER, said, regular((60.0 * s).clamp(9.0, 14.0)), ink);
         }
     }
 }
 
 /// Someone 1.65 m tall, before the wall.
-fn person(p: &egui::Painter, r: &Room, x: f32) {
+fn person(p: &egui::Painter, r: &Room, ink: Color32, x: f32) {
     let out = 350.0;
     if r.far < out * 2.6 {
         return;
@@ -618,7 +770,7 @@ fn person(p: &egui::Painter, r: &Room, x: f32) {
     poly(&[(-40.0, 1450.0), (40.0, 1450.0), (62.0, 1372.0), (124.0, 1350.0), (-124.0, 1350.0), (-62.0, 1372.0)]);
     p.add(Shape::ellipse_filled(at(0.0, 1536.0), vec2(76.0, 112.0) * k, paint));
     if k * 100.0 > 7.0 {
-        p.text(at(0.0, 1680.0), Align2::CENTER_BOTTOM, "1.65 m", regular((60.0 * k).clamp(9.0, 14.0)), INK);
+        p.text(at(0.0, 1680.0), Align2::CENTER_BOTTOM, "1.65 m", regular((60.0 * k).clamp(9.0, 14.0)), ink);
     }
 }
 
@@ -864,7 +1016,7 @@ fn table(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usi
 }
 
 /// The paper's sizes and what to see, over the page.
-fn keys(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usize, s: f32) {
+fn keys(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usize) {
     let t = Tokens::get(ui.ctx());
     let bar = Id::unique("gallery_keys_width");
     let wide = ui.data(|d| d.get_temp::<f32>(bar)).unwrap_or(620.0).min(area.width() - 20.0);
@@ -897,6 +1049,7 @@ fn keys(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usiz
             give = Some(json!({"page": id, "orientation": if turned { "landscape" } else { "portrait" }, "scaleItems": true}));
         }
     }
+    custom(app, &mut c, layout, now.is_none(), &mut give);
     if c.add(egui::Button::new(small("⟲"))).on_hover_text(tl!("Turn the paper")).clicked() {
         give = Some(json!({"orientation": if turned { "portrait" } else { "landscape" }, "scaleItems": true}));
     }
@@ -921,29 +1074,128 @@ fn keys(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usiz
     })
     .response
     .on_hover_text(tl!("The frame it hangs in (not printed)"));
+    c.menu_button(small(tl!("Wall")), |ui| {
+        for (w, name) in Tone::ALL {
+            if crate::widgets::selectable_menu_row(ui, "", tl!(name), app.layout.wall.tone == w).clicked() {
+                app.layout.wall.tone = w;
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text(tl!("The wall's color"));
+    if c.add(egui::Button::new(small(tl!("Photo")))).on_hover_text(tl!("Saves a picture of the wall as you see it")).clicked() {
+        app.layout.choose(Vec::new());
+        app.layout.wall.photo = Photo::Asked;
+        ui.ctx().request_repaint();
+    }
     let took = c.cursor().left() - start;
     if (took - wide).abs() > 1.0 {
         ui.data_mut(|d| d.insert_temp(bar, took));
         ui.ctx().request_repaint();
     }
-    if let Some(mut p) = give {
-        p["layout"] = json!(li);
-        if let Err(e) = app.run_by_user("layout.page", p) {
-            app.session.notify(e, true);
-        }
-        // One stands where one stood: the paper grows on the wall.
-        if let Some(l) = app.session.project.layouts.get(li) {
-            app.layout.zoom = s / fit(area, l);
-            let up = (hang(layout) - hang(l)) * s;
-            app.layout.pan.y += up;
-        }
+    if let Some(p) = give {
+        resize(app, li, p);
         ui.ctx().request_repaint();
+    }
+}
+
+/// Gives page `li` another size or turns it (`layout.page`), with what is on it unless that is
+/// kept as it is. On the wall one stands where one stood: the paper grows there.
+pub(crate) fn resize(app: &mut RustGisApp, li: usize, mut p: Value) {
+    let was = app.session.project.layouts.get(li).map(hang);
+    p["layout"] = json!(li);
+    p["scaleItems"] = json!(!app.layout.keep_items);
+    if let Err(e) = app.run_by_user("layout.page", p) {
+        app.session.notify(e, true);
+        return;
+    }
+    if app.layout.wall.on
+        && let (Some((_, s)), Some(area), Some(was)) = (app.layout.wall.at, app.layout.view_area, was)
+        && let Some(l) = app.session.project.layouts.get(li)
+    {
+        app.layout.zoom = s / fit(area, l);
+        app.layout.pan.y += (was - hang(l)) * s;
+    }
+}
+
+/// The menu for a paper of any size.
+fn custom(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, on: bool, give: &mut Option<Value>) {
+    let text = egui::RichText::new(tl!("Custom")).font(regular(11.5));
+    let resp = ui.selectable_label(on, text).on_hover_text(tl!("A paper of any size"));
+    if resp.clicked() {
+        (app.layout.wall.custom.0, app.layout.wall.custom.1) = (layout.width, layout.height);
+    }
+    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_width(250.0);
+        let w = &mut app.layout.wall.custom;
+        ui.horizontal(|ui| {
+            let (_, one, places) = UNITS[w.2.min(2)];
+            for (tag, v) in [("W ", &mut w.0), ("H ", &mut w.1)] {
+                let mut shown = *v / one;
+                let field = egui::DragValue::new(&mut shown).prefix(tag).range(10.0 / one..=5000.0 / one).speed(1.0).max_decimals(places);
+                if ui.add(field).changed() {
+                    *v = shown * one;
+                }
+            }
+            for (i, (name, ..)) in UNITS.iter().enumerate() {
+                ui.selectable_value(&mut w.2, i, *name);
+            }
+        });
+        if ui.button(tl!("Use This Size")).clicked() {
+            *give = Some(json!({"width": w.0, "height": w.1}));
+            ui.close();
+        }
+        ui.separator();
+        for (name, w, h) in PAPERS {
+            if crate::widgets::menu_row(ui, "", tl!(name), "", true).clicked() {
+                *give = Some(json!({"width": w, "height": h}));
+                ui.close();
+            }
+        }
+    });
+}
+
+/// A photo of the wall on its way. True on the frame it is taken: the room alone.
+fn photo(app: &mut RustGisApp, ui: &Ui, area: Rect) -> bool {
+    match std::mem::take(&mut app.layout.wall.photo) {
+        Photo::None => false,
+        Photo::Asked => {
+            let (here, ctx) = (Picture::default(), ui.ctx().clone());
+            let there = std::sync::Arc::clone(&here);
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |image| {
+                if let Ok(mut to) = there.lock() {
+                    *to = Some(image);
+                }
+                ctx.request_repaint();
+            })));
+            app.layout.wall.photo = Photo::Taken(here, area, ui.ctx().pixels_per_point());
+            true
+        }
+        Photo::Taken(here, area, ppp) => {
+            let image = here.lock().ok().and_then(|mut i| i.take());
+            let Some(image) = image else {
+                app.layout.wall.photo = Photo::Taken(here, area, ppp);
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+                return false;
+            };
+            let name = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).map_or("Layout", |l| l.title());
+            let name = format!("{name} on the wall.png");
+            match crate::relayshot::crop_png(&image, area, ppp) {
+                Some(png) => crate::document::save(app, &name, "png", tl!("Photo"), png),
+                None => app.session.notify(tl!("The photo couldn't be taken: try again"), true),
+            }
+            false
+        }
     }
 }
 
 /// Before the page: how it reads from here, the table, the kinds round it, the keys, and what is
 /// in the hand.
 pub(super) fn before(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usize, page: Rect, s: f32) {
+    if photo(app, ui, area) {
+        return;
+    }
     let far = distance(area, s);
     let mut said = format!(
         "{}. {}",
@@ -993,7 +1245,7 @@ pub(super) fn before(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Lay
     let bg = Rect::from_min_size(pos2(area.center().x - g.size().x / 2.0 - 9.0, area.bottom() - TABLE - 22.0), g.size() + vec2(18.0, 6.0));
     p.rect_filled(bg, CornerRadius::same(9), t.ribbon.gamma_multiply(0.9));
     p.galley(bg.min + vec2(9.0, 3.0), g, t.text);
-    keys(app, ui, area, layout, li, s);
+    keys(app, ui, area, layout, li);
     // What is in the hand, as large as it will be.
     let Some(c) = app.layout.wall.carry.clone() else { return };
     let (at, up) = ui.input(|i| (i.pointer.latest_pos(), !i.pointer.primary_down()));
@@ -1103,6 +1355,49 @@ mod tests {
         h.state_mut().run("ui.layoutGallery", json!({})).unwrap();
         h.run_steps(5);
         assert!(!h.state().layout.wall.on);
+    }
+
+    /// A page given its size in the pane takes its items along, and items left in a corner of a
+    /// larger one are made to fill it. Pictures of the room from afar, on another wall.
+    #[test]
+    fn a_page_of_any_size_holds_its_items() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.qgis_layout = true;
+        app.run("khgis.autoLayout", json!({"lang": "en"})).unwrap();
+        app.run("layout.page", json!({"page": "a4", "orientation": "landscape"})).unwrap();
+        app.run("ui.layoutGallery", json!({"on": true})).unwrap();
+        let mut h = gallery(app);
+        h.run_steps(140);
+        let wide = |h: &egui_kittest::Harness<'static, RustGisApp>| {
+            let l = &h.state().session.project.layouts[0];
+            l.elements.iter().map(|e| e.x + e.w).fold(0.0, f64::max) / l.width
+        };
+        let was = wide(&h);
+        // As the user had it: the paper alone.
+        h.state_mut().layout.keep_items = true;
+        resize(h.state_mut(), 0, json!({"page": "a0", "orientation": "landscape"}));
+        assert!((wide(&h) - was / 4.0).abs() < 0.01);
+        h.state_mut().run("layout.page", json!({"fitItems": true})).unwrap();
+        assert!(wide(&h) > 0.9, "{}", wide(&h));
+        h.state_mut().layout.keep_items = false;
+        resize(h.state_mut(), 0, json!({"width": 850.0, "height": 2000.0}));
+        let l = &h.state().session.project.layouts[0];
+        assert_eq!((l.width, l.height), (850.0, 2000.0));
+        assert!(l.elements.iter().all(|e| e.x > -1.0 && e.x + e.w < 851.0));
+        h.state_mut().layout.wall.walk = Some(Walk::Room);
+        h.run_steps(140);
+        shot(&mut h, "wall-banner");
+        resize(h.state_mut(), 0, json!({"page": "a0", "orientation": "landscape"}));
+        h.state_mut().layout.wall.tone = Tone::Green;
+        h.state_mut().layout.wall.frame = Frame::Wood;
+        h.state_mut().layout.wall.walk = None;
+        h.state_mut().layout.zoom *= 0.42;
+        h.state_mut().layout.pan = vec2(120.0, 0.0);
+        h.run_steps(8);
+        shot(&mut h, "wall-far");
+        // The banner and back: still as large as the sheet holds, and nothing cut off.
+        assert!(wide(&h) > 0.9);
+        assert!(h.state().session.notices.iter().all(|n| !n.text.contains("cut off")));
     }
 
     /// What is read from 1 m is about 19 points.

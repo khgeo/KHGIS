@@ -520,7 +520,7 @@ pub(super) mod tests {
     /// and on a figure.
     #[test]
     fn the_reference_box_hints_the_default() {
-        let with = "Projection: {projection}\nDatum: {datum} · Graticule: {grid}";
+        let with = "Projection: {projection}\nDatum: {datum}, Graticule: {grid}";
         let without = "Projection: {projection}\nDatum: {datum}";
         for (step, size) in [(Step::Sources, "a4"), (Step::Reference, "figure-1col")] {
             let mut h = at(step, |d| d.size = size.into());
@@ -540,11 +540,11 @@ pub(super) mod tests {
     #[test]
     fn create_draws_the_default_reference() {
         let sheet = "Projection: Web Mercator\nDatum: WGS 84";
-        let figure = "Projection: Web Mercator · Datum: WGS 84";
+        let figure = "Projection: Web Mercator, Datum: WGS 84";
         for (size, graticule, want) in [
-            ("a4", true, format!("{sheet} · Graticule: 30°")),
+            ("a4", true, format!("{sheet}, Graticule: 30°")),
             ("a4", false, sheet.to_string()),
-            ("figure-1col", true, format!("{figure} · Graticule: 30°")),
+            ("figure-1col", true, format!("{figure}, Graticule: 30°")),
             ("figure-1col", false, figure.to_string()),
         ] {
             let mut h = at(Step::Review, |d| (d.size, d.elements.frame_grid) = (size.into(), graticule));

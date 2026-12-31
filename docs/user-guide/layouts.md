@@ -1066,8 +1066,11 @@ is edited there as it is flat.
   outlines of A5 to A0 round it. **Room** steps back to see it all, **Page** (or a double click)
   walks up to it.
 - **A5 to A0** change the paper with everything on it: items, texts and lines grow or shrink with it,
-  and each map shows the same ground (`layout.page` with `scaleItems`). ⟲ turns the paper; what is on
-  it then keeps its shape, in the middle.
+  and each map shows the same ground (`layout.page` with `scaleItems`). **Custom** takes any size up to
+  5 m in mm, cm or inches, with posters and banners ready to pick. ⟲ turns the paper. On a paper of
+  another shape the items keep theirs, as large as it holds.
+- The page's own settings in the pane do the same while **Items grow with the page** is on. **Fit Items
+  to Page** (`layout.page` with `fitItems`) makes items left small in a corner fill it.
 - **Reading** outlines the texts too small to read from where you stand (capitals under 16 minutes of
   arc: about 19 points at 1 m, 56 at 3 m).
 - **On the table** stand the items to add. A click adds one where its kind goes; a drag puts it where
@@ -1075,7 +1078,8 @@ is edited there as it is flat.
   they come as large as the paper asks for. A border goes round the item it is let go on.
 - **Every page of the project** hangs in the row, each with its name and size: click one to walk to
   it. **Frame** picks what they hang in: black, wood, white, rods on a string, or nothing. The frame
-  isn't printed.
+  isn't printed. **Wall** picks the wall's color, and **Photo** saves a picture of the wall as you see
+  it, without the table and the keys.
 
 ## Frames and scale bars with a style
 

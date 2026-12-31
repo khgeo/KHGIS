@@ -66,7 +66,7 @@ pub const PUBLICATION_HEADINGS: [&str; 2] = ["Sources", "Cartographic reference"
 /// The cartographic reference's lines when `"reference"` isn't given, with a graticule or without
 /// one (`{projection}`, `{datum}` and `{grid}` are filled with the sheet's).
 pub fn publication_default_reference(graticule: bool) -> [&'static str; 2] {
-    ["Projection: {projection}", if graticule { "Datum: {datum} · Graticule: {grid}" } else { "Datum: {datum}" }]
+    ["Projection: {projection}", if graticule { "Datum: {datum}, Graticule: {grid}" } else { "Datum: {datum}" }]
 }
 
 /// The most texts a publication layout takes in one list, such as its sources.

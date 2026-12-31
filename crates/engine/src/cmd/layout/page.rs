@@ -16,6 +16,9 @@ pub(in crate::cmd::layout) fn page(s: &mut Session, p: &Value) -> CmdResult {
     }
     l.width = w;
     l.height = h;
+    if b(p, "fitItems") == Some(true) && !l.fit_items() {
+        return Err("the page has nothing on it to fit".into());
+    }
     if let Some(comma) = comma {
         l.decimal_comma = comma;
     }

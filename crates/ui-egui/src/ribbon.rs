@@ -3709,9 +3709,10 @@ fn layout_groups(app: &mut RustGisApp, ui: &mut Ui) {
                 let (pw, ph) = if landscape { (h.max(*w), h.min(*w)) } else { (*w, *h) };
                 let on = (layout.width - pw).abs() < 0.5 && (layout.height - ph).abs() < 0.5;
                 if ui.radio(on, page_label(label, *w, *h)).clicked() {
-                    let _ = app.run(
-                        "layout.page",
-                        json!({"layout": li, "page": id, "orientation": if landscape { "landscape" } else { "portrait" }}),
+                    crate::layoutview::wall::resize(
+                        app,
+                        li,
+                        json!({"page": id, "orientation": if landscape { "landscape" } else { "portrait" }}),
                     );
                     ui.close();
                 }
@@ -3719,7 +3720,7 @@ fn layout_groups(app: &mut RustGisApp, ui: &mut Ui) {
             ui.separator();
             for o in ["Portrait", "Landscape"] {
                 if ui.button(tl!(o)).clicked() {
-                    let _ = app.run("layout.page", json!({"layout": li, "orientation": o.to_lowercase()}));
+                    crate::layoutview::wall::resize(app, li, json!({"orientation": o.to_lowercase()}));
                     ui.close();
                 }
             }

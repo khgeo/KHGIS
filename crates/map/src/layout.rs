@@ -561,11 +561,37 @@ impl Layout {
 
     /// Takes a paper of `width` × `height` mm with everything on it as much larger or smaller:
     /// places, sizes, texts and lines, each map frame showing the ground it showed. On a paper of
-    /// another shape the items keep theirs, in the middle of the room there is.
+    /// another shape the items keep theirs, as large as it holds ([`Layout::fit_items`]).
     pub fn grow_to(&mut self, width: f64, height: f64) {
         let (w0, h0) = (self.width.max(1e-6), self.height.max(1e-6));
         let k = (width / w0).min(height / h0);
-        let (dx, dy) = ((width - w0 * k) / 2.0, (height - h0 * k) / 2.0);
+        self.scale_items(k, (width - w0 * k) / 2.0, (height - h0 * k) / 2.0);
+        (self.width, self.height) = (width, height);
+        // Another shape: as large as it holds, or a page made a banner and then a sheet again would
+        // leave them small.
+        if ((width / w0) / (height / h0) - 1.0).abs() > 0.02 {
+            self.fit_items();
+        }
+    }
+
+    /// Makes everything on the page as large as it holds, a margin of 3.5 % of its shorter side
+    /// round it: for items left small in a corner of a paper made larger. False with nothing on it.
+    pub fn fit_items(&mut self) -> bool {
+        let mut seen = self.elements.iter().filter(|e| e.visible && e.w > 0.0 && e.h > 0.0);
+        let Some(e) = seen.next() else { return false };
+        let of = |e: &Element| (e.x, e.y, e.x + e.w, e.y + e.h);
+        let (x0, y0, x1, y1) = seen.map(of).fold(of(e), |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+        let m = self.width.min(self.height) * 0.035;
+        let k = ((self.width - 2.0 * m) / (x1 - x0)).min((self.height - 2.0 * m) / (y1 - y0));
+        if !k.is_finite() || k <= 0.0 {
+            return false;
+        }
+        self.scale_items(k, (self.width - (x0 + x1) * k) / 2.0, (self.height - (y0 + y1) * k) / 2.0);
+        true
+    }
+
+    /// Every item and guide `k` times as large, then moved by (`dx`, `dy`) mm.
+    fn scale_items(&mut self, k: f64, dx: f64, dy: f64) {
         let text = |v: &mut f64| *v = layout_text_in_range(*v * k, *v);
         for e in &mut self.elements {
             (e.x, e.y, e.w, e.h) = (e.x * k + dx, e.y * k + dy, e.w * k, e.h * k);
@@ -590,9 +616,10 @@ impl Layout {
                     *size = (*size * k).clamp(*crate::graphics::FONT_SIZE.start(), *crate::graphics::FONT_SIZE.end());
                     *letter_spacing = (*letter_spacing * k).clamp(MIN_LETTER_SPACING, MAX_LETTER_SPACING);
                 }
-                ElementKind::ScaleBar { text_size, .. } | ElementKind::Legend { text_size, .. } | ElementKind::Table { text_size, .. } => {
-                    text(text_size);
-                }
+                // A bar's end label may stand out of its box at the default size only: a larger one's
+                // grows a little less than its box, to stay in it.
+                ElementKind::ScaleBar { text_size, .. } => *text_size = layout_text_in_range(*text_size * k.powf(0.8), *text_size),
+                ElementKind::Legend { text_size, .. } | ElementKind::Table { text_size, .. } => text(text_size),
                 ElementKind::Cells(c) => text(&mut c.text_size),
                 ElementKind::Rectangle { width, radius, .. } => {
                     *width *= k;
@@ -605,7 +632,6 @@ impl Layout {
         }
         self.guides.x.iter_mut().for_each(|x| *x = *x * k + dx);
         self.guides.y.iter_mut().for_each(|y| *y = *y * k + dy);
-        (self.width, self.height) = (width, height);
     }
 
     /// Moves element `id` in the drawing order: over every other, one place up, one down, or
