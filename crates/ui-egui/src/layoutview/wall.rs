@@ -141,8 +141,9 @@ enum Photo {
     None,
     /// The next frame, without what isn't in the room.
     Asked,
-    /// Until the window's picture comes; the view in it, points, and pixels in one.
-    Taken(Picture, Rect, f32),
+    /// Until the window's picture comes (the browser takes it a frame later); the view in it, points,
+    /// pixels in one, and when it was asked for.
+    Taken(Picture, Rect, f32, f64),
 }
 
 /// An item in the hand: what to add, how large (mm), and its picture.
@@ -198,6 +199,11 @@ impl Default for Wall {
 }
 
 impl LayoutView {
+    /// A photo of the wall is being taken: nothing is over it but what hangs there.
+    pub(super) fn posing(&self) -> bool {
+        !matches!(self.wall.photo, Photo::None)
+    }
+
     /// The least zoom: from across the room, on the wall.
     pub(super) fn least(&self) -> f32 {
         if self.wall.on { 0.015 } else { 0.2 }
@@ -1178,7 +1184,7 @@ pub(crate) fn crop_png(image: &egui::ColorImage, rect: Rect, pixels_per_point: f
     Some(out)
 }
 
-/// A photo of the wall on its way. True on the frame it is taken: the room alone.
+/// A photo of the wall on its way. True while it is taken: the room alone.
 fn photo(app: &mut RustGisApp, ui: &Ui, area: Rect) -> bool {
     match std::mem::take(&mut app.layout.wall.photo) {
         Photo::None => false,
@@ -1191,15 +1197,20 @@ fn photo(app: &mut RustGisApp, ui: &Ui, area: Rect) -> bool {
                 }
                 ctx.request_repaint();
             })));
-            app.layout.wall.photo = Photo::Taken(here, area, ui.ctx().pixels_per_point());
+            app.layout.wall.photo = Photo::Taken(here, area, ui.ctx().pixels_per_point(), ui.input(|i| i.time));
             true
         }
-        Photo::Taken(here, area, ppp) => {
+        Photo::Taken(here, area, ppp, since) => {
             let image = here.lock().ok().and_then(|mut i| i.take());
             let Some(image) = image else {
-                app.layout.wall.photo = Photo::Taken(here, area, ppp);
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
-                return false;
+                // Bare until then; not for ever, where no picture comes.
+                if ui.input(|i| i.time) - since > 4.0 {
+                    app.session.notify(tl!("The photo couldn't be taken: try again"), true);
+                    return false;
+                }
+                app.layout.wall.photo = Photo::Taken(here, area, ppp, since);
+                ui.ctx().request_repaint();
+                return true;
             };
             let name = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).map_or("Layout", |l| l.title());
             let name = format!("{name} on the wall.png");
@@ -1420,6 +1431,29 @@ mod tests {
         // The banner and back: still as large as the sheet holds, and nothing cut off.
         assert!(wide(&h) > 0.9);
         assert!(h.state().session.notices.iter().all(|n| !n.text.contains("cut off")));
+    }
+
+    /// The room stays bare until its picture comes, which in the browser is a frame or more later.
+    #[test]
+    fn the_photo_has_the_room_alone() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.qgis_layout = true;
+        app.run("layout.new", json!({"name": "Countries"})).unwrap();
+        app.run("ui.layoutGallery", json!({"on": true})).unwrap();
+        let mut h = gallery(app);
+        h.run_steps(140);
+        assert!(h.query_by_label("Photo").is_some());
+        // (The harness hands a picture over at once: one that is late, as the browser's.)
+        let (late, now) = (Picture::default(), h.ctx.input(|i| i.time));
+        let view = h.state().layout.view_area.unwrap();
+        h.state_mut().layout.wall.photo = Photo::Taken(std::sync::Arc::clone(&late), view, 1.0, now);
+        h.run_steps(3);
+        assert!(h.state().layout.posing());
+        assert!(h.query_by_label("Photo").is_none(), "no keys in it");
+        *late.lock().unwrap() = Some(std::sync::Arc::new(egui::ColorImage::filled([1470, 800], Color32::RED)));
+        h.state_mut().services.download = Some(Box::new(|_, _| Ok(())));
+        h.run_steps(3);
+        assert!(!h.state().layout.posing() && h.query_by_label("Photo").is_some());
     }
 
     /// What is read from 1 m is about 19 points.

@@ -930,7 +930,9 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     };
     if hung {
         wall::before(app, ui, area, &layout, li, page, s);
-        pages::pill(app, ui, area, li, &t);
+        if !app.layout.posing() {
+            pages::pill(app, ui, area, li, &t);
+        }
         return;
     }
     // Status: page size, zoom and hint.
