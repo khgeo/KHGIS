@@ -26,7 +26,7 @@ jobs:
     # Only this repository publishes; forks of the fork build nothing.
     if: github.repository == 'khgeo/KHGIS'
     runs-on: ubuntu-latest
-    # About 18 minutes with the cache below; from nothing, when GitHub has dropped it, over 45.
+    # About 18 minutes; more where the last step, the whole program's optimisation, takes to swap.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +47,18 @@ jobs:
           # What a run that failed had compiled is kept for the next.
           cache-on-failure: true
 
+      - name: Room for the whole program's optimisation
+        # One codegen unit with fat LTO outgrew the runner's 16 GB (it was lost, with no error).
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo fallocate -l 24G /swap-khgis
+          sudo chmod 600 /swap-khgis
+          sudo mkswap /swap-khgis
+          sudo swapon /swap-khgis
+          free -h
+          df -h /
+
       - name: Build the web app
         run: |
           set -euo pipefail
@@ -55,6 +67,9 @@ jobs:
           echo "f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b  $RUNNER_TEMP/trunk.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/bin" && tar xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$RUNNER_TEMP/bin" trunk
           export PATH="$RUNNER_TEMP/bin:$PATH"
+          # What memory it takes, once a minute, for when it outgrows this too.
+          (while sleep 60; do free -m | awk 'NR>1 {printf "%s %s MB  ", $1, $3} END {print ""}'; done) &
+          trap "kill $!" EXIT
           cd apps/rustgis-web
           # Served from the /KHGIS/ subpath. On a root domain this becomes --public-url /
           trunk build --release --public-url /KHGIS/
