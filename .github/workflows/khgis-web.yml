@@ -26,7 +26,8 @@ jobs:
     # Only this repository publishes; forks of the fork build nothing.
     if: github.repository == 'khgeo/KHGIS'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # About 18 minutes with the cache below; from nothing, when GitHub has dropped it, over 45.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +44,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: khgis-web
+          # What a run that failed had compiled is kept for the next.
+          cache-on-failure: true
 
       - name: Build the web app
         run: |
