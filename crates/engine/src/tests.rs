@@ -15050,8 +15050,10 @@ fn legend_notices_and_publications_are_as_before() {
             ElementKind::Legend { columns, .. } => Some(*columns),
             _ => None,
         }));
-        // As pinned but for the reference's comma, a middle dot then.
-        let said = format!("{r}\n{}\n", serde_json::to_string(layout).unwrap()).replace(", Graticule: ", " · Graticule: ");
+        // As pinned but for the commas in the reference, middle dots then.
+        let said = format!("{r}\n{}\n", serde_json::to_string(layout).unwrap())
+            .replace(", Graticule: ", " · Graticule: ")
+            .replace(", Datum: ", " · Datum: ");
         laid.push((format!("publication {p}"), fnv_bytes(said.as_bytes())));
     }
     // The sample's publications lay their legend in two columns (the default), one (a panel) and
