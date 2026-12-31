@@ -263,7 +263,9 @@ pub(super) fn pill(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, t: 
         (true, false) => 130.0,
         _ => 68.0,
     };
-    let r = Rect::from_min_size(pos2(area.max.x - w - 10.0, area.min.y + 24.0), vec2(w, 26.0));
+    // (Under the gallery's keys, where they reach it.)
+    let down = if app.layout.wall.on && area.width() < 900.0 { 44.0 } else { 24.0 };
+    let r = Rect::from_min_size(pos2(area.max.x - w - 10.0, area.min.y + down), vec2(w, 26.0));
     ui.painter_at(area).rect_filled(r, CornerRadius::same(13), t.ribbon.gamma_multiply(0.95));
     ui.painter_at(area).rect_stroke(r, CornerRadius::same(13), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let inner = egui::UiBuilder::new().max_rect(r.shrink2(vec2(8.0, 2.0))).id_salt("layout_pages_pill");

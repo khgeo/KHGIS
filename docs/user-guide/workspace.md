@@ -599,6 +599,8 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 **View › Command Room** (`ui.commandRoom`) puts the whole of KHGIS in a room at dusk, on a computer:
 the map lies on a table of light, and every tool works on it there as it does flat.
 
+![A house, trees and a road standing on a map that floats over the table](../assets/screenshots/room-house.jpg)
+
 - **On the wall**: Layers, Add Data, Styling, Toolbox and the other workspaces. A panel opens as a
   sheet of glass standing beside the table; its key closes it again. The ring shows the map's scale
   and which way is north.

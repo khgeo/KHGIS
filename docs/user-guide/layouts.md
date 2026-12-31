@@ -1061,6 +1061,8 @@ the wall of a room at its true size, on a computer. In the
 [Command Room](workspace.md#command-room) a layout hangs there from the start. Everything on the page
 is edited there as it is flat.
 
+![An A0 map in a wooden frame on the wall, beside a person, with north arrows to choose from](../assets/screenshots/gallery.jpg)
+
 - **How large it is**: zooming is walking up to the wall, and the line over the table says how far
   you stand. **Person** shows someone 1.65 m tall and a staff of 2 m beside the page; **Sizes** the
   outlines of A5 to A0 round it. **Room** steps back to see it all, **Page** (or a double click)

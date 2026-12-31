@@ -19,6 +19,8 @@ const NEAR: f32 = 140.0;
 /// The table's height in the view and the keys' over the page, points.
 const TABLE: f32 = 92.0;
 const KEYS: f32 = 42.0;
+/// The narrowest view that has room for all the keys in a row, points.
+pub(super) const ALL_KEYS: f32 = 680.0;
 /// How far one sees up and down, as the half height at a distance of 1.
 const VIEW: f32 = 0.577;
 /// The smallest capitals read from a distance of 1: 16 minutes of arc, of a letter's em.
@@ -1060,6 +1062,25 @@ fn keys(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usiz
         give = Some(json!({"orientation": if turned { "portrait" } else { "landscape" }, "scaleItems": true}));
     }
     c.separator();
+    if area.width() < ALL_KEYS {
+        c.menu_button(small(tl!("View")), |ui| view_keys(app, ui));
+    } else {
+        view_keys(app, &mut c);
+    }
+    let took = c.cursor().left() - start;
+    if (took - wide).abs() > 1.0 {
+        ui.data_mut(|d| d.insert_temp(bar, took));
+        ui.ctx().request_repaint();
+    }
+    if let Some(p) = give {
+        resize(app, li, p);
+        ui.ctx().request_repaint();
+    }
+}
+
+/// What is seen on the wall and round the page: in the row, or in a menu where that is too narrow.
+fn view_keys(app: &mut RustGisApp, c: &mut Ui) {
+    let small = |v: &str| egui::RichText::new(v).font(regular(11.5));
     let w = &mut app.layout.wall;
     for (on, name, tip) in [
         (&mut w.sizes, tl!("Sizes"), tl!("Outlines of A5 to A0 round the page")),
@@ -1093,16 +1114,7 @@ fn keys(app: &mut RustGisApp, ui: &mut Ui, area: Rect, layout: &Layout, li: usiz
     if c.add(egui::Button::new(small(tl!("Photo")))).on_hover_text(tl!("Saves a picture of the wall as you see it")).clicked() {
         app.layout.choose(Vec::new());
         app.layout.wall.photo = Photo::Asked;
-        ui.ctx().request_repaint();
-    }
-    let took = c.cursor().left() - start;
-    if (took - wide).abs() > 1.0 {
-        ui.data_mut(|d| d.insert_temp(bar, took));
-        ui.ctx().request_repaint();
-    }
-    if let Some(p) = give {
-        resize(app, li, p);
-        ui.ctx().request_repaint();
+        c.ctx().request_repaint();
     }
 }
 
@@ -1431,6 +1443,23 @@ mod tests {
         // The banner and back: still as large as the sheet holds, and nothing cut off.
         assert!(wide(&h) > 0.9);
         assert!(h.state().session.notices.iter().all(|n| !n.text.contains("cut off")));
+    }
+
+    /// Where the view is too narrow for a row of all the keys, the last of them are in a menu.
+    #[test]
+    fn narrow_views_keep_every_key() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.qgis_layout = true;
+        app.run("layout.new", json!({"name": "Countries"})).unwrap();
+        app.run("ui.layoutGallery", json!({"on": true})).unwrap();
+        let mut h = gallery(app);
+        h.set_size(vec2(1000.0, 800.0));
+        h.run_steps(140);
+        assert!(h.state().layout.view_area.unwrap().width() < ALL_KEYS);
+        assert!(h.query_by_label("Photo").is_none());
+        let bar = h.ctx.data(|d| d.get_temp::<f32>(Id::unique("gallery_keys_width"))).unwrap();
+        assert!(bar < h.state().layout.view_area.unwrap().width() - 20.0, "{bar}");
+        shot(&mut h, "wall-narrow");
     }
 
     /// The room stays bare until its picture comes, which in the browser is a frame or more later.

@@ -30,7 +30,7 @@
 One project file holds your maps, satellite imagery, tables, statistics, reports and even a whole atlas.
 KHGIS began as a GIS for Cambodia and now works for any place in the world.
 
-**Contents:** [Map and design](#map-and-design) | [Analyse and report](#analyse-and-report) |
+**Contents:** [Map and design](#map-and-design) | [Rooms](#a-room-for-your-maps) | [Analyse and report](#analyse-and-report) |
 [Remote sensing](#remote-sensing) | [Atlas](#an-atlas-made-with-khgis) | [Field work](#field-work) |
 [Cambodia](#cambodia-the-first-country-pack) | [Get KHGIS](#get-khgis)
 
@@ -58,6 +58,31 @@ OpenStreetMap and imagery for any country. Menus and panels are laid out as in Q
   <tr>
     <td width="50%"><img src="docs/assets/guide/en/layout.jpg" alt="A print layout of the world map with a title, legend, north arrow and scale bar"><br><sub><b>Print layout.</b> A page with its legend, scale bar and north arrow, ready to export.</sub></td>
     <td width="50%"><img src="docs/assets/screenshots/print-layout.jpg" alt="A geologic map poster of Cambodia with Khmer and English titles"><br><sub><b>Posters.</b> A geologic map with Khmer and English titles.</sub></td>
+  </tr>
+</table>
+
+## A room for your maps
+
+KHGIS also opens as a room. The map lies on a table of light, with the panels as sheets of glass beside it, and
+every tool works there as it does in the plain window. It is under **View**, in the browser and on a computer.
+
+<p align="center">
+  <img src="docs/assets/screenshots/room-house.jpg" alt="A Khmer wooden house, a villa, trees, a pond and a road standing on a map that floats over a table"><br>
+  <sub><b>Command Room.</b> 3D models stand up from the map, which can also float in the air.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/room-hills.jpg" alt="Cambodia and its neighbours on the table, with the mountains rising from it"><br><sub><b>Hills on the table.</b> Mountains rise from any map, higher than they are so that they show.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/layer-room.jpg" alt="A drone image and the buildings, roads and trees of a school on separate sheets of glass over a table"><br><sub><b>Layer Room.</b> The layers lifted apart as sheets of glass.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/gallery.jpg" alt="An A0 land cover map in a wooden frame on a wall beside a person 1.65 m tall, with north arrows to choose from"><br><sub><b>Gallery.</b> A layout on the wall at its true size, beside a person. Drag north arrows, scale bars and borders onto it.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/gallery-photo.jpg" alt="A framed A0 map of Cambodia under a spotlight on a gallery wall"><br><sub><b>A photo of the wall.</b> The framed map in its room, saved as a picture.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/room-crops.jpg" alt="NDVI of a rice field with its soil texture, acidity and nutrients in the Crop Monitor"><br><sub><b>Crop Monitor.</b> A field's NDVI, season, weather and soil.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/room-earth-engine.jpg" alt="A Random Forest land cover map of Phnom Penh beside its Earth Engine script and confusion matrix"><br><sub><b>Earth Engine Code.</b> A script, its map and its accuracy side by side.</sub></td>
   </tr>
 </table>
 
