@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Send to KHGIS</title>
+  <style>
+    :root { color-scheme: light dark }
+    body { font: 16px/1.6 system-ui, "Noto Sans Khmer", sans-serif; max-width: 36em; margin: 3em auto; padding: 0 1.2em }
+    a.button { display: inline-block; padding: .5em 1.1em; border-radius: 8px; background: #0b8fac; color: #fff; text-decoration: none; font-weight: 600; cursor: grab }
+    [lang=km] { opacity: .8; display: block }
+    li { margin: .6em 0 }
+  </style>
+</head>
+<!-- A bookmark that takes the script open in Google's Earth Engine Code Editor to KHGIS. It runs only
+     when clicked, reads the editor's text on that page, and puts it in the link it opens: the part
+     after # stays in the browser and is sent to no server. -->
+<body>
+  <h1>Send to KHGIS</h1>
+  <p><a class="button" id="b" href="#">Send to KHGIS</a></p>
+  <ol>
+    <li>Drag the button above to your bookmarks bar (Ctrl+Shift+B, or ⌘+Shift+B, shows the bar).
+      <span lang="km">អូសប៊ូតុងខាងលើទៅរបារចំណាំ (bookmarks bar) របស់កម្មវិធីរុករក។</span></li>
+    <li>Open any script or link in Google's Earth Engine Code Editor.
+      <span lang="km">បើកស្គ្រីប ឬតំណណាមួយក្នុង Code Editor របស់ Google Earth Engine។</span></li>
+    <li>If it has Imports, click the icon beside <b>Imports</b> so that their code shows.
+      <span lang="km">បើមាន Imports សូមចុចរូបតំណាងក្បែរពាក្យ Imports ដើម្បីបង្ហាញកូដរបស់វា។</span></li>
+    <li>Click <b>Send to KHGIS</b> in the bar. The script opens in KHGIS, ready to run.
+      <span lang="km">ចុច Send to KHGIS លើរបារចំណាំ។ ស្គ្រីបនឹងបើកក្នុង KHGIS រួចរាល់សម្រាប់ដំណើរការ។</span></li>
+  </ol>
+  <script>
+    function send(khgis) {
+      if (!/^code\.earthengine\.google\./.test(location.hostname)) return void alert("Open a script in Google's Earth Engine Code Editor first, then click Send to KHGIS there.");
+      /* Every element, those of the page's web components too. */
+      const all = [];
+      (function walk(root) {
+        for (const e of root.querySelectorAll("*")) { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); }
+      })(document);
+      const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+      const ace = all.filter((e) => e.env && e.env.editor && e.env.editor.getValue && area(e) > 0).sort((a, b) => area(b) - area(a));
+      const main = ace[0];
+      let code = main ? main.env.editor.getValue() : "";
+      /* The Imports' code, where the page shows it. */
+      const texts = ace.slice(1).map((e) => e.env.editor.getValue()).concat(
+        all.filter((e) => /^(TEXTAREA|PRE)$/.test(e.tagName) && area(e) > 0 && !(main && main.contains(e))).map((e) => e.value || e.textContent || ""));
+      for (const t of new Set(texts)) if (/^\s*(\/\*[^]*?\*\/\s*)?var\s[^]*\bee\./.test(t) && !code.includes(t.trim())) code = t.trim() + "\n\n" + code;
+      if (!code.trim()) return void alert("KHGIS found no script on this page. Copy the code and paste it in KHGIS, Earth Engine Code.");
+      const title = document.title.replace(/\s*[-|]?\s*(Google )?Earth Engine( Code Editor)?\s*$/i, "").trim();
+      const packed = new Blob([JSON.stringify({ n: title, c: code })]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      new Response(packed).arrayBuffer().then((b) => {
+        let s = "";
+        for (const x of new Uint8Array(b)) s += String.fromCharCode(x);
+        window.open(khgis + "#gee=" + btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), "_blank");
+      });
+    }
+    const button = document.getElementById("b");
+    button.href = "javascript:" + encodeURIComponent("(" + send + ")(" + JSON.stringify(new URL(".", location.href).href) + ")");
+    button.onclick = (e) => { e.preventDefault(); alert("Drag this button to your bookmarks bar, then click it on Google's Code Editor page."); };
+  </script>
+</body>
+</html>
