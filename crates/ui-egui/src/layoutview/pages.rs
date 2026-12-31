@@ -64,7 +64,7 @@ pub(super) fn split(app: &mut RustGisApp, ui: &Ui, li: usize) -> (Option<Rect>, 
     if let Some(l) = app.session.project.layouts.get(li) {
         app.layout.pages.last.insert(l.title().to_string(), l.instance_id());
     }
-    if pages_of(&app.session, li).len() < 2 || app.layout.pages.folded || app.touch.is_some() || area.width() < 420.0 {
+    if pages_of(&app.session, li).len() < 2 || app.layout.pages.folded || app.chrome.is_some() || area.width() < 420.0 {
         return (None, area);
     }
     let x = area.min.x + STRIP;
@@ -258,7 +258,7 @@ pub(super) fn pill(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, t: 
     let all = pages_of(&app.session, li);
     let at = all.iter().position(|i| *i == li).unwrap_or(0);
     let many = all.len() > 1;
-    let w = match (many, app.touch.is_none() && app.layout.pages.folded) {
+    let w = match (many, app.chrome.is_none() && app.layout.pages.folded) {
         (true, true) => 146.0,
         (true, false) => 130.0,
         _ => 68.0,
@@ -280,7 +280,7 @@ pub(super) fn pill(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, t: 
         let here = egui::RichText::new(format!("{} / {}", at + 1, all.len())).font(semibold(12.0));
         ui.menu_button(here, |ui| menu(app, ui, li)).response.on_hover_text(tl!("This page"));
         step(app, &mut ui, "›", tl!("Next Page"), at + 1 < all.len(), at + 2);
-        if app.touch.is_none()
+        if app.chrome.is_none()
             && app.layout.pages.folded
             && ui.add(egui::Button::new(egui::RichText::new("☰").size(12.0)).frame(false)).on_hover_text(tl!("Show the pages")).clicked()
         {
@@ -294,7 +294,7 @@ pub(super) fn pill(app: &mut RustGisApp, ui: &mut Ui, area: Rect, li: usize, t: 
 /// and moving until one is in the middle of the view opens it too. True when it did.
 pub(super) fn beside(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, area: Rect, li: usize, page: Rect, s: f32) -> bool {
     let all = pages_of(&app.session, li);
-    if all.len() < 2 || app.touch.is_some() {
+    if all.len() < 2 || app.chrome.is_some() {
         return false;
     }
     let Some(at) = all.iter().position(|i| *i == li) else { return false };

@@ -963,7 +963,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             tl!("Locked: unlock it in the Format pane to move or change it").to_string()
         }
         // On a phone: the page's size and zoom, and what a finger does.
-        None if app.touch.is_some() => crate::i18n::fmt(
+        None if app.chrome.is_some() => crate::i18n::fmt(
             "{w} × {h} mm, {zoom}%, drag an item to move it, pinch to zoom; the Labs' Layout Properties change it",
             &[
                 ("w", &format!("{:.0}", layout.width)),

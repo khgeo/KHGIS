@@ -124,13 +124,13 @@ impl LayoutView {
 
 /// Whether layouts hang on the wall.
 pub(crate) fn wanted(app: &RustGisApp) -> bool {
-    app.chrome.is_none() && app.touch.is_none() && app.layout.wall.set.unwrap_or(app.command_room.on)
+    app.chrome.is_none() && app.layout.wall.set.unwrap_or(app.command_room.on)
 }
 
 /// `ui.layoutGallery {"on"?}`: hangs the layouts on the wall, or lays them flat; opens one when
 /// none is open.
 pub(crate) fn switch(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
-    if app.chrome.is_some() || app.touch.is_some() {
+    if app.chrome.is_some() {
         return Err(tl!("The gallery needs a larger window: open KHGIS on a computer.").into());
     }
     let open = app.session.active_layout.is_some() && app.ui.doc_tabs.active.is_none();
@@ -1052,6 +1052,8 @@ mod tests {
     fn a_layout_hangs_on_the_wall_at_its_size() {
         let mut app = RustGisApp::with_sample();
         app.ui.qgis_layout = true;
+        // As in the browser and on a Mac: the touch interface is there to switch to, not in use.
+        app.touch = Some(|_, _| {});
         app.run("layout.new", json!({"name": "Countries"})).unwrap();
         app.run("layout.page", json!({"page": "a4", "orientation": "landscape", "scaleItems": true})).unwrap();
         app.run("layout.new", json!({"name": "Another", "page": "a2"})).unwrap();
