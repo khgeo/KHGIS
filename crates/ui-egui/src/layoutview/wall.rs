@@ -1156,6 +1156,28 @@ fn custom(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, on: bool, give: &m
     });
 }
 
+/// The part of a window screenshot under `rect` (points), as a PNG. `None` when the rectangle
+/// holds no pixels of the image.
+pub(crate) fn crop_png(image: &egui::ColorImage, rect: Rect, pixels_per_point: f32) -> Option<Vec<u8>> {
+    let [w, h] = image.size;
+    let px = |v: f32, max: usize| ((v * pixels_per_point).round().max(0.0) as usize).min(max);
+    let (x0, x1) = (px(rect.min.x, w), px(rect.max.x, w));
+    let (y0, y1) = (px(rect.min.y, h), px(rect.max.y, h));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let (cw, ch) = (x1 - x0, y1 - y0);
+    let mut rgba = Vec::with_capacity(cw * ch * 4);
+    for y in y0..y1 {
+        let row = image.pixels.get(y * w + x0..y * w + x1)?;
+        rgba.extend(row.iter().flat_map(|c: &Color32| c.to_srgba_unmultiplied()));
+    }
+    let img = image::RgbaImage::from_raw(u32::try_from(cw).ok()?, u32::try_from(ch).ok()?, rgba)?;
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
+    Some(out)
+}
+
 /// A photo of the wall on its way. True on the frame it is taken: the room alone.
 fn photo(app: &mut RustGisApp, ui: &Ui, area: Rect) -> bool {
     match std::mem::take(&mut app.layout.wall.photo) {
@@ -1181,7 +1203,7 @@ fn photo(app: &mut RustGisApp, ui: &Ui, area: Rect) -> bool {
             };
             let name = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).map_or("Layout", |l| l.title());
             let name = format!("{name} on the wall.png");
-            match crate::relayshot::crop_png(&image, area, ppp) {
+            match crop_png(&image, area, ppp) {
                 Some(png) => crate::document::save(app, &name, "png", tl!("Photo"), png),
                 None => app.session.notify(tl!("The photo couldn't be taken: try again"), true),
             }
