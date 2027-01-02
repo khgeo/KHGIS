@@ -1186,7 +1186,7 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// How far the work going on has come, where it counts it: a tool, images being read, a download.
 fn work(app: &RustGisApp) -> Option<Option<f32>> {
-    let part = |done: u64, all: u64| (all > 0).then(|| done as f32 / all as f32);
+    let part = |done: u64, all: u64| (all > 0).then_some(done as f32 / all as f32);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(job) = &app.gp.tool_run {
         return Some(job.control.progress().and_then(|(done, all)| part(done, all)));

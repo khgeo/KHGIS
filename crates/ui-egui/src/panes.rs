@@ -5142,7 +5142,7 @@ fn run_status(app: &RustGisApp, ui: &mut Ui, t: &Tokens) {
     if app.gp.web_run.is_some() {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.spinner();
+            crate::colordial::gauge(ui, 30.0, None, t.accent, t.border);
             ui.label(egui::RichText::new(tl!("Running…")).size(12.0));
         });
     }
