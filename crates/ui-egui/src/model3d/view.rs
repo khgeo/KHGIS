@@ -283,7 +283,7 @@ fn materials(st: &mut State, ui: &mut Ui) {
     });
     ui.horizontal(|ui| {
         let mut c = stuff::color(st.paint);
-        if ui.color_edit_button_srgb(&mut c).on_hover_text(tl!("Any Colour")).changed() {
+        if crate::widgets::rgb_button(ui, &mut c).on_hover_text(tl!("Any Colour")).changed() {
             st.paint = stuff::of_color(c);
             st.tool = Tool::Paint;
         }

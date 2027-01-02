@@ -256,7 +256,7 @@ fn drawn(app: &mut RustGisApp, ui: &mut Ui, story: bool) {
         }
         ui.end_row();
         ui.label(tl!("Ink"));
-        ui.color_edit_button_srgba(&mut st.ink);
+        crate::widgets::color_button(ui, &mut st.ink);
         ui.end_row();
         ui.label(tl!("Draw"));
         ui.horizontal(|ui| {

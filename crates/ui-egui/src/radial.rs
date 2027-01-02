@@ -190,6 +190,17 @@ fn paint(p: &egui::Painter, t: &Tokens, center: Pos2, picked: Option<usize>) {
         let g = p.layout(crate::i18n::t(label).to_string(), crate::theme::regular(9.5), ink, 76.0);
         p.galley(pos2(at.x - g.size().x / 2.0, at.y + 5.0), g, ink);
     }
+    // Degrees round the rim, brighter along the slice picked.
+    for i in 0..72 {
+        let a = (i as f32 * 5.0 - 90.0).to_radians();
+        let d = vec2(a.cos(), a.sin());
+        let near = picked.is_some_and(|k| {
+            let off = (i as f32 * 5.0 - k as f32 * 45.0).rem_euclid(360.0);
+            !(22.6..=337.4).contains(&off)
+        });
+        let (long, ink) = if near { (8.0, t.amber) } else { (if i % 9 == 0 { 6.0 } else { 3.0 }, accent.gamma_multiply(0.6)) };
+        p.line_segment([center + d * (OUTER + 9.0), center + d * (OUTER + 9.0 + long)], Stroke::new(1.3, ink));
+    }
     // Rims and the hub.
     p.circle_stroke(center, OUTER, Stroke::new(1.6, accent));
     p.circle_stroke(center, OUTER + 4.0, Stroke::new(4.0, accent.gamma_multiply(0.15)));

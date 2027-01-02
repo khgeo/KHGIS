@@ -28,6 +28,7 @@ mod cadtools;
 mod catalogsui;
 mod chartpane;
 mod chrome;
+mod colordial;
 mod comets;
 mod commandroom;
 mod completion;
@@ -8981,6 +8982,7 @@ impl RustGisApp {
         let t = theme::Tokens::get(&ctx);
         // Before the shortcuts and the fields: the row picked in a text field's menu, as its keys.
         fieldmenu::play(self, &ctx);
+        colordial::offer(self, &ctx);
         // Before the shortcuts: a key acts on the pane this frame's press is in.
         inuse::follow(self, &ctx);
         // (Set only while the Command Room draws its map: an undo may bring back a map kept then.)

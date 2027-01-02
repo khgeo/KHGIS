@@ -1019,21 +1019,36 @@ pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
 /// only, and egui's additive colour is a premultiplied one with zero alpha, which unmultiplies to
 /// transparent black (`to_srgba_unmultiplied`): picking it made the symbol disappear.
 pub fn color_button(ui: &mut Ui, color: &mut egui::Color32) -> Response {
+    button_of(ui, color, true)
+}
+
+/// [`color_button`] for a colour that is always opaque.
+pub fn opaque_button(ui: &mut Ui, color: &mut egui::Color32) -> Response {
+    button_of(ui, color, false)
+}
+
+/// [`opaque_button`] for a colour held as its red, green and blue.
+pub fn rgb_button(ui: &mut Ui, rgb: &mut [u8; 3]) -> Response {
+    let mut c = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+    let resp = button_of(ui, &mut c, false);
+    *rgb = [c.r(), c.g(), c.b()];
+    resp
+}
+
+fn button_of(ui: &mut Ui, color: &mut egui::Color32, alpha: bool) -> Response {
     let id = ui.next_auto_id().with("color_button");
     let kept = ui.data(|d| d.get_temp::<(egui::Color32, egui::ecolor::Hsva)>(id)).filter(|(c, _)| c == color);
     let mut hsva = kept.map_or_else(|| egui::ecolor::Hsva::from(*color), |(_, h)| h);
-    let resp = edit_button_hsva(ui, &mut hsva);
+    let resp = edit_button_hsva(ui, &mut hsva, alpha);
     *color = egui::Color32::from(hsva);
     ui.data_mut(|d| d.insert_temp(id, (*color, hsva)));
     resp
 }
 
-/// egui's colour button and picker, with the colour's code under the picker: shown as `#RRGGBB`
-/// (`#RRGGBBAA` when see-through), and a code typed or pasted there (hex, `rgb()`, `rgba()`,
-/// `hsl()` or a CSS colour name) taken on Enter. The popup is named as egui names it
-/// (`auto_id_with("popup")`), so code asking whether it is open finds it.
-fn edit_button_hsva(ui: &mut Ui, hsva: &mut egui::ecolor::Hsva) -> Response {
-    use egui::color_picker::{Alpha, color_picker_hsva_2d, show_color_at};
+/// A colour button, as egui draws it, and its picker ([`crate::colordial`]). The popup is named as
+/// egui names it (`auto_id_with("popup")`), so code asking whether it is open finds it.
+fn edit_button_hsva(ui: &mut Ui, hsva: &mut egui::ecolor::Hsva, alpha: bool) -> Response {
+    use egui::color_picker::show_color_at;
     let popup_id = ui.auto_id_with("popup");
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
     let size = ui.spacing().interact_size;
@@ -1054,70 +1069,27 @@ fn edit_button_hsva(ui: &mut Ui, hsva: &mut egui::ecolor::Hsva) -> Response {
     }
     let resp_for_popup = resp.clone();
     let mut changed = false;
-    egui::Popup::menu(&resp_for_popup).id(popup_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        ui.spacing_mut().slider_width = 275.0;
-        if color_picker_hsva_2d(ui, hsva, Alpha::OnlyBlend) {
-            changed = true;
+    // Away while a colour is taken from the screen, and back with it.
+    let dial = popup_id.with("dial");
+    match crate::colordial::taking(ui.ctx(), dial) {
+        Some(std::ops::ControlFlow::Continue(())) => {}
+        Some(std::ops::ControlFlow::Break(c)) => {
+            if let Some(c) = c {
+                *hsva = egui::ecolor::Hsva { a: if hsva.a > 0.0 && alpha { hsva.a } else { 1.0 }, ..egui::ecolor::Hsva::from_srgb(c) };
+                changed = true;
+            }
+            egui::Popup::open_id(ui.ctx(), popup_id);
         }
-        // The colour's code, to read, copy or type.
-        let text_id = popup_id.with("code");
-        // Its label, field and buttons on one centred line.
-        ui.horizontal_centered(|ui| {
-            let label = ui.label(tl!("Code"));
-            let editing = ui.memory(|m| m.has_focus(text_id));
-            let mut text =
-                if editing { ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| code_of(*hsva)) } else { code_of(*hsva) };
-            let edit = ui
-                .add(
-                    egui::TextEdit::singleline(&mut text)
-                        .id(text_id)
-                        .desired_width(120.0)
-                        .font(egui::TextStyle::Monospace)
-                        .align(Align2::CENTER_CENTER)
-                        .min_size(vec2(0.0, ui.spacing().interact_size.y)),
-                )
-                .labelled_by(label.id);
-            let typed = edit.has_focus() || edit.lost_focus();
-            if typed {
-                ui.data_mut(|d| d.insert_temp(text_id, text.clone()));
-            }
-            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if enter {
-                match parse_css_color(&text) {
-                    Some(c) => {
-                        let mut h = egui::ecolor::Hsva::from_srgba_unmultiplied(c.0);
-                        h.a = f32::from(c.a()) / 255.0;
-                        *hsva = h;
-                        changed = true;
-                    }
-                    None => {
-                        edit.clone().on_hover_text(tl!("Not a colour: use #RRGGBB, rgb(…), hsl(…) or a CSS name"));
-                    }
-                }
-            }
-            if ui.button("📋").on_hover_text(tl!("Copy the colour's code")).clicked() {
-                ui.copy_text(code_of(*hsva));
-            }
-            if ui.small_button("CSS").on_hover_text(tl!("Copy it as CSS: rgb(…) or rgba(…)")).clicked() {
-                ui.copy_text(css_of(*hsva));
-            }
-        });
-    });
+        None => {
+            egui::Popup::menu(&resp_for_popup).id(popup_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                changed = crate::colordial::show(ui, dial, hsva, crate::colordial::Wants { alpha, screen: true });
+            });
+        }
+    }
     if changed {
         resp.mark_changed();
     }
     resp
-}
-
-/// `#RRGGBB`, or `#RRGGBBAA` when the colour is see-through.
-fn code_of(hsva: egui::ecolor::Hsva) -> String {
-    rustgis_engine::map::Rgba(hsva.to_srgba_unmultiplied()).hex()
-}
-
-/// The colour as CSS writes it: `rgb(r, g, b)`, or `rgba(r, g, b, a)` when see-through.
-fn css_of(hsva: egui::ecolor::Hsva) -> String {
-    let [r, g, b, a] = hsva.to_srgba_unmultiplied();
-    if a == 255 { format!("rgb({r}, {g}, {b})") } else { format!("rgba({r}, {g}, {b}, {:.2})", f32::from(a) / 255.0) }
 }
 
 /// A colour as CSS and colour pickers write it: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the `#`
@@ -1252,40 +1224,7 @@ pub fn rgba_button(ui: &mut Ui, color: rustgis_engine::map::Rgba) -> (Response, 
         |(_, hsva)| hsva,
     );
     let before = hsva;
-    // egui creates the popup from the context, not this Ui's scoped style.
-    // Borrow linear numeric editing only while a transparent picker is open. The units chosen
-    // when an edit begins hold until it ends (the pointer let go, no number being typed), so they
-    // don't change in the middle of a drag or of typing that moves the opacity to or from 0.
-    // This button's own popup, as egui names it, not any popup.
-    let open = egui::Popup::is_id_open(ui.ctx(), ui.auto_id_with("popup"));
-    let linear_id = id.with("linear");
-    // An edit is a press held down, or typing into one number: the same one, as focus can pass
-    // straight to another; the button itself keeping focus isn't one.
-    let button = ui.next_auto_id();
-    let typing = ui.ctx().memory(|m| m.focused()).filter(|f| *f != button);
-    let pressed = ui.input(|i| i.pointer.any_down());
-    let held = ui
-        .data(|d| d.get_temp::<(Option<egui::Id>, bool)>(linear_id))
-        .filter(|(was, _)| pressed || (typing.is_some() && *was == typing))
-        .map(|(_, linear)| linear);
-    let linear = open && held.unwrap_or(color.a() == 0);
-    if open {
-        ui.data_mut(|d| d.insert_temp(linear_id, (typing, linear)));
-    } else {
-        ui.data_mut(|d| d.remove::<(Option<egui::Id>, bool)>(linear_id));
-    }
-    let styles = linear.then(|| [egui::Theme::Light, egui::Theme::Dark].map(|theme| (theme, ui.ctx().style_of(theme))));
-    if styles.is_some() {
-        ui.ctx().global_style_mut(|style| style.visuals.numeric_color_space = egui::style::NumericColorSpace::Linear);
-    }
-    let response = edit_button_hsva(ui, &mut hsva);
-    if let Some(styles) = styles {
-        // The popup's numeric-mode button can change both themes; restore both
-        // immediately so no other picker or later frame inherits the override.
-        for (theme, style) in styles {
-            ui.ctx().set_style_of(theme, style);
-        }
-    }
+    let response = edit_button_hsva(ui, &mut hsva, true);
     let shown = picked_colour(hsva, before, color);
     // egui's round trip through its own colour model can report a change that isn't one, every
     // frame the popup is open: only a colour that differs is picked.

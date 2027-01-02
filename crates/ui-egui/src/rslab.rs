@@ -4405,8 +4405,7 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let mut walls_changed = false;
     ui.horizontal(|ui| {
         ui.label(tl!("Walls"));
-        walls_changed = ui
-            .color_edit_button_srgb(&mut st.relief_walls)
+        walls_changed = crate::widgets::rgb_button(ui, &mut st.relief_walls)
             .on_hover_text(tl!(
                 "The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them"
             ))

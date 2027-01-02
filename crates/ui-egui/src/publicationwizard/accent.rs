@@ -20,7 +20,7 @@ pub(super) fn accent_step(ui: &mut egui::Ui, d: &mut Draft, app_accent: egui::Co
         d.accent = ticked.then(|| d.picked.unwrap_or(default));
     }
     if let Some(c) = &mut d.accent {
-        if egui::color_picker::color_edit_button_srgba(ui, c, egui::color_picker::Alpha::Opaque).changed() {
+        if crate::widgets::opaque_button(ui, c).changed() {
             d.picked = Some(*c);
         }
     } else {
@@ -38,7 +38,7 @@ fn paper_row(ui: &mut egui::Ui, d: &mut Draft) {
     ui.horizontal(|ui| {
         let caption = ui.label(tl!("Paper"));
         let mut c = d.paper.unwrap_or(egui::Color32::WHITE);
-        let swatch = egui::color_picker::color_edit_button_srgba(ui, &mut c, egui::color_picker::Alpha::Opaque).labelled_by(caption.id);
+        let swatch = crate::widgets::opaque_button(ui, &mut c).labelled_by(caption.id);
         if swatch.changed() {
             d.paper = Some(c);
         }

@@ -348,7 +348,7 @@ fn make_window(app: &mut RustGisApp, ctx: &egui::Context) {
                 });
                 ui.end_row();
                 ui.label(tl!("Color"));
-                ui.color_edit_button_srgba(&mut m.accent);
+                crate::widgets::color_button(ui, &mut m.accent);
                 ui.end_row();
             });
             ui.add_space(4.0);

@@ -5172,7 +5172,9 @@ fn run_status(app: &RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.add_space(8.0);
         let mut cancel = false;
         ui.horizontal(|ui| {
-            ui.spinner();
+            // How far its current step has come, when it counts its work.
+            let share = job.control.progress().map(|(done, total)| done as f32 / total.max(1) as f32);
+            crate::colordial::gauge(ui, 38.0, share, t.accent, t.border);
             let name = rustgis_engine::analysis::tool(job.tool).map(|t| t.name).unwrap_or(job.tool);
             // Two labels, not one sentence put together from translated pieces.
             ui.label(egui::RichText::new(tl!("Running…")).size(12.0));
@@ -5181,10 +5183,6 @@ fn run_status(app: &RustGisApp, ui: &mut Ui, t: &Tokens) {
                 cancel = ui.add_enabled(!job.control.is_cancelled(), egui::Button::new(tl!("Cancel"))).clicked();
             });
         });
-        // How far its current step has come, when it counts its work.
-        if let Some((done, total)) = job.control.progress() {
-            ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).show_percentage().desired_height(14.0));
-        }
         if cancel {
             job.control.cancel();
         }
@@ -12146,13 +12144,13 @@ pub(crate) mod tests {
             for alpha in [255, 0, 128] {
                 let before = h.state().session.undo_depth();
                 let previous = fill(&h);
-                // The popup's RGBA editors are its four spin buttons, with alpha last.
+                // The popup's RGBA editors are its four spin buttons, with opacity last, in per cent.
                 let (node, tree) = h.query_all_by_role(Role::SpinButton).last().unwrap().accesskit_node().locate();
                 h.event(egui::Event::AccessKitActionRequest(ActionRequest {
                     action: Action::SetValue,
                     target_tree: tree,
                     target_node: node,
-                    data: Some(ActionData::NumericValue(if previous.a() == 0 { f64::from(alpha) / 255.0 } else { f64::from(alpha) })),
+                    data: Some(ActionData::NumericValue(f64::from(alpha) / 2.55)),
                 }));
                 h.run_steps(3);
                 assert_eq!(fill(&h), original.with_alpha(alpha), "opacity edits must retain the original RGB");
@@ -12192,15 +12190,9 @@ pub(crate) mod tests {
         );
         h.run_steps(3);
         let fill = |h: &egui_kittest::Harness<'_, RustGisApp>| h.state().session.map().layer(id).unwrap().renderer.legend()[0].symbol.fill;
-        let inactive_theme = match h.ctx.theme() {
-            egui::Theme::Light => egui::Theme::Dark,
-            egui::Theme::Dark => egui::Theme::Light,
-        };
-        h.ctx.style_mut_of(inactive_theme, |style| style.visuals.numeric_color_space = egui::style::NumericColorSpace::Linear);
-        let styles = [egui::Theme::Light, egui::Theme::Dark].map(|theme| h.ctx.style_of(theme).visuals.numeric_color_space);
         h.get_by_role(Role::ColorWell).click();
         h.run_steps(3);
-        // Fully transparent fills use linear 0..1 numeric controls: green 1 makes yellow.
+        // Green at its most makes the red yellow.
         let edit = |h: &mut egui_kittest::Harness<'_, RustGisApp>, channel, value| {
             let (node, tree) = h.query_all_by_role(Role::SpinButton).nth(channel).unwrap().accesskit_node().locate();
             h.event(egui::Event::AccessKitActionRequest(ActionRequest {
@@ -12211,12 +12203,8 @@ pub(crate) mod tests {
             }));
             h.run_steps(3);
         };
-        edit(&mut h, 1, 1.0);
+        edit(&mut h, 1, 255.0);
         assert_eq!(fill(&h), Rgba::new(255, 255, 0, 0));
-        // Even the popup's mode toggle must not leak changes into either theme.
-        h.get_by_role_and_label(Role::Button, "F").click();
-        h.run_steps(3);
-        assert_eq!([egui::Theme::Light, egui::Theme::Dark].map(|theme| h.ctx.style_of(theme).visuals.numeric_color_space), styles);
         h.state_mut().run("edit.undo", Value::Null).unwrap();
         assert_eq!(fill(&h), Rgba::new(255, 0, 0, 0));
         h.state_mut().run("edit.redo", Value::Null).unwrap();
@@ -12225,12 +12213,10 @@ pub(crate) mod tests {
         h.run_steps(3);
         h.get_by_role(Role::ColorWell).click();
         h.run_steps(3);
-        edit(&mut h, 3, 1.0);
+        edit(&mut h, 3, 100.0);
         assert_eq!(fill(&h), Rgba::new(255, 255, 0, 255));
-        // Opaque colours retain the ordinary byte-based editor.
         edit(&mut h, 1, 64.0);
         assert_eq!(fill(&h), Rgba::new(255, 64, 0, 255));
-        assert_eq!([egui::Theme::Light, egui::Theme::Dark].map(|theme| h.ctx.style_of(theme).visuals.numeric_color_space), styles);
     }
 
     /// The layer menu selects its layer as it opens, not on every frame it stays open: each

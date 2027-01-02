@@ -1674,7 +1674,7 @@ fn color_row(app: &mut RustGisApp, ui: &mut Ui, id: &'static str, args: Value, c
     ui.horizontal(|ui| {
         ui.label(tl!("Colour"));
         let mut rgb = c;
-        if ui.color_edit_button_srgb(&mut rgb).changed() {
+        if crate::widgets::rgb_button(ui, &mut rgb).changed() {
             let mut p = args;
             p["color"] = json!(rgb);
             set(app, id, p);

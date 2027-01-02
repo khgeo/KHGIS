@@ -486,7 +486,7 @@ fn models_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
         }
         if let Some(c) = m.color {
             let mut rgb = [c.r(), c.g(), c.b()];
-            if ui.color_edit_button_srgb(&mut rgb).changed() {
+            if crate::widgets::rgb_button(ui, &mut rgb).changed() {
                 let hex = rustgis_engine::map::Rgba::rgb(rgb[0], rgb[1], rgb[2]).hex();
                 run(app, "layer.model", json!({"layer": id, "color": hex}));
             }
@@ -710,7 +710,7 @@ fn floors_and_roof(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, x: &rustgis_eng
         }
         if let Some(c) = r.color {
             let mut rgb = [c.r(), c.g(), c.b()];
-            if ui.color_edit_button_srgb(&mut rgb).changed() {
+            if crate::widgets::rgb_button(ui, &mut rgb).changed() {
                 let hex = rustgis_engine::map::Rgba::rgb(rgb[0], rgb[1], rgb[2]).hex();
                 run(app, "layer.roof", json!({"layer": id, "color": hex}));
             }

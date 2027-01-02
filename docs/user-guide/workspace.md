@@ -602,8 +602,10 @@ the map lies on a table of light, and every tool works on it there as it does fl
 ![A house, trees and a road standing on a map that floats over the table](../assets/screenshots/room-house.jpg)
 
 - **On the wall**: Layers, Add Data, Styling, Toolbox and the other workspaces. A panel opens as a
-  sheet of glass standing beside the table; its key closes it again. The ring shows the map's scale
-  and which way is north.
+  sheet of glass standing beside the table; its key closes it again. The dial on the right
+  shows the map's scale and which way is north: drag round it to turn the map, click it for north up.
+  The dial on the left shows how many layers are on, and, while a tool, a download or a field's images
+  are worked on, how far that has come.
 - **On the table's edge**: the map's tools; the one in use is amber. **Raise the table** turns it to
   the eye, up to face on, for close work.
 - **3D** (on to begin with): 3D models, trees and extruded buildings stand up from the table with

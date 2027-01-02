@@ -623,9 +623,20 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui) {
     }
     for g in &glass {
         lit(&p, g.outline(1.0, 12.0), 0.9);
+        trim(&p, g);
     }
     if let Some(was) = tilted {
         tilt_again(app, was);
+    }
+    // Work with its Cancel, as the status bar has it.
+    if crate::chrome::background_busy(app) {
+        let at = pos2(whole.center().x, wall_rect.bottom() + 6.0);
+        egui::Area::new(egui::Id::unique("command_work")).order(egui::Order::Middle).pivot(egui::Align2::CENTER_TOP).fixed_pos(at).show(
+            &ctx,
+            |ui| {
+                egui::Frame::menu(ui.style()).show(ui, |ui| ui.horizontal(|ui| crate::chrome::background_status(app, ui)));
+            },
+        );
     }
     shift_menus(app, &ctx, whole);
 }
@@ -1134,25 +1145,100 @@ fn on_the_wall(app: &mut RustGisApp, ui: &mut Ui) {
         }
     }
     if r.width() > 760.0 {
-        // The map's scale and turn, on a ring.
+        // The map's scale and turn, on a ring: a drag round it turns the map, a click puts north up.
         let scale = app.session.scale();
-        let turn = -app.session.map().camera.bearing as f32;
-        ring(ui, pos2(r.max.x - 40.0, r.center().y), 28.0, turn, scale);
-        let said = format!("1:{}", grouped(scale.round() as u64));
-        // Where the keys leave it room.
-        let clear = r.max.x - 150.0 > r.center().x + wide * 7.0;
-        if clear {
-            ui.painter().text(pos2(r.max.x - 74.0, r.center().y), egui::Align2::RIGHT_CENTER, said, regular(11.5), LIGHT);
+        let c = pos2(r.max.x - 40.0, r.center().y);
+        let hit = ui.interact(Rect::from_center_size(c, Vec2::splat(60.0)), ui.scope_id().with("turn"), Sense::click_and_drag());
+        hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Turn the map; click for north up")));
+        if hit.clicked() {
+            go(app, "map.setBearing", json!({"bearing": 0.0}));
+        } else if let Some(p) = hit.interact_pointer_pos().filter(|p| hit.dragged() && (*p - c).length() > 6.0) {
+            let (now, was) = ((p - c).angle(), (p - hit.drag_delta() - c).angle());
+            go(app, "map.setBearing", json!({"by": -f64::from((now - was).sin().asin().to_degrees())}));
         }
+        let turn = -app.session.map().camera.bearing as f32;
+        ring(ui, c, 28.0, turn, scale, hit.hovered() || hit.dragged());
+        hit.on_hover_text(tl!("Turn the map; click for north up"));
+        // Where the keys leave it room.
+        let room = r.max.x - 82.0 - (r.center().x + wide * 7.0);
+        let say = |text: String, dy: f32, size: f32, ink: Color32| {
+            let g = ui.painter().layout_no_wrap(text, regular(size), ink);
+            let fits = g.size().x < room;
+            if fits {
+                ui.painter().galley(pos2(r.max.x - 76.0 - g.size().x, r.center().y + dy - g.size().y / 2.0), g, ink);
+            }
+            fits
+        };
+        say(format!("1:{}", grouped(scale.round() as u64)), -8.0, 11.5, LIGHT);
+        let at = app.map.kept_pointer_lonlat(app.session.map().instance_id(), app.session.opened);
+        if let Some(c) = at {
+            let format = app.map.coord_format;
+            let system = format.system(app.session.map(), app.session.active_layer);
+            let said = format.readout(at, app.session.map().body().is_earth(), system.as_ref());
+            let ink = LIGHT.gamma_multiply(0.7);
+            if !say(said, 9.0, 10.0, ink) {
+                say(format!("{:.4}, {:.4}", c.y, c.x), 9.0, 10.0, ink);
+            }
+        }
+        work_dial(app, ui, pos2(r.min.x + 40.0, r.center().y));
+    }
+}
+
+/// How far the work going on has come, where it counts it: a tool, images being read, a download.
+fn work(app: &RustGisApp) -> Option<Option<f32>> {
+    let part = |done: u64, all: u64| (all > 0).then(|| done as f32 / all as f32);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(job) = &app.gp.tool_run {
+        return Some(job.control.progress().and_then(|(done, all)| part(done, all)));
+    }
+    if app.gp.web_run.is_some() || app.gp.plugin_run.is_some() {
+        return Some(None);
+    }
+    if let Some((done, all)) = crate::cropmonitor::under_way(app) {
+        return Some(part(done as u64, all as u64));
+    }
+    let loads = app.downloads_under_way();
+    if let Some(d) = loads.first() {
+        return Some(d.progress.as_ref().and_then(|p| p.fraction()));
+    }
+    crate::chrome::background_busy(app).then_some(None)
+}
+
+/// The dial at the wall's other end: what is being worked on, as far as it has come; else the
+/// map's layers, a segment each, lit where it shows.
+fn work_dial(app: &mut RustGisApp, ui: &mut Ui, c: Pos2) {
+    const R: f32 = 28.0;
+    let hit = ui.interact(Rect::from_center_size(c, Vec2::splat(R * 2.0 + 4.0)), ui.scope_id().with("work"), Sense::click());
+    for i in 0..36 {
+        let d = Vec2::angled(i as f32 * 10f32.to_radians());
+        ui.painter().line_segment([c + d * R, c + d * (R - 2.5)], Stroke::new(1.0, LIGHT.gamma_multiply(0.4)));
+    }
+    let tip = if let Some(share) = work(app) {
+        crate::colordial::gauge_at(ui, c, R - 5.0, share, AMBER, Color32::from_rgb(30, 52, 60));
+        tl!("Working…").to_string()
+    } else {
+        let layers = &app.session.map().layers;
+        let (n, lit) = (layers.len(), layers.iter().filter(|l| l.visible).count());
+        // The uppermost first. (Many are counted, not drawn one by one.)
+        let shown: Vec<bool> =
+            if n <= 24 { layers.iter().map(|l| l.visible).collect() } else { (0..24).map(|i| i * n < lit * 24).collect() };
+        let ink = if hit.hovered() { AMBER } else { LIGHT };
+        crate::colordial::segments(ui.painter(), c, [R - 11.0, R - 5.0], &shown, ink, ink.gamma_multiply(0.16));
+        ui.painter().text(c, egui::Align2::CENTER_CENTER, format!("{lit}/{n}"), regular(11.0), ink);
+        crate::i18n::fmt("{lit} of {n} layers show", &[("lit", &lit.to_string()), ("n", &n.to_string())])
+    };
+    hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    if hit.on_hover_text(&tip).clicked() {
+        app.command_room.left ^= true;
     }
 }
 
 /// A ring dial: ticks, an arc as long as the map is near, and north.
-fn ring(ui: &Ui, c: Pos2, r: f32, turn: f32, scale: f64) {
+fn ring(ui: &Ui, c: Pos2, r: f32, turn: f32, scale: f64, hot: bool) {
     let p = ui.painter();
     let at = |a: f32, r: f32| c + vec2(a.sin(), -a.cos()) * r;
     for i in 0..36 {
-        let a = i as f32 * 10f32.to_radians();
+        let a = i as f32 * 10f32.to_radians() + turn.to_radians();
         let long = if i % 9 == 0 { 5.0 } else { 2.5 };
         p.line_segment([at(a, r), at(a, r - long)], Stroke::new(1.0, LIGHT.gamma_multiply(if i % 9 == 0 { 0.9 } else { 0.4 })));
     }
@@ -1160,7 +1246,7 @@ fn ring(ui: &Ui, c: Pos2, r: f32, turn: f32, scale: f64) {
     let near = ((8.0 - scale.max(1.0).log10()) / 5.5).clamp(0.02, 1.0) as f32;
     let arc: Vec<Pos2> = (0..=40).map(|i| at(i as f32 / 40.0 * near * std::f32::consts::TAU, r - 8.5)).collect();
     p.add(Shape::line(arc, Stroke::new(3.0, LIGHT.gamma_multiply(0.75))));
-    p.circle_stroke(c, r - 13.0, Stroke::new(1.0, LIGHT.gamma_multiply(0.35)));
+    p.circle_stroke(c, r - 13.0, Stroke::new(1.0, LIGHT.gamma_multiply(if hot { 0.95 } else { 0.35 })));
     let n = turn.to_radians();
     p.add(Shape::convex_polygon(vec![at(n, r - 14.0), at(n + 2.6, 6.0), at(n - 2.6, 6.0)], AMBER, Stroke::NONE));
 }
@@ -1262,6 +1348,27 @@ fn on_the_desk(app: &mut RustGisApp, ui: &mut Ui) {
 fn lit(p: &egui::Painter, line: Vec<Pos2>, k: f32) {
     for (wide, much) in [(7.0, 0.10), (3.5, 0.22), (1.3, 0.95)] {
         p.add(Shape::closed_line(line.clone(), Stroke::new(wide, LIGHT.gamma_multiply(much * k))));
+    }
+}
+
+/// What a sheet of glass has on its frame: heavy bars where it is held, and marks along its foot.
+fn trim(p: &egui::Painter, g: &Region) {
+    let r = g.flat;
+    let line = |a: Pos2, b: Pos2, wide: f32, ink: Color32| {
+        p.line_segment([g.at(a), g.at(b)], Stroke::new(wide, ink));
+    };
+    let long = (r.width() * 0.2).min(70.0);
+    let (top, foot) = (r.min.y - 3.0, r.max.y + 3.0);
+    line(pos2(r.min.x + 14.0, top), pos2(r.min.x + 14.0 + long, top), 3.0, LIGHT.gamma_multiply(0.85));
+    line(pos2(r.max.x - 14.0 - long * 0.5, top), pos2(r.max.x - 14.0, top), 3.0, AMBER.gamma_multiply(0.9));
+    let tall = (r.height() * 0.1).min(60.0);
+    for x in [r.min.x - 3.0, r.max.x + 3.0] {
+        line(pos2(x, r.center().y - tall), pos2(x, r.center().y + tall), 3.0, LIGHT.gamma_multiply(0.6));
+    }
+    for i in 0..9 {
+        let x = r.max.x - 18.0 - i as f32 * 6.0;
+        let ink = if i < 3 { AMBER } else { LIGHT };
+        line(pos2(x, foot + 1.5), pos2(x - 3.0, foot - 1.5), 2.0, ink.gamma_multiply(0.9 - i as f32 * 0.07));
     }
 }
 
@@ -1619,6 +1726,10 @@ mod tests {
             h.state_mut().run("ui.pane.symbology", Value::Null).unwrap();
             h.run_steps(40);
             h.render().unwrap().save(format!("{dir}/command-room-up.png")).unwrap();
+            use egui_kittest::kittest::Queryable;
+            h.get_all_by_role(egui::accesskit::Role::ColorWell).next().unwrap().click();
+            h.run_steps(8);
+            h.render().unwrap().save(format!("{dir}/command-room-dial.png")).unwrap();
         }
     }
 }

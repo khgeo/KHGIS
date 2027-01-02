@@ -1898,6 +1898,13 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.rect(11.5, 12.0, 6.0, 1.2, Some(accent), None, 0.5);
             p.rect(11.5, 15.0, 6.0, 1.2, Some(accent), None, 0.5);
         }
+        "eyedropper" => {
+            // A pipette with a drop at its tip.
+            p.fill(&[(14.5, 5.5), (18.0, 2.0), (22.0, 6.0), (18.5, 9.5)], accent);
+            p.line(&[(12.0, 5.0), (19.0, 12.0)], 2.0, ink);
+            p.closed(&[(13.5, 7.5), (16.5, 10.5), (7.5, 19.5), (4.0, 20.0), (4.5, 16.5)], 1.5, ink);
+            p.circle(3.2, 22.0, 1.3, Some(accent), None);
+        }
         "cut" => {
             p.circle(7.0, 17.0, 3.2, Some(p.tint(60)), Some((1.4, ink)));
             p.circle(17.0, 17.0, 3.2, Some(p.tint(60)), Some((1.4, ink)));

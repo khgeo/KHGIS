@@ -146,6 +146,17 @@ struct Search {
     found: Vec<Scene>,
 }
 
+/// The images being read for a field, or the fields being looked at: how many are done, of how
+/// many. `None` while nothing is.
+pub(crate) fn under_way(app: &RustGisApp) -> Option<(usize, usize)> {
+    let job = &app.ui.crops.job;
+    match job.tasks.iter().find(|t| t.ready && t.enough.is_none()) {
+        Some(t) => Some((t.read, t.read + t.running + t.queue.len())),
+        None if job.tasks.is_empty() => None,
+        None => Some((job.all.saturating_sub(job.tasks.len()), job.all)),
+    }
+}
+
 #[derive(Default)]
 struct Job {
     searches: Vec<Search>,

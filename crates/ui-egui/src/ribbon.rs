@@ -801,7 +801,7 @@ fn blank_paper(ui: &mut Ui, app: &mut RustGisApp) {
 /// and opening it would close them.
 fn opaque_picker(ui: &mut Ui, app: &mut RustGisApp, current: rustgis_engine::map::Rgba) -> Option<rustgis_engine::map::Rgba> {
     let mut c = crate::theme::c32(current);
-    let picked = ui.scope(|ui| egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque));
+    let picked = ui.scope(|ui| crate::colordial::inline(ui, &mut c));
     if !picked.inner {
         return None;
     }
@@ -6690,10 +6690,10 @@ mod tests {
         );
         h.get_by_role(egui::accesskit::Role::ColorWell).click();
         h.run();
-        // A transparent picker edits linear values; the picker's numbers are R, G, B, A.
+        // The picker's numbers are R, G, B and the opacity in per cent.
         h.query_all_by_role(egui::accesskit::Role::SpinButton).nth(3).unwrap().focus();
         h.run();
-        h.event(egui::Event::Text("0.5".into()));
+        h.event(egui::Event::Text("50.2".into()));
         h.run();
         h.key_press(egui::Key::Enter);
         h.run();
@@ -6980,8 +6980,8 @@ mod tests {
         h.run();
         h.get_by_role(egui::accesskit::Role::ColorWell).click();
         h.run();
-        // A transparent picker edits linear values: a new red, half way up.
-        type_into(&mut h, 0, "0.5");
+        // A new red.
+        type_into(&mut h, 0, "188");
         h.key_press(egui::Key::Enter);
         h.run();
         let after = fill(h.state());
@@ -7028,8 +7028,7 @@ mod tests {
         assert!(seen.windows(2).all(|w| w[1] >= w[0]) && seen.last() > seen.first(), "{seen:?}");
     }
 
-    /// Typing a transparent fill's opacity, key by key, keeps the picker's units: the number typed
-    /// is the one set, though the colour turns opaque half way through.
+    /// A transparent fill's opacity typed key by key is the number typed.
     #[test]
     fn typing_a_transparent_fills_opacity_keeps_its_units() {
         let mut h = drawing_harness();
@@ -7040,18 +7039,18 @@ mod tests {
         let alpha = |app: &RustGisApp| app.session.map().layer(id).unwrap().renderer.base_symbol().fill.a();
         h.get_by_role(egui::accesskit::Role::ColorWell).click();
         h.run();
-        // R, G, B, then A, in linear units while transparent.
+        // R, G, B, then the opacity, in per cent.
         h.query_all_by_role(egui::accesskit::Role::SpinButton).nth(3).unwrap().focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-        for key in ["0", ".", "5", "5"] {
+        for key in ["5", "5"] {
             h.event(egui::Event::Text(key.into()));
             h.run();
         }
         h.key_press(egui::Key::Enter);
         h.run();
-        assert_eq!(alpha(h.state()), 140, "0.55 of 255");
-        // Now opaque: the next number, focused straight from this one, is in bytes.
+        assert_eq!(alpha(h.state()), 140, "55 % of 255");
+        // The next number, focused straight from this one.
         let red = |app: &RustGisApp| app.session.map().layer(id).unwrap().renderer.base_symbol().fill.r();
         h.query_all_by_role(egui::accesskit::Role::SpinButton).next().unwrap().focus();
         h.run();
@@ -7063,10 +7062,9 @@ mod tests {
         assert_eq!((red(h.state()), alpha(h.state())), (200, 140), "a red of 200, in bytes");
     }
 
-    /// Units held for one number don't carry to the next, focused straight from it: an opaque
-    /// fill's opacity typed to 0 makes the red typed next a linear one.
+    /// An opacity typed to 0 keeps the colour, and the red typed next is that of a transparent one.
     #[test]
-    fn the_next_number_takes_the_units_for_the_colour_it_finds() {
+    fn a_red_typed_after_an_opacity_of_none_is_kept() {
         let mut h = drawing_harness();
         h.state_mut().run("layer.select", json!({"layer": "Countries"})).unwrap();
         h.state_mut().run("layer.color", json!({"color": "#336699ff"})).unwrap();
@@ -7082,13 +7080,13 @@ mod tests {
             h.event(egui::Event::Text(text.into()));
             h.run();
         };
-        // A, in bytes while opaque, then R straight after, with no Enter between.
+        // A, then R straight after, with no Enter between.
         typed(&mut h, 3, "0");
         assert_eq!(fill(h.state()).a(), 0);
-        typed(&mut h, 0, "1");
+        typed(&mut h, 0, "255");
         h.key_press(egui::Key::Enter);
         h.run();
-        assert_eq!((fill(h.state()).r(), fill(h.state()).a()), (255, 0), "a full red, in linear units, still transparent");
+        assert_eq!((fill(h.state()).r(), fill(h.state()).a()), (255, 0), "a full red, still transparent");
     }
 
     /// Focuses the harness's `nth` number to type into it, and types `text` over its value.
