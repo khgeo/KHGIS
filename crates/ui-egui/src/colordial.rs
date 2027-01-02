@@ -436,7 +436,7 @@ fn code(ui: &mut Ui, t: &Tokens, id: Id, open: &Open, wants: Wants) -> Option<[u
             .id(text_id)
             .desired_width(ui.available_width() - 8.0)
             .font(egui::FontId::monospace(11.5))
-            .vertical_align(egui::Align::Center)
+            .align(egui::Align2::LEFT_CENTER)
             .min_size(vec2(0.0, 20.0));
         let edit = ui.add(edit).labelled_by(label.id);
         if edit.has_focus() || edit.lost_focus() {
